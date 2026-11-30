@@ -184,22 +184,44 @@ fn keep(key: &str) -> Option<String> {
         return Some("LYRICS".into());
     }
     let k = key.to_ascii_uppercase();
-    (k.starts_with("REPLAYGAIN_") || k == "ARTIST").then_some(k)
+    if k == "ALBUM ARTIST" {
+        return Some("ALBUMARTIST".into());
+    }
+    (k.starts_with("REPLAYGAIN_") || ["ARTIST", "ARTISTS", "ALBUMARTIST"].contains(&k.as_str()))
+        .then_some(k)
 }
 
-/// The artist a scrobble should name, when the file's tags give more than one.
+/// The artist and title a scrobble logs, from the file's own tags (`scrobble::main_artist`).
 ///
 /// A FLAC can carry several `ARTIST` values (`Amy Winehouse`, `Ade Omotayo`, `Zalon Thompson`),
 /// and Sony's scanner keeps the LAST, so the play went to the guest (seen 2026-11-16 on the owner's
-/// Last.fm). Last.fm and ListenBrainz take one artist per play, and the first value is the main
-/// one. None when the tags name one artist or none: the database's artist is right then.
-pub fn first_of_several_artists(track_path: &str) -> Option<String> {
-    let artists: Vec<String> = tags(track_path)
-        .into_iter()
-        .filter(|(k, v)| k == "ARTIST" && !v.trim().is_empty())
-        .map(|(_, v)| v.trim().to_string())
-        .collect();
-    (artists.len() > 1).then(|| artists[0].clone())
+/// Last.fm). A single credit names its guests in one string ("Ezra Collective, Olivia Dean"), and
+/// the file's album artist says which is the main one; the database often lacks it. `db_*` is what
+/// the library has, used where the file says nothing (MP3 and M4A artists are not read here).
+pub fn scrobble_names(
+    track_path: &str,
+    db_artist: &str,
+    db_album_artist: &str,
+    title: &str,
+) -> (String, String) {
+    let t = tags(track_path);
+    let all = |key: &str| -> Vec<String> {
+        t.iter()
+            .filter(|(k, v)| k == key && !v.trim().is_empty())
+            .map(|(_, v)| v.trim().to_string())
+            .collect()
+    };
+    let (artists, several) = (all("ARTIST"), all("ARTISTS"));
+    let values = if several.len() > 1 {
+        several
+    } else {
+        artists.clone()
+    };
+    let credit = artists.first().map_or(db_artist, |a| a.as_str());
+    let album_artist = all("ALBUMARTIST");
+    let aa = album_artist.first().map_or(db_album_artist, |a| a.as_str());
+    let (artist, guests) = cinder_core::scrobble::main_artist(&values, credit, aa);
+    (artist, cinder_core::scrobble::with_guests(title, &guests))
 }
 
 /// FLAC metadata blocks from `pos`: the Vorbis comment block's kept keys. The value is always
@@ -1170,25 +1192,63 @@ mod tests {
     }
 
     /// Several ARTIST values: the scrobble names the first, not the last Sony's scanner keeps (the
-    /// owner's "Hey Little Rich Girl", 2026-11-16). One value, or none, leaves the database's.
+    /// owner's "Hey Little Rich Girl", 2026-11-16), and the guests join the title. A credit with
+    /// the album artist first names the album artist (11-30); a band's own name is left whole.
     #[test]
-    fn a_scrobble_names_the_first_of_several_artists() {
+    fn a_scrobble_names_the_main_artist_from_the_files_tags() {
+        let names =
+            |p: &std::path::Path, db: &str| scrobble_names(p.to_str().unwrap(), db, "", "T");
+        let pair = |a: &str, t: &str| (a.to_string(), t.to_string());
         let p = scratch(
             "several.flac",
             &flac(&[
-                "TITLE=Hey Little Rich Girl",
+                "TITLE=T",
                 "ARTIST=Amy Winehouse",
                 "ARTIST=Ade Omotayo",
                 "artist=Zalon Thompson",
             ]),
         );
         assert_eq!(
-            first_of_several_artists(p.to_str().unwrap()).as_deref(),
-            Some("Amy Winehouse")
+            names(&p, "Zalon Thompson"),
+            pair("Amy Winehouse", "T (feat. Ade Omotayo & Zalon Thompson)")
         );
-        let p = scratch("one.flac", &flac(&["ARTIST=Little Simz", "TITLE=Woman"]));
-        assert_eq!(first_of_several_artists(p.to_str().unwrap()), None);
-        assert_eq!(first_of_several_artists("/no/such/file.flac"), None);
+        let p = scratch(
+            "credit.flac",
+            &flac(&[
+                "ARTIST=Ezra Collective, Olivia Dean",
+                "ALBUMARTIST=Ezra Collective",
+            ]),
+        );
+        assert_eq!(
+            names(&p, "Ezra Collective, Olivia Dean"),
+            pair("Ezra Collective", "T (feat. Olivia Dean)")
+        );
+        let p = scratch(
+            "picard.flac",
+            &flac(&[
+                "ARTIST=A feat. B",
+                "ARTISTS=A",
+                "ARTISTS=B",
+                "ALBUM ARTIST=A",
+            ]),
+        );
+        assert_eq!(names(&p, "A feat. B"), pair("A", "T (feat. B)"));
+        let p = scratch(
+            "band.flac",
+            &flac(&[
+                "ARTIST=Earth, Wind & Fire",
+                "ALBUMARTIST=Earth, Wind & Fire",
+            ]),
+        );
+        assert_eq!(
+            names(&p, "Earth, Wind & Fire"),
+            pair("Earth, Wind & Fire", "T")
+        );
+        // No file: the library's credit, and its album artist, decide.
+        assert_eq!(
+            scrobble_names("/no/such.flac", "Eminem feat. Royce", "Eminem", "T"),
+            pair("Eminem", "T (feat. Royce)")
+        );
     }
 
     #[test]

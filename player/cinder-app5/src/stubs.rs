@@ -127,26 +127,6 @@ pub unsafe extern "C" fn cinder_zappin_take_handoff_confirmed() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_pending_play_count() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_uri_undecodable(_a0: *const libc::c_char) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_pending_play_uri(
-    _a0: libc::c_int,
-    _a1: *mut libc::c_char,
-    _a2: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_pending_play_start() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_swipe_track(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
     0
 }

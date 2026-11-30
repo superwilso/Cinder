@@ -22,6 +22,10 @@
   with fewer sorts. Next: a row or Shuffle starts playback through the shell's pending-play list,
   then Up Next with the queue, then Song info.
 
+**Size (owner 2026-11-30, after the first look on the player):** v0.4's 130 % text is v0.5's 100 %.
+Huge's numbers (25 px row titles, 96 px rows) are that size, so Huge is the default; Big is the
+smaller choice (about v0.4's 105 %), and Compact stays under Advanced.
+
 ## What v0.5 is
 v0.5.0 is a separate Cinder app, built alongside v0.4 in this repo. It replaces v0.4 when it is
 complete. Its goals:

@@ -4654,8 +4654,10 @@ fn v5_previews() {
                     let mut st = State::default();
                     st.set_view(v);
                     let rows = Order::default().update(&lib, &st).to_vec();
+                    let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
                     let now = lib5::Playing {
-                        title: &lib.songs[rows[0].min(lib.songs.len() - 1)].title,
+                        id: Some(first.object_id),
+                        title: &first.title,
                         art: "kind",
                         playing: true,
                     };

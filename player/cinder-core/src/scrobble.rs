@@ -91,6 +91,80 @@ pub fn format_line(t: &Track, rating: &str, start_unix: u64) -> String {
     )
 }
 
+/// The artist a play is logged under, and the guests to name in its title.
+///
+/// Last.fm keeps one artist per play, so a credit like "Ezra Collective, Olivia Dean" makes an
+/// artist page of its own. The main artist is taken only where the tags say who it is, never by
+/// splitting at commas or "&" (AC/DC; Earth, Wind & Fire; Bob Marley & The Wailers):
+/// 1. several artist values (`ARTIST` repeated, or Picard's `ARTISTS`): the first;
+/// 2. a credit that starts with the album artist and then a joiner: the album artist;
+/// 3. a credit with "feat." / "ft." / "featuring": what comes before it;
+/// 4. otherwise the credit as it is, with no guests.
+pub fn main_artist(values: &[String], credit: &str, album_artist: &str) -> (String, String) {
+    let values: Vec<&str> = values
+        .iter()
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .collect();
+    if let [first, rest @ ..] = values.as_slice() {
+        if !rest.is_empty() {
+            return (first.to_string(), join_names(rest));
+        }
+    }
+    let credit = credit.trim();
+    let aa = album_artist.trim();
+    if !aa.is_empty() && credit.len() > aa.len() && !aa.eq_ignore_ascii_case("various artists") {
+        if let Some(tail) = credit.strip_prefix(aa) {
+            const JOIN: [&str; 8] = [
+                ", ",
+                " & ",
+                " x ",
+                " and ",
+                " with ",
+                " feat. ",
+                " ft. ",
+                " featuring ",
+            ];
+            let low = tail.to_lowercase();
+            if let Some(j) = JOIN.iter().find(|j| low.starts_with(*j)) {
+                return (aa.to_string(), tail[j.len()..].trim().to_string());
+            }
+        }
+    }
+    let low = credit.to_lowercase();
+    for k in [" feat. ", " feat ", " ft. ", " featuring "] {
+        if let Some(at) = low.find(k) {
+            return (
+                credit[..at].trim().to_string(),
+                credit[at + k.len()..].trim().to_string(),
+            );
+        }
+    }
+    (credit.to_string(), String::new())
+}
+
+/// "A", "A & B", "A, B & C".
+fn join_names(n: &[&str]) -> String {
+    match n {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [head @ .., last] => format!("{} & {last}", head.join(", ")),
+    }
+}
+
+/// The title with its guests, "Title (feat. B)", unless it already names one.
+pub fn with_guests(title: &str, guests: &str) -> String {
+    let low = title.to_lowercase();
+    let named = ["feat.", "feat ", "ft.", "featuring", "(with ", "[with "]
+        .iter()
+        .any(|k| low.contains(k));
+    if guests.is_empty() || named {
+        title.to_string()
+    } else {
+        format!("{title} (feat. {guests})")
+    }
+}
+
 impl Scrobbler {
     pub fn new(path: impl Into<PathBuf>, client: impl Into<String>) -> Self {
         Scrobbler {
@@ -192,6 +266,77 @@ impl Scrobbler {
 
 #[cfg(test)]
 mod tests {
+
+    /// Main artist from the owner's library (11-30): guests move to the title, band names stay.
+    #[test]
+    fn the_main_artist_comes_from_the_tags_not_from_splitting() {
+        let none: [String; 0] = [];
+        let m = |c: &str, aa: &str| main_artist(&none, c, aa);
+        let pair = |a: &str, g: &str| (a.to_string(), g.to_string());
+        assert_eq!(
+            m("Ezra Collective, Olivia Dean", "Ezra Collective"),
+            pair("Ezra Collective", "Olivia Dean")
+        );
+        assert_eq!(
+            m("Eminem feat. Royce da 5′9″", "Eminem"),
+            pair("Eminem", "Royce da 5′9″")
+        );
+        assert_eq!(
+            m("Alicia Keys featuring Lellow", ""),
+            pair("Alicia Keys", "Lellow")
+        );
+        assert_eq!(
+            m("Chase & Status feat. Tom Grennan", ""),
+            pair("Chase & Status", "Tom Grennan")
+        );
+        for band in [
+            "AC/DC",
+            "Earth, Wind & Fire",
+            "Bob Marley & The Wailers",
+            "Black Country, New Road",
+        ] {
+            assert_eq!(m(band, band), pair(band, ""), "{band}");
+            assert_eq!(m(band, ""), pair(band, ""), "{band}");
+        }
+        // Not the album artist's credit: left whole.
+        assert_eq!(
+            m(
+                "Fred again.. & Daft Punk",
+                "Fred again.. & Thomas Bangalter"
+            ),
+            pair("Fred again.. & Daft Punk", "")
+        );
+        assert_eq!(m("A, B", "Various Artists"), pair("A, B", ""));
+        // A prefix that is not a whole name: "Earth" is not the album artist of "Earthling".
+        assert_eq!(m("Earthling, X", "Earth"), pair("Earthling, X", ""));
+        let v = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            main_artist(
+                &v(&["Amy Winehouse", "Ade Omotayo", "Zalon Thompson"]),
+                "Zalon Thompson",
+                ""
+            ),
+            pair("Amy Winehouse", "Ade Omotayo & Zalon Thompson")
+        );
+        assert_eq!(
+            main_artist(&v(&["Little Simz"]), "Little Simz", ""),
+            pair("Little Simz", "")
+        );
+    }
+
+    #[test]
+    fn guests_join_the_title_once() {
+        assert_eq!(
+            with_guests("Bad Meets Evil", "Royce da 5′9″"),
+            "Bad Meets Evil (feat. Royce da 5′9″)"
+        );
+        assert_eq!(
+            with_guests("No One's Watching Me (feat. Olivia Dean)", "Olivia Dean"),
+            "No One's Watching Me (feat. Olivia Dean)"
+        );
+        assert_eq!(with_guests("Woman", ""), "Woman");
+    }
+
     use super::*;
 
     fn t(len: u32) -> Track {

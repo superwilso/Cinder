@@ -18,6 +18,8 @@ pub const ACT_NEXT: i32 = 2;
 pub const ACT_PREV: i32 = 3;
 pub const ACT_VOLUP: i32 = 6;
 pub const ACT_VOLDOWN: i32 = 7;
+/// Play `pending` from `pending_start` (`cinder_pending_play_*`).
+pub const ACT_PLAY_INDEX: i32 = 8;
 
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
@@ -58,6 +60,11 @@ pub struct Ui {
     /// Momentum after a drag, px/s; [`Ui::tick`] spends it.
     fling_v: f32,
     last_tick: Option<std::time::Instant>,
+    /// The snapshot last drawn: what a tap acts on.
+    snap: std::sync::Arc<Snapshot>,
+    /// What a tap asked the shell to play, as file paths, and where to start.
+    pub pending: Vec<String>,
+    pub pending_start: usize,
     /// The cover placeholder for (song, size), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
     cover: Option<(String, Size, cinder_ui::art::Image)>,
@@ -73,7 +80,7 @@ impl Ui {
             theme: Theme::day(),
             drawn: u64::MAX,
             dirty: true,
-            size: Size::Big,
+            size: Size::default(),
             tools: Tool::DEFAULT.to_vec(),
             sheet: None,
             screen: Screen::NowPlaying,
@@ -81,15 +88,19 @@ impl Ui {
             order: lib5::Order::default(),
             fling_v: 0.0,
             last_tick: None,
+            snap: Default::default(),
+            pending: Vec::new(),
+            pending_start: 0,
             cover: None,
         }
     }
 
-    pub fn draw(&mut self, s: &Snapshot) {
+    pub fn draw(&mut self, s: &std::sync::Arc<Snapshot>) {
+        self.snap = s.clone();
         let edge = np5::cover_edge(self.size);
-        if !matches!(&self.cover, Some((k, z, _)) if *k == s.title && *z == self.size) {
-            let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.title, 1.0);
-            self.cover = Some((s.title.clone(), self.size, img));
+        if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == self.size) {
+            let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0);
+            self.cover = Some((s.art.clone(), self.size, img));
         }
         let mut np = now_playing(s);
         np.art_full = self.cover.as_ref().map(|c| &c.2);
@@ -113,8 +124,9 @@ impl Ui {
                 .scroll_px
                 .clamp(0, lib5::max_scroll(self.size, rows.len()));
             let now = lib5::Playing {
+                id: s.now_id,
                 title: &s.title,
-                art: &s.title,
+                art: &s.art,
                 playing: s.playing,
             };
             lib5::render(c, t, f, &s.library, rows, &self.lib, self.size, &now);
@@ -127,6 +139,85 @@ impl Ui {
             Some(Sheet::Views) => sheet5::song_actions(c, t, f, "", &views()),
             None => {}
         }
+    }
+
+    /// Hand the shell these songs (object ids) to play from `start`: v0.4's rule of at most 512,
+    /// the window around the chosen song. Songs without a file are left out. The shell drops the
+    /// ones PlayerService cannot decode (`cinder_uri_undecodable`).
+    fn play(&mut self, ids: &[i64], start: usize) -> i32 {
+        const MAX: usize = 512;
+        let lo = if ids.len() <= MAX {
+            0
+        } else {
+            start.saturating_sub(MAX / 4).min(ids.len() - MAX)
+        };
+        let files = &self.snap.files;
+        let mut out = Vec::new();
+        let mut at = 0;
+        for (k, id) in ids.iter().enumerate().skip(lo).take(MAX) {
+            if let Some(p) = files.path.get(id) {
+                if k == start {
+                    at = out.len();
+                }
+                out.push(p.clone());
+            }
+        }
+        if out.is_empty() {
+            return ACT_NONE;
+        }
+        self.pending = out;
+        self.pending_start = at;
+        ACT_PLAY_INDEX
+    }
+
+    /// The songs a row stands for, in play order, and the one to start at.
+    fn row_songs(&self, k: usize) -> (Vec<i64>, usize) {
+        let lib = &self.snap.library;
+        let rows = &self.order.rows;
+        match self.lib.view {
+            View::Songs => (rows.iter().map(|&i| lib.songs[i].object_id).collect(), k),
+            View::Albums => {
+                let a = lib.albums_flat()[rows[k]];
+                (a.track_list.iter().map(|t| t.object_id).collect(), 0)
+            }
+            View::Artists => {
+                let name = &lib.artists[rows[k]].name;
+                let ids = cinder_ui::library::song_order(lib, 5)
+                    .into_iter()
+                    .filter(|&i| lib.songs[i].artist == *name)
+                    .map(|i| lib.songs[i].object_id)
+                    .collect();
+                (ids, 0)
+            }
+        }
+    }
+
+    /// Everything the list shows, shuffled.
+    fn shuffled(&self) -> Vec<i64> {
+        let lib = &self.snap.library;
+        let rows = &self.order.rows;
+        let mut ids: Vec<i64> = match self.lib.view {
+            View::Songs => rows.iter().map(|&i| lib.songs[i].object_id).collect(),
+            View::Albums => {
+                let flat = lib.albums_flat();
+                rows.iter()
+                    .flat_map(|&i| flat[i].track_list.iter().map(|t| t.object_id))
+                    .collect()
+            }
+            View::Artists => lib.songs.iter().map(|r| r.object_id).collect(),
+        };
+        // Fisher-Yates on a xorshift seeded from the clock: no crate for one shuffle.
+        let mut x = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64)
+            | 1;
+        for i in (1..ids.len()).rev() {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            ids.swap(i, (x % (i as u64 + 1)) as usize);
+        }
+        ids
     }
 
     /// A vertical drag: the Library's list follows the finger.
@@ -213,8 +304,15 @@ impl Ui {
                     ACT_NONE
                 }
                 Some(LibHit::PlayPause) => ACT_PLAYPAUSE,
-                // ponytail: Shuffle and a row tap play through the shell's pending-play list
-                // (next slice); search needs the keyboard (P5).
+                Some(LibHit::Row(k)) => {
+                    let (ids, start) = self.row_songs(k);
+                    self.play(&ids, start)
+                }
+                Some(LibHit::Shuffle) => {
+                    let ids = self.shuffled();
+                    self.play(&ids, 0)
+                }
+                // ponytail: search needs the keyboard (P5).
                 _ => ACT_NONE,
             };
         }
@@ -323,7 +421,7 @@ const LIST: [&str; 6] = [
 fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     NowPlaying {
         title: &s.title,
-        artist: "",
+        artist: &s.artist,
         badge: "",
         clock: "",
         battery: s.battery,
@@ -346,9 +444,16 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
 mod tests {
     use super::*;
 
+    /// The tests' taps are at Big's coordinates.
+    fn test_ui() -> Ui {
+        let mut u = Ui::new(None);
+        u.size = Size::Big;
+        u
+    }
+
     #[test]
     fn the_transport_answers_and_the_title_opens_this_songs_actions() {
-        let mut u = Ui::new(None);
+        let mut u = test_ui();
         let l = np5::layout(Size::Big, false, 4);
         let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
         assert_eq!(u.tap(x, y), ACT_PLAYPAUSE);
@@ -367,12 +472,12 @@ mod tests {
         // Enough songs to scroll: the sample's, eight times over.
         lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
         lib.prepare_order();
-        let s = Snapshot {
+        let s = std::sync::Arc::new(Snapshot {
             library: std::sync::Arc::new(lib),
             title: "Atlas Hands".into(),
             ..Snapshot::default()
-        };
-        let mut u = Ui::new(None);
+        });
+        let mut u = test_ui();
         assert_eq!(u.tap(60, 780), ACT_NONE, "Library is the first tool");
         assert_eq!(u.screen, Screen::Library);
         u.draw(&s);
@@ -404,9 +509,69 @@ mod tests {
         assert_eq!(u.screen, Screen::NowPlaying);
     }
 
+    /// A song row plays the list from that song, an album row its album, Shuffle all of it; the
+    /// shell gets file paths. Over 512 songs it gets the window around the tapped one.
+    #[test]
+    fn a_row_or_shuffle_hands_the_shell_files_to_play() {
+        let mut lib = cinder_ui::Library::sample();
+        lib.prepare_order();
+        let files = crate::backend::Files {
+            path: lib
+                .songs
+                .iter()
+                .map(|r| (r.object_id, format!("/m/{}.flac", r.object_id)))
+                .collect(),
+            ..Default::default()
+        };
+        let s = std::sync::Arc::new(Snapshot {
+            library: std::sync::Arc::new(lib),
+            files: std::sync::Arc::new(files),
+            ..Snapshot::default()
+        });
+        let mut u = test_ui();
+        u.screen = Screen::Library;
+        u.draw(&s);
+        let row = |k: i32| 180 + 78 * k + 30;
+        assert_eq!(u.tap(240, row(2)), ACT_PLAY_INDEX);
+        let want: Vec<String> = u
+            .order
+            .rows
+            .iter()
+            .map(|&i| format!("/m/{}.flac", s.library.songs[i].object_id))
+            .collect();
+        assert_eq!((u.pending.clone(), u.pending_start), (want.clone(), 2));
+        assert_eq!(u.tap(60, 140), ACT_PLAY_INDEX, "Shuffle");
+        let mut got = u.pending.clone();
+        got.sort();
+        let mut all = want;
+        all.sort();
+        assert_eq!(got, all, "every song, once");
+        u.lib.set_view(View::Albums);
+        u.draw(&s);
+        assert_eq!(u.tap(240, row(0)), ACT_PLAY_INDEX);
+        let a = s.library.albums_flat()[u.order.rows[0]];
+        assert_eq!(u.pending.len(), a.track_list.len());
+        assert_eq!(u.pending_start, 0);
+        // 600 songs, the 550th tapped: 512 of them, starting 128 before it.
+        let ids: Vec<i64> = (0..600).collect();
+        let mut big = s.files.path.clone();
+        big.extend(ids.iter().map(|&i| (i, format!("/b/{i}"))));
+        u.snap = std::sync::Arc::new(Snapshot {
+            files: std::sync::Arc::new(crate::backend::Files {
+                path: big,
+                ..Default::default()
+            }),
+            ..(*s).clone()
+        });
+        assert_eq!(u.play(&ids, 550), ACT_PLAY_INDEX);
+        assert_eq!(u.pending.len(), 512);
+        assert_eq!(u.pending[u.pending_start], "/b/550");
+        assert_eq!(u.pending[0], "/b/88");
+    }
+
     #[test]
     fn places_opens_from_the_bar_and_back_closes_it() {
-        let mut u = Ui::new(None);
+        let mut u = test_ui();
         assert_eq!(u.tap(420, 780), ACT_NONE);
         assert_eq!(u.sheet, Some(Sheet::Places));
         assert_eq!(u.input(BTN_BACK), ACT_NONE);

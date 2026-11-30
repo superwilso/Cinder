@@ -2,6 +2,7 @@
 //! an immutable snapshot. Nothing here draws, and the UI never waits for it. A shell call only
 //! sends a command (`send`), and reading state (`snapshot`) is a pointer clone.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -27,11 +28,40 @@ pub enum Cmd {
     },
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
     LibLoading,
-    /// It finished: the new library, or the code it failed with.
-    Library(Result<Arc<cinder_ui::Library>, i32>),
+    /// It finished: the new library and its files, or the code it failed with.
+    Library(Result<(Arc<cinder_ui::Library>, Arc<Files>), i32>),
     /// Tests only: a slow command, standing in for a library reload or a file write.
     #[cfg(test)]
     Sleep(u64),
+}
+
+/// Where each song is on the drive, built with the library: what a tap hands the shell to play,
+/// and how the playing file is found in the library.
+#[derive(Default)]
+pub struct Files {
+    /// object id -> file path.
+    pub path: HashMap<i64, String>,
+    /// file path -> object id.
+    pub id: HashMap<String, i64>,
+    /// Files PlayerService cannot decode (FLAC wider than 24 bits); the shell leaves them out.
+    pub undecodable: HashSet<String>,
+}
+
+impl Files {
+    pub fn read(db: &cinder_db::Db) -> Files {
+        let tracks = db.tracks(cinder_db::Sort::Artist).unwrap_or_default();
+        Files {
+            id: tracks
+                .iter()
+                .map(|t| (t.filename.clone(), t.object_id))
+                .collect(),
+            path: tracks
+                .into_iter()
+                .map(|t| (t.object_id, t.filename))
+                .collect(),
+            undecodable: db.undecodable_paths().into_iter().collect(),
+        }
+    }
 }
 
 /// Everything the UI may read, as of one moment. Cheap to share: the UI holds an `Arc`.
@@ -40,11 +70,39 @@ pub struct Snapshot {
     /// Bumped on every publish, so the UI repaints only when something changed.
     pub version: u64,
     pub title: String,
+    pub artist: String,
+    /// The playing song's cover key, as its library row draws it.
+    pub art: String,
+    /// The playing file, and its object id when the library has it.
+    pub uri: String,
+    pub now_id: Option<i64>,
     pub progress: f32,
     pub playing: bool,
     pub battery: u8,
     pub library: Arc<cinder_ui::Library>,
+    pub files: Arc<Files>,
     pub lib: LoadState,
+}
+
+/// The playing file's title and artist from the library, or its file name when it has none.
+fn name_playing(s: &mut Snapshot) {
+    s.now_id = s.files.id.get(&s.uri).copied();
+    match s
+        .library
+        .songs
+        .iter()
+        .find(|r| s.now_id == Some(r.object_id))
+    {
+        Some(r) => (s.title, s.artist, s.art) = (r.title.clone(), r.artist.clone(), r.art.clone()),
+        None => {
+            let name = s.uri.rsplit('/').next().unwrap_or(&s.uri);
+            s.title = name
+                .rsplit_once('.')
+                .map_or(name, |(stem, _)| stem)
+                .to_string();
+            s.artist.clear();
+        }
+    }
 }
 
 pub struct Backend {
@@ -99,21 +157,21 @@ fn apply(s: &mut Snapshot, c: Cmd) {
             playing,
             battery,
         } => {
-            // ponytail: title from the file name until the library moves into the backend (P2).
-            let name = uri.rsplit('/').next().unwrap_or(&uri);
-            s.title = name
-                .rsplit_once('.')
-                .map_or(name, |(stem, _)| stem)
-                .to_string();
+            if uri != s.uri {
+                s.uri = uri;
+                name_playing(s);
+            }
             s.progress = progress;
             s.playing = playing;
             s.battery = battery;
         }
         Cmd::LibLoading => s.lib = LoadState::Loading,
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
-        Cmd::Library(Ok(lib)) => {
+        Cmd::Library(Ok((lib, files))) => {
             s.library = lib;
+            s.files = files;
             s.lib = LoadState::Ready;
+            name_playing(s);
         }
         Cmd::Library(Err(rc)) => s.lib = LoadState::Failed(rc),
         #[cfg(test)]

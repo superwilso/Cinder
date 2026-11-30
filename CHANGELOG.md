@@ -22,6 +22,16 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   full width under the status bar, where the Cinder style puts it, instead of the inset one. The
   codec line moves to the status bar, which already shows it. Off by default.
 
+### Changed
+
+- **Scrobbles name the main artist, and guests go in the title.** A song credited "Ezra Collective,
+  Olivia Dean" or "Eminem feat. Royce da 5′9″" was logged under that whole credit, which Last.fm
+  treats as an artist of its own. The log now takes the main artist from the file's own tags: the
+  first of several ARTIST values (or Picard's ARTISTS), the album artist when the credit starts with
+  it, or the name before "feat.". The guests join the title as "(feat. …)" unless it already names
+  them. Band names such as AC/DC or Earth, Wind & Fire are never split. Every uploader of
+  `.scrobbler.log` (the player's own, Flint, others) gets the same names.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

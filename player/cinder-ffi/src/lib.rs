@@ -3727,12 +3727,13 @@ fn zappin_release_hold(r: &mut Render) {
             let length_s = (t.duration_raw.unwrap_or(0).max(0) / 1000) as u32;
             r.listen.restart_track(&t.filename, length_s);
             if let Some(scrob) = r.scrob.as_mut() {
+                let (artist, title) =
+                    lyrics::scrobble_names(&t.filename, &t.artist, &t.album_artist, &r.np.title);
                 scrob.restart_track(
                     scrobble::Track {
-                        artist: lyrics::first_of_several_artists(&t.filename)
-                            .unwrap_or_else(|| t.artist.clone()),
+                        artist,
                         album: t.album.clone(),
-                        title: r.np.title.clone(),
+                        title,
                         track_no: t.track_no.max(0) as u32,
                         length_s,
                     },
@@ -3815,11 +3816,16 @@ fn zappin_confirm_handoff(r: &mut Render, uri: &str, progress: f32, playing: boo
     }
 
     let length_s = (duration_ms as u64 / 1_000) as u32;
+    let (artist, title) = lyrics::scrobble_names(
+        &track.filename,
+        &track.artist,
+        &track.album_artist,
+        &r.np.title,
+    );
     let meta = scrobble::Track {
-        artist: lyrics::first_of_several_artists(&track.filename)
-            .unwrap_or_else(|| track.artist.clone()),
+        artist,
         album: track.album.clone(),
-        title: r.np.title.clone(),
+        title,
         track_no: track.track_no.max(0) as u32,
         length_s,
     };
@@ -10205,14 +10211,19 @@ fn cue_title(r: &mut Render) {
         .entries
         .get(i + 1)
         .map_or(r.cur_duration_ms, |n| n.start_ms);
+    // A CUE track's performer: no file tags of its own, so only the credit's own "feat." splits.
+    let (artist, title) = {
+        let (a, guests) = scrobble::main_artist(&[], &r.np.artist, "");
+        (a, scrobble::with_guests(&e.title, &guests))
+    };
     let meta = scrobble::Track {
-        artist: r.np.artist.clone(),
+        artist,
         album: r
             .last_track
             .as_ref()
             .map(|t| t.album.clone())
             .unwrap_or_default(),
-        title: e.title.clone(),
+        title,
         track_no: i as u32 + 1,
         length_s: ((end - e.start_ms).max(0) / 1000) as u32,
     };
@@ -10759,10 +10770,12 @@ pub extern "C" fn cinder_set_now_playing_uri(
             // predicate passes; that API repeats the FFI-side contract before starting clocks.
             if !r.zappin_active {
                 let length_s = (t.duration_raw.unwrap_or(0).max(0) / 1000) as u32;
+                let (artist, title) =
+                    lyrics::scrobble_names(&t.filename, &t.artist, &t.album_artist, &r.np.title);
                 let meta = scrobble::Track {
-                    artist: t.artist.clone(),
+                    artist,
                     album: t.album.clone(),
-                    title: r.np.title.clone(),
+                    title,
                     track_no: t.track_no.max(0) as u32,
                     length_s,
                 };

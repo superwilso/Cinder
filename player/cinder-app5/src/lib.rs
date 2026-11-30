@@ -145,7 +145,10 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 let mut lib = cinder_core::library::build_library_with(&db, None, true);
                 // The collation ranks every Library order reads (v0.4's `set_library` does the same).
                 lib.prepare_order();
-                Ok(std::sync::Arc::new(lib))
+                Ok((
+                    std::sync::Arc::new(lib),
+                    std::sync::Arc::new(backend::Files::read(&db)),
+                ))
             }
         },
     };
@@ -164,6 +167,57 @@ pub unsafe extern "C" fn cinder_db_content_signature(path: *const c_char) -> u64
         return 0;
     }
     cinder_db::content_signature(&cstr(path)).unwrap_or(0)
+}
+
+/// What the last tap asked to play (`CINDER_ACT_PLAY_INDEX`): how many files.
+#[no_mangle]
+pub extern "C" fn cinder_pending_play_count() -> libc::c_int {
+    ui().lock()
+        .unwrap()
+        .as_ref()
+        .map_or(0, |u| u.pending.len() as libc::c_int)
+}
+
+/// Copy file `i` of the pending list into `buf`; returns its full length (snprintf rules: a
+/// result >= `cap` was cut and must not be used), or -1.
+///
+/// # Safety
+/// `buf` is NULL or valid for `cap` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_pending_play_uri(
+    i: libc::c_int,
+    buf: *mut c_char,
+    cap: libc::c_int,
+) -> libc::c_int {
+    if buf.is_null() || cap <= 0 {
+        return -1;
+    }
+    let g = ui().lock().unwrap();
+    let Some(p) = g.as_ref().and_then(|u| u.pending.get(i as usize)) else {
+        return -1;
+    };
+    let n = p.len().min(cap as usize - 1);
+    std::ptr::copy_nonoverlapping(p.as_ptr(), buf.cast(), n);
+    *buf.add(n) = 0;
+    p.len() as libc::c_int
+}
+
+/// Where in the pending list to start: the song tapped.
+#[no_mangle]
+pub extern "C" fn cinder_pending_play_start() -> libc::c_int {
+    ui().lock()
+        .unwrap()
+        .as_ref()
+        .map_or(0, |u| u.pending_start as libc::c_int)
+}
+
+/// 1 if PlayerService cannot decode this file (a FLAC wider than 24 bits), else 0.
+///
+/// # Safety
+/// `uri` is NULL or a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_uri_undecodable(uri: *const c_char) -> libc::c_int {
+    backend().snapshot().files.undecodable.contains(&cstr(uri)) as libc::c_int
 }
 
 /// A vertical drag in progress, px (positive shows later rows).
@@ -219,10 +273,14 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    /// The backend is one per process: tests that send it the playing file take turns.
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// The plan's stall test: while the backend is busy for 500 ms, the UI keeps drawing (no frame
     /// over 20 ms) and a shell call returns at once (under 1 ms).
     #[test]
     fn a_busy_backend_never_stalls_a_frame_or_a_call() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("CINDER_FFI_HEADLESS", "1");
         assert_eq!(cinder_render_init(), 0);
         backend().send(Cmd::Sleep(500));
@@ -281,6 +339,7 @@ mod tests {
     /// library reaches the snapshot as one piece. A failed reopen keeps what is already shown.
     #[test]
     fn opening_the_store_publishes_the_library_and_answers_the_shells_codes() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let good = store(
             "good",
             r#"
@@ -310,6 +369,17 @@ mod tests {
         let s = wait_for(|s| s.lib == backend::LoadState::Ready);
         assert_eq!(s.library.songs.len(), 2);
         assert_eq!(s.library.album_count(), 1);
+        assert_eq!(
+            s.files.path.get(&2).map(String::as_str),
+            Some("/music/box.flac")
+        );
+        // The playing file is named from the library, not its file name.
+        unsafe { cinder_set_now_playing_uri(c"/music/box.flac".as_ptr(), 0.5, 1, 80) };
+        let s = wait_for(|s| s.title == "Box of Stones");
+        assert_eq!(
+            (s.now_id, s.artist.as_str()),
+            (Some(2), "Benjamin Francis Leftwich")
+        );
 
         assert_eq!(
             unsafe { cinder_db_open(c"/nonexistent/MTPDB.dat".as_ptr()) },

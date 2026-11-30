@@ -328,6 +328,8 @@ pub fn hit(
 
 /// What the return bar shows: the song playing now.
 pub struct Playing<'a> {
+    /// The playing song's object id, when the library has it: its row is marked.
+    pub id: Option<i64>,
     pub title: &'a str,
     pub art: &'a str,
     pub playing: bool,
@@ -391,7 +393,7 @@ pub fn render(
             match st.view {
                 View::Songs => {
                     let s = &lib.songs[i];
-                    let on = !now.title.is_empty() && s.title == now.title;
+                    let on = now.id == Some(s.object_id);
                     (&s.title, s.artist.clone(), &s.dur, s.album_id, &s.art, on)
                 }
                 View::Albums => {
