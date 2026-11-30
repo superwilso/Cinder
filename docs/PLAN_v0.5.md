@@ -202,7 +202,7 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 | P2 Now Playing | Big and Huge sizes. A labelled toolbar you choose (default: Library, Up Next, Bluetooth, Places). Tap the title for this song's actions. The Places sheet and the return bar. First run on a player. |
 | P3 Library, Up Next, Song info | A header with the view picker, one Shuffle / Sort / Filter bar, grid and list, search, Up Next. A Song info page for any song, opened from a row's actions or from the title. |
 | P4 Settings | Six groups and the Size sheet, with every settings page reviewed. |
-| P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost. |
+| P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost: the [feature map](#feature-map-every-v04-feature-and-its-v05-home) is the list. |
 | P6 Open themes | Layout and asset files, the cinder-themes checker for v2, Flint's theme editor. |
 | P7 Switch-over | Settings carried over, the installer, v0.5.0 release candidates, v0.4 retired. |
 
@@ -212,6 +212,121 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 3. Draw the v0.5 board.
 4. Build it in `cinder-app5`, starting from the v0.4 module.
 5. Compare `cinder-host --v5` previews with the board, then with a screenshot from the player.
+
+## Feature map: every v0.4 feature and its v0.5 home
+This is the list P3–P5 tick off, so nothing from v0.4 is lost. It covers all 58 v0.4 screens
+(`cinder-ui/src/nav.rs` `Screen`), every Settings, Display, Sound, Advanced, Bluetooth and Wi-Fi
+row, the gestures and the opt-ins.
+
+How to read the Decision column:
+- **keep**: same feature, new look.
+- **merge**: folded into the named place.
+- **Advanced**: moved under Advanced.
+- **cut**: removed for the stated reason.
+
+Cuts and merges are proposals until the owner agrees on the canvas ("Feature map" board). An
+opt-in stays an opt-in: "if on" means the place shows only when its install option or switch is on.
+
+### Getting around
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Menu screen (12 rows) | Places sheet: 6 tiles + a list | P2 | merge: every Menu row is a tile or a list row |
+| Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | P4 | keep; "Menu" becomes "Places" |
+| Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
+| Status bar (clock, format badge, battery, busy ring) | Status bar | P2 | keep |
+| Tap the clock: Now Playing | same | P2 | keep |
+| Swipe in from the left edge: back | same | P2 | keep |
+| Swipe up: Shelf (pins, "this place") | Shelf | P5 | keep |
+| Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, still opt-in |
+| One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | P2 | keep |
+| Lock screen (a real keylock) | Lock | P5 | keep |
+| First-run onboarding | Onboarding | P5 | keep |
+| Help & controls | Places list ▸ Help | P5 | keep |
+| USB storage mode (modal) | same | P5 | keep |
+| Keyboard (search, rename, Wi-Fi password) | same | P5 | keep |
+| Volume HUD (Full, Minimal) | same; style under Look | P5 | keep |
+| Side keys, Power, Hold | shell, unchanged | P2 | keep |
+
+### Now Playing
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Transport, drag-to-seek, shuffle, repeat, like | Now Playing | P2 | keep |
+| Pager: cover, spectrum, level | swipe on the cover | P5 | keep |
+| Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | P2 | merge |
+| Track number "3 / 12" (opt-in) | Look ▸ Now Playing | P4 | keep |
+| Cover tint (opt-in) | Look ▸ Now Playing | P4 | keep |
+| Lyrics on Now Playing (opt-in) | Look ▸ Now Playing; also in the song sheet | P4 | keep |
+| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Now Playing ▸ Cover: full width or inset (default: full width at Big, inset at Huge) | P4 | merge: two switches become one choice |
+| Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
+| Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
+| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Style | P5 | keep |
+| Winamp skins, cassette tapes | Look ▸ Style ▸ the chip again | P5 | keep |
+| Visualiser (8 styles, cover veil, analyser settings) | Look ▸ Visualiser | P5 | keep |
+| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | P2 | keep (new) |
+
+### Library
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Tabs: Songs, Albums, Artists, Playlists | View picker in the header | P3 | keep |
+| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | P3 | merge; the Folders tab switch is cut: the picker has room |
+| Library styles (list, grid) | list and grid per view | P3 | keep |
+| Sort per tab | Sort sheet (per view, remembered) | P3 | keep |
+| Genre filter screen | Filter sheet ▸ Genre | P3 | merge |
+| Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | P3 | merge |
+| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | P3 | keep |
+| A–Z jump rail | lists that sort by name | P3 | keep |
+| Swipe a row to queue | same | P3 | keep |
+| Album page, artist page (albums, every song, photo) | same | P3 | keep |
+| Search (opt-in) | Search in the Library header | P3 | keep, still opt-in |
+| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | P3 | keep |
+| Track information | Song info page, for any song | P3 | merge (new page) |
+| Rating, liked, delete (opt-in) | Song info page | P3 | keep |
+| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | P4 | keep |
+| SensMe (opt-in) | Places list, if on | P5 | keep |
+| Audiobooks (opt-in) | Places list, if on | P5 | keep |
+| Preview (opt-in) | Places list, if on | P5 | keep |
+
+### Up Next
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Up Next: drag, remove, clear, mix, save as playlist, time left, previously played | Up Next | P3 | keep |
+
+### Sound
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Sound: DSEE, Vinyl, VPT, DC Phase, normaliser, balance and mono, presets, EQ | Places ▸ Sound | P5 | keep |
+| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | P5 | keep |
+| EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | P5 | keep |
+| Noise cancelling (Sony NC earphones only) | under Sound, when they are in | P5 | keep |
+| Soundscapes | Places list | P5 | keep |
+
+### Bluetooth, radio, Wi-Fi
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | P5 | keep |
+| Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | P5 | keep |
+| Bluetooth debug log | Advanced | P5 | Advanced |
+| BT Receiver | Bluetooth ▸ Receiver | P5 | keep |
+| FM radio (scan, presets, record if installed) | Places list | P5 | keep |
+| USB-DAC (low latency, to Bluetooth) | Places list | P5 | keep |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi | P5 | keep |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | P5 | keep |
+| Settings ▸ Wi-Fi row | none | P4 | cut: the Places tile is one tap closer |
+
+### Settings (six groups and the Size sheet)
+| v0.4 | v0.5 home | Phase | Decision |
+|---|---|---|---|
+| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | P4 | merge: one choice sets text, rows, bar and icons |
+| Display: palette, accent, night (auto, from, until), volume HUD | Look | P4 | keep |
+| Brightness | Look, and the quick panel | P4 | keep |
+| Sleep timer row | song sheet and quick panel | P4 | cut: both are closer than Settings |
+| Playback: shuffle default, volume limit, line out, native DSD | Playback | P4 | keep |
+| Pull-down panel switch, Hold buttons | Buttons and gestures | P4 | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power and device | P4 | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power and device | P4 | keep |
+| Restart, power off | System | P4 | keep |
+| Language, boot to stock, reset | System | P4 | keep |
+| Firmware and Model rows | System ▸ About | P4 | merge: one row |
 
 ## Checks
 - **Moving code:**
