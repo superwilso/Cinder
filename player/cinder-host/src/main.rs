@@ -4645,6 +4645,35 @@ fn v5_previews() {
                 c
             };
             save_png(&base(), &format!("v5/{id}-{name}"));
+            // The Library (P3): each view, the first song playing.
+            {
+                use cinder_ui::lib5::{self, Order, State, View};
+                let mut lib = cinder_ui::model::Library::sample();
+                lib.prepare_order();
+                for v in View::ALL {
+                    let mut st = State::default();
+                    st.set_view(v);
+                    let rows = Order::default().update(&lib, &st).to_vec();
+                    let now = lib5::Playing {
+                        title: &lib.songs[rows[0].min(lib.songs.len() - 1)].title,
+                        art: "kind",
+                        playing: true,
+                    };
+                    let mut c = Canvas::new();
+                    c.fill(t.bg);
+                    cinder_ui::scale::set_big_bar(bar);
+                    cinder_ui::chrome::status_bar(
+                        &mut c, &t, &f, np.clock, np.badge, np.battery, None,
+                    );
+                    cinder_ui::scale::set_big_bar(false);
+                    lib5::render(&mut c, &t, &f, &lib, &rows, &st, size, &now);
+                    let tag = if bar { "huge" } else { "big" };
+                    save_png(
+                        &c,
+                        &format!("v5/{id}-lib-{}-{tag}", format!("{v:?}").to_lowercase()),
+                    );
+                }
+            }
             if size == np5::Size::Big {
                 use cinder_ui::kit::Row;
                 use cinder_ui::sheet5;

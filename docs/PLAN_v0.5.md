@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-**State (2026-11-25): P0 and P1 done.**
+**State (2026-11-30): P0 and P1 done; P2 offline done; P3 under way.**
 - P0: `cinder-core`, `cinder-app5` with the stall test, `CINDER_APP=5` builds.
 - P1: `cinder-ui/src/look.rs` reads a theme folder's `theme.conf` (tokens and component variants)
   and draws it through `Style::Data`. `cinder-ui/themes/` ships Cinder plus three examples, and a
@@ -14,7 +14,13 @@
 
 - P3 (started): the library builder, stats and books moved to `cinder-core`. The app's
   `cinder_db_open` builds the library on the shell's own worker thread and hands it to the backend
-  as one shared value; the status-bar ring turns while it builds. Next: the Library screen.
+  as one shared value; the status-bar ring turns while it builds.
+  The Library screen (`cinder-ui/src/lib5.rs`, 2026-11-30) is drawn from the Library boards at Big
+  and Huge: the view's name opens a picker (Songs, Albums, Artists), one bar of Shuffle, Sort and
+  Filter (All or Hi-Res), the list with drag and fling, and the return bar. It opens from the
+  toolbar and from Places; Back and the return bar go back to Now Playing. The orders are v0.4's,
+  with fewer sorts. Next: a row or Shuffle starts playback through the shell's pending-play list,
+  then Up Next with the queue, then Song info.
 
 ## What v0.5 is
 v0.5.0 is a separate Cinder app, built alongside v0.4 in this repo. It replaces v0.4 when it is

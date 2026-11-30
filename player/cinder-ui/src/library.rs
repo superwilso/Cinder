@@ -1797,7 +1797,7 @@ pub(crate) fn n_tracks(n: u32) -> String {
 }
 
 /// "1 album" / "3 albums", in the UI's language.
-fn n_albums(n: u32) -> String {
+pub(crate) fn n_albums(n: u32) -> String {
     if n == 1 {
         crate::ui_format!("{} album", n)
     } else {

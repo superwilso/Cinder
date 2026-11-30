@@ -4,6 +4,7 @@
 use crate::backend::{LoadState, Snapshot};
 use cinder_core::display::Sink;
 use cinder_ui::kit::Row;
+use cinder_ui::lib5::{self, LibHit, View};
 use cinder_ui::now_playing::{Hit, NowPlaying};
 use cinder_ui::np5::{self, Size, Tool};
 use cinder_ui::sheet5::{self, SheetHit, Tile};
@@ -30,6 +31,14 @@ const BTN_PREV: i32 = 14;
 pub enum Sheet {
     Actions,
     Places,
+    /// The Library's view picker (its header).
+    Views,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Screen {
+    NowPlaying,
+    Library,
 }
 
 pub struct Ui {
@@ -43,6 +52,12 @@ pub struct Ui {
     pub size: Size,
     pub tools: Vec<Tool>,
     pub sheet: Option<Sheet>,
+    pub screen: Screen,
+    pub lib: lib5::State,
+    order: lib5::Order,
+    /// Momentum after a drag, px/s; [`Ui::tick`] spends it.
+    fling_v: f32,
+    last_tick: Option<std::time::Instant>,
     /// The cover placeholder for (song, size), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
     cover: Option<(String, Size, cinder_ui::art::Image)>,
@@ -61,6 +76,11 @@ impl Ui {
             size: Size::Big,
             tools: Tool::DEFAULT.to_vec(),
             sheet: None,
+            screen: Screen::NowPlaying,
+            lib: lib5::State::default(),
+            order: lib5::Order::default(),
+            fling_v: 0.0,
+            last_tick: None,
             cover: None,
         }
     }
@@ -86,12 +106,70 @@ impl Ui {
         });
         cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
         cinder_ui::scale::set_big_bar(false);
-        np5::render(c, t, f, &np, self.size, &self.tools);
+        if self.screen == Screen::Library {
+            let rows = self.order.update(&s.library, &self.lib);
+            self.lib.scroll_px = self
+                .lib
+                .scroll_px
+                .clamp(0, lib5::max_scroll(self.size, rows.len()));
+            let now = lib5::Playing {
+                title: &s.title,
+                art: &s.title,
+                playing: s.playing,
+            };
+            lib5::render(c, t, f, &s.library, rows, &self.lib, self.size, &now);
+        } else {
+            np5::render(c, t, f, &np, self.size, &self.tools);
+        }
         match self.sheet {
             Some(Sheet::Actions) => sheet5::song_actions(c, t, f, np.title, &ACTIONS),
             Some(Sheet::Places) => sheet5::places(c, t, f, &TILES, &LIST),
+            Some(Sheet::Views) => sheet5::song_actions(c, t, f, "", &views()),
             None => {}
         }
+    }
+
+    /// A vertical drag: the Library's list follows the finger.
+    pub fn drag(&mut self, dy: i32) {
+        if self.screen == Screen::Library && self.sheet.is_none() {
+            let max = lib5::max_scroll(self.size, self.order.rows.len());
+            self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
+            self.dirty = true;
+        }
+    }
+
+    /// The release velocity of a drag; [`Ui::tick`] carries the list on.
+    pub fn fling(&mut self, v: i32) {
+        if self.screen == Screen::Library && self.sheet.is_none() {
+            self.fling_v = (v as f32).clamp(-8000.0, 8000.0);
+            self.last_tick = None;
+        }
+    }
+
+    pub fn stop_fling(&mut self) {
+        self.fling_v = 0.0;
+    }
+
+    /// Spend the fling: v0.4's rule (0.92 a 60 fps frame, over real time; stops under 30 px/s or
+    /// at either end). True while it moves, so the frame draws.
+    pub fn tick(&mut self) -> bool {
+        let now = std::time::Instant::now();
+        let dt = self
+            .last_tick
+            .replace(now)
+            .map_or(16.7, |t| (now - t).as_secs_f32() * 1000.0)
+            .min(100.0);
+        if self.fling_v == 0.0 {
+            return false;
+        }
+        let before = self.lib.scroll_px;
+        let step = (self.fling_v * dt / 1000.0) as i32;
+        self.drag(step);
+        self.fling_v *= 0.92f32.powf(dt / 16.7);
+        if self.fling_v.abs() < 30.0 || (step != 0 && self.lib.scroll_px == before) {
+            self.fling_v = 0.0;
+        }
+        true
     }
 
     /// A tap at UI coordinates. Returns a `cinder_action_t` for the shell.
@@ -101,12 +179,44 @@ impl Ui {
             let hit = match sheet {
                 Sheet::Actions => sheet5::song_actions_hit(ACTIONS.len(), y),
                 Sheet::Places => sheet5::places_hit(TILES.len(), LIST.len(), x, y),
+                Sheet::Views => sheet5::song_actions_hit(View::ALL.len(), y),
             };
-            // ponytail: the sheets' items open screens v0.5 builds in P3-P5; until then they close.
+            match (sheet, hit) {
+                (Sheet::Views, SheetHit::Item(i)) => self.lib.set_view(View::ALL[i]),
+                (Sheet::Places, SheetHit::Item(0)) => self.screen = Screen::Library,
+                _ => {}
+            }
+            // ponytail: the other items open screens v0.5 builds in P3-P5; until then they close.
             if hit != SheetHit::Panel {
                 self.sheet = None;
             }
             return ACT_NONE;
+        }
+        if self.screen == Screen::Library {
+            let n = self.order.rows.len();
+            return match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
+                Some(LibHit::View) => {
+                    self.sheet = Some(Sheet::Views);
+                    ACT_NONE
+                }
+                Some(LibHit::Sort) => {
+                    self.lib.next_sort();
+                    ACT_NONE
+                }
+                Some(LibHit::Filter) => {
+                    self.lib.hires = !self.lib.hires;
+                    self.lib.scroll_px = 0;
+                    ACT_NONE
+                }
+                Some(LibHit::Return) => {
+                    self.screen = Screen::NowPlaying;
+                    ACT_NONE
+                }
+                Some(LibHit::PlayPause) => ACT_PLAYPAUSE,
+                // ponytail: Shuffle and a row tap play through the shell's pending-play list
+                // (next slice); search needs the keyboard (P5).
+                _ => ACT_NONE,
+            };
         }
         match np5::layout(self.size, false, self.tools.len()).hit(x, y) {
             Some(Hit::PlayPause) => ACT_PLAYPAUSE,
@@ -117,8 +227,10 @@ impl Ui {
                 ACT_NONE
             }
             Some(Hit::Toolbar(i)) => {
-                if self.tools.get(i as usize) == Some(&Tool::Places) {
-                    self.sheet = Some(Sheet::Places);
+                match self.tools.get(i as usize) {
+                    Some(Tool::Places) => self.sheet = Some(Sheet::Places),
+                    Some(Tool::Library) => self.screen = Screen::Library,
+                    _ => {}
                 }
                 ACT_NONE
             }
@@ -130,6 +242,7 @@ impl Ui {
     pub fn swipe(&mut self, dir: i32) -> i32 {
         match (self.sheet, dir < 0) {
             (Some(_), _) => ACT_NONE,
+            _ if self.screen == Screen::Library => ACT_NONE,
             (None, true) => ACT_NEXT,
             (None, false) => ACT_PREV,
         }
@@ -148,9 +261,19 @@ impl Ui {
                 self.dirty = true;
                 ACT_NONE
             }
+            BTN_BACK if self.screen == Screen::Library => {
+                self.screen = Screen::NowPlaying;
+                self.dirty = true;
+                ACT_NONE
+            }
             _ => ACT_NONE,
         }
     }
+}
+
+/// The view picker's rows.
+fn views() -> [Row<'static>; 3] {
+    View::ALL.map(|v| Row::new(v.name()))
 }
 
 // ponytail: the sheets' content is the boards' until the backend owns the library (P3).
@@ -234,6 +357,51 @@ mod tests {
         assert_eq!(u.sheet, Some(Sheet::Actions));
         assert_eq!(u.tap(240, 790), ACT_NONE, "Close");
         assert_eq!(u.sheet, None);
+    }
+
+    /// The Library opens from the toolbar, its header picks the view, the list scrolls and stops
+    /// at its ends, a fling carries it, and Back (or the return bar) goes back to Now Playing.
+    #[test]
+    fn the_library_opens_scrolls_and_goes_back() {
+        let mut lib = cinder_ui::Library::sample();
+        // Enough songs to scroll: the sample's, eight times over.
+        lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
+        lib.prepare_order();
+        let s = Snapshot {
+            library: std::sync::Arc::new(lib),
+            title: "Atlas Hands".into(),
+            ..Snapshot::default()
+        };
+        let mut u = Ui::new(None);
+        assert_eq!(u.tap(60, 780), ACT_NONE, "Library is the first tool");
+        assert_eq!(u.screen, Screen::Library);
+        u.draw(&s);
+        assert!(!u.order.rows.is_empty());
+        u.tap(60, 70);
+        assert_eq!(u.sheet, Some(Sheet::Views));
+        let item = (0..800)
+            .find(|&y| sheet5::song_actions_hit(3, y) == SheetHit::Item(1))
+            .unwrap();
+        u.tap(240, item);
+        assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
+        u.lib.set_view(View::Songs);
+        u.draw(&s);
+        u.drag(-50);
+        assert_eq!(u.lib.scroll_px, 0, "stops at the top");
+        u.drag(100_000);
+        let max = lib5::max_scroll(u.size, u.order.rows.len());
+        assert!(max > 0);
+        assert_eq!(u.lib.scroll_px, max, "and at the bottom");
+        u.fling(-3000);
+        assert!(u.tick());
+        assert!(u.lib.scroll_px < max, "the fling carries it up");
+        u.stop_fling();
+        assert!(!u.tick());
+        assert_eq!(u.input(BTN_BACK), ACT_NONE);
+        assert_eq!(u.screen, Screen::NowPlaying);
+        u.tap(60, 780);
+        assert_eq!(u.tap(100, 795), ACT_NONE, "the return bar");
+        assert_eq!(u.screen, Screen::NowPlaying);
     }
 
     #[test]

@@ -436,6 +436,21 @@ pub fn chevron(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     );
 }
 
+/// Chevron pointing DOWN — "this opens a choice", beside v0.5's Library view name.
+pub fn chevron_down(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s).max(2);
+    polyline(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        w,
+        &[(5.0, 9.0), (12.0, 16.0), (19.0, 9.0)],
+    );
+}
+
 /// Chevron pointing UP — "this opens upward", used on the Now Playing return bar.
 pub fn chevron_up(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

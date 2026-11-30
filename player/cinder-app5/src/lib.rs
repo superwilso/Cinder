@@ -66,7 +66,8 @@ pub extern "C" fn cinder_render_tick() {
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return };
     // While the library builds the busy ring turns, so every tick draws.
-    let spinning = s.lib == backend::LoadState::Loading;
+    let moving = u.tick();
+    let spinning = s.lib == backend::LoadState::Loading || moving;
     if !u.dirty && !spinning && u.drawn == s.version {
         return;
     }
@@ -140,9 +141,12 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 Err(-3)
             }
             // ponytail: no stats, likes or playlist store yet; they join when lib5 shows them.
-            Ok(_) => Ok(std::sync::Arc::new(
-                cinder_core::library::build_library_with(&db, None, true),
-            )),
+            Ok(_) => {
+                let mut lib = cinder_core::library::build_library_with(&db, None, true);
+                // The collation ranks every Library order reads (v0.4's `set_library` does the same).
+                lib.prepare_order();
+                Ok(std::sync::Arc::new(lib))
+            }
         },
     };
     let code = rc.as_ref().map_or_else(|c| *c, |_| 0);
@@ -160,6 +164,30 @@ pub unsafe extern "C" fn cinder_db_content_signature(path: *const c_char) -> u64
         return 0;
     }
     cinder_db::content_signature(&cstr(path)).unwrap_or(0)
+}
+
+/// A vertical drag in progress, px (positive shows later rows).
+#[no_mangle]
+pub extern "C" fn cinder_touch_drag(dy_px: libc::c_int) {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.drag(dy_px);
+    }
+}
+
+/// The drag's release velocity, px/s, for momentum.
+#[no_mangle]
+pub extern "C" fn cinder_touch_fling(velocity_px_s: libc::c_int) {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.fling(velocity_px_s);
+    }
+}
+
+/// A new contact stops a fling.
+#[no_mangle]
+pub extern "C" fn cinder_touch_down() {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.stop_fling();
+    }
 }
 
 /// A tap at UI coordinates; returns a `cinder_action_t`.

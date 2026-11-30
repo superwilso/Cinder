@@ -127,12 +127,6 @@ pub unsafe extern "C" fn cinder_zappin_take_handoff_confirmed() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_touch_drag(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_touch_fling(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_touch_down() {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_pending_play_count() -> libc::c_int {
     0
 }

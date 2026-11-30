@@ -33,6 +33,7 @@ pub mod icons;
 pub mod keyboard;
 pub mod kit;
 pub mod language;
+pub mod lib5;
 pub mod library;
 pub mod live;
 pub mod lock;
