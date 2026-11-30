@@ -936,6 +936,51 @@ static void s_stalled_bringup(void) {
     check_range(lines, 0, 60, "a device stuck like this does not fill its flash with the news");
 }
 
+// The library build on its own thread (v0.5's default; v0.4 with /contents/cinder_async_library):
+// frames keep coming while it runs, and neither input nor any Sony call comes earlier than after it.
+// Until 11-30 the loop called bring-up settled during the build, and post_up's EQ and sound chain
+// went to Sony services that were not connected yet.
+static void s_async_library(void) {
+    healthy_device();
+    cinder_harness_fs_write("/contents/cinder_async_library", "");
+    cinder_harness_script_delay("cinder_db_open", 6000);
+    cinder_harness_input_enable();
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    const long long open = cinder_harness_first_ms("cinder_db_open");
+    const long long audio = cinder_harness_first_ms("cinder_audio_init");
+    std::printf("  .... open asked %lld ms, audio %lld ms\n", open, audio);
+    check(open >= 0 && audio >= open + 5500, "the player service waits for the library");
+    check_eq(cinder_harness_count("cinder_db_open"), 1, "opened once");
+    const int frames = cinder_harness_count_between("cinder_render_tick", open + 500, open + 5500);
+    std::printf("  .... %d frames during 5 s of the build\n", frames);
+    check(frames >= 15, "frames keep coming while it builds");
+    check_eq(cinder_harness_count_between("cinder_effects_set_source_direct", 0, audio), 0,
+             "no sound-chain call before the player service");
+    check(cinder_harness_count_between("cinder_render_tick", audio, audio + 10000) > 50, "and the app goes on");
+}
+
+// …and a store that never opens must still hand the loop back (stalled-bringup, on the thread): the
+// retries do not hold it again.
+static void s_async_library_never_opens(void) {
+    cinder_harness_script("cinder_frames_presented", 1);
+    cinder_harness_script("cinder_render_init", 0);
+    cinder_harness_script("cinder_db_open", -1);
+    cinder_harness_fs_mkdir("/contents");
+    cinder_harness_fs_write("/contents/cinder_async_library", "");
+    cinder_harness_set_budget_ms(600000);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("cinder_get_screen_off_s", 30000, 60000) >= 15,
+          "housekeeping runs while it retries");
+    check(cinder_harness_count_between("cinder_get_screen_off_s", 60000, 120000) >= 30,
+          "and keeps running through the later retries");
+    const int tries = cinder_harness_count_between("cinder_db_open", 60000, 120000);
+    std::printf("  .... %d attempts in the 60-120 s window\n", tries);
+    check_range(tries, 1, 8, "the retry backs off, but has not given up");
+}
+
 // ── dark + playing: the state this device spends most of its life in ─────────────────────────
 // Screen off, in a pocket, music going to Bluetooth headphones, for hours. main.cpp calls the
 // awake/dark frame-rate drop "the single biggest battery lever in the app" and the whole idle
@@ -3225,6 +3270,8 @@ static const Scenario kScenarios[] = {
     {"bt-page-in-flight", s_bt_waits_for_a_page_in_flight, "the ladder defers to a connect already on the air"},
     {"bt-tap-in-page",    s_bt_tap_waits_for_the_page, "a Devices tap during a page is asked for when it ends"},
     {"bt-idle-poll",      s_bt_idle_poll_rate,       "the idle Bluetooth poll backs off"},
+    {"async-library",     s_async_library,           "the boot library build on its own thread: frames go on, Sony calls wait"},
+    {"async-library-never", s_async_library_never_opens, "…and a store that never opens does not hold the loop"},
     {"stalled-bringup",   s_stalled_bringup,         "bring-up that never completes must not freeze the app"},
     {"dark-playing",      s_dark_playing,            "panel dark, BT playing: the state the device lives in"},
     {"log-volume",        s_log_volume,              "the log is a flash write: keep it rare"},

@@ -48,6 +48,7 @@
 
 # ── Diagnostics (for bug reports; leave off) ─────────────────────────────────────────────────
 #no_fbsync
+# Build the library on its own thread at start (v0.5 does this by default; no_async_library stops it).
 #async_library
 #automsc_on
 # Record Sony noise-cancelling diagnostics at start and on every headphone change (issue #27).

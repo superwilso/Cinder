@@ -79,7 +79,7 @@ DIST="$HERE/dist/$CHANNEL"
 # CINDER_APP=5: cinder-home links v0.5 (player/cinder-app5, docs/PLAN_v0.5.md) instead of v0.4's
 # cinder-ffi, into dist/v5-<channel>/. The probe keeps v0.4's library either way.
 APP_CRATE=cinder-ffi
-if [ "${CINDER_APP:-}" = 5 ]; then APP_CRATE=cinder-app5; DIST="$HERE/dist/v5-$CHANNEL"; fi
+if [ "${CINDER_APP:-}" = 5 ]; then APP_CRATE=cinder-app5; DIST="$HERE/dist/v5-$CHANNEL"; CHANNEL_DEF+=(-DCINDER_APP5=1); fi
 echo "── CINDER build channel: $CHANNEL ──"
 
 TARGET=arm-linux-gnueabihf

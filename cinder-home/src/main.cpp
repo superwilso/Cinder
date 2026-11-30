@@ -619,6 +619,8 @@ int g_deferred_rc = -1;        // result slot for non-capturing guarded init cal
 // worker writes, after g_deferred_rc, so a reader that sees it clear sees a valid rc.
 volatile bool g_lib_pending = false;
 bool g_lib_thread_started = false;
+long long g_lib_started_ms = 0;
+bool g_lib_tried = false;   // the first background build has reported: a retry no longer holds the loop
 long long g_healthy_since = 0;      // when deferred init completed, CLOCK_MONOTONIC ms (see now_ms)
 bool g_counter_reset = false;  // have we cleared the launcher bad-boot counter this boot?
 // When the FIRST frame hit the panel (the bad-boot health signal), in CLOCK_MONOTONIC ms.
@@ -1189,8 +1191,7 @@ void* lib_open_thread(void*) {
     if (rc == 0) {
         char m[112];
         std::snprintf(m, sizeof m, "deferred_up: library build finished in %lld ms", now_ms() - t0);
-        clog_(m);
-        if (adv_on("own_index")) cinder_index_scan();   // catch what changed while the player was off
+        clog_(m);   // deferred_up's db_ok starts the index scan, as after an inline build
     }
     g_deferred_rc = rc;
     g_lib_pending = false;   // LAST: publishes the rc above
@@ -1492,7 +1493,9 @@ void deferred_up() {
     static bool fbsync_started = false;
     if (!fbsync_started) { fbsync_started = true; fbsync::start(); }
     const long long retry_now = now_ms();
-    if (retry_now - g_deferred_retry_ms < 1000) return;
+    // A background library build that has just finished is not a retry: go on at once.
+    const bool lib_done = g_lib_thread_started && !g_lib_pending;
+    if (!lib_done && retry_now - g_deferred_retry_ms < 1000) return;
     g_deferred_retry_ms = retry_now;
     // A transient mount or PlayerService race must not permanently leave the app without a
     // library or playback. Retry only the failed prerequisite, paced at 1 Hz; successful stages
@@ -1558,11 +1561,23 @@ void deferred_up() {
         // thumbnails that used to stand before the touchscreen (11-10).
         static bool art_deferred = false;
         if (!art_deferred) { art_deferred = true; cinder_art_cache_defer(); }
+        //
+        // THE THIRD HAZARD, found 11-30 by reading (never hit, the flag stayed off): while the
+        // worker ran, the frame loop fell through and called bring-up settled, so post_up() (EQ and
+        // sound chain: Sony IPC) ran 1.5 s after the input nodes opened, before PlayerService was
+        // connected. Now the loop paints and waits, nothing more: input and every Sony call come
+        // when they came before. v0.5 does this by default (its build reads no UI state and the
+        // snapshot swaps in one step); v0.4 still only with the flag.
         static int async_lib = -1;
+#ifdef CINDER_APP5
+        if (async_lib < 0) async_lib = adv_on("no_async_library") ? 0 : 1;
+#else
         if (async_lib < 0) async_lib = adv_on("async_library") ? 1 : 0;
+#endif
         if (async_lib) {
             if (!g_lib_thread_started) {
                 g_lib_thread_started = true;
+                g_lib_started_ms = retry_now;
                 g_lib_pending = true;
                 g_deferred_rc = -1;
                 pthread_attr_t at;
@@ -1573,7 +1588,7 @@ void deferred_up() {
                 pthread_attr_destroy(&at);
                 if (spawned) {
                     static bool said = false;
-                    if (!said) { said = true; clog_("deferred_up: cinder_db_open + build library (background thread, opt-in)"); }
+                    if (!said) { said = true; clog_("deferred_up: cinder_db_open + build library (background thread)"); }
                     return;
                 }
                 g_lib_pending = false;
@@ -1581,6 +1596,7 @@ void deferred_up() {
             }
             if (g_lib_pending) return;
             g_lib_thread_started = false;
+            g_lib_tried = true;
             if (g_deferred_rc != 0) goto db_failed;
             goto db_ok;
         }
@@ -15156,6 +15172,9 @@ void* render_driver(void*) {
             if (n < 30) { ++n; usleep(16000); continue; }   // warm-up paints first
             const long long bring_now = now_ms();
             if (deferred_stalled_since == 0) deferred_stalled_since = bring_now;
+            // Before deferred_up: the pass that finishes bring-up goes round once more, so touch opens
+            // ahead of the first housekeeping (~430 ms of it), not after (measured 11-30).
+            const bool was_settled = g_bringup_settled;
             if (g_foreground) deferred_up();
             // Re-kill the boot animation: dense while a respawn is actually plausible, then rare,
             // then NOT AT ALL. The animation is dead within the first seconds and the only thing
@@ -15178,19 +15197,24 @@ void* render_driver(void*) {
             // known to work. The log cost that originally motivated all this is handled where it
             // belongs: StopBootAnimation() throttles its own print, so this costs calls, not lines.
             static int anim_kills = 0;
+            // While the library builds on its own thread the loop shares a core with it, and a kill
+            // costs ~70 ms there: one a second (11-30; four a second was a quarter of the core).
             if (g_app && bring_now < 60000
+                && (!g_lib_pending || bring_now - last_anim_kill_ms >= 1000)
                 && (anim_kills < 300 || bring_now - last_anim_kill_ms >= 5000)) {
                 g_app->StopBootAnimation();
                 last_anim_kill_ms = bring_now;
                 ++anim_kills;
             }
-            // Waiting on the BACKGROUND library build is not a reason to freeze the screen. That
-            // build is ~4.8 s of a ~5.3 s bring-up, and holding paint and input back for it is the
-            // whole boot dead time. The loop is safe with an empty library — it is the state
-            // cinder-ui's host tests cover most heavily, and it is the same arm this gate already
-            // falls through to when bring-up stalls past DEFERRED_GRACE_MS. The difference is only
-            // that a healthy boot now reaches it in a second instead of never.
-            if (!g_lib_pending && bring_now - deferred_stalled_since < DEFERRED_GRACE_MS) { ++n; usleep(16000); continue; }
+            // A BACKGROUND library build keeps the frames coming (painted above) and nothing else:
+            // falling through here opened input and let post_up() call Sony services that were not
+            // up yet (see deferred_up). Up to the 45 s the inline build's watchdog allows; the
+            // stall clock starts when it ends, so a long build does not spend the grace window.
+            if (g_lib_pending && !g_lib_tried && bring_now - g_lib_started_ms < 45000) deferred_stalled_since = bring_now;
+            // About four frames a second then (the busy ring is all that moves): a frame is ~30 ms
+            // of the core the build needs. In short sleeps, so its end is noticed at once.
+            for (int i = 0; i < 14 && g_lib_pending && !g_lib_tried; ++i) usleep(16000);
+            if (!was_settled && bring_now - deferred_stalled_since < DEFERRED_GRACE_MS) { ++n; usleep(16000); continue; }
             if (!g_bringup_settled) {
                 g_bringup_settled = true;
                 // Two very different reasons to be here, and saying the wrong one is worse than

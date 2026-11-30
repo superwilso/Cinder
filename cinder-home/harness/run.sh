@@ -53,6 +53,7 @@ if [ -n "$REAL_FFI" ]; then
     FFI_LIB=("$FFI_A" -ldl -lm)
     export CINDER_FFI_HEADLESS=1   # frames go nowhere: there is no fb0 here
 fi
+[ "${CINDER_HARNESS_APP:-}" = 5 ] && CXXFLAGS+=(-DCINDER_APP5=1)
 [ -n "${CINDER_HARNESS_COVERAGE:-}" ] && { CXXFLAGS+=(--coverage); LDFLAGS+=(--coverage); }
 
 # The harness's own code is held to the same -Werror standard as the app it checks. Two exemptions,
