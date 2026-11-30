@@ -17,12 +17,12 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{disc, fill_rect, hline, right, stroke_rect, sty};
 
-/// Huge is the default (owner 11-30: v0.4's 130 % text is the new 100 %; Huge's 25 px row title
-/// is exactly that). Big is the smaller choice, about v0.4's 105 %. (Compact is v0.4's screen.)
+/// Big is the default and is meant at v0.4's 130 % text (owner 11-30: "130 % is the new 100");
+/// Huge is for anyone who wants it bigger still, or needs it. (Compact is v0.4's screen.)
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Size {
-    Big,
     #[default]
+    Big,
     Huge,
 }
 

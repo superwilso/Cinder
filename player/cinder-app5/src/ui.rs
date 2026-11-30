@@ -20,12 +20,15 @@ pub const ACT_VOLUP: i32 = 6;
 pub const ACT_VOLDOWN: i32 = 7;
 /// Play `pending` from `pending_start` (`cinder_pending_play_*`).
 pub const ACT_PLAY_INDEX: i32 = 8;
+/// Toggle the screen: what the shell turns a Power tap into.
+pub const ACT_SLEEP: i32 = 10;
 
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
 const BTN_BACK: i32 = 5;
 const BTN_VOLUP: i32 = 9;
 const BTN_VOLDOWN: i32 = 10;
+const BTN_POWER: i32 = 11;
 const BTN_NEXT: i32 = 13;
 const BTN_PREV: i32 = 14;
 
@@ -349,6 +352,9 @@ impl Ui {
     /// A hardware button.
     pub fn input(&mut self, button: i32) -> i32 {
         match button {
+            // Power toggles the screen (cinder.h). Without it a dark screen never came back
+            // (51.64 run 3, 11-30): the shell asks, and anything but Sleep does nothing.
+            BTN_POWER => ACT_SLEEP,
             BTN_PLAY => ACT_PLAYPAUSE,
             BTN_NEXT => ACT_NEXT,
             BTN_PREV => ACT_PREV,
@@ -577,6 +583,7 @@ mod tests {
         assert_eq!(u.input(BTN_BACK), ACT_NONE);
         assert_eq!(u.sheet, None);
         assert_eq!(u.input(BTN_NEXT), ACT_NEXT);
+        assert_eq!(u.input(BTN_POWER), ACT_SLEEP, "Power wakes and darkens the screen");
         assert_eq!(u.swipe(-1), ACT_NEXT);
     }
 }

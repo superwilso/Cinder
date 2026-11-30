@@ -220,10 +220,16 @@ echo "[swap] target: \$INSTALL_PATH"
 
 # 1. backup current binary (for --rollback). Not when the source IS the backup (--rollback): that
 #    copied the current binary over the one being restored, so a rollback reinstalled the current.
+#    Nor a v0.5 binary over a kept one: two --v5 installs in a row left the first v0.5 build as
+#    the backup, so --rollback "restored" v0.5 instead of v0.4 (11-30).
 mkdir -p /data/cinder
 if [ -f "\$INSTALL_PATH" ] && [ "\$STAGE" != "\$BACKUP" ]; then
-    cp "\$INSTALL_PATH" "\$BACKUP"
-    echo "[swap] backed up current binary -> \$BACKUP"
+    if [ -f "\$BACKUP" ] && grep -q cinder-app5 "\$INSTALL_PATH" 2>/dev/null; then
+        echo "[swap] current binary is v0.5: keeping the v0.4 backup at \$BACKUP"
+    else
+        cp "\$INSTALL_PATH" "\$BACKUP"
+        echo "[swap] backed up current binary -> \$BACKUP"
+    fi
 fi
 
 # 2. arm no-respawn so killing cinder-home doesn't trigger the supervisor
