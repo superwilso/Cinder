@@ -29,7 +29,8 @@ pub enum Size {
 /// One size's numbers, straight off its board.
 struct Geo {
     top: i32,
-    cover: (i32, i32, i32),
+    /// x, y, w, h. Big's is a band of the square cover (the middle 420 rows of 480).
+    cover: (i32, i32, i32, i32),
     title_top: i32,
     title_px: f32,
     title_lh: i32,
@@ -49,31 +50,32 @@ struct Geo {
     bar_icon: f32,
 }
 
-// Big: the cover runs edge to edge (owner 11-25), so the block under it is the board's, tightened.
+// Big = v0.4's 130 % (owner 11-30, board "Big at 130 % · Now Playing"): the cover runs edge to
+// edge, cropped to 480 × 420, and the block under it is the board's, 4 px higher for the 44 px bar.
 const BIG: Geo = Geo {
     top: 44,
-    cover: (0, 44, 480),
-    title_top: 530,
-    title_px: 34.0,
-    title_lh: 38,
-    artist_px: 18.0,
-    heart: 56,
-    heart_icon: 28.0,
-    rail_band: (592, 628),
+    cover: (0, 44, 480, 420),
+    title_top: 474,
+    title_px: 36.0,
+    title_lh: 42,
+    artist_px: 21.0,
+    heart: 60,
+    heart_icon: 30.0,
+    rail_band: (556, 596),
     rail_h: 6,
-    thumb: 20,
-    times_px: 15.0,
-    times_base: 642,
-    row_top: 648,
-    row_h: 86,
-    buttons: [(64, 28.0), (84, 36.0), (84, 34.0), (84, 36.0), (64, 28.0)],
-    bar_top: 736,
-    bar_icon: 24.0,
+    thumb: 22,
+    times_px: 17.0,
+    times_base: 612,
+    row_top: 626,
+    row_h: 90,
+    buttons: [(64, 30.0), (88, 38.0), (88, 36.0), (88, 38.0), (64, 30.0)],
+    bar_top: 720,
+    bar_icon: 26.0,
 };
 
 const HUGE: Geo = Geo {
     top: 56,
-    cover: (70, 60, 340),
+    cover: (70, 60, 340, 340),
     title_top: 412,
     title_px: 42.0,
     title_lh: 48,
@@ -203,7 +205,7 @@ fn button_cx(g: &Geo) -> [i32; 5] {
     out
 }
 
-/// The cover's edge in px at `size`: what the app bakes or scales a cover to.
+/// The cover's width in px at `size`: what the app bakes or scales a cover to (square).
 pub fn cover_edge(size: Size) -> i32 {
     geo(size).cover.2
 }
@@ -215,7 +217,7 @@ fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
 /// What is where, for `size` with `tools` in the bar.
 pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
     let g = geo(size);
-    let (cx, cy, cs) = g.cover;
+    let (cx, cy, _, ch) = g.cover;
     let rail = Rail {
         x0: SIDE,
         y: (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
@@ -224,7 +226,7 @@ pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
         grab_top: g.rail_band.0,
         grab_bot: g.rail_band.1,
     };
-    let mut l = Layout::new(rail, cy, cy + cs);
+    let mut l = Layout::new(rail, cy, cy + ch);
     if lyrics {
         l.push(
             Shape::Rect {
@@ -250,9 +252,9 @@ pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
     l.push(
         Shape::Rect {
             x: 0,
-            y: cy + cs + 4,
+            y: cy + ch + 4,
             w: hx,
-            h: g.rail_band.0 - (cy + cs + 4),
+            h: g.rail_band.0 - (cy + ch + 4),
         },
         Hit::Info,
     );
@@ -300,21 +302,24 @@ pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
 pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: Size, tools: &[Tool]) {
     let g = geo(size);
     fill_rect(c, 0, g.top, W as i32, crate::canvas::H as i32 - g.top, t.bg);
-    let (cx, cy, cs) = g.cover;
+    let (cx, cy, cw, ch) = g.cover;
     if np.title.is_empty() && np.artist.is_empty() {
         crate::widgets::center(
             c,
             f,
             240.0,
-            (cy + cs / 2) as f32,
+            (cy + ch / 2) as f32,
             crate::i18n::text("Nothing playing"),
             &sty(Family::Sans, Weight::Regular, g.artist_px + 4.0, t.dim, 0.0),
         );
     } else {
         match np.art_full {
             // ponytail: the shell pre-scales to 480; v0.5 asks for the board's size in P2's app work.
-            Some(img) if img.w == cs as usize => crate::art::draw_image(c, t, cx, cy, img, 1.0),
-            _ => crate::art::block_cached(c, t, cx, cy, cs, cs, np.art, 1.0),
+            Some(img) if img.w == cw as usize => {
+                let skip = img.h.saturating_sub(ch as usize) / 2;
+                crate::art::draw_image_rows(c, t, cx, cy, img, 1.0, skip..skip + ch as usize)
+            }
+            _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, 1.0),
         }
     }
     if np.lyrics {
@@ -406,7 +411,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: Siz
     let lst = sty(
         Family::Sans,
         Weight::SemiBold,
-        if size == Size::Huge { 18.0 } else { 15.0 },
+        if size == Size::Huge { 20.0 } else { 18.0 },
         t.ink,
         0.0,
     );

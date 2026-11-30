@@ -4738,6 +4738,55 @@ fn v5_previews() {
                     ],
                 );
                 save_png(&p, &format!("v5/{id}-np-places"));
+                let mut so = base();
+                sheet5::sort(
+                    &mut so,
+                    &t,
+                    &f,
+                    "Sort albums",
+                    &[
+                        "Artist",
+                        "Title",
+                        "Recently added",
+                        "Recently played",
+                        "Most played",
+                        "Release date",
+                    ],
+                    0,
+                    false,
+                    ["A–Z", "Z–A"],
+                );
+                save_png(&so, &format!("v5/{id}-lib-sort"));
+                let mut fi = base();
+                sheet5::filter(
+                    &mut fi,
+                    &t,
+                    &f,
+                    "Show artists",
+                    &[
+                        sheet5::Switch {
+                            label: "Hi-Res",
+                            sub: "Better than CD: 24-bit, or above 48 kHz",
+                            on: Some(true),
+                        },
+                        sheet5::Switch {
+                            label: "Genre",
+                            sub: "Any",
+                            on: None,
+                        },
+                    ],
+                );
+                save_png(&fi, &format!("v5/{id}-lib-filter"));
+                let mut ge = base();
+                let names: Vec<String> = (1..30).map(|i| format!("Genre {i}")).collect();
+                let mut items: Vec<(&str, u32)> = vec![("Any genre", 0)];
+                items.extend(
+                    names
+                        .iter()
+                        .map(|n| (n.as_str(), 300 - n.len() as u32 * 10)),
+                );
+                sheet5::genres(&mut ge, &t, &f, "Genre", &items, 0, 30);
+                save_png(&ge, &format!("v5/{id}-lib-genre"));
             }
         }
         for night in [false, true] {

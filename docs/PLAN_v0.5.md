@@ -318,7 +318,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 |---|---|---|---|
 | Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | P4 | merge: one choice sets text, rows, bar and icons |
 | Display: palette, accent, night (auto, from, until), volume HUD | Look | P4 | keep |
-| Brightness | Look, and the quick panel | P4 | keep |
+| Brightness | Look's first row, and the quick panel | P4 | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | P4 | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback | P4 | keep |
 | Pull-down panel switch, Hold buttons | Buttons and gestures | P4 | keep |

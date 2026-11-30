@@ -281,6 +281,20 @@ impl Image {
 /// Blit a pre-scaled cover at (x0,y0). `opacity` blends toward `t.bg` exactly like `block`
 /// (night thumbs sit back at 0.32). The image is drawn 1:1 — scale at decode time.
 pub fn draw_image(c: &mut Canvas, t: &Theme, x0: i32, y0: i32, img: &Image, opacity: f32) {
+    draw_image_rows(c, t, x0, y0, img, opacity, 0..img.h);
+}
+
+/// [`draw_image`] for the image rows `rows` only, the first of them at `y0`: a cover cropped to a
+/// band (v0.5 Big's 480 × 420 Now Playing cover) without copying it.
+pub fn draw_image_rows(
+    c: &mut Canvas,
+    t: &Theme,
+    x0: i32,
+    y0: i32,
+    img: &Image,
+    opacity: f32,
+    rows: std::ops::Range<usize>,
+) {
     let op = opacity.clamp(0.0, 1.0);
     // NIGHT DIM APPLIES TO PIXELS, NOT JUST TO THE PALETTE. Album art is decoded image data and
     // owes nothing to the theme's colours, so scaling the palette left covers at full brightness —
@@ -313,8 +327,8 @@ pub fn draw_image(c: &mut Canvas, t: &Theme, x0: i32, y0: i32, img: &Image, opac
     // Row at a time. The per-pixel `put` this replaced re-checked four bounds and recomputed an
     // index for each of a full cover's 230,400 pixels; `row_run` does the clip once per row and
     // hands back a slice, so the inner loop is just a pack-and-store the optimiser can unroll.
-    for yy in 0..img.h {
-        let Some((skip, dst)) = c.row_run(y0 + yy as i32, x0, img.w) else {
+    for yy in rows.start..rows.end.min(img.h) {
+        let Some((skip, dst)) = c.row_run(y0 + (yy - rows.start) as i32, x0, img.w) else {
             continue;
         };
         let base = (yy * img.w + skip) * 3;

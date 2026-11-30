@@ -38,6 +38,10 @@ pub enum Sheet {
     Places,
     /// The Library's view picker (its header).
     Views,
+    /// The Library's Sort and Filter chips, and Filter's genre picker.
+    Sort,
+    Filter,
+    Genre,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,6 +64,8 @@ pub struct Ui {
     pub screen: Screen,
     pub lib: lib5::State,
     order: lib5::Order,
+    /// How far the genre picker is scrolled, px.
+    genre_scroll: i32,
     /// Momentum after a drag, px/s; [`Ui::tick`] spends it.
     fling_v: f32,
     last_tick: Option<std::time::Instant>,
@@ -89,6 +95,7 @@ impl Ui {
             screen: Screen::NowPlaying,
             lib: lib5::State::default(),
             order: lib5::Order::default(),
+            genre_scroll: 0,
             fling_v: 0.0,
             last_tick: None,
             snap: Default::default(),
@@ -140,6 +147,66 @@ impl Ui {
             Some(Sheet::Actions) => sheet5::song_actions(c, t, f, np.title, &ACTIONS),
             Some(Sheet::Places) => sheet5::places(c, t, f, &TILES, &LIST),
             Some(Sheet::Views) => sheet5::song_actions(c, t, f, "", &views()),
+            Some(Sheet::Sort) => {
+                let v = self.lib.view;
+                let avail = v.sorts_for(&s.library);
+                let names: Vec<&str> = avail.iter().map(|&i| v.sorts()[i].0).collect();
+                let sel = avail.iter().position(|&i| i == self.lib.sort).unwrap_or(0);
+                let title = format!(
+                    "{} {}",
+                    cinder_ui::i18n::text("Sort"),
+                    v.name().to_lowercase()
+                );
+                sheet5::sort(
+                    c,
+                    t,
+                    f,
+                    &title,
+                    &names,
+                    sel,
+                    self.lib.desc,
+                    dir_words(v, self.lib.sort),
+                );
+            }
+            Some(Sheet::Filter) => {
+                let title = format!(
+                    "{} {}",
+                    cinder_ui::i18n::text("Show"),
+                    self.lib.view.name().to_lowercase()
+                );
+                let g = genre_name(&s.library, self.lib.genre);
+                let rows = [
+                    sheet5::Switch {
+                        label: "Hi-Res",
+                        sub: "Better than CD: 24-bit, or above 48 kHz",
+                        on: Some(self.lib.hires),
+                    },
+                    sheet5::Switch {
+                        label: "Genre",
+                        sub: &g,
+                        on: None,
+                    },
+                ];
+                sheet5::filter(c, t, f, &title, &rows);
+            }
+            Some(Sheet::Genre) => {
+                let items = genre_items(&s.library);
+                let sel = self
+                    .lib
+                    .genre
+                    .and_then(|g| items.iter().position(|it| it.0 == Some(g)))
+                    .unwrap_or(0);
+                let rows: Vec<(&str, u32)> = items.iter().map(|it| (it.1.as_str(), it.2)).collect();
+                sheet5::genres(
+                    c,
+                    t,
+                    f,
+                    cinder_ui::i18n::text("Genre"),
+                    &rows,
+                    sel,
+                    self.genre_scroll,
+                );
+            }
             None => {}
         }
     }
@@ -225,6 +292,12 @@ impl Ui {
 
     /// A vertical drag: the Library's list follows the finger.
     pub fn drag(&mut self, dy: i32) {
+        if self.sheet == Some(Sheet::Genre) {
+            let max = sheet5::genre_max_scroll(genre_items(&self.snap.library).len());
+            self.genre_scroll = (self.genre_scroll + dy).clamp(0, max);
+            self.dirty = true;
+            return;
+        }
         if self.screen == Screen::Library && self.sheet.is_none() {
             let max = lib5::max_scroll(self.size, self.order.rows.len());
             self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
@@ -274,6 +347,48 @@ impl Ui {
                 Sheet::Actions => sheet5::song_actions_hit(ACTIONS.len(), y),
                 Sheet::Places => sheet5::places_hit(TILES.len(), LIST.len(), x, y),
                 Sheet::Views => sheet5::song_actions_hit(View::ALL.len(), y),
+                Sheet::Sort => {
+                    let avail = self.lib.view.sorts_for(&self.snap.library);
+                    let hit = sheet5::sort_hit(avail.len(), x, y);
+                    match hit {
+                        SheetHit::Item(i) if i < avail.len() => self.lib.set_sort(avail[i]),
+                        SheetHit::Item(i) => {
+                            self.lib.desc = i > avail.len();
+                            self.lib.scroll_px = 0;
+                        }
+                        SheetHit::Close => self.sheet = None,
+                        SheetHit::Panel => {}
+                    }
+                    return ACT_NONE;
+                }
+                Sheet::Filter => {
+                    match sheet5::filter_hit(2, y) {
+                        SheetHit::Item(0) => {
+                            self.lib.hires = !self.lib.hires;
+                            self.lib.scroll_px = 0;
+                        }
+                        SheetHit::Item(_) => {
+                            self.genre_scroll = 0;
+                            self.sheet = Some(Sheet::Genre);
+                        }
+                        SheetHit::Close => self.sheet = None,
+                        SheetHit::Panel => {}
+                    }
+                    return ACT_NONE;
+                }
+                Sheet::Genre => {
+                    let items = genre_items(&self.snap.library);
+                    match sheet5::genre_hit(items.len(), self.genre_scroll, y) {
+                        SheetHit::Item(i) => {
+                            self.lib.genre = items[i].0;
+                            self.lib.scroll_px = 0;
+                            self.sheet = Some(Sheet::Filter);
+                        }
+                        SheetHit::Close => self.sheet = Some(Sheet::Filter),
+                        SheetHit::Panel => {}
+                    }
+                    return ACT_NONE;
+                }
             };
             match (sheet, hit) {
                 (Sheet::Views, SheetHit::Item(i)) => self.lib.set_view(View::ALL[i]),
@@ -294,12 +409,11 @@ impl Ui {
                     ACT_NONE
                 }
                 Some(LibHit::Sort) => {
-                    self.lib.next_sort();
+                    self.sheet = Some(Sheet::Sort);
                     ACT_NONE
                 }
                 Some(LibHit::Filter) => {
-                    self.lib.hires = !self.lib.hires;
-                    self.lib.scroll_px = 0;
+                    self.sheet = Some(Sheet::Filter);
                     ACT_NONE
                 }
                 Some(LibHit::Return) => {
@@ -361,7 +475,7 @@ impl Ui {
             BTN_VOLUP => ACT_VOLUP,
             BTN_VOLDOWN => ACT_VOLDOWN,
             BTN_BACK if self.sheet.is_some() => {
-                self.sheet = None;
+                self.sheet = (self.sheet == Some(Sheet::Genre)).then_some(Sheet::Filter);
                 self.dirty = true;
                 ACT_NONE
             }
@@ -373,6 +487,35 @@ impl Ui {
             _ => ACT_NONE,
         }
     }
+}
+
+/// The Sort sheet's direction pair for sort `i` of `v`: words that fit what is sorted.
+fn dir_words(v: View, i: usize) -> [&'static str; 2] {
+    match v.sorts()[i.min(v.sorts().len() - 1)].0 {
+        "Title" | "Name" | "Artist" | "Album" => ["A–Z", "Z–A"],
+        "Most played" => ["Most first", "Least first"],
+        _ => ["Newest first", "Oldest first"],
+    }
+}
+
+/// The genre picker's items: (filter, name, songs), "Any genre" first, then most songs first.
+fn genre_items(lib: &cinder_ui::model::Library) -> Vec<(Option<i64>, String, u32)> {
+    let mut g: Vec<_> = lib
+        .genres
+        .iter()
+        .map(|r| (Some(r.id), r.name.clone(), r.tracks))
+        .collect();
+    g.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+    g.insert(0, (None, cinder_ui::i18n::text("Any genre").to_string(), 0));
+    g
+}
+
+fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
+    g.and_then(|id| lib.genres.iter().find(|r| r.id == id))
+        .map_or_else(
+            || cinder_ui::i18n::text("Any").to_string(),
+            |r| r.name.clone(),
+        )
 }
 
 /// The view picker's rows.
@@ -513,6 +656,102 @@ mod tests {
         u.tap(60, 780);
         assert_eq!(u.tap(100, 795), ACT_NONE, "the return bar");
         assert_eq!(u.screen, Screen::NowPlaying);
+    }
+
+    /// Sort opens a sheet of the view's sorts with a direction; Filter a sheet of switches, whose
+    /// Genre row opens a picker that scrolls; Back from the picker returns to Filter.
+    #[test]
+    fn sort_and_filter_open_sheets_that_change_the_list() {
+        let mut lib = cinder_ui::Library::sample();
+        for (i, s) in lib.songs.iter_mut().enumerate() {
+            s.genre_id = 1 + (i % 2) as i64;
+        }
+        lib.genres = (1..=40)
+            .map(|id| cinder_ui::model::GenreRow {
+                id,
+                name: format!("Genre {id}"),
+                tracks: 41 - id as u32,
+            })
+            .collect();
+        lib.prepare_order();
+        let s = std::sync::Arc::new(Snapshot {
+            library: std::sync::Arc::new(lib),
+            ..Snapshot::default()
+        });
+        let mut u = test_ui();
+        u.tap(60, 780);
+        u.draw(&s);
+        let find = |u: &Ui, want: LibHit| {
+            (0..300)
+                .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
+                .find(|&(x, y)| {
+                    lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y)
+                        == Some(want)
+                })
+                .unwrap()
+        };
+        let (x, y) = find(&u, LibHit::Sort);
+        u.tap(x, y);
+        assert_eq!(u.sheet, Some(Sheet::Sort));
+        u.draw(&s);
+        let n = View::Songs.sorts_for(&s.library).len();
+        let y1 = (0..800)
+            .find(|&y| sheet5::sort_hit(n, 240, y) == SheetHit::Item(1))
+            .unwrap();
+        u.tap(240, y1);
+        assert_eq!(
+            (u.lib.sort, u.sheet),
+            (1, Some(Sheet::Sort)),
+            "a choice applies and the sheet stays"
+        );
+        let yd = (0..800)
+            .find(|&y| sheet5::sort_hit(n, 400, y) == SheetHit::Item(n + 1))
+            .unwrap();
+        u.tap(400, yd);
+        assert!(u.lib.desc, "the second direction reverses");
+        u.tap(240, 790);
+        assert_eq!(u.sheet, None, "Done");
+        let (x, y) = find(&u, LibHit::Filter);
+        u.tap(x, y);
+        assert_eq!(u.sheet, Some(Sheet::Filter));
+        let yh = (0..800)
+            .find(|&y| sheet5::filter_hit(2, y) == SheetHit::Item(0))
+            .unwrap();
+        u.tap(240, yh);
+        assert!(u.lib.hires);
+        u.tap(240, yh);
+        let yg = (0..800)
+            .find(|&y| sheet5::filter_hit(2, y) == SheetHit::Item(1))
+            .unwrap();
+        u.tap(240, yg);
+        assert_eq!(u.sheet, Some(Sheet::Genre));
+        u.drag(100_000);
+        assert!(u.genre_scroll > 0, "forty genres scroll");
+        u.genre_scroll = 0;
+        let y2 = (0..800)
+            .find(|&y| sheet5::genre_hit(41, 0, y) == SheetHit::Item(1))
+            .unwrap();
+        u.tap(240, y2);
+        assert_eq!(
+            (u.lib.genre, u.sheet),
+            (Some(1), Some(Sheet::Filter)),
+            "most songs first, back to Filter"
+        );
+        u.draw(&s);
+        assert!(u
+            .order
+            .rows
+            .iter()
+            .all(|&i| s.library.songs[i].genre_id == 1));
+        u.tap(240, yg);
+        assert_eq!(u.input(BTN_BACK), ACT_NONE);
+        assert_eq!(
+            u.sheet,
+            Some(Sheet::Filter),
+            "Back leaves the picker for Filter"
+        );
+        u.input(BTN_BACK);
+        assert_eq!(u.sheet, None);
     }
 
     /// A song row plays the list from that song, an album row its album, Shuffle all of it; the

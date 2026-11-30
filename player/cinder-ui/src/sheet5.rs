@@ -28,6 +28,11 @@ pub enum SheetHit {
 /// Dim what is behind, then the panel from `top` down, its handle, and the Close bar. Returns the
 /// y under the handle.
 fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
+    panel_with(c, t, f, top, "Close")
+}
+
+/// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
+fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
     for y in crate::chrome::STATUS_H..top {
         for x in 0..W as i32 {
@@ -37,16 +42,21 @@ fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
     hline(c, top, t.ctrl());
     fill_rect(c, W as i32 / 2 - 24, top + 8, 48, 4, t.ctrl());
+    close_bar(c, t, f, close);
+    top + 20
+}
+
+fn close_bar(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
+    fill_rect(c, 0, CLOSE_TOP, W as i32, H as i32 - CLOSE_TOP, t.panel);
     hline(c, CLOSE_TOP, t.line);
     center(
         c,
         f,
         W as f32 / 2.0,
         (CLOSE_TOP + 39) as f32,
-        crate::i18n::text("Close"),
+        crate::i18n::text(close),
         &sty(Family::Sans, Weight::Bold, crate::scale::ROW, t.ink, 0.0),
     );
-    top + 20
 }
 
 fn common_hit(top: i32, y: i32) -> Option<SheetHit> {
@@ -201,6 +211,236 @@ pub fn places_hit(tiles: usize, list: usize, x: i32, y: i32) -> SheetHit {
     }
 }
 
+// ---- Sort, Filter and Genre (boards "Sort · one sheet, every view", "Filter · …", 11-30) ----
+
+/// The sheet's title line under the handle.
+const HEAD: i32 = 48;
+/// A Sort choice.
+const OPT_H: i32 = 68;
+/// The direction pair under the choices.
+const SEG_H: i32 = 56;
+/// A Filter row: a word, a line under it, and a switch or a chevron.
+const FILT_H: i32 = 80;
+
+fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
+    let st = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
+    let s = fit(f, title, &st, (W as i32 - 2 * SIDE) as f32);
+    text::draw(c, f, SIDE as f32, (y + 32) as f32, &s, &st);
+}
+
+/// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
+fn sort_top(n: usize) -> i32 {
+    CLOSE_TOP - (20 + HEAD + n as i32 * OPT_H + 16 + SEG_H + 16)
+}
+
+/// The Sort sheet: one radio row per choice (`sel` marked), then the direction pair
+/// (`dir[1]` is the reversed order, shown on when `desc`).
+pub fn sort(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    title: &str,
+    opts: &[&str],
+    sel: usize,
+    desc: bool,
+    dir: [&str; 2],
+) {
+    let top = sort_top(opts.len());
+    let y0 = panel_with(c, t, f, top, "Done");
+    head(c, t, f, y0, title);
+    let word = sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0);
+    let mut y = y0 + HEAD;
+    for (i, o) in opts.iter().enumerate() {
+        if i == sel {
+            fill_rect(c, 0, y, W as i32, OPT_H, t.row_sel);
+        }
+        let (cx, cy) = (SIDE + 13, y + OPT_H / 2);
+        crate::widgets::disc(c, cx, cy, 26, if i == sel { t.acc } else { t.ctrl() });
+        crate::widgets::disc(c, cx, cy, 22, if i == sel { t.row_sel } else { t.panel });
+        if i == sel {
+            crate::widgets::disc(c, cx, cy, 12, t.acc);
+        }
+        let s = fit(
+            f,
+            crate::i18n::text(o),
+            &word,
+            (W as i32 - SIDE * 2 - 42) as f32,
+        );
+        text::draw(c, f, (SIDE + 42) as f32, (cy + 8) as f32, &s, &word);
+        hline(c, y + OPT_H - 1, t.line);
+        y += OPT_H;
+    }
+    for (i, d) in dir.iter().enumerate() {
+        let (x, w) = seg_at(i);
+        let on = (i == 1) == desc;
+        let st = if on {
+            fill_rect(c, x, y + 16, w, SEG_H, t.acc);
+            sty(Family::Sans, Weight::SemiBold, 19.0, t.acc_ink, 0.0)
+        } else {
+            stroke_rect(c, x, y + 16, w, SEG_H, t.ctrl(), 1);
+            sty(Family::Sans, Weight::SemiBold, 19.0, t.ink, 0.0)
+        };
+        let s = fit(f, crate::i18n::text(d), &st, (w - 16) as f32);
+        center(
+            c,
+            f,
+            (x + w / 2) as f32,
+            (y + 16 + SEG_H / 2 + 7) as f32,
+            &s,
+            &st,
+        );
+    }
+}
+
+fn seg_at(i: usize) -> (i32, i32) {
+    let w = (W as i32 - 2 * SIDE - 8) / 2;
+    (SIDE + i as i32 * (w + 8), w)
+}
+
+/// Item(i) for choice `i`; Item(n) for the first direction (A–Z), Item(n + 1) for the reverse.
+pub fn sort_hit(n: usize, x: i32, y: i32) -> SheetHit {
+    let top = sort_top(n);
+    if let Some(h) = common_hit(top, y) {
+        return h;
+    }
+    let first = top + 20 + HEAD;
+    let seg_y = first + n as i32 * OPT_H + 16;
+    if y >= first && y < first + n as i32 * OPT_H {
+        return SheetHit::Item(((y - first) / OPT_H) as usize);
+    }
+    if y >= seg_y && y < seg_y + SEG_H {
+        return SheetHit::Item(n + (x >= seg_at(1).0 - 4) as usize);
+    }
+    SheetHit::Panel
+}
+
+/// A Filter row: a switch when `on` is Some, else a chevron to a picker (`sub` is its value).
+pub struct Switch<'a> {
+    pub label: &'a str,
+    pub sub: &'a str,
+    pub on: Option<bool>,
+}
+
+fn filter_top(n: usize) -> i32 {
+    CLOSE_TOP - (20 + HEAD + n as i32 * FILT_H + 24)
+}
+
+pub fn filter(c: &mut Canvas, t: &Theme, f: &FontSet, title: &str, rows: &[Switch]) {
+    let top = filter_top(rows.len());
+    let y0 = panel_with(c, t, f, top, "Done");
+    head(c, t, f, y0, title);
+    let word = sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0);
+    let sub = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
+    let mut y = y0 + HEAD;
+    let room = (W as i32 - 2 * SIDE - kit::SWITCH_W - 16) as f32;
+    for r in rows {
+        let s = fit(f, crate::i18n::text(r.label), &word, room);
+        text::draw(c, f, SIDE as f32, (y + 36) as f32, &s, &word);
+        let s = fit(f, crate::i18n::text(r.sub), &sub, room);
+        text::draw(c, f, SIDE as f32, (y + 62) as f32, &s, &sub);
+        match r.on {
+            Some(on) => kit::switch(
+                c,
+                t,
+                W as i32 - SIDE - kit::SWITCH_W,
+                y + (FILT_H - kit::SWITCH_H) / 2,
+                on,
+            ),
+            None => crate::icons::chevron(
+                c,
+                (W as i32 - SIDE - 8) as f32,
+                (y + FILT_H / 2) as f32,
+                18.0,
+                t.dim,
+            ),
+        }
+        hline(c, y + FILT_H - 1, t.line);
+        y += FILT_H;
+    }
+}
+
+pub fn filter_hit(n: usize, y: i32) -> SheetHit {
+    let top = filter_top(n);
+    if let Some(h) = common_hit(top, y) {
+        return h;
+    }
+    let first = top + 20 + HEAD;
+    if y >= first && y < first + n as i32 * FILT_H {
+        SheetHit::Item(((y - first) / FILT_H) as usize)
+    } else {
+        SheetHit::Panel
+    }
+}
+
+/// The Genre picker: the whole height, a list that scrolls (a player has ~100 genres).
+const GENRE_TOP: i32 = 52;
+const GENRE_LIST: i32 = GENRE_TOP + 20 + HEAD;
+
+pub fn genre_max_scroll(n: usize) -> i32 {
+    (n as i32 * OPT_H - (CLOSE_TOP - GENRE_LIST)).max(0)
+}
+
+/// `items`: (name, songs); `sel` is marked; `scroll` px down the list.
+pub fn genres(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    title: &str,
+    items: &[(&str, u32)],
+    sel: usize,
+    scroll: i32,
+) {
+    let y0 = panel_with(c, t, f, GENRE_TOP, "Done");
+    let num = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.06);
+    let first = (scroll / OPT_H).max(0) as usize;
+    for (i, (name, n)) in items.iter().enumerate().skip(first) {
+        let y = GENRE_LIST + i as i32 * OPT_H - scroll;
+        if y >= CLOSE_TOP {
+            break;
+        }
+        if i == sel {
+            fill_rect(c, 0, y, W as i32, OPT_H, t.row_sel);
+        }
+        let st = if i == sel {
+            sty(Family::Sans, Weight::SemiBold, 23.0, t.acc, 0.0)
+        } else {
+            sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0)
+        };
+        let s = fit(f, name, &st, (W as i32 - 2 * SIDE - 80) as f32);
+        text::draw(c, f, SIDE as f32, (y + OPT_H / 2 + 8) as f32, &s, &st);
+        if *n > 0 {
+            crate::widgets::right(
+                c,
+                f,
+                (W as i32 - SIDE) as f32,
+                (y + OPT_H / 2 + 6) as f32,
+                &n.to_string(),
+                &num,
+            );
+        }
+        hline(c, y + OPT_H - 1, t.line);
+    }
+    // The header and the Done bar sit over rows that scrolled under them.
+    fill_rect(c, 0, GENRE_TOP + 20, W as i32, HEAD, t.panel);
+    head(c, t, f, y0, title);
+    close_bar(c, t, f, "Done");
+}
+
+pub fn genre_hit(n: usize, scroll: i32, y: i32) -> SheetHit {
+    if let Some(h) = common_hit(GENRE_TOP, y) {
+        return h;
+    }
+    if y < GENRE_LIST {
+        return SheetHit::Panel;
+    }
+    let i = ((y - GENRE_LIST + scroll) / OPT_H) as usize;
+    if i < n {
+        SheetHit::Item(i)
+    } else {
+        SheetHit::Panel
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +456,39 @@ mod tests {
         assert_eq!(song_actions_hit(n, ACT_TOP - 1), SheetHit::Close);
         assert_eq!(song_actions_hit(n, CLOSE_TOP + 10), SheetHit::Close);
         assert_eq!(song_actions_hit(n, ACT_TOP + 40), SheetHit::Panel);
+    }
+
+    #[test]
+    fn sort_filter_and_genre_answer_where_they_are_drawn() {
+        for n in [4, 6, 7] {
+            let first = sort_top(n) + 20 + HEAD;
+            assert!(sort_top(n) > crate::chrome::STATUS_H, "{n} choices fit");
+            for i in 0..n {
+                assert_eq!(
+                    sort_hit(n, 240, first + i as i32 * OPT_H + 30),
+                    SheetHit::Item(i)
+                );
+            }
+            let seg = first + n as i32 * OPT_H + 16 + 20;
+            assert_eq!(sort_hit(n, seg_at(0).0 + 10, seg), SheetHit::Item(n));
+            assert_eq!(sort_hit(n, seg_at(1).0 + 10, seg), SheetHit::Item(n + 1));
+            assert_eq!(sort_hit(n, 240, CLOSE_TOP + 10), SheetHit::Close);
+        }
+        let first = filter_top(3) + 20 + HEAD;
+        for i in 0..3 {
+            assert_eq!(
+                filter_hit(3, first + i as i32 * FILT_H + 40),
+                SheetHit::Item(i)
+            );
+        }
+        assert_eq!(genre_hit(50, 0, GENRE_LIST + 5), SheetHit::Item(0));
+        assert_eq!(
+            genre_hit(50, OPT_H, GENRE_LIST + 5),
+            SheetHit::Item(1),
+            "scrolled one row"
+        );
+        assert_eq!(genre_max_scroll(3), 0);
+        assert!(genre_max_scroll(100) > 0);
     }
 
     #[test]

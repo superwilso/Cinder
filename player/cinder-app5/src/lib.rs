@@ -140,9 +140,11 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 eprintln!("cinder-app5: library store is damaged: {e}");
                 Err(-3)
             }
-            // ponytail: no stats, likes or playlist store yet; they join when lib5 shows them.
+            // Play counts are read, never written, so far: v0.4's history drives the played sorts.
+            // ponytail: no likes or playlist store yet; they join when lib5 shows them.
             Ok(_) => {
-                let mut lib = cinder_core::library::build_library_with(&db, None, true);
+                let stats = cinder_core::stats::Store::open(cinder_core::stats::PATH);
+                let mut lib = cinder_core::library::build_library_with(&db, Some(&stats), true);
                 // The collation ranks every Library order reads (v0.4's `set_library` does the same).
                 lib.prepare_order();
                 Ok((
