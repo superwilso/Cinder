@@ -18,6 +18,21 @@ pub mod series;
 pub mod shared;
 pub mod stats;
 
+/// Current wall-clock time as "HH:MM" in LOCAL time (libc localtime_r respects the device TZ).
+/// Empty on failure. (Y2038 caveat: on glibc-2.23 32-bit time_t this breaks in 2038 — the
+/// device-wide issue, see project goals.)
+pub fn current_hhmm() -> String {
+    unsafe {
+        let mut t: libc::time_t = 0;
+        libc::time(&mut t);
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return String::new();
+        }
+        format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+    }
+}
+
 /// Temp file + fsync + rename, for settings, views, stats, likes and playlists. `/contents` is
 /// removable flash a user unplugs, so a torn write must leave the previous file, never half of one.
 pub fn write_atomic(

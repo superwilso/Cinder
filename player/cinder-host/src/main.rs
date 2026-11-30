@@ -4754,7 +4754,7 @@ fn v5_previews() {
                     ],
                     0,
                     false,
-                    ["A–Z", "Z–A"],
+                    Some(["A–Z", "Z–A"]),
                 );
                 save_png(&so, &format!("v5/{id}-lib-sort"));
                 let mut fi = base();

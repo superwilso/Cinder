@@ -96,9 +96,12 @@ pub enum By {
     Added,
 }
 
-/// The Sort chip's word for a sort: the board's short form.
-pub fn sort_word(name: &str) -> &'static str {
+/// The Sort chip's word for a sort, and its reverse where a word fits: the board's short form.
+pub fn sort_word(name: &str, desc: bool) -> &'static str {
     crate::i18n::text(match name {
+        "Title" | "Name" if desc => "Z–A",
+        "Most played" if desc => "Least",
+        "Recently added" | "Recently played" | "Year" | "Release date" if desc => "Oldest",
         "Title" | "Name" => "A–Z",
         "Artist" => "Artist",
         "Album" => "Album",
@@ -383,7 +386,7 @@ fn chip_words(st: &State) -> [(&'static str, &'static str); 3] {
     [
         (crate::i18n::text("Shuffle"), ""),
         (
-            sort_word(sorts[st.sort.min(sorts.len() - 1)].0),
+            sort_word(sorts[st.sort.min(sorts.len() - 1)].0, st.desc),
             crate::i18n::text("SORT"),
         ),
         (

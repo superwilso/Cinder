@@ -120,8 +120,35 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     1
 }
 
-/// Open the library store and build the library. The shell calls this on its own worker thread and
-/// reads the code (0 ok, -1 cannot open, -3 damaged: it then restores its known-good copy and calls
+/// The shell's once-a-second position report; `playing` is what the service says, so it is how a
+/// pause reaches the button.
+#[no_mangle]
+pub extern "C" fn cinder_set_play_position(
+    cur_ms: libc::c_int,
+    total_ms: libc::c_int,
+    playing: libc::c_int,
+) -> libc::c_int {
+    backend().send(Cmd::Position {
+        cur_ms,
+        total_ms,
+        playing: playing != 0,
+    });
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_clock_tick() {
+    backend().send(Cmd::Clock(cinder_core::current_hhmm()));
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_battery(pct: libc::c_int) {
+    backend().send(Cmd::Battery(pct.clamp(0, 100) as u8));
+}
+
+/// Open the library store and build the library. The shell calls this on its worker thread for a
+/// reload, but on the render loop at boot (`deferred_up`), where the build still costs the loop 1-2 s
+/// (51.64 run 4, 2,186 ms): open. It reads the code (0 ok, -1 cannot open, -3 damaged: it then restores its known-good copy and calls
 /// again), so the build runs here, in the caller. No UI or backend lock is held meanwhile: the
 /// result goes to the backend as one `Arc`, and frames keep drawing throughout.
 ///
@@ -309,6 +336,24 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
+    /// A pause reaches the button and the times through the shell's position report (51.64 run 4:
+    /// it did not), and a paused player's repeated report publishes nothing to redraw.
+    #[test]
+    fn the_position_report_drives_play_state_and_times() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        cinder_set_play_position(107_000, 272_000, 1);
+        let s = wait_for(|s| s.playing && s.elapsed == "1:47");
+        assert_eq!(s.remaining, "-2:45");
+        cinder_set_play_position(107_000, 272_000, 0);
+        wait_for(|s| !s.playing);
+        cinder_set_play_position(107_000, 272_000, 0);
+        // A command that does publish marks the end of the queue: one version on, no more.
+        let v = latest().version;
+        cinder_set_battery(i32::from(latest().battery) ^ 1);
+        wait_for(|s| s.version > v);
+        assert_eq!(latest().version, v + 1, "the repeat published nothing");
+    }
+
     /// Wait for the backend to publish a snapshot that passes `ok`.
     fn wait_for(ok: impl Fn(&backend::Snapshot) -> bool) -> std::sync::Arc<backend::Snapshot> {
         let t = Instant::now();

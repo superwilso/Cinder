@@ -371,21 +371,6 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-/// Current wall-clock time as "HH:MM" in LOCAL time (libc localtime_r respects the device TZ).
-/// Empty on failure. (Y2038 caveat: on glibc-2.23 32-bit time_t this breaks in 2038 — the
-/// device-wide issue, see project goals.)
-fn current_hhmm() -> String {
-    unsafe {
-        let mut t: libc::time_t = 0;
-        libc::time(&mut t);
-        let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&t, &mut tm).is_null() {
-            return String::new();
-        }
-        format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
-    }
-}
-
 static R: OnceLock<Mutex<Option<Render>>> = OnceLock::new();
 
 /// Maximum EQ band gain, in the DSP's half-dB units (±20 = ±10 dB). Mirrors
@@ -8632,7 +8617,7 @@ pub extern "C" fn cinder_clock_tick() {
                 r.dirty = true;
             }
         }
-        let hhmm = current_hhmm();
+        let hhmm = cinder_core::current_hhmm();
         if !hhmm.is_empty() && hhmm != r.np.clock {
             r.np.clock = hhmm;
             r.dirty = true;

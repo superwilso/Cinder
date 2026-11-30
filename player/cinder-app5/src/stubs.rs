@@ -272,14 +272,6 @@ pub unsafe extern "C" fn cinder_dev_fm(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_play_position(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-    _a2: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_scrobble_open(
     _a0: *const libc::c_char,
     _a1: *const libc::c_char,
@@ -288,8 +280,6 @@ pub unsafe extern "C" fn cinder_scrobble_open(
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_scrobble_tick(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_clock_tick() {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_wifi_installed(_a0: libc::c_int) {}
 #[no_mangle]
@@ -399,8 +389,6 @@ pub unsafe extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
 pub unsafe extern "C" fn cinder_night_tick() -> libc::c_int {
     0
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_battery(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_battery_detail(
     _a0: libc::c_int,

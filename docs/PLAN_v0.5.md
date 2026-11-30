@@ -237,7 +237,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Tap the clock: Now Playing | same | P2 | keep |
 | Swipe in from the left edge: back | same | P2 | keep |
 | Swipe up: Shelf (pins, "this place") | Shelf | P5 | keep |
-| Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, still opt-in |
+| Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, on by default in v0.5 (owner 11-30); the switch stays |
 | One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | P2 | keep |
 | Lock screen (a real keylock) | Lock | P5 | keep |
 | First-run onboarding | Onboarding | P5 | keep |

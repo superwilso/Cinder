@@ -63,6 +63,8 @@ pub struct Ui {
     pub sheet: Option<Sheet>,
     pub screen: Screen,
     pub lib: lib5::State,
+    /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
+    views: [lib5::State; 3],
     order: lib5::Order,
     /// How far the genre picker is scrolled, px.
     genre_scroll: i32,
@@ -94,6 +96,10 @@ impl Ui {
             sheet: None,
             screen: Screen::NowPlaying,
             lib: lib5::State::default(),
+            views: View::ALL.map(|view| lib5::State {
+                view,
+                ..Default::default()
+            }),
             order: lib5::Order::default(),
             genre_scroll: 0,
             fling_v: 0.0,
@@ -146,7 +152,15 @@ impl Ui {
         match self.sheet {
             Some(Sheet::Actions) => sheet5::song_actions(c, t, f, np.title, &ACTIONS),
             Some(Sheet::Places) => sheet5::places(c, t, f, &TILES, &LIST),
-            Some(Sheet::Views) => sheet5::song_actions(c, t, f, "", &views()),
+            Some(Sheet::Views) => {
+                let names = View::ALL.map(|v| v.name());
+                let sel = View::ALL
+                    .iter()
+                    .position(|v| *v == self.lib.view)
+                    .unwrap_or(0);
+                let title = cinder_ui::i18n::text("Show");
+                sheet5::sort(c, t, f, title, &names, sel, false, None);
+            }
             Some(Sheet::Sort) => {
                 let v = self.lib.view;
                 let avail = v.sorts_for(&s.library);
@@ -165,7 +179,7 @@ impl Ui {
                     &names,
                     sel,
                     self.lib.desc,
-                    dir_words(v, self.lib.sort),
+                    Some(dir_words(v, self.lib.sort)),
                 );
             }
             Some(Sheet::Filter) => {
@@ -238,6 +252,14 @@ impl Ui {
         self.pending = out;
         self.pending_start = at;
         ACT_PLAY_INDEX
+    }
+
+    /// Show another view, with the sort and filter it had last.
+    fn set_view(&mut self, v: View) {
+        let at = |v: View| View::ALL.iter().position(|w| *w == v).unwrap_or(0);
+        self.views[at(self.lib.view)] = self.lib;
+        self.lib = self.views[at(v)];
+        self.lib.scroll_px = 0;
     }
 
     /// The songs a row stands for, in play order, and the one to start at.
@@ -346,10 +368,10 @@ impl Ui {
             let hit = match sheet {
                 Sheet::Actions => sheet5::song_actions_hit(ACTIONS.len(), y),
                 Sheet::Places => sheet5::places_hit(TILES.len(), LIST.len(), x, y),
-                Sheet::Views => sheet5::song_actions_hit(View::ALL.len(), y),
+                Sheet::Views => sheet5::sort_hit(View::ALL.len(), false, x, y),
                 Sheet::Sort => {
                     let avail = self.lib.view.sorts_for(&self.snap.library);
-                    let hit = sheet5::sort_hit(avail.len(), x, y);
+                    let hit = sheet5::sort_hit(avail.len(), true, x, y);
                     match hit {
                         SheetHit::Item(i) if i < avail.len() => self.lib.set_sort(avail[i]),
                         SheetHit::Item(i) => {
@@ -391,7 +413,7 @@ impl Ui {
                 }
             };
             match (sheet, hit) {
-                (Sheet::Views, SheetHit::Item(i)) => self.lib.set_view(View::ALL[i]),
+                (Sheet::Views, SheetHit::Item(i)) => self.set_view(View::ALL[i]),
                 (Sheet::Places, SheetHit::Item(0)) => self.screen = Screen::Library,
                 _ => {}
             }
@@ -518,11 +540,6 @@ fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
         )
 }
 
-/// The view picker's rows.
-fn views() -> [Row<'static>; 3] {
-    View::ALL.map(|v| Row::new(v.name()))
-}
-
 // ponytail: the sheets' content is the boards' until the backend owns the library (P3).
 const ACTIONS: [Row; 6] = [
     Row::new("Lyrics"),
@@ -572,16 +589,16 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
         title: &s.title,
         artist: &s.artist,
         badge: "",
-        clock: "",
+        clock: &s.clock,
         battery: s.battery,
         progress: s.progress,
         playing: s.playing,
         art: "kind",
         lyrics: false,
         liked: false,
-        // ponytail: no times, codec or modes until the backend owns playback state (P2b).
-        elapsed: "",
-        remaining: "",
+        elapsed: &s.elapsed,
+        remaining: &s.remaining,
+        // ponytail: no codec or modes until the backend owns playback state (P2b).
         codec: "",
         shuffle: false,
         repeat: 0,
@@ -634,11 +651,16 @@ mod tests {
         u.tap(60, 70);
         assert_eq!(u.sheet, Some(Sheet::Views));
         let item = (0..800)
-            .find(|&y| sheet5::song_actions_hit(3, y) == SheetHit::Item(1))
+            .find(|&y| sheet5::sort_hit(3, false, 240, y) == SheetHit::Item(1))
             .unwrap();
         u.tap(240, item);
         assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
-        u.lib.set_view(View::Songs);
+        u.lib.set_sort(2);
+        u.set_view(View::Songs);
+        u.set_view(View::Albums);
+        assert_eq!(u.lib.sort, 2, "a view keeps its own sort");
+        u.set_view(View::Songs);
+        assert_eq!(u.lib.sort, 0);
         u.draw(&s);
         u.drag(-50);
         assert_eq!(u.lib.scroll_px, 0, "stops at the top");
@@ -696,7 +718,7 @@ mod tests {
         u.draw(&s);
         let n = View::Songs.sorts_for(&s.library).len();
         let y1 = (0..800)
-            .find(|&y| sheet5::sort_hit(n, 240, y) == SheetHit::Item(1))
+            .find(|&y| sheet5::sort_hit(n, true, 240, y) == SheetHit::Item(1))
             .unwrap();
         u.tap(240, y1);
         assert_eq!(
@@ -705,7 +727,7 @@ mod tests {
             "a choice applies and the sheet stays"
         );
         let yd = (0..800)
-            .find(|&y| sheet5::sort_hit(n, 400, y) == SheetHit::Item(n + 1))
+            .find(|&y| sheet5::sort_hit(n, true, 400, y) == SheetHit::Item(n + 1))
             .unwrap();
         u.tap(400, yd);
         assert!(u.lib.desc, "the second direction reverses");

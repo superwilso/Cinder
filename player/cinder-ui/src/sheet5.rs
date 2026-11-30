@@ -229,12 +229,13 @@ fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
 }
 
 /// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
-fn sort_top(n: usize) -> i32 {
-    CLOSE_TOP - (20 + HEAD + n as i32 * OPT_H + 16 + SEG_H + 16)
+fn sort_top(n: usize, dir: bool) -> i32 {
+    let pair = if dir { 16 + SEG_H + 16 } else { 0 };
+    CLOSE_TOP - (20 + HEAD + n as i32 * OPT_H + pair)
 }
 
 /// The Sort sheet: one radio row per choice (`sel` marked), then the direction pair
-/// (`dir[1]` is the reversed order, shown on when `desc`).
+/// (`dir[1]` is the reversed order, shown on when `desc`). No pair: the view picker.
 pub fn sort(
     c: &mut Canvas,
     t: &Theme,
@@ -243,9 +244,9 @@ pub fn sort(
     opts: &[&str],
     sel: usize,
     desc: bool,
-    dir: [&str; 2],
+    dir: Option<[&str; 2]>,
 ) {
-    let top = sort_top(opts.len());
+    let top = sort_top(opts.len(), dir.is_some());
     let y0 = panel_with(c, t, f, top, "Done");
     head(c, t, f, y0, title);
     let word = sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0);
@@ -270,7 +271,7 @@ pub fn sort(
         hline(c, y + OPT_H - 1, t.line);
         y += OPT_H;
     }
-    for (i, d) in dir.iter().enumerate() {
+    for (i, d) in dir.iter().flatten().enumerate() {
         let (x, w) = seg_at(i);
         let on = (i == 1) == desc;
         let st = if on {
@@ -298,8 +299,8 @@ fn seg_at(i: usize) -> (i32, i32) {
 }
 
 /// Item(i) for choice `i`; Item(n) for the first direction (A–Z), Item(n + 1) for the reverse.
-pub fn sort_hit(n: usize, x: i32, y: i32) -> SheetHit {
-    let top = sort_top(n);
+pub fn sort_hit(n: usize, dir: bool, x: i32, y: i32) -> SheetHit {
+    let top = sort_top(n, dir);
     if let Some(h) = common_hit(top, y) {
         return h;
     }
@@ -308,7 +309,7 @@ pub fn sort_hit(n: usize, x: i32, y: i32) -> SheetHit {
     if y >= first && y < first + n as i32 * OPT_H {
         return SheetHit::Item(((y - first) / OPT_H) as usize);
     }
-    if y >= seg_y && y < seg_y + SEG_H {
+    if dir && y >= seg_y && y < seg_y + SEG_H {
         return SheetHit::Item(n + (x >= seg_at(1).0 - 4) as usize);
     }
     SheetHit::Panel
@@ -461,18 +462,24 @@ mod tests {
     #[test]
     fn sort_filter_and_genre_answer_where_they_are_drawn() {
         for n in [4, 6, 7] {
-            let first = sort_top(n) + 20 + HEAD;
-            assert!(sort_top(n) > crate::chrome::STATUS_H, "{n} choices fit");
+            let first = sort_top(n, true) + 20 + HEAD;
+            assert!(
+                sort_top(n, true) > crate::chrome::STATUS_H,
+                "{n} choices fit"
+            );
             for i in 0..n {
                 assert_eq!(
-                    sort_hit(n, 240, first + i as i32 * OPT_H + 30),
+                    sort_hit(n, true, 240, first + i as i32 * OPT_H + 30),
                     SheetHit::Item(i)
                 );
             }
             let seg = first + n as i32 * OPT_H + 16 + 20;
-            assert_eq!(sort_hit(n, seg_at(0).0 + 10, seg), SheetHit::Item(n));
-            assert_eq!(sort_hit(n, seg_at(1).0 + 10, seg), SheetHit::Item(n + 1));
-            assert_eq!(sort_hit(n, 240, CLOSE_TOP + 10), SheetHit::Close);
+            assert_eq!(sort_hit(n, true, seg_at(0).0 + 10, seg), SheetHit::Item(n));
+            assert_eq!(
+                sort_hit(n, true, seg_at(1).0 + 10, seg),
+                SheetHit::Item(n + 1)
+            );
+            assert_eq!(sort_hit(n, true, 240, CLOSE_TOP + 10), SheetHit::Close);
         }
         let first = filter_top(3) + 20 + HEAD;
         for i in 0..3 {

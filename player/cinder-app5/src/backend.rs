@@ -26,6 +26,14 @@ pub enum Cmd {
         playing: bool,
         battery: u8,
     },
+    /// Once a second from the shell while the player service has a song (`cinder_set_play_position`).
+    Position {
+        cur_ms: i32,
+        total_ms: i32,
+        playing: bool,
+    },
+    Clock(String),
+    Battery(u8),
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
     LibLoading,
     /// It finished: the new library and its files, or the code it failed with.
@@ -78,6 +86,11 @@ pub struct Snapshot {
     pub now_id: Option<i64>,
     pub progress: f32,
     pub playing: bool,
+    /// "1:47" and "-2:45", from the last position report; empty until there is one.
+    pub elapsed: String,
+    pub remaining: String,
+    /// "14:32".
+    pub clock: String,
     pub battery: u8,
     pub library: Arc<cinder_ui::Library>,
     pub files: Arc<Files>,
@@ -139,18 +152,49 @@ impl Backend {
 fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>) {
     let mut s = Snapshot::default();
     while let Ok(c) = rx.recv() {
-        apply(&mut s, c);
+        let mut changed = apply(&mut s, c);
         // Drain whatever else is queued before publishing, so a burst costs one snapshot.
         while let Ok(c) = rx.try_recv() {
-            apply(&mut s, c);
+            changed |= apply(&mut s, c);
+        }
+        // A paused player reports the same position every second: nothing to draw.
+        if !changed {
+            continue;
         }
         s.version += 1;
         *out.lock().unwrap() = Arc::new(s.clone());
     }
 }
 
-fn apply(s: &mut Snapshot, c: Cmd) {
+/// Returns whether anything the UI shows changed.
+fn apply(s: &mut Snapshot, c: Cmd) -> bool {
     match c {
+        Cmd::Position {
+            cur_ms,
+            total_ms,
+            playing,
+        } => {
+            use cinder_core::library::fmt_time;
+            let was = (s.playing, s.progress, s.elapsed.clone());
+            s.playing = playing;
+            if total_ms > 0 {
+                let cur = cur_ms.clamp(0, total_ms);
+                s.progress = cur as f32 / total_ms as f32;
+                s.elapsed = fmt_time(cur as i64);
+                s.remaining = format!("-{}", fmt_time((total_ms - cur) as i64));
+            }
+            return was != (s.playing, s.progress, s.elapsed.clone());
+        }
+        Cmd::Clock(t) => {
+            let changed = t != s.clock;
+            s.clock = t;
+            return changed;
+        }
+        Cmd::Battery(p) => {
+            let changed = p != s.battery;
+            s.battery = p;
+            return changed;
+        }
         Cmd::NowPlaying {
             uri,
             progress,
@@ -159,6 +203,9 @@ fn apply(s: &mut Snapshot, c: Cmd) {
         } => {
             if uri != s.uri {
                 s.uri = uri;
+                // The old song's times until the first report of the new one would be a lie.
+                s.elapsed.clear();
+                s.remaining.clear();
                 name_playing(s);
             }
             s.progress = progress;
@@ -177,4 +224,5 @@ fn apply(s: &mut Snapshot, c: Cmd) {
         #[cfg(test)]
         Cmd::Sleep(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
     }
+    true
 }
