@@ -61,6 +61,8 @@ pub enum Opt {
     NpLyrics,
     /// Night shows the full cover, dimmed, instead of the small one (#60; `settings::ROW_NP_NIGHT_COVER`).
     NpNightCover,
+    /// Nocturne draws the cover full width, as the Cinder style does (#63; `settings::ROW_NP_BIG_COVER`).
+    NpBigCover,
     /// Settings ▸ Playback ▸ Line out: the volume keys stop changing the volume, for an amplifier
     /// or a car's aux input. NEVER LOADED (see `from_key`): it starts off at every boot, because a
     /// player started later with earphones in would otherwise come up at line level, and pulling
@@ -69,7 +71,7 @@ pub enum Opt {
 }
 
 impl Opt {
-    pub const ALL: [Opt; 25] = [
+    pub const ALL: [Opt; 26] = [
         Opt::Quick,
         Opt::FoldersTab,
         Opt::DeleteMusic,
@@ -94,6 +96,7 @@ impl Opt {
         Opt::RgAlbum,
         Opt::NpLyrics,
         Opt::NpNightCover,
+        Opt::NpBigCover,
         Opt::LineOut,
     ];
 
@@ -124,6 +127,7 @@ impl Opt {
             Opt::RgAlbum => "replaygain_album",
             Opt::NpLyrics => "np_lyrics",
             Opt::NpNightCover => "np_night_cover",
+            Opt::NpBigCover => "np_big_cover",
             Opt::LineOut => "line_out",
         }
     }
@@ -148,6 +152,7 @@ impl Opt {
             Opt::DsdNative => Some(s::ROW_DSD_NATIVE),
             Opt::NpLyrics => Some(s::ROW_NP_LYRICS),
             Opt::NpNightCover => Some(s::ROW_NP_NIGHT_COVER),
+            Opt::NpBigCover => Some(s::ROW_NP_BIG_COVER),
             Opt::LineOut => Some(s::ROW_LINE_OUT),
             _ => None,
         }

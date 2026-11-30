@@ -194,6 +194,20 @@ pub fn compact_night(night: bool) -> bool {
     night && !NIGHT_COVER.with(|c| c.get())
 }
 
+thread_local! {
+    /// Settings ▸ Big cover (#63): Nocturne draws the cover full width, as the Cinder style does.
+    /// Set by the navigator, like [`NIGHT_COVER`].
+    static BIG_COVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_big_cover(on: bool) {
+    BIG_COVER.with(|c| c.set(on));
+}
+
+pub fn big_cover() -> bool {
+    BIG_COVER.with(|c| c.get())
+}
+
 /// The back arrow's chip: the same pill as the Lyrics chip, square, at the left of the top band.
 pub const BACK_CHIP_W: i32 = 40;
 /// How far the Lyrics chip moves right while the arrow is shown.
@@ -1481,6 +1495,39 @@ mod tests {
                 "size {size} drew nothing at all"
             );
         }
+    }
+
+    /// #63: Big cover gives Nocturne the full-width cover, for taps and pixels; Clock (which
+    /// shares Nocturne's screen) keeps its block, and the option off is the inset screen again.
+    #[test]
+    fn big_cover_widens_nocturne_only() {
+        use crate::style::Style;
+        let _scale = crate::text::scale_guard();
+        let inset = layout(Style::Nocturne, false, false);
+        let clock = layout(Style::Clock, false, false);
+        let f = FontSet::load();
+        let np = crate::np5::sample();
+        let t = Theme {
+            style: Style::Nocturne,
+            ..Theme::day()
+        };
+        let mut a = Canvas::new();
+        render(&mut a, &t, &f, &np);
+        set_big_cover(true);
+        let big = layout(Style::Nocturne, false, false);
+        let clock_big = layout(Style::Clock, false, false);
+        let mut b = Canvas::new();
+        render(&mut b, &t, &f, &np);
+        set_big_cover(false);
+        assert_eq!((big.page_top, big.page_bot), (34, 514));
+        assert_eq!((inset.page_top, inset.page_bot), (96, 496));
+        assert_eq!(clock_big, clock, "Clock keeps its block");
+        assert!(a.to_rgb_bytes() != b.to_rgb_bytes());
+        assert_eq!(
+            layout(Style::Nocturne, false, false),
+            inset,
+            "and off again at once"
+        );
     }
 
     /// #60: with Big cover at night on, Night is the day screen in night's colours, for taps and

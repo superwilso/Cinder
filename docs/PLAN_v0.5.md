@@ -68,6 +68,10 @@ into another, or moved to Advanced. Only what survives is built.
 full cover in the night colours with the cover dimmed (*Big cover at night*, v0.4.5's switch,
 same settings key `np_night_cover`). v0.5's Now Playing needs both.
 
+**Nocturne keeps a big cover (2026-11-30, #63).** v0.4's *Big cover* (key `np_big_cover`) draws
+Nocturne's cover full width instead of inset. When v0.5 ports the Now Playing styles (P5), Nocturne
+offers both.
+
 **Gestures that stay:**
 - tap the clock to reach Now Playing;
 - swipe in from the left edge to go back;

@@ -38,7 +38,7 @@ impl crate::style::Look for Clock {
         crate::i18n::text("A large clock in place of the cover")
     }
     fn np_layout(&self, _night: bool, lyrics: bool) -> Layout {
-        super::nocturne::layout(lyrics)
+        super::nocturne::layout(lyrics, false)
     }
     fn np_render(&self, c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying) {
         let l = self.np_layout(false, np.lyrics);

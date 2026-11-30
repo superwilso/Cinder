@@ -453,6 +453,16 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
                 };
                 now_playing::render(c, &t, &fonts, &np);
             }),
+            // Settings ▸ Big cover (#63): Nocturne's cover full width, as the Cinder style has it.
+            ("now_playing_nocturne_big_cover", &|c: &mut Canvas| {
+                let t = cinder_ui::Theme {
+                    style: cinder_ui::style::Style::Nocturne,
+                    ..theme
+                };
+                now_playing::set_big_cover(true);
+                now_playing::render(c, &t, &fonts, &np);
+                now_playing::set_big_cover(false);
+            }),
             ("now_playing_nocturne_lyrics", &|c: &mut Canvas| {
                 let t = cinder_ui::Theme {
                     style: cinder_ui::style::Style::Nocturne,

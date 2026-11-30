@@ -3187,6 +3187,7 @@ impl App {
             Opt::FoldersTab => self.lib.folders_tab = on,
             Opt::NpBack => crate::now_playing::set_back(on),
             Opt::NpNightCover => crate::now_playing::set_night_cover(on),
+            Opt::NpBigCover => crate::now_playing::set_big_cover(on),
             _ => {}
         }
     }
@@ -11844,6 +11845,7 @@ impl App {
         crate::now_playing::set_button(self.np_button);
         crate::now_playing::set_back(self.opt(Opt::NpBack));
         crate::now_playing::set_night_cover(self.opt(Opt::NpNightCover));
+        crate::now_playing::set_big_cover(self.opt(Opt::NpBigCover));
         // Now Playing grows its own controls with Big view, and onboarding is drawn to fit, so
         // Bigger icons stays out of both (`scale::IconsExempt`).
         let _own_sizes = crate::scale::IconsExempt::new(matches!(

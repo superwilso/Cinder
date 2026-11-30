@@ -16,6 +16,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Added
+
+- **Big cover in Nocturne** (#63). Settings ▸ Now Playing ▸ **Big cover** draws Nocturne's cover
+  full width under the status bar, where the Cinder style puts it, instead of the inset one. The
+  codec line moves to the status bar, which already shows it. Off by default.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

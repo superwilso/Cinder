@@ -24,8 +24,50 @@ pub(super) mod noc {
     pub const TOOLBAR_TOP: i32 = 754;
 }
 
-pub fn layout(lyrics: bool) -> Layout {
+/// Where the cover and the words go. Inset, or with Settings ▸ Big cover (#63) full width under
+/// the status bar, where the Cinder style puts it; the words then move up by 6 and the codec
+/// kicker is left to the status bar, which shows it already.
+struct Geo {
+    x: i32,
+    y: i32,
+    size: i32,
+    dots_y: i32,
+    kicker: bool,
+    title_y: f32,
+    artist_y: f32,
+    heart_y: i32,
+}
+
+fn geo(big: bool) -> Geo {
     use noc::*;
+    if big {
+        Geo {
+            x: 0,
+            y: 34,
+            size: 480,
+            dots_y: 522,
+            kicker: false,
+            title_y: 570.0,
+            artist_y: 597.0,
+            heart_y: 560,
+        }
+    } else {
+        Geo {
+            x: ART_X,
+            y: ART_Y,
+            size: ART,
+            dots_y: DOTS_Y,
+            kicker: true,
+            title_y: TITLE_Y,
+            artist_y: ARTIST_Y,
+            heart_y: HEART.1,
+        }
+    }
+}
+
+pub fn layout(lyrics: bool, big: bool) -> Layout {
+    use noc::*;
+    let g = geo(big);
     let rail = Rail {
         x0: ART_X,
         y: RAIL_Y,
@@ -34,9 +76,10 @@ pub fn layout(lyrics: bool) -> Layout {
         grab_top: 614,
         grab_bot: 668,
     };
-    let mut l = Layout::new(rail, ART_Y, ART_Y + ART);
+    let mut l = Layout::new(rail, g.y, g.y + g.size);
     push_lyrics(&mut l, lyrics);
-    let (hx, hy, hh) = HEART;
+    let (hx, _, hh) = HEART;
+    let hy = g.heart_y;
     l.push(
         Shape::Rect {
             x: hx - hh,
@@ -49,9 +92,9 @@ pub fn layout(lyrics: bool) -> Layout {
     l.push(
         Shape::Rect {
             x: 0,
-            y: 516,
+            y: g.dots_y + 8,
             w: hx - hh - 4,
-            h: 94,
+            h: 602 - g.dots_y,
         },
         Hit::Info,
     );
@@ -120,18 +163,19 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, l: &Layou
     use noc::*;
     c.fill(t.bg);
     let quiet = idle(np);
-    let mid = (ART_X + ART / 2) as f32;
+    let g = geo(!clock && crate::now_playing::big_cover());
+    let mid = (g.x + g.size / 2) as f32;
 
     // The page block: the cover, or the audio pages in its place. Clock puts the time there.
     if clock && (quiet || np::page_from_index(np.page) == NpPage::Cover) {
         super::clock::clock_face(c, t, f, np);
     } else if quiet {
-        nothing_playing(c, t, f, mid, (ART_Y + ART / 2) as f32, false);
+        nothing_playing(c, t, f, mid, (g.y + g.size / 2) as f32, false);
     } else if np::page_from_index(np.page) == NpPage::Cover {
-        cover(c, t, np, ART_X, ART_Y, ART);
-        cover_viz(c, t, np, ART_X + 12, ART - 24, ART_Y + ART - 8);
+        cover(c, t, np, g.x, g.y, g.size);
+        cover_viz(c, t, np, g.x + 12, g.size - 24, g.y + g.size - 8);
     } else {
-        audio_page(c, t, f, np, (ART_X, ART_Y, ART, ART));
+        audio_page(c, t, f, np, (g.x, g.y, g.size, g.size));
     }
     if !quiet {
         for i in 0..np::PAGES as i32 {
@@ -139,7 +183,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, l: &Layou
             fill_rect(
                 c,
                 240 - 22 + i * 16,
-                DOTS_Y,
+                g.dots_y,
                 if on { 12 } else { 4 },
                 2,
                 if on { t.acc } else { t.faint },
@@ -150,19 +194,21 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, l: &Layou
     // The words: codec as a kicker, the title large and light, the artist under it.
     if !quiet {
         let kick = s(Family::Mono, Weight::Regular, 12.0, t.acc, 0.18);
-        text::draw(
-            c,
-            f,
-            TEXT_X,
-            KICKER_Y,
-            &widgets::fit(f, np.codec, &kick, TEXT_W),
-            &kick,
-        );
+        if g.kicker {
+            text::draw(
+                c,
+                f,
+                TEXT_X,
+                KICKER_Y,
+                &widgets::fit(f, np.codec, &kick, TEXT_W),
+                &kick,
+            );
+        }
         widgets::marquee(
             c,
             f,
             TEXT_X,
-            TITLE_Y,
+            g.title_y,
             np.title,
             &s(Family::Sans, Weight::Light, 34.0, t.ink, 0.0),
             TEXT_W,
@@ -171,7 +217,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, l: &Layou
             c,
             f,
             TEXT_X,
-            ARTIST_Y,
+            g.artist_y,
             np.artist,
             &s(Family::Sans, Weight::Regular, 17.0, t.dim, 0.0),
             TEXT_W,
@@ -286,7 +332,7 @@ impl crate::style::Look for Nocturne {
         crate::i18n::text("Quiet: inset cover, thin lines")
     }
     fn np_layout(&self, _night: bool, lyrics: bool) -> Layout {
-        layout(lyrics)
+        layout(lyrics, crate::now_playing::big_cover())
     }
     fn np_render(&self, c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying) {
         let l = self.np_layout(false, np.lyrics);
