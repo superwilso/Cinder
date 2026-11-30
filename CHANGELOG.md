@@ -16,21 +16,7 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
-### Added
-
-- **Big cover in Nocturne** (#63). Settings ▸ Now Playing ▸ **Big cover** draws Nocturne's cover
-  full width under the status bar, where the Cinder style puts it, instead of the inset one. The
-  codec line moves to the status bar, which already shows it. Off by default.
-
-### Changed
-
-- **Scrobbles name the main artist, and guests go in the title.** A song credited "Ezra Collective,
-  Olivia Dean" or "Eminem feat. Royce da 5′9″" was logged under that whole credit, which Last.fm
-  treats as an artist of its own. The log now takes the main artist from the file's own tags: the
-  first of several ARTIST values (or Picard's ARTISTS), the album artist when the credit starts with
-  it, or the name before "feat.". The guests join the title as "(feat. …)" unless it already names
-  them. Band names such as AC/DC or Earth, Wind & Fire are never split. Every uploader of
-  `.scrobbler.log` (the player's own, Flint, others) gets the same names.
+## [0.4.5] — 2026-11-25
 
 ### Fixed
 
@@ -42,11 +28,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   update's own restart is the one time a cable does not send the player to Sony's player.
 - **`tools/cinder-install.sh --rollback` restores v0.4 after two v0.5 installs in a row.** The second
   install backed up the first v0.5 build over the kept v0.4 binary, so a rollback put v0.5 back.
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **An artist's albums are no longer in a random-looking order** (#61). Albums from the same year,
   or with no year, were listed in the order they reached the player; they are now in title order,
   after the newest year first.
@@ -66,11 +47,24 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Changed
 
+- **Scrobbles name the main artist, and guests go in the title.** A song credited "Ezra Collective,
+  Olivia Dean" or "Eminem feat. Royce da 5′9″" was logged under that whole credit, which Last.fm
+  treats as an artist of its own. The log now takes the main artist from the file's own tags: the
+  first of several ARTIST values (or Picard's ARTISTS), the album artist when the credit starts with
+  it, or the name before "feat.". The guests join the title as "(feat. …)" unless it already names
+  them. Band names such as AC/DC or Earth, Wind & Fire are never split. Every uploader of
+  `.scrobbler.log` (the player's own, Flint, others) gets the same names.
 - **An artist's albums are in plain A–Z order by default, and you can pick another** (#61). Tap the
   order at the right of the ALBUMS header to switch between A–Z, newest first and oldest first;
   the choice is remembered. rc2 listed the newest year first, then titles.
 - **Big view is the default.** A first start, or a settings file from before the switch existed,
   opens in Big view. A saved choice is kept, so a player set to the normal size stays that way.
+
+### Added
+
+- **Big cover in Nocturne** (#63). Settings ▸ Now Playing ▸ **Big cover** draws Nocturne's cover
+  full width under the status bar, where the Cinder style puts it, instead of the inset one. The
+  codec line moves to the status bar, which already shows it. Off by default.
 
 ## [0.4.4] — 2026-11-24
 
