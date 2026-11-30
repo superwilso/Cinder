@@ -32,6 +32,17 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   them. Band names such as AC/DC or Earth, Wind & Fire are never split. Every uploader of
   `.scrobbler.log` (the player's own, Flint, others) gets the same names.
 
+### Fixed
+
+- **Updating with a microSD card in the player installs the update** (#62). The player writes its
+  marker file to a card too, so the installer saw two "players" and could copy the update to the
+  card, where the player's updater never looks: it reinstalled the old package still on the
+  player, and the page said "The update did not take". The installer now offers only the
+  player's own storage when a card is in. The update steps also say why the cable stays in: the
+  update's own restart is the one time a cable does not send the player to Sony's player.
+- **`tools/cinder-install.sh --rollback` restores v0.4 after two v0.5 installs in a row.** The second
+  install backed up the first v0.5 build over the kept v0.4 binary, so a rollback put v0.5 back.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

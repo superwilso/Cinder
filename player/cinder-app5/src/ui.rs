@@ -583,7 +583,11 @@ mod tests {
         assert_eq!(u.input(BTN_BACK), ACT_NONE);
         assert_eq!(u.sheet, None);
         assert_eq!(u.input(BTN_NEXT), ACT_NEXT);
-        assert_eq!(u.input(BTN_POWER), ACT_SLEEP, "Power wakes and darkens the screen");
+        assert_eq!(
+            u.input(BTN_POWER),
+            ACT_SLEEP,
+            "Power wakes and darkens the screen"
+        );
         assert_eq!(u.swipe(-1), ACT_NEXT);
     }
 }

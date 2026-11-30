@@ -13,6 +13,29 @@ forever after.
 > exists because of a real brick during development.
 
 ---
+## TLDR:
+1. **Back up the player with [wbrt](https://github.com/unknown321/wbrt)**. 
+  Cinder's own `cinder-rescue` (on
+   [Releases](../../releases)) can take a second backup and repair just the partitions a boot loop
+   broke ([`RECOVERY.md`](RECOVERY.md) Step 3), but it has only run on my player, so keep the wbrt
+   backup too.
+2. Download the installer from [Releases](../../releases):
+   - **Windows:** `cinder-installer-windows-x64.exe`. Accept the administrator prompt; the last step
+     needs raw drive access.
+   - **Linux:** `cinder-installer-linux-x64`, run with `sudo`.
+   - **macOS** (experimental): `cinder-installer-macos`, run with `sudo`.
+3. Connect the Walkman in USB mass-storage mode, run the installer, choose **Install** and your
+   options. The player reboots into its updater, installs, and starts Cinder. **Leave the cable in
+   until it does.**
+
+The installer also has **Update** and **Uninstall** (restores Sony's app; music
+and settings are untouched).
+The `.exe` is unsigned; check it against `SHA256SUMS` on the release.
+
+**Want to try what's coming?** The [edge](../../releases/tag/edge) pre-release is an untested build
+of the newest commit, published now and then between releases. It installs the same way, it can be
+broken, and running the latest release's installer puts you back. Mention the version it prints
+(`…-edge.<commit>`) when you report something.
 
 ## A. The easy way — the installer
 

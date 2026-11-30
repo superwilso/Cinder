@@ -39,6 +39,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>   // umount/umount2 (we unmount /contents ourselves before the MSC handoff)
 #include <cerrno>
+#include <atomic>            // g_db_content: written by the library worker, read by housekeeping
 #include <string>            // std::string — Sony's pst::base::string IS libc++ std::string
 #include <algorithm>         // std::sort (dev crash reports), std::max
 #include <vector>            // ditto for pst::base::vector (GetConnectInformation's MAC out-param)
@@ -1146,7 +1147,9 @@ static bool db_snapshot_restore() {
 // rewrites /db/MTPDB.dat's indexes on every Scan(), even one that finds nothing, so the file moving
 // is not the library changing. Measured 2026-09-28: 13 scans in a row left every row byte-identical
 // and differed from the pre-scan file in 21 bytes, all in the header and `sqlite_master`.
-static unsigned long long g_db_content = 0;
+// Atomic: the library worker writes it (db_open_guarded) and housekeeping reads it, and a 64-bit
+// value can tear on 32-bit ARM.
+static std::atomic<unsigned long long> g_db_content{0};
 
 // Every library open goes through here, so the safety net covers the boot path, the post-MSC
 // reload and the rescan campaign alike.
@@ -16245,6 +16248,10 @@ void* render_driver(void*) {
                     }
                 } else {
                     clog_("housekeeping: the library database changed -> reloading library and playlists");
+                    // The baseline is what this reload is about to read. Set it NOW: the worker sets
+                    // it only when its build ends, and a check before then saw "unknown" and rebuilt
+                    // again (the harness's library-touched flake, 11-30). A failed open resets it.
+                    g_db_content = content;
                     library_reload_async();
                 }
             }

@@ -513,7 +513,7 @@ function work() {
     out.push(
       ph(copying ? "now" : "done", "Copy the files to the player"),
       ph(copying ? "" : (r === "sent" ? "done" : r === "staged" ? "now" : ""), "Ask the player to restart into its updater"),
-      ph(r === "sent" ? "now" : "", "The player installs it and restarts", "About two minutes. Leave the cable in."));
+      ph(r === "sent" ? "now" : "", "The player installs it and restarts", "About two minutes. Leave the cable in: this restart is the one time a cable does not send the player to Sony's player."));
   }
   if (r === "sent") {
     out.push(el("div", {class: "banner good", role: "status"}, S.result_msg));

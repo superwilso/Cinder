@@ -189,10 +189,37 @@ fn candidate_roots() -> Vec<PathBuf> {
 }
 
 pub fn find_players() -> Vec<PathBuf> {
-    candidate_roots()
-        .into_iter()
-        .filter(|p| p.is_dir() && looks_like_walkman(p))
-        .collect()
+    internal_first(
+        candidate_roots()
+            .into_iter()
+            .filter(|p| p.is_dir() && looks_like_walkman(p))
+            .collect(),
+    )
+}
+
+/// Is this the player's own storage rather than its microSD card? The player writes `DevIcon.fil`
+/// to a card too (seen on the owner's, 11-30), so a player with a card mounts two drives that both
+/// look like a Walkman. Only internal storage carries `PC_Application`, and only it is where the
+/// install log and the update package go.
+fn is_internal(root: &Path) -> bool {
+    let has = |n: &str| root.join(n).exists();
+    has("PC_Application") || has(LOG_NAME) || has("NW_WM_FW.UPG")
+}
+
+/// With several Walkman-looking drives, keep the internal ones when there are any: an update
+/// copied to the card is never seen, because the updater reads internal storage, so the player
+/// reinstalled the OLD package still sitting there (#62: "the update didn't take"). A real second
+/// player still shows up, as long as it is not only a card.
+fn internal_first(found: Vec<PathBuf>) -> Vec<PathBuf> {
+    if found.len() < 2 {
+        return found;
+    }
+    let internal: Vec<PathBuf> = found.iter().filter(|p| is_internal(p)).cloned().collect();
+    if internal.is_empty() {
+        found
+    } else {
+        internal
+    }
 }
 
 // ── what the player is currently running ───────────────────────────────────────────────────
@@ -464,6 +491,32 @@ mod tests {
         let st = read_installed(&tmp, &[]);
         assert!(walkman_one_picks(&st, &mut comps).is_empty());
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    /// #62: a player with a microSD card mounts two Walkman-looking drives; only the internal one
+    /// is offered, because the updater never reads the card. Laid out as on the owner's player.
+    #[test]
+    fn a_players_sd_card_is_not_offered_as_the_player() {
+        let base = std::env::temp_dir().join(format!("cinder-inst-sd-{}", std::process::id()));
+        let (int, sd) = (base.join("WALKMAN"), base.join("NO NAME"));
+        for d in [&int, &sd] {
+            fs::create_dir_all(d.join("MUSIC")).unwrap();
+            fs::write(d.join("DevIcon.fil"), "").unwrap();
+        }
+        fs::create_dir_all(int.join("PC_Application")).unwrap();
+        assert!(looks_like_walkman(&sd), "the card does look like a Walkman");
+        assert_eq!(
+            internal_first(vec![sd.clone(), int.clone()]),
+            vec![int.clone()]
+        );
+        // Only a card, or two that cannot be told apart: still offered, the person chooses.
+        assert_eq!(internal_first(vec![sd.clone()]), vec![sd.clone()]);
+        fs::remove_dir_all(int.join("PC_Application")).unwrap();
+        assert_eq!(internal_first(vec![sd.clone(), int.clone()]).len(), 2);
+        // A Cinder player whose PC_Application was deleted: its install log marks it.
+        fs::write(int.join(LOG_NAME), "").unwrap();
+        assert_eq!(internal_first(vec![sd.clone(), int.clone()]), vec![int]);
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
