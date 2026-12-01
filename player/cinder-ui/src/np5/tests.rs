@@ -1,5 +1,12 @@
 use super::*;
 
+/// Both sizes, cropped and whole.
+fn every() -> [Shown; 4] {
+    let v = |size, crop| Shown { size, crop };
+    use Size::{Big, Huge};
+    [v(Big, true), v(Big, false), v(Huge, false), v(Huge, true)]
+}
+
 const ALL: [Hit; 7] = [
     Hit::Like,
     Hit::Info,
@@ -12,7 +19,7 @@ const ALL: [Hit; 7] = [
 
 #[test]
 fn every_control_has_a_target_at_least_56_px() {
-    for size in [Size::Big, Size::Huge] {
+    for size in every() {
         for n in 2..=5 {
             let l = layout(size, true, n);
             for h in ALL
@@ -34,8 +41,8 @@ fn every_control_has_a_target_at_least_56_px() {
 
 #[test]
 fn a_tap_on_each_drawn_control_answers_that_control() {
-    for size in [Size::Big, Size::Huge] {
-        let g = geo(size);
+    for size in every() {
+        let g = geo(size.size);
         let l = layout(size, false, 4);
         let ty = g.row_top + g.row_h / 2;
         let xs = button_cx(g);
@@ -59,7 +66,7 @@ fn a_tap_on_each_drawn_control_answers_that_control() {
 
 #[test]
 fn the_rail_band_belongs_to_the_rail() {
-    for size in [Size::Big, Size::Huge] {
+    for size in every() {
         let l = layout(size, true, 5);
         for y in l.rail.grab_top..=l.rail.grab_bot {
             for x in (0..480).step_by(8) {
@@ -83,7 +90,7 @@ fn nothing_runs_off_the_screen_or_into_anything() {
         artist: "Benjamin Francis Leftwich",
         ..sample()
     };
-    for size in [Size::Big, Size::Huge] {
+    for size in every() {
         let mut c = Canvas::new();
         c.track_text();
         render(
@@ -115,4 +122,31 @@ fn tool_tokens_round_trip() {
         assert_eq!(Tool::from_token(t.token()), Some(t));
     }
     assert_eq!(Tool::from_token("nope"), None);
+}
+
+/// The owner's rule (12-01): the cover and the controls share the room, so no band of the screen
+/// is left over between them.
+#[test]
+fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
+    for v in every() {
+        let g = geo(v.size);
+        let play = (g.row_top + g.row_h / 2 - g.buttons[2].0 / 2, g.buttons[2].0);
+        let bands = [
+            g.cover,
+            (g.title_top, g.heart),
+            (g.rail_band.0, g.rail_band.1 - g.rail_band.0),
+            (g.times_base - g.times_px as i32, g.times_px as i32),
+            play,
+            (g.bar_top, crate::canvas::H as i32 - g.bar_top),
+        ];
+        assert_eq!(g.cover.0, g.top);
+        for w in bands.windows(2) {
+            let gap = w[1].0 - (w[0].0 + w[0].1);
+            assert!((-2..=24).contains(&gap), "{v:?}: {gap} px between {w:?}");
+        }
+    }
+    assert!(shown(Size::Big, Cover::BySize).crop);
+    assert!(!shown(Size::Huge, Cover::BySize).crop);
+    assert!(shown(Size::Huge, Cover::Crop).crop);
+    assert!(!shown(Size::Big, Cover::Whole).crop);
 }

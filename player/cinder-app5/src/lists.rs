@@ -1,0 +1,182 @@
+//! The playlists the player owns: `.m3u8` files (`cinder_core::playlists`), edited on the backend
+//! thread. The rows the screens show are rebuilt from the files and the library after each edit.
+
+use crate::backend::Snapshot;
+use cinder_core::playlists::{Playlist, Store};
+use cinder_ui::model::{PlaylistRow, SongRow};
+use std::sync::Arc;
+
+#[derive(Debug)]
+pub enum Edit {
+    /// A new playlist of these songs.
+    New(String, Vec<i64>),
+    Add(i64, Vec<i64>),
+    Rename(i64, String),
+    Delete(i64),
+    /// Its songs, in this order: a move or a song taken out.
+    Order(i64, Vec<i64>),
+}
+
+/// Carry `e` out and put the new rows in the snapshot. The answer is what to tell the listener.
+pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
+    let text = cinder_ui::i18n::text;
+    let named = |s: &Snapshot, id| {
+        let row = s.playlists.iter().find(|p| p.id == id);
+        row.map_or(String::new(), |p| p.name.clone())
+    };
+    let done = match e {
+        Edit::New(name, ids) => {
+            let items = items(s, &ids);
+            store.create(&name).and_then(|id| {
+                store.add_many(id, &items)?;
+                Ok(cinder_ui::ui_format!("Saved as {name}", name = name))
+            })
+        }
+        Edit::Add(id, ids) => {
+            let items = items(s, &ids);
+            let name = named(s, id);
+            store.add_many(id, &items).map(|n| match n {
+                0 => cinder_ui::ui_format!("Already in {name}", name = name),
+                _ => cinder_ui::ui_format!("Added to {name}", name = name),
+            })
+        }
+        Edit::Rename(id, name) => store
+            .rename(id, &name)
+            .map(|_| cinder_ui::ui_format!("Renamed to {name}", name = name)),
+        Edit::Delete(id) => {
+            let name = named(s, id);
+            store
+                .delete(id)
+                .map(|_| cinder_ui::ui_format!("Deleted {name}", name = name))
+        }
+        Edit::Order(id, order) => {
+            let Some(list) = store.get(id) else {
+                return String::new();
+            };
+            let resolved: Vec<Option<i64>> = list
+                .entries
+                .iter()
+                .map(|e| s.files.id.get(&e.uri).copied())
+                .collect();
+            // Each song keeps its glue to the one above, except the first, which has none.
+            let glued: Vec<bool> = order
+                .iter()
+                .enumerate()
+                .map(|(i, oid)| {
+                    let at = resolved.iter().position(|r| *r == Some(*oid));
+                    i > 0 && at.is_some_and(|k| list.entries[k].glued)
+                })
+                .collect();
+            store
+                .reorder(id, &resolved, &order, &glued)
+                .map(|_| String::new())
+        }
+    };
+    s.playlists = Arc::new(merged(store, s));
+    done.unwrap_or_else(|e| {
+        eprintln!("cinder-app5: playlist: {e}");
+        text("Not saved: the storage is busy or full").to_string()
+    })
+}
+
+/// (path, label) of these songs, as the files keep them.
+fn items(s: &Snapshot, ids: &[i64]) -> Vec<(String, String)> {
+    ids.iter()
+        .filter_map(|id| {
+            let (r, path) = (s.song(*id)?, s.files.path.get(id)?);
+            Some((path.clone(), format!("{} - {}", r.artist, r.title)))
+        })
+        .collect()
+}
+
+/// Ours from the files, and the read-only ones already shown, one row a name.
+fn merged(store: &Store, s: &Snapshot) -> Vec<PlaylistRow> {
+    let ours = store.lists.iter().map(|l| row(l, s)).collect();
+    let sonys: Vec<PlaylistRow> = s.playlists.iter().filter(|p| !p.user).cloned().collect();
+    let mut rows = cinder_core::playlists::merge(ours, &sonys);
+    cinder_core::library::auto_playlist_covers(&mut rows);
+    rows
+}
+
+fn row(l: &Playlist, s: &Snapshot) -> PlaylistRow {
+    let members: Vec<(&SongRow, bool)> = l
+        .entries
+        .iter()
+        .filter_map(|e| Some((s.song(*s.files.id.get(&e.uri)?)?, e.glued)))
+        .collect();
+    let old = s.playlists.iter().find(|p| p.id == l.id);
+    PlaylistRow {
+        id: l.id,
+        name: l.name.clone(),
+        tracks: l.entries.len() as u32,
+        art: l.name.clone(),
+        glued: members
+            .iter()
+            .enumerate()
+            .map(|(i, m)| i > 0 && m.1)
+            .collect(),
+        track_list: members.into_iter().map(|m| m.0.clone()).collect(),
+        user: !l.read_only,
+        edited: l.edited.is_some(),
+        cover_custom: l.cover_is_custom(),
+        // A chosen cover stays; the automatic one follows the songs (`auto_playlist_covers`).
+        cover_album_id: old
+            .filter(|_| l.cover_is_custom())
+            .map_or(0, |p| p.cover_album_id),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A playlist made, filled, reordered, renamed and deleted: the rows and the files agree.
+    #[test]
+    fn a_playlist_is_made_edited_and_deleted() {
+        let dir = std::env::temp_dir().join(format!("app5-lists-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store = Store {
+            dir: dir.clone(),
+            lists: Vec::new(),
+        };
+        let lib = cinder_ui::Library::sample();
+        let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+        let path = |id: &i64| (*id, format!("/m/{id}.flac"));
+        let files = crate::backend::Files {
+            path: ids.iter().map(path).collect(),
+            id: ids.iter().map(path).map(|(i, p)| (p, i)).collect(),
+            song: crate::backend::rows_of(&lib),
+            ..Default::default()
+        };
+        let mut s = Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(files),
+            ..Default::default()
+        };
+        let say = apply(&mut store, &mut s, Edit::New("Run".into(), ids[..3].into()));
+        assert_eq!(say, "Saved as Run");
+        let id = s.playlists[0].id;
+        let songs = |s: &Snapshot| -> Vec<i64> {
+            let l = &s.playlists[0].track_list;
+            l.iter().map(|t| t.object_id).collect()
+        };
+        assert_eq!(songs(&s), ids[..3]);
+        let say = apply(&mut store, &mut s, Edit::Add(id, vec![ids[0]]));
+        assert_eq!(say, "Already in Run");
+        apply(&mut store, &mut s, Edit::Add(id, vec![ids[4]]));
+        apply(
+            &mut store,
+            &mut s,
+            Edit::Order(id, vec![ids[4], ids[0], ids[2]]),
+        );
+        assert_eq!(songs(&s), [ids[4], ids[0], ids[2]]);
+        apply(&mut store, &mut s, Edit::Rename(id, "Walk".into()));
+        assert_eq!(s.playlists[0].name, "Walk");
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(files, 1);
+        apply(&mut store, &mut s, Edit::Delete(id));
+        assert!(s.playlists.is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

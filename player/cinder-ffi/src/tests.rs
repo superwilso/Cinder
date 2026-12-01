@@ -73,7 +73,7 @@ fn a_read_only_list_is_not_a_users_row() {
         }],
         ..Default::default()
     };
-    assert!(!super::user_playlist_rows(&store, None)[0].user);
+    assert!(!playlists::rows(&store, None)[0].user);
 }
 
 /// Tapping an album, playlist or channel plays it in order: shuffle goes off, and only a
@@ -1020,7 +1020,7 @@ fn our_editable_playlist_beats_sonys_copy_of_it() {
         row(33431, "Hi-fi", 22, false), // Sony-only: no file of ours, so it must survive
     ];
 
-    let merged = merge_playlist_rows(ours, &sonys);
+    let merged = playlists::merge(ours, &sonys);
     assert_eq!(merged.len(), 3, "one row per name, not per source");
 
     let by = |n: &str| {

@@ -1,0 +1,588 @@
+//! What each settings page holds (`cinder-ui/src/set5.rs` draws them) and what a tap on it does.
+//! A row is here once its setting works; the rest of the feature map's rows come with the screens
+//! they change.
+
+use crate::backend::Snapshot;
+use crate::settings;
+use cinder_ui::i18n::text;
+use cinder_ui::np5::Tool;
+use cinder_ui::set5::{Kind, Row};
+use cinder_ui::theme::Accent;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Group {
+    All,
+    Look,
+    Playback,
+    Library,
+    Gestures,
+    Power,
+    System,
+    About,
+    /// The pull-down panel, and the menu a long Power press opens.
+    Quick,
+    Power2,
+}
+
+/// What a row does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum What {
+    Sec,
+    Open(Group),
+    Size,
+    /// A key that is 0 or 1, its default, and the shell's action (0: none).
+    Flag(&'static str, bool, i32),
+    /// A key that holds one of these values, shown by these words.
+    Choice(
+        &'static str,
+        &'static [(&'static str, &'static str)],
+        usize,
+        i32,
+    ),
+    /// A key that holds 1..=n.
+    Steps(&'static str, usize, usize, i32),
+    Theme,
+    /// Night on or off, from the panel.
+    Night,
+    Sleep,
+    Accent,
+    Tools,
+    Tool(usize),
+    /// Hands the shell an action; asks first when `true`.
+    Do(i32, bool),
+    Version,
+    Songs,
+}
+
+use What::*;
+
+const ACT_BATTERY_CARE: i32 = 13;
+const ACT_BRIGHTNESS: i32 = 20;
+const ACT_SCREEN_OFF: i32 = 21;
+const ACT_BOOT_STOCK: i32 = 22;
+const ACT_RESTART: i32 = 24;
+const ACT_POWER_OFF: i32 = 25;
+const ACT_BT_TOGGLE: i32 = 26;
+const ACT_RESCAN: i32 = 45;
+
+/// The buttons the toolbar can hold so far.
+pub const TOOLS: [Tool; 9] = [
+    Tool::Library,
+    Tool::UpNext,
+    Tool::Places,
+    Tool::Bluetooth,
+    Tool::Sound,
+    Tool::Settings,
+    Tool::Lyrics,
+    Tool::Sleep,
+    Tool::Shelf,
+];
+
+type Line = (&'static str, &'static str, What);
+
+fn lines(g: Group) -> &'static [Line] {
+    match g {
+        Group::All => &[
+            ("Size", "Text, rows and buttons", Size),
+            ("Look", "Brightness, theme and accent", Open(Group::Look)),
+            ("Playback", "Volume limit, DSD", Open(Group::Playback)),
+            (
+                "Library",
+                "Sorting, rebuild the library",
+                Open(Group::Library),
+            ),
+            (
+                "Buttons and gestures",
+                "Toolbar, where to start, Hold",
+                Open(Group::Gestures),
+            ),
+            (
+                "Power and device",
+                "Screen off, auto off, battery care",
+                Open(Group::Power),
+            ),
+            ("System", "Restart, power off, about", Open(Group::System)),
+        ],
+        Group::Look => &[
+            ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
+            ("Theme", "Auto turns Night on by the clock", Theme),
+            ("Accent", "", Accent),
+            (
+                "Cover",
+                "Crop fills the width. Whole keeps every edge, with black sides",
+                Choice(
+                    "v5_cover",
+                    &[("size", "By size"), ("crop", "Crop"), ("whole", "Whole")],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Volume readout",
+                "",
+                Choice(
+                    "volume_hud",
+                    &[("full", "Full"), ("minimal", "Minimal")],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Night starts",
+                "For Auto",
+                Choice(
+                    "night_from",
+                    &[
+                        ("1200", "20:00"),
+                        ("1260", "21:00"),
+                        ("1320", "22:00"),
+                        ("1380", "23:00"),
+                    ],
+                    2,
+                    super::ui::ACT_THEME,
+                ),
+            ),
+            (
+                "Night ends",
+                "For Auto",
+                Choice(
+                    "night_until",
+                    &[("360", "06:00"), ("420", "07:00"), ("480", "08:00")],
+                    1,
+                    super::ui::ACT_THEME,
+                ),
+            ),
+        ],
+        Group::Playback => &[
+            (
+                "Keep Up Next on the Shelf",
+                "Playing something else sets it aside",
+                Flag("v5_park", true, 0),
+            ),
+            (
+                "Volume limit",
+                "Holds the volume to a level that is safe for long listening",
+                Flag("volume_limit", false, 0),
+            ),
+            (
+                "Native DSD",
+                "Sends DSD files to the jack as they are",
+                Flag("dsd_native", false, 0),
+            ),
+        ],
+        Group::Library => &[
+            (
+                "Ignore “The” when sorting",
+                "The Beatles under B",
+                Flag("ignore_the", false, 0),
+            ),
+            (
+                "Rebuild the library",
+                "Reads every file again. About two minutes for 5,000 songs",
+                Do(ACT_RESCAN, true),
+            ),
+            ("Songs", "", Songs),
+        ],
+        Group::Gestures => &[
+            (
+                "Start on",
+                "What the player opens on",
+                Choice(
+                    "home_screen",
+                    &[
+                        ("now_playing", "Now Playing"),
+                        ("library", "Library"),
+                        ("menu", "Places"),
+                    ],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Pull-down panel",
+                "Pull down from the top: brightness, Night, sleep, Bluetooth",
+                Flag("v5_quick", true, 0),
+            ),
+            (
+                "Hold also locks the side buttons",
+                "",
+                Flag("hold_buttons", false, 0),
+            ),
+            ("NOW PLAYING TOOLBAR", "", Sec),
+            ("How many buttons", "", Tools),
+            ("Button 1", "", Tool(0)),
+            ("Button 2", "", Tool(1)),
+            ("Button 3", "", Tool(2)),
+            ("Button 4", "", Tool(3)),
+            ("Button 5", "", Tool(4)),
+        ],
+        Group::Power => &[
+            (
+                "Screen off after",
+                "",
+                Choice(
+                    "screen_off",
+                    &[
+                        ("0", "Never"),
+                        ("15", "15 s"),
+                        ("30", "30 s"),
+                        ("60", "1 min"),
+                        ("120", "2 min"),
+                    ],
+                    2,
+                    ACT_SCREEN_OFF,
+                ),
+            ),
+            (
+                "Turn off when idle",
+                "With nothing playing",
+                Choice(
+                    "auto_off",
+                    &[
+                        ("0", "Never"),
+                        ("15", "15 min"),
+                        ("30", "30 min"),
+                        ("60", "1 h"),
+                    ],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Bluetooth off when idle",
+                "After ten minutes with the screen off and nothing playing",
+                Flag("bt_idle_off", false, 0),
+            ),
+            (
+                "Battery care",
+                "Stops charging at 90 %, so the battery ages slower",
+                Flag("battery_care_now", false, ACT_BATTERY_CARE),
+            ),
+        ],
+        Group::System => &[
+            ("Restart", "", Do(ACT_RESTART, true)),
+            ("Power off", "", Do(ACT_POWER_OFF, true)),
+            (
+                "Boot to stock",
+                "Restarts into Sony’s player once",
+                Do(ACT_BOOT_STOCK, true),
+            ),
+            ("About", "", Open(Group::About)),
+        ],
+        Group::Quick => &[
+            ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
+            ("Night", "", Night),
+            ("Sleep timer", "", Sleep),
+            ("Bluetooth", "", Flag("bt_on", true, ACT_BT_TOGGLE)),
+        ],
+        Group::Power2 => &[
+            ("Power off", "", Do(ACT_POWER_OFF, false)),
+            ("Restart", "", Do(ACT_RESTART, false)),
+        ],
+        Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
+    }
+}
+
+pub fn title(g: Group) -> &'static str {
+    text(match g {
+        Group::All => "Settings",
+        Group::Look => "Look",
+        Group::Playback => "Playback",
+        Group::Library => "Library",
+        Group::Gestures => "Buttons and gestures",
+        Group::Power => "Power and device",
+        Group::System => "System",
+        Group::About => "About",
+        Group::Quick => "Quick panel",
+        Group::Power2 => "Power",
+    })
+}
+
+/// The toolbar as chosen: 2 to 5 buttons, the default where nothing (or junk) is kept.
+pub fn tools() -> Vec<Tool> {
+    let kept: Vec<Tool> = settings::get("v5_toolbar")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(Tool::from_token)
+        .collect();
+    if (2..=5).contains(&kept.len()) {
+        kept
+    } else {
+        Tool::DEFAULT.to_vec()
+    }
+}
+
+fn save_tools(tools: &[Tool]) -> Option<settings::Save> {
+    let words: Vec<&str> = tools.iter().map(|t| t.token()).collect();
+    settings::set("v5_toolbar", &words.join(","))
+}
+
+pub fn size() -> cinder_ui::np5::Size {
+    match settings::get("v5_size").as_deref() {
+        Some("huge") => cinder_ui::np5::Size::Huge,
+        _ => cinder_ui::np5::Size::Big,
+    }
+}
+
+pub fn cover() -> cinder_ui::np5::Cover {
+    use cinder_ui::np5::Cover;
+    match settings::get("v5_cover").as_deref() {
+        Some("crop") => Cover::Crop,
+        Some("whole") => Cover::Whole,
+        _ => Cover::BySize,
+    }
+}
+
+pub fn accent() -> Accent {
+    Accent::from_index(settings::num("accent", 0).max(0) as usize)
+}
+
+fn at(opts: &[(&str, &str)], key: &str, default: usize) -> usize {
+    let v = settings::get(key).unwrap_or_default();
+    opts.iter().position(|o| o.0 == v).unwrap_or(default)
+}
+
+/// Day, Night, Auto.
+fn theme() -> usize {
+    match (
+        settings::flag("night_sched", false),
+        settings::flag("night_now", false),
+    ) {
+        (true, _) => 2,
+        (_, true) => 1,
+        _ => 0,
+    }
+}
+
+/// What can be in slot `i` of the toolbar: the buttons there are, and the one it holds now (a
+/// default whose screen is not built yet stays until it is changed).
+fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
+    let now = *tools().get(i)?;
+    let mut all = TOOLS.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+    }
+    let sel = all.iter().position(|t| *t == now)?;
+    Some((all, sel))
+}
+
+/// The rows of a page, and what each does. `asking` is the row that was tapped once.
+pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
+    let mut out = Vec::new();
+    let mut acts = Vec::new();
+    for (label, sub, what) in lines(g) {
+        let words = |o: &[(&str, &str)]| o.iter().map(|o| text(o.1).to_string()).collect();
+        let kind = match *what {
+            Sec => Kind::Sec,
+            Open(_) => Kind::Nav(String::new()),
+            Size => Kind::Nav(
+                text(match size() {
+                    cinder_ui::np5::Size::Big => "Big",
+                    cinder_ui::np5::Size::Huge => "Huge",
+                })
+                .to_string(),
+            ),
+            Flag(key, d, _) => Kind::Toggle(settings::flag(key, d)),
+            Choice(key, opts, d, _) => Kind::Pick(words(opts), at(opts, key, d)),
+            Steps(key, n, d, _) => {
+                let v = settings::num(key, d as i32).clamp(1, n as i32);
+                Kind::Steps(n, v as usize)
+            }
+            Theme => Kind::Pick(
+                ["Day", "Night", "Auto"].map(|w| text(w).to_string()).into(),
+                theme(),
+            ),
+            Night => Kind::Toggle(settings::night()),
+            Sleep => {
+                let words = ["Off", "15", "30", "45", "60", "Song end"];
+                let s = crate::sleep::Sleep::get();
+                Kind::Pick(words.map(|w| text(w).to_string()).into(), s.index())
+            }
+            What::Accent => Kind::Colours(
+                cinder_ui::theme::Accent::ALL
+                    .map(|a| a.swatch(false))
+                    .into(),
+                accent().index(),
+            ),
+            Tools => Kind::Pick(
+                ["2", "3", "4", "5"].map(String::from).into(),
+                tools().len() - 2,
+            ),
+            What::Tool(i) => match slot(i) {
+                Some((all, sel)) => {
+                    Kind::Pick(all.iter().map(|t| t.label().to_string()).collect(), sel)
+                }
+                // The bar has fewer buttons than this.
+                None => continue,
+            },
+            Do(..) => Kind::Act(asking == Some(out.len())),
+            Version => Kind::Info("0.5.0-dev".into()),
+            Songs => Kind::Info(s.library.songs.len().to_string()),
+        };
+        let mut sub = text(sub).to_string();
+        if kind == Kind::Act(true) {
+            sub = text("Tap again to do it").to_string();
+        }
+        out.push(Row {
+            label: text(label).to_string(),
+            sub,
+            kind,
+        });
+        acts.push(*what);
+    }
+    (out, acts)
+}
+
+/// Option `k` of a row was tapped, or the row itself. The files to write, and the shell's action.
+pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
+    let save = |key: &str, v: &str| settings::set(key, v).into_iter().collect::<Vec<_>>();
+    match what {
+        // The device keeps this one itself (the shell's action writes it).
+        Flag("battery_care_now", d, act) => {
+            let on = !settings::flag("battery_care_now", d);
+            settings::remember("battery_care_now", if on { "1" } else { "0" });
+            (vec![], act)
+        }
+        Flag(key, d, act) => {
+            let on = !settings::flag(key, d);
+            (save(key, if on { "1" } else { "0" }), act)
+        }
+        Choice(key, opts, _, act) => match opts.get(k) {
+            Some(o) => (save(key, o.0), act),
+            None => (vec![], 0),
+        },
+        Steps(key, n, _, act) => (save(key, &(k + 1).min(n).to_string()), act),
+        Theme => {
+            settings::remember("night_now", if k == 1 { "1" } else { "0" });
+            let auto = if k == 2 { "1" } else { "0" };
+            // Only a change of Auto is kept: Night by hand ends with the run, as in v0.4.
+            let kept = settings::flag("night_sched", false) != (k == 2);
+            let saves = if kept {
+                save("night_sched", auto)
+            } else {
+                vec![]
+            };
+            (saves, super::ui::ACT_THEME)
+        }
+        Night => {
+            // By hand, so Auto steps aside until it is chosen again.
+            let on = !settings::night();
+            let auto = settings::flag("night_sched", false);
+            settings::remember("night_now", if on { "1" } else { "0" });
+            let saves = if auto {
+                save("night_sched", "0")
+            } else {
+                vec![]
+            };
+            (saves, super::ui::ACT_THEME)
+        }
+        Sleep => {
+            crate::sleep::Sleep::of(k).set();
+            (vec![], 0)
+        }
+        What::Accent => (save("accent", &k.to_string()), 0),
+        Tools => {
+            let mut now = tools();
+            now.truncate(k + 2);
+            // A longer bar takes the first buttons it does not have.
+            while now.len() < k + 2 {
+                match TOOLS.iter().find(|t| !now.contains(t)) {
+                    Some(t) => now.push(*t),
+                    None => break,
+                }
+            }
+            (save_tools(&now).into_iter().collect(), 0)
+        }
+        What::Tool(i) => {
+            let Some((all, _)) = slot(i) else {
+                return (vec![], 0);
+            };
+            let Some(&want) = all.get(k) else {
+                return (vec![], 0);
+            };
+            let mut now = tools();
+            // The same button twice would be a wasted one: they swap.
+            if let Some(j) = now.iter().position(|t| *t == want) {
+                now.swap(i, j);
+            } else {
+                now[i] = want;
+            }
+            (save_tools(&now).into_iter().collect(), 0)
+        }
+        Do(act, _) => (vec![], act),
+        Sec | Open(_) | Size | Version | Songs => (vec![], 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Group; 10] = [
+        Group::Quick,
+        Group::Power2,
+        Group::All,
+        Group::Look,
+        Group::Playback,
+        Group::Library,
+        Group::Gestures,
+        Group::Power,
+        Group::System,
+        Group::About,
+    ];
+
+    /// Every row of every page draws, and choosing option 0 of each then reading it back shows it.
+    #[test]
+    fn every_choice_is_kept_and_shown() {
+        let _turn = settings::fresh();
+        let _sleep = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let s = Snapshot::default();
+        for g in ALL {
+            let (rows, acts) = rows(g, &s, None);
+            assert_eq!(rows.len(), acts.len());
+            for (i, what) in acts.iter().enumerate() {
+                let n = match &rows[i].kind {
+                    Kind::Pick(o, _) => o.len(),
+                    Kind::Steps(n, _) => *n,
+                    Kind::Colours(c, _) => c.len(),
+                    _ => 0,
+                };
+                for k in 0..n {
+                    choose(*what, k);
+                    let (now, _) = super::rows(g, &s, None);
+                    let got = match &now[i].kind {
+                        Kind::Pick(_, sel) | Kind::Colours(_, sel) => *sel,
+                        Kind::Steps(_, at) => at - 1,
+                        other => panic!("{other:?}"),
+                    };
+                    let want = match what {
+                        // A toolbar slot's list is rebuilt around what it holds: the word counts.
+                        What::Tool(_) => got,
+                        _ => k,
+                    };
+                    assert_eq!(got, want, "{g:?} {}", rows[i].label);
+                }
+                if let Kind::Toggle(was) = rows[i].kind {
+                    choose(*what, 0);
+                    let (now, _) = super::rows(g, &s, None);
+                    assert_eq!(now[i].kind, Kind::Toggle(!was), "{}", rows[i].label);
+                }
+            }
+        }
+    }
+
+    /// Picking a button another slot holds swaps them; the bar is never left with two the same.
+    #[test]
+    fn the_toolbar_never_holds_a_button_twice() {
+        let _turn = settings::fresh();
+        assert_eq!(tools(), Tool::DEFAULT);
+        choose(What::Tool(0), 1);
+        assert_eq!(tools()[..2], [Tool::UpNext, Tool::Library]);
+        choose(Tools, 3);
+        assert_eq!(tools().len(), 5);
+        choose(Tools, 0);
+        assert_eq!(tools().len(), 2);
+        let _ = settings::set("v5_toolbar", "junk,library");
+        assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");
+    }
+}

@@ -3,15 +3,19 @@
 //! draws, except `flac`: the decoder the audio engine calls by C name, which both apps link once
 //! through this crate.
 
+pub mod art_cache;
+pub mod art_load;
 pub mod books;
 pub mod cue;
 pub mod display;
 pub mod flac;
 pub mod library;
 pub mod likes;
+pub mod lyrics;
 pub mod mdns;
 pub mod ovl;
 pub mod pcm_tap;
+pub mod playlists;
 pub mod present;
 pub mod scrobble;
 pub mod series;
@@ -54,4 +58,20 @@ pub fn write_atomic(
         let _ = std::fs::remove_file(&tmp);
     }
     res
+}
+
+/// Put the calling thread behind everything that makes sound.
+///
+/// The cover decoder and the thumbnail builder each take about a third of a second of CPU at a
+/// time, and with the screen off there is one core online: the same core Sony's decoder and the
+/// Bluetooth encoder run on, at the same priority these threads were born with. Nice 10 gives them
+/// about a tenth of a contended core and all of an idle one, so a cover is as quick as before on a
+/// lit screen and can no longer hold up audio on a dark one. A thread can always lower its own
+/// priority; on Linux `setpriority` with a thread id moves that one thread.
+pub fn lower_thread_priority() {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+        libc::setpriority(libc::PRIO_PROCESS as _, tid, 10);
+    }
 }

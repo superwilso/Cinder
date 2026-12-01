@@ -1,0 +1,938 @@
+//! The UI's taps, as a listener makes them.
+
+use super::*;
+
+/// Draw, and leave the cover requests out of what a tap asked for.
+fn draw(u: &mut Ui, s: &Arc<Snapshot>) {
+    u.draw(s);
+    u.cmds.retain(|c| !matches!(c, Cmd::Want(_)));
+}
+
+fn pending(u: &Ui) -> (Vec<String>, usize) {
+    let q = u.q();
+    (q.pending.clone(), q.start)
+}
+
+const BIG: np5::Shown = np5::Shown {
+    size: Size::Big,
+    crop: true,
+};
+
+/// The tests' taps are at Big's coordinates.
+fn test_ui() -> Ui {
+    let mut u = Ui::new(None, Default::default());
+    u.size = Size::Big;
+    // The settings are the process's: the tests that use them say so (`settings::fresh`).
+    u.prefs_rev = None;
+    u
+}
+
+#[test]
+fn the_transport_answers_and_the_title_opens_this_songs_actions() {
+    let mut u = test_ui();
+    let l = np5::layout(BIG, false, 4);
+    let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
+    assert_eq!(u.tap(x, y), ACT_PLAYPAUSE);
+    let (x, y) = l.at(Hit::Info).unwrap().centre();
+    assert_eq!(u.tap(x, y), ACT_NONE);
+    assert_eq!(u.sheet, Some(Sheet::Actions));
+    assert_eq!(u.tap(240, 790), ACT_NONE, "Close");
+    assert_eq!(u.sheet, None);
+}
+
+/// The Library opens from the toolbar, its header picks the view, the list scrolls and stops
+/// at its ends, a fling carries it, and Back (or the return bar) goes back to Now Playing.
+#[test]
+fn the_library_opens_scrolls_and_goes_back() {
+    let mut lib = cinder_ui::Library::sample();
+    // Enough songs to scroll: the sample's, eight times over.
+    lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
+    lib.prepare_order();
+    let s = std::sync::Arc::new(Snapshot {
+        library: std::sync::Arc::new(lib),
+        title: "Atlas Hands".into(),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    assert_eq!(u.tap(60, 780), ACT_NONE, "Library is the first tool");
+    assert_eq!(u.screen, Screen::Library);
+    draw(&mut u, &s);
+    assert!(!u.order.rows.is_empty());
+    u.tap(60, 30);
+    assert_eq!(u.sheet, Some(Sheet::Views));
+    let item = (0..800)
+        .find(|&y| sheet5::sort_hit(4, false, 240, y) == SheetHit::Item(1))
+        .unwrap();
+    u.tap(240, item);
+    assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
+    u.lib.set_sort(2);
+    u.set_view(View::Songs);
+    u.set_view(View::Albums);
+    assert_eq!(u.lib.sort, 2, "a view keeps its own sort");
+    u.set_view(View::Songs);
+    assert_eq!(u.lib.sort, 0);
+    draw(&mut u, &s);
+    u.drag(-50);
+    assert_eq!(u.lib.scroll_px, 0, "stops at the top");
+    u.drag(100_000);
+    let max = lib5::max_scroll(u.size, u.order.rows.len());
+    assert!(max > 0);
+    assert_eq!(u.lib.scroll_px, max, "and at the bottom");
+    u.fling(-3000);
+    assert!(u.tick());
+    assert!(u.lib.scroll_px < max, "the fling carries it up");
+    u.stop_fling();
+    assert!(!u.tick());
+    assert_eq!(u.input(BTN_BACK), ACT_NONE);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    u.tap(60, 780);
+    assert_eq!(u.tap(100, 795), ACT_NONE, "the return bar");
+    assert_eq!(u.screen, Screen::NowPlaying);
+}
+
+/// Sort opens a sheet of the view's sorts with a direction; Filter a sheet of switches, whose
+/// Genre row opens a picker that scrolls; Back from the picker returns to Filter.
+#[test]
+fn sort_and_filter_open_sheets_that_change_the_list() {
+    let mut lib = cinder_ui::Library::sample();
+    for (i, s) in lib.songs.iter_mut().enumerate() {
+        s.genre_id = 1 + (i % 2) as i64;
+    }
+    lib.genres = (1..=40)
+        .map(|id| cinder_ui::model::GenreRow {
+            id,
+            name: format!("Genre {id}"),
+            tracks: 41 - id as u32,
+        })
+        .collect();
+    lib.prepare_order();
+    let s = std::sync::Arc::new(Snapshot {
+        library: std::sync::Arc::new(lib),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.tap(60, 780);
+    draw(&mut u, &s);
+    let find = |u: &Ui, want: LibHit| {
+        (0..300)
+            .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| {
+                lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y)
+                    == Some(want)
+            })
+            .unwrap()
+    };
+    let (x, y) = find(&u, LibHit::Sort);
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Sort));
+    draw(&mut u, &s);
+    let n = View::Songs.sorts_for(&s.library).len();
+    let y1 = (0..800)
+        .find(|&y| sheet5::sort_hit(n, true, 240, y) == SheetHit::Item(1))
+        .unwrap();
+    u.tap(240, y1);
+    assert_eq!(
+        (u.lib.sort, u.sheet),
+        (1, Some(Sheet::Sort)),
+        "a choice applies and the sheet stays"
+    );
+    let yd = (0..800)
+        .find(|&y| sheet5::sort_hit(n, true, 400, y) == SheetHit::Item(n + 1))
+        .unwrap();
+    u.tap(400, yd);
+    assert!(u.lib.desc, "the second direction reverses");
+    u.tap(240, 790);
+    assert_eq!(u.sheet, None, "Done");
+    let (x, y) = find(&u, LibHit::Filter);
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Filter));
+    let yh = (0..800)
+        .find(|&y| sheet5::filter_hit(3, y) == SheetHit::Item(1))
+        .unwrap();
+    u.tap(240, yh);
+    assert!(u.lib.hires);
+    u.tap(240, yh);
+    let yg = (0..800)
+        .find(|&y| sheet5::filter_hit(3, y) == SheetHit::Item(2))
+        .unwrap();
+    u.tap(240, yg);
+    assert_eq!(u.sheet, Some(Sheet::Genre));
+    u.drag(100_000);
+    assert!(u.genre_scroll > 0, "forty genres scroll");
+    u.genre_scroll = 0;
+    let y2 = (0..800)
+        .find(|&y| sheet5::genre_hit(41, 0, y) == SheetHit::Item(1))
+        .unwrap();
+    u.tap(240, y2);
+    assert_eq!(
+        (u.lib.genre, u.sheet),
+        (Some(1), Some(Sheet::Filter)),
+        "most songs first, back to Filter"
+    );
+    draw(&mut u, &s);
+    assert!(u
+        .order
+        .rows
+        .iter()
+        .all(|&i| s.library.songs[i].genre_id == 1));
+    u.tap(240, yg);
+    assert_eq!(u.input(BTN_BACK), ACT_NONE);
+    assert_eq!(
+        u.sheet,
+        Some(Sheet::Filter),
+        "Back leaves the picker for Filter"
+    );
+    u.input(BTN_BACK);
+    assert_eq!(u.sheet, None);
+}
+
+/// A song row plays the list from that song, an album row its album, Shuffle all of it; the
+/// shell gets file paths. Over 512 songs it gets the window around the tapped one.
+#[test]
+fn a_row_or_shuffle_hands_the_shell_files_to_play() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}.flac", r.object_id)))
+            .collect(),
+        ..Default::default()
+    };
+    let s = std::sync::Arc::new(Snapshot {
+        library: std::sync::Arc::new(lib),
+        files: std::sync::Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.screen = Screen::Library;
+    draw(&mut u, &s);
+    let row = |k: i32| 180 + 78 * k + 30;
+    assert_eq!(u.tap(240, row(2)), ACT_PLAY_INDEX);
+    let want: Vec<String> = u
+        .order
+        .rows
+        .iter()
+        .map(|&i| format!("/m/{}.flac", s.library.songs[i].object_id))
+        .collect();
+    assert_eq!(pending(&u), (want.clone(), 2));
+    assert_eq!(u.tap(60, 80), ACT_PLAY_INDEX, "Shuffle");
+    let mut got = pending(&u).0;
+    got.sort();
+    let mut all = want;
+    all.sort();
+    assert_eq!(got, all, "every song, once");
+    u.lib.set_view(View::Albums);
+    draw(&mut u, &s);
+    assert_eq!(u.tap(240, row(0)), ACT_NONE, "an album opens its page");
+    draw(&mut u, &s);
+    // Play sits beside the cover, at its foot.
+    let y = page5::top(u.size) + page5::hero(u.size) - 20;
+    assert_eq!(u.tap(240, y), ACT_PLAY_INDEX, "Play");
+    u.back();
+    let a = s.library.albums_flat()[u.order.rows[0]];
+    assert_eq!(pending(&u).0.len(), a.track_list.len());
+    assert_eq!(pending(&u).1, 0);
+    // 600 songs, the 550th tapped: 512 of them, starting 128 before it.
+    let ids: Vec<i64> = (0..600).collect();
+    let mut big = s.files.path.clone();
+    big.extend(ids.iter().map(|&i| (i, format!("/b/{i}"))));
+    u.snap = std::sync::Arc::new(Snapshot {
+        files: std::sync::Arc::new(crate::backend::Files {
+            path: big,
+            ..Default::default()
+        }),
+        ..(*s).clone()
+    });
+    assert_eq!(u.play(&ids, 550), ACT_PLAY_INDEX);
+    assert_eq!(pending(&u).0.len(), 512);
+    assert_eq!(pending(&u).0[pending(&u).1], "/b/550");
+    assert_eq!(pending(&u).0[0], "/b/88");
+}
+
+/// Up Next from the toolbar: rows play, leave, move and mix; Clear asks; history replays; a
+/// Library swipe adds. The list starts empty and then ▶ plays it.
+#[test]
+fn up_next_edits_the_list() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    draw(&mut u, &s);
+    let first = s.library.songs[u.order.rows[0]].object_id;
+    u.swipe(1, 240, 200);
+    assert_eq!(u.q().list, [first]);
+    assert!(u.toast.is_some());
+    assert_eq!(u.input(BTN_PLAY), ACT_PLAY_INDEX, "▶ starts it");
+    assert_eq!(u.input(BTN_PLAY), ACT_PLAYPAUSE);
+    u.back();
+    u.tap(180, 780);
+    assert_eq!(u.screen, Screen::UpNext);
+    let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
+    assert!(ids.len() > 4);
+    u.q().play(&ids, 1, &s.files);
+    draw(&mut u, &s);
+    assert!(!u.left.1.is_empty());
+    let find = |u: &mut Ui, want: UpHit| {
+        for y in 44..800 {
+            for x in (4..480).step_by(8) {
+                let q = u.q();
+                let v = up_view(u.size, &q, u.up_scroll, None, "");
+                if up5::hit(&u.fonts, &u.theme, &v, x, y) == Some(want) {
+                    return (x, y + 4);
+                }
+            }
+        }
+        panic!("{want:?} is nowhere")
+    };
+    let (x, y) = find(&mut u, UpHit::Remove(0));
+    u.tap(x, y);
+    assert_eq!(u.q().next()[0], ids[3], "its row left");
+    let (x, y) = find(&mut u, UpHit::Grip(0));
+    assert!(!u.reorder_begin(240, y, false));
+    assert!(u.reorder_begin(x, y, false));
+    u.reorder_track(88);
+    draw(&mut u, &s);
+    u.reorder_release();
+    assert_eq!(u.q().next()[..2], [ids[4], ids[3]]);
+    let (x, y) = find(&mut u, UpHit::Row(1));
+    assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+    assert_eq!(u.q().now(), Some(ids[3]));
+    let (x, y) = find(&mut u, UpHit::Clear);
+    u.tap(x, y);
+    assert!(!u.q().next().is_empty(), "the first tap asks");
+    u.tap(x, y);
+    assert!(u.q().next().is_empty());
+    draw(&mut u, &s);
+    let (x, y) = find(&mut u, UpHit::Heard(0));
+    assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+    assert_eq!(u.q().now(), Some(ids[1]));
+    draw(&mut u, &s);
+    assert_eq!(u.input(BTN_BACK), ACT_NONE);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    // The transport's two buttons, on Now Playing.
+    let l = np5::layout(BIG, false, 4);
+    let (x, y) = l.at(Hit::Repeat).unwrap().centre();
+    assert_eq!(u.tap(x, y), ACT_REPEAT);
+    let (x, y) = l.at(Hit::Shuffle).unwrap().centre();
+    u.tap(x, y);
+    let got = {
+        let q = u.q();
+        (q.repeat, q.shuffle)
+    };
+    assert_eq!(got, (crate::queue::REPEAT_ALL, true));
+}
+
+/// The song sheet leads to Song info, whose stars and Like reach the backend, and on to the
+/// album and the artist; Back retraces it. A song row's "…" offers it for any song.
+#[test]
+fn the_song_sheet_leads_to_its_pages() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let id = lib.songs[0].object_id;
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        now_id: Some(id),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    let l = np5::layout(BIG, false, 4);
+    let (x, y) = l.at(Hit::Like).unwrap().centre();
+    u.tap(x, y);
+    assert!(matches!(u.cmds.pop(), Some(Cmd::Like(i)) if i == id));
+    let (x, y) = l.at(Hit::Info).unwrap().centre();
+    u.tap(x, y);
+    let row = |u: &Ui, a: Act| {
+        let all = acts(&u.snap, u.about);
+        let k = all.iter().position(|b| *b == a).unwrap();
+        let at = |y| sheet5::song_actions_hit(all.len(), y) == SheetHit::Item(k);
+        (0..800).find(|y| at(*y)).unwrap()
+    };
+    let y = row(&u, Act::Info);
+    draw(&mut u, &s);
+    u.tap(240, y);
+    assert_eq!(u.screen, Screen::Page(Kind::Info(id)));
+    assert!(matches!(u.cmds.pop(), Some(Cmd::Info(i)) if i == id));
+    draw(&mut u, &s);
+    let find = |u: &Ui, want: PageHit| {
+        (44..800)
+            .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+            .find(|&(x, y)| u.page_hit(x, y) == Some(want))
+            .unwrap_or_else(|| panic!("{want:?} is nowhere"))
+    };
+    let (x, y) = find(&u, PageHit::Star(4));
+    u.tap(x, y);
+    assert!(matches!(u.cmds.pop(), Some(Cmd::Rate(i, 4)) if i == id));
+    let chip = |u: &Ui, d: Do| u.page.acts.iter().position(|a| *a == d).unwrap();
+    let (x, y) = find(&u, PageHit::Chip(chip(&u, Do::Artist)));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    let name = s.library.songs[0].group_artist().to_string();
+    assert_eq!(u.screen, Screen::Page(Kind::Artist(name)));
+    let (x, y) = find(&u, PageHit::Item(1));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert!(matches!(u.screen, Screen::Page(Kind::Album(..))));
+    let (x, y) = find(&u, PageHit::More(0));
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Actions));
+    u.about = s.library.songs[1].object_id;
+    let y = row(&u, Act::AddUp);
+    u.tap(240, y);
+    assert_eq!(u.q().list, [s.library.songs[1].object_id]);
+    u.input(BTN_BACK);
+    u.input(BTN_BACK);
+    assert_eq!(u.screen, Screen::Page(Kind::Info(id)));
+    u.input(BTN_BACK);
+    assert_eq!(u.screen, Screen::NowPlaying);
+}
+
+#[test]
+fn places_opens_from_the_bar_and_back_closes_it() {
+    let mut u = test_ui();
+    assert_eq!(u.tap(420, 780), ACT_NONE);
+    assert_eq!(u.sheet, Some(Sheet::Places));
+    assert_eq!(u.input(BTN_BACK), ACT_NONE);
+    assert_eq!(u.sheet, None);
+    assert_eq!(u.input(BTN_NEXT), ACT_NEXT);
+    assert_eq!(
+        u.input(BTN_POWER),
+        ACT_SLEEP,
+        "Power wakes and darkens the screen"
+    );
+    assert_eq!(u.swipe(-1, 240, 300), ACT_NEXT);
+}
+
+/// A song goes into a playlist from its sheet (a new one is named on the keyboard), the playlist's
+/// page edits it, and Delete asks first.
+#[test]
+fn a_song_goes_into_a_playlist_and_search_finds_it() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let mine = cinder_ui::model::PlaylistRow {
+        id: -5,
+        name: "Run".into(),
+        tracks: 3,
+        user: true,
+        track_list: lib.songs[..3].to_vec(),
+        ..Default::default()
+    };
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        playlists: Arc::new(vec![mine]),
+        now_id: Some(ids[0]),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.search_on = true;
+    draw(&mut u, &s);
+    u.open_actions(ids[0]);
+    u.act(Act::AddTo);
+    assert_eq!(u.sheet, Some(Sheet::Pick));
+    draw(&mut u, &s);
+    let pick = |i| (0..800).find(|&y| sheet5::genre_hit(2, 0, y) == SheetHit::Item(i));
+    u.tap(240, pick(1).unwrap());
+    assert!(matches!(u.cmds.pop(), Some(Cmd::List(Edit::Add(-5, a))) if a == [ids[0]]));
+    u.open_actions(ids[0]);
+    u.act(Act::AddTo);
+    u.tap(240, pick(0).unwrap());
+    assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
+    let key = |u: &mut Ui, want: cinder_ui::keyboard::Key| {
+        let at = (468..740)
+            .step_by(8)
+            .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+            .find(|&(x, y)| cinder_ui::keyboard::hit(u.typed.page, x, y) == Some(want))
+            .unwrap();
+        u.tap(at.0, at.1 + type5::DY);
+    };
+    use cinder_ui::keyboard::Key;
+    key(&mut u, Key::Done);
+    assert!(u.cmds.is_empty(), "no name, nothing saved");
+    key(&mut u, Key::Char('r'));
+    key(&mut u, Key::Char('u'));
+    key(&mut u, Key::Done);
+    let made = u.cmds.pop();
+    assert!(matches!(made, Some(Cmd::List(Edit::New(n, a))) if n == "Ru" && a == [ids[0]]));
+    assert_eq!(u.screen, Screen::NowPlaying);
+    // Its page, and editing it.
+    u.go(Screen::Page(Kind::Playlist(-5)));
+    draw(&mut u, &s);
+    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::Edit]);
+    u.go(Screen::EditList(-5));
+    draw(&mut u, &s);
+    let find = |u: &Ui, want: UpHit| {
+        (44..800)
+            .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+            .find(|&(x, y)| u.up_hit(x, y) == Some(want))
+            .unwrap()
+    };
+    let (x, y) = find(&u, UpHit::Remove(1));
+    u.tap(x, y);
+    let cut = u.cmds.pop();
+    assert!(matches!(cut, Some(Cmd::List(Edit::Order(-5, a))) if a == [ids[0], ids[2]]));
+    let (x, y) = find(&u, UpHit::Grip(0));
+    assert!(u.reorder_begin(x, y, false));
+    u.reorder_track(88);
+    u.reorder_release();
+    let moved = u.cmds.pop();
+    assert!(matches!(moved, Some(Cmd::List(Edit::Order(-5, a))) if a == [ids[1], ids[0], ids[2]]));
+    let (x, y) = find(&u, UpHit::Clear);
+    u.tap(x, y);
+    assert!(u.cmds.is_empty(), "Delete asks");
+    u.tap(x, y);
+    assert!(matches!(u.cmds.pop(), Some(Cmd::List(Edit::Delete(-5)))));
+    assert_eq!(u.screen, Screen::NowPlaying, "its page is gone too");
+    // Search: typed, then a result plays.
+    u.go(Screen::Library);
+    draw(&mut u, &s);
+    u.tap(460, 70);
+    assert_eq!(u.screen, Screen::Search);
+    u.typed.text = s.library.songs[2].title.to_lowercase();
+    draw(&mut u, &s);
+    let at = u
+        .found
+        .1
+        .iter()
+        .position(|f| *f == cinder_ui::search::Hit::Song(2));
+    assert!(at.is_some());
+    u.drag(1);
+    assert!(
+        !u.typed.keys || u.found.1.is_empty(),
+        "the list moved, the keys went"
+    );
+    u.type_scroll = 0;
+    assert_eq!(
+        u.tap(
+            240,
+            page5::top(Size::Big) + 8 + 88 * at.unwrap() as i32 + 20
+        ),
+        ACT_PLAY_INDEX
+    );
+    assert_eq!(u.q().now(), Some(ids[2]));
+    // Save from Up Next.
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    let (x, y) = find(&u, UpHit::Save);
+    u.tap(x, y);
+    assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
+    assert_eq!(u.typed.text, "Up Next");
+}
+
+/// A drag on the seek bar shows where it would go and answers the ms; a decoded cover is drawn in
+/// place of the gradient; the sleep row steps without closing its sheet.
+#[test]
+fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
+    let _turn = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let id = lib.songs[0].object_id;
+    let mut s = Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        now_id: Some(id),
+        title: "Atlas Hands".into(),
+        total_ms: 200_000,
+        ..Snapshot::default()
+    };
+    let mut u = test_ui();
+    u.draw(&Arc::new(s.clone()));
+    let Some(Cmd::Want(w)) = u.cmds.pop() else {
+        panic!("the playing song's cover was not asked for")
+    };
+    assert_eq!((w.slot, w.song, w.edge), (Slot::Now, id, 480));
+    u.draw(&Arc::new(s.clone()));
+    assert!(u.cmds.is_empty(), "once");
+    let red = cinder_ui::art::Image {
+        w: 480,
+        h: 480,
+        rgb: [200, 0, 0].repeat(480 * 480),
+    };
+    let at = |u: &Ui| u.canvas.buf[250 * 480 + 240];
+    let before = at(&u);
+    s.covers[0] = Some((w, Arc::new(red)));
+    u.draw(&Arc::new(s.clone()));
+    assert_ne!(at(&u), before);
+    let rail = np5::layout(BIG, false, 4).rail;
+    let y = (rail.grab_top + rail.grab_bot) / 2;
+    assert!(!u.scrub_hit(240, rail.grab_bot + 30));
+    assert!(u.scrub_hit(rail.x0, y));
+    assert_eq!(u.scrub_to(rail.x0 + rail.w / 2, 0), 100_000);
+    u.draw(&Arc::new(s.clone()));
+    assert_eq!((u.scrub_end(), u.scrub_end()), (100_000, -1));
+    u.open_actions(id);
+    let all = acts(&u.snap, id);
+    let k = all.iter().position(|a| *a == Act::Sleep).unwrap();
+    let y = (0..800).find(|&y| sheet5::song_actions_hit(all.len(), y) == SheetHit::Item(k));
+    u.tap(240, y.unwrap());
+    assert_eq!(u.sheet, Some(Sheet::Actions));
+}
+
+/// Places opens Settings; a page's rows change what they say, the Size sheet the whole screen, a
+/// row that cannot be taken back asks first; the clock goes back to Now Playing.
+#[test]
+fn settings_change_the_player() {
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.sheet = Some(Sheet::Places);
+    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 400, y) == SheetHit::Item(5));
+    u.tap(400, y.unwrap());
+    assert_eq!(u.screen, Screen::Settings(Group::All));
+    u.prefs_rev = Some(0);
+    draw(&mut u, &s);
+    use cinder_ui::set5::SetHit;
+    let find = |u: &Ui, g, want| {
+        (44..710)
+            .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+            .find(|&(x, y)| u.set_hit(g, x, y) == Some(want))
+            .unwrap_or_else(|| panic!("{want:?} is nowhere"))
+    };
+    let (x, y) = find(&u, Group::All, SetHit::Row(1));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert_eq!(u.screen, Screen::Settings(Group::Look));
+    let (x, y) = find(&u, Group::Look, SetHit::Opt(0, 4));
+    assert_eq!(u.tap(x, y), 20, "the shell sets the backlight");
+    assert_eq!(crate::settings::cinder_get_brightness(), 5);
+    let day = u.theme.bg;
+    let (x, y) = find(&u, Group::Look, SetHit::Opt(1, 1));
+    assert_eq!(u.tap(x, y), ACT_THEME);
+    draw(&mut u, &s);
+    assert_ne!(u.theme.bg, day, "Night");
+    u.input(BTN_BACK);
+    let (x, y) = find(&u, Group::All, SetHit::Row(0));
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Size));
+    let y = (0..800).find(|&y| sheet5::sort_hit(2, false, 240, y) == SheetHit::Item(1));
+    u.tap(240, y.unwrap());
+    draw(&mut u, &s);
+    assert_eq!(u.size, Size::Huge);
+    u.tap(240, 790);
+    u.go(Screen::Settings(Group::System));
+    draw(&mut u, &s);
+    let (x, y) = find(&u, Group::System, SetHit::Row(0));
+    assert_eq!(u.tap(x, y), ACT_NONE, "Restart asks");
+    assert_eq!(u.tap(x, y), 24, "and then does it");
+    u.tap(400, 20);
+    assert_eq!(u.screen, Screen::NowPlaying, "the clock");
+}
+
+/// The words follow the song until the finger takes them; a tap on them follows again.
+#[test]
+fn the_words_follow_the_song() {
+    let line = |i: u32| cinder_ui::lyrics::Line {
+        at_ms: Some(i * 1000),
+        text: format!("Line {i}"),
+    };
+    let lyrics = cinder_ui::lyrics::Lyrics {
+        lines: (0..60).map(line).collect(),
+    };
+    let mut s = Snapshot {
+        lyrics: Some(Arc::new(lyrics)),
+        title: "Atlas Hands".into(),
+        ..Snapshot::default()
+    };
+    let mut u = test_ui();
+    u.draw(&Arc::new(s.clone()));
+    let l = np5::layout(BIG, true, 4);
+    let (x, y) = l.at(Hit::Lyrics).unwrap().centre();
+    u.tap(x, y);
+    assert_eq!(u.screen, Screen::Lyrics);
+    s.pos_ms = 40_500;
+    u.draw(&Arc::new(s.clone()));
+    assert_eq!(u.line, Some(40));
+    let at = u.page_scroll;
+    assert!(at > 0);
+    u.drag(-200);
+    s.pos_ms = 41_500;
+    u.draw(&Arc::new(s.clone()));
+    assert_eq!(
+        (u.line, u.page_scroll),
+        (Some(41), at - 200),
+        "the finger has it"
+    );
+    u.tap(240, 400);
+    u.draw(&Arc::new(s.clone()));
+    assert!(u.page_scroll > at);
+    s.lyrics = None;
+    u.draw(&Arc::new(s));
+    assert!(u.words.is_none());
+}
+
+/// The side keys move the volume and show it; Hold locks the touch but not them; Power held opens
+/// its menu, which Hold refuses; the panel pulls down from the top edge while its setting is on.
+#[test]
+fn the_side_keys_hold_power_and_the_panel() {
+    let _turn = crate::settings::fresh();
+    let _sleep = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
+    crate::volume::cinder_set_bt_route(0);
+    crate::volume::cinder_set_volume(40);
+    let s = Arc::new(Snapshot {
+        title: "Atlas Hands".into(),
+        clock: "14:32".into(),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    assert_eq!(u.input(BTN_VOLUP), ACT_VOLUP);
+    assert_eq!(crate::settings::cinder_get_volume(), 41);
+    assert!(u.vol_at.is_some());
+    draw(&mut u, &s);
+    u.set_hold(true);
+    draw(&mut u, &s);
+    let l = np5::layout(BIG, false, 4);
+    let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
+    assert_eq!(u.tap(x, y), ACT_NONE, "locked");
+    assert_eq!(u.swipe(-1, 240, 300), ACT_NONE);
+    assert_eq!(u.input(BTN_NEXT), ACT_NEXT, "the side keys still do");
+    assert_eq!(u.input(BTN_VOLDOWN), ACT_VOLDOWN);
+    assert!(!u.power_held() && !u.pull_begin(5));
+    u.set_hold(false);
+    assert!(u.power_held() && u.power_menu());
+    assert!(!u.power_held(), "once");
+    draw(&mut u, &s);
+    let tap = |u: &mut Ui, g, want| {
+        let (rows, _) = crate::prefs::rows(g, &u.snap, None);
+        let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+        let at = (44..730)
+            .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+            .find(|&(x, y)| sheet5::rows_hit(&rows, &l, x, y) == Some(Some(want)))
+            .unwrap();
+        u.tap(at.0, at.1)
+    };
+    use cinder_ui::set5::SetHit;
+    assert_eq!(tap(&mut u, Group::Power2, SetHit::Row(0)), 25, "Power off");
+    assert_eq!(u.sheet, None);
+    assert!(!u.pull_begin(300), "only from the top edge");
+    assert!(u.pull_begin(5) && u.pull_open());
+    draw(&mut u, &s);
+    assert_eq!(tap(&mut u, Group::Quick, SetHit::Opt(0, 1)), 20);
+    assert_eq!(crate::settings::cinder_get_brightness(), 2);
+    tap(&mut u, Group::Quick, SetHit::Opt(2, 5));
+    assert_eq!(Sleep::get(), Sleep::SongEnd);
+    Sleep::Off.set();
+    assert_eq!(tap(&mut u, Group::Quick, SetHit::Row(3)), 26, "Bluetooth");
+    assert_eq!(crate::settings::cinder_get_bt_on(), 0);
+    u.tap(240, 60);
+    assert_eq!(u.sheet, None, "above it closes it");
+    let _ = crate::settings::set("v5_quick", "0");
+    assert!(!u.pull_begin(5));
+}
+
+/// Bluetooth opens from the toolbar and asks for its list; its search stops when its page is left;
+/// a pairing question comes up on its own, and closing it answers no.
+#[test]
+fn bluetooth_opens_searches_and_answers() {
+    use crate::bt::{self, Page};
+    let _turn = crate::settings::fresh();
+    bt::reset();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    draw(&mut u, &s);
+    assert_eq!(u.tap(300, 780), 30, "the third tool: the paired list");
+    assert_eq!(u.screen, Screen::Bt(Page::Main));
+    draw(&mut u, &s);
+    let tap = |u: &mut Ui, p, d| {
+        let (rows, acts) = u.bt_rows(p);
+        let i = acts.iter().position(|a| *a == d).unwrap();
+        let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+        let want = Some(cinder_ui::set5::SetHit::Row(i));
+        let y = (44..710)
+            .find(|&y| cinder_ui::set5::hit(u.size, &rows, &l, u.page_scroll, 240, y) == want);
+        u.tap(240, y.unwrap())
+    };
+    assert_eq!(tap(&mut u, Page::Main, bt::Do::Open(Page::Pair)), 31);
+    assert_eq!(bt::cinder_get_bt_scanning(), 1);
+    draw(&mut u, &s);
+    unsafe { bt::cinder_bt_found_add(c"Speaker".as_ptr(), std::ptr::null()) };
+    assert!(u.moved(), "the list changed");
+    draw(&mut u, &s);
+    assert_eq!(tap(&mut u, Page::Pair, bt::Do::Pair(0)), 32);
+    assert_eq!(u.input(BTN_BACK), 31, "leaving stops the search");
+    assert_eq!(bt::cinder_get_bt_scanning(), 0);
+    unsafe { bt::cinder_bt_prompt_set(1, c"Speaker".as_ptr(), 7) };
+    draw(&mut u, &s);
+    assert_eq!(u.sheet, Some(Sheet::BtPrompt));
+    assert_eq!(u.tap(240, 790), 34, "closing it is a no");
+    bt::cinder_bt_prompt_clear();
+    draw(&mut u, &s);
+    assert_eq!(u.sheet, None);
+    bt::reset();
+}
+
+/// Sound opens from Places; a slider follows the finger, asks the shell as it goes and is written
+/// once, when the finger lifts; starting on a label scrolls.
+#[test]
+fn a_sound_slider_follows_the_finger() {
+    use crate::sound::{self, Page};
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.sheet = Some(Sheet::Places);
+    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 100, y) == SheetHit::Item(2));
+    u.tap(100, y.unwrap());
+    assert_eq!(u.screen, Screen::Sound(Page::Main));
+    u.go(Screen::Sound(Page::Eq));
+    draw(&mut u, &s);
+    let (rows, _) = sound::rows(Page::Eq);
+    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    // Ten bands side by side: the first column, dragged to the top.
+    let at = |y| cinder_ui::set5::slider_at(u.size, &rows, &l, 0, (30, y));
+    let y = (44..700).find(|&y| at(y) == Some(1)).unwrap() + 200;
+    assert!(u.scrub_hit(30, y));
+    take_slid();
+    assert_eq!(u.scrub_to(30, 100), -1, "no seek");
+    assert_eq!(take_slid(), 12, "the equaliser");
+    assert_eq!(take_slid(), 0, "once");
+    let mut eq = [0 as libc::c_schar; 10];
+    unsafe { sound::cinder_get_eq_bands(eq.as_mut_ptr()) };
+    assert_eq!(eq[0], 20);
+    assert_eq!(u.scrub_end(), -1);
+    assert!(!u.scrub_hit(240, cinder_ui::set5::top(u.size) + 4));
+}
+
+/// The stubs the shell reads a 0 from as an answer: 0 here sent every skip to the song's start.
+#[test]
+fn no_cue_sheet_is_not_the_start_of_one() {
+    assert_eq!(unsafe { crate::stubs::cinder_cue_skip(1) }, -1);
+}
+
+/// The Shelf: a swipe opens it, Pin this pins the page behind it, a pin opens its page, Carry on
+/// swaps the lists, and Edit takes both off.
+#[test]
+fn the_shelf_pins_opens_and_carries_on() {
+    use crate::shelf::Place;
+    use cinder_ui::shelf5::{self, ShelfHit};
+    let _one = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    let files = crate::backend::Files {
+        path: ids.iter().map(|i| (*i, format!("/m/{i}"))).collect(),
+        song: ids.iter().enumerate().map(|(k, i)| (*i, k)).collect(),
+        ..Default::default()
+    };
+    let name = lib.artists[0].name.clone();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    // The first place the sheet answers `want` at.
+    fn find(u: &Ui, want: ShelfHit, carry: usize, pins: usize, here: bool) -> (i32, i32) {
+        let mut sh = shelf5::sample();
+        sh.carry.truncate(carry);
+        sh.pins.truncate(pins);
+        sh.here = here.then_some("x");
+        sh.edit = u.shelf_edit;
+        (0..800)
+            .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| shelf5::hit(u.size, &sh, x, y) == want)
+            .map(|(x, y)| (x + 4, y + 8))
+            .unwrap()
+    }
+    u.go(Screen::Page(Kind::Artist(name.clone())));
+    draw(&mut u, &s);
+    assert!(u.open_shelf());
+    assert!(!u.open_shelf(), "it is open");
+    let (x, y) = find(&u, ShelfHit::New, 0, 0, true);
+    assert_eq!(u.tap(x, y), ACT_NONE);
+    assert_eq!(crate::shelf::pins(), [Place::Artist(name.clone())]);
+    // Pinned: no Pin this. Close, go away, and the pin leads back.
+    u.tap(240, 790);
+    assert_eq!(u.sheet, None);
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    assert!(u.open_shelf());
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert_eq!(
+        (u.sheet, &u.screen),
+        (None, &Screen::Page(Kind::Artist(name.clone())))
+    );
+    // Two lists, one after the other: the first waits with its place, and comes back.
+    u.q()
+        .play_from(Some(Place::Artist(name.clone())), &ids[..3], 0, &s.files);
+    u.q().position(50_000, 200_000, true, &s.files, &[]);
+    u.go(Screen::Library);
+    draw(&mut u, &s);
+    u.play(&ids, 1);
+    assert!(u.toast.as_ref().is_some_and(|t| t.0.contains("Shelf")));
+    assert!(u.open_shelf());
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
+    assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    let now = u.q().now();
+    let at = u.q().take_seek();
+    assert_eq!((now, at), (Some(ids[0]), 50_000));
+    // Edit: a cross each, and Done is gone with the last of them.
+    u.go(Screen::UpNext);
+    u.open_shelf();
+    let (x, y) = find(&u, ShelfHit::Edit, 1, 1, true);
+    u.tap(x, y);
+    assert!(u.shelf_edit);
+    let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
+    u.tap(x, y);
+    assert!(u.q().parked.is_empty() && u.shelf_edit);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert!(crate::shelf::pins().is_empty() && !u.shelf_edit);
+    // A pin of something that left the library says so.
+    u.tap(240, 790);
+    let _ = crate::shelf::pin(&Place::Album(987_654, "Gone".into()));
+    u.open_shelf();
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Shelf));
+    assert!(u.toast.is_some());
+    u.tap(240, 790);
+    u.locked = true;
+    assert!(!u.open_shelf());
+}

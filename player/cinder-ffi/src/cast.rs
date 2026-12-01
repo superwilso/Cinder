@@ -35,7 +35,7 @@ pub struct Song {
     pub album: String,
     pub dur_ms: i64,
     /// The cover, served beside the song for the speaker's screen or app.
-    pub cover: Option<crate::art_load::CoverRef>,
+    pub cover: Option<cinder_core::art_load::CoverRef>,
 }
 
 // ── XML, just enough for device descriptions and SOAP answers ────────────────────────────────────
@@ -1227,7 +1227,7 @@ pub(crate) mod tests {
                 path: a.to_string_lossy().into(),
                 title: "One".into(),
                 dur_ms: 60_000,
-                cover: Some(crate::art_load::CoverRef {
+                cover: Some(cinder_core::art_load::CoverRef {
                     path: c.to_string_lossy().into(),
                     off: 2,
                     len: 8,

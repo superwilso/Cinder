@@ -272,12 +272,18 @@ pub fn render(
         &crate::kit::hint_style(t),
     );
 
+    keys(c, t, f, page, shift, 0);
+}
+
+/// The keys alone, `dy` px lower, for a screen with its own field (v0.5's search).
+pub fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, page: u8, shift: bool, dy: i32) {
     // ── the keys ─────────────────────────────────────────────────────────────────
     for row in 0..ROWS {
         for col in 0..row_len(page, row) {
             let Some((x, y, w, h)) = key_rect(page, row, col) else {
                 continue;
             };
+            let y = y + dy;
             let Some(key) = key_at(page, row, col) else {
                 continue;
             };

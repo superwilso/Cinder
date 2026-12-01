@@ -474,6 +474,72 @@ fn discard_if_stale(d: &str) {
     let _ = std::fs::set_permissions(&stamp, std::fs::Permissions::from_mode(0o666));
 }
 
+/// What the cover cache will show and build, worked out from the database and the cache files
+/// alone — no render state, so a library reload does it BEFORE taking the lock (the thumbnail
+/// reads were ~0.3 s of a background reload's frozen swap-in; #57).
+pub struct ArtPlan {
+    pub sources: Vec<(i64, i64, u64)>,
+    pub cached: std::collections::HashMap<i64, cinder_ui::art::Image>,
+    pub todo: Vec<(i64, i64, u64)>,
+    pub missing_48: usize,
+}
+
+pub fn plan(db: &cinder_db::Db) -> Option<ArtPlan> {
+    if !ensure_dir() {
+        return None;
+    }
+    let sources = match db.album_cover_sources() {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("cinder-ffi: art cache: album source query failed: {e}");
+            return None;
+        }
+    };
+    // Anything already on disk shows up on this first frame. The cache is addressed by the cover's
+    // SOURCE PATH, not by album_id — Sony renumbers album ids on every rescan, and a cache keyed on
+    // them serves the previous database's covers (see `key_of`).
+    let mut sources: Vec<(i64, i64, u64)> = sources
+        .into_iter()
+        .map(|(aid, oid, src)| (aid, oid, key_of(&src)))
+        .collect();
+    // AND THE ALBUMS SONY FOUND NO COVER FOR, whose art is an image file in their folder
+    // (`art_load::folder_cover`). Keyed by the FOLDER, which the database already knows — so the
+    // key needs no disk access at boot, when the music is not mounted yet — with a suffix no audio
+    // path can end in, so it can never collide with an embedded cover's key.
+    {
+        let bare = db.albums_without_cover().unwrap_or_default();
+        if !bare.is_empty() {
+            let ids: Vec<i64> = bare.iter().map(|(_, oid)| *oid).collect();
+            let paths = db.tracks_by_object_ids(&ids).unwrap_or_default();
+            for (aid, oid) in bare {
+                let dir = paths.get(&oid).and_then(|t| {
+                    std::path::Path::new(&t.filename)
+                        .parent()
+                        .map(|d| d.to_string_lossy().into_owned())
+                });
+                if let Some(dir) = dir {
+                    sources.push((aid, oid, key_of(&format!("{dir}/#folder-cover"))));
+                }
+            }
+        }
+    }
+    let cached = load_all(sources.iter().map(|(aid, _, k)| (*aid, *k)));
+    let mut todo: Vec<(i64, i64, u64)> = sources
+        .iter()
+        .copied()
+        .filter(|(_, _, k)| !is_cached(*k))
+        .collect();
+    // Albums with no row thumbnail first; the ones that only lack a 96 wait for space (#46).
+    todo.sort_by_cached_key(|(_, _, k)| has_thumb(*k));
+    let missing_48 = todo.iter().filter(|(_, _, k)| !has_thumb(*k)).count();
+    Some(ArtPlan {
+        sources,
+        cached,
+        todo,
+        missing_48,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

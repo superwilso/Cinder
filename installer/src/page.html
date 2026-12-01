@@ -509,10 +509,12 @@ function work() {
   const staged = ["install", "update", "uninstall"].includes(job);
   if (staged) {
     const ph = (state, t, d) => el("div", {class: "phase " + state}, el("span", {class: "m", "aria-hidden": "true"}), el("div", {}, el("b", {}, t), d ? el("span", {class: "dim"}, d) : null));
-    const copying = S && S.busy;
+    // The Mac installer stays busy after copying, until the player has really restarted.
+    const asking = S && S.busy && logLines.some(l => l.startsWith("Everything is copied"));
+    const copying = S && S.busy && !asking;
     out.push(
       ph(copying ? "now" : "done", "Copy the files to the player"),
-      ph(copying ? "" : (r === "sent" ? "done" : r === "staged" ? "now" : ""), "Ask the player to restart into its updater"),
+      ph(asking ? "now" : copying ? "" : (r === "sent" ? "done" : r === "staged" ? "now" : ""), "Ask the player to restart into its updater"),
       ph(r === "sent" ? "now" : "", "The player installs it and restarts", "About two minutes. Leave the cable in: this restart is the one time a cable does not send the player to Sony's player."));
   }
   if (r === "sent") {
@@ -525,6 +527,10 @@ function work() {
     const i = info();
     if (job !== "uninstall" && sawGone && S.player && i) {
       if (i.running_version === S.carries) out.push(el("div", {class: "banner good", role: "status"}, el("b", {}, "Confirmed. "), "The player now runs Cinder " + i.running_version + "."));
+      // Cinder can take over a minute to restart into the updater, and some computers show its drive
+      // again before it goes: the old version is a verdict only once the update had time to run.
+      else if (i.running_version && Date.now() - sentAt < 4 * 60000) out.push(el("div", {class: "banner", role: "status"},
+        "The player has not updated yet. Leave the cable in; it can take up to four minutes to start."));
       else if (i.running_version) out.push(el("div", {class: "banner bad", role: "status"}, el("b", {}, "The update did not take. "),
         "The player still runs Cinder " + i.running_version + ". Choose “Fix a problem” ▸ “Save a report” and attach it to an issue on GitHub."));
     }
@@ -603,7 +609,8 @@ async function poll() {
   if (!nb.hidden) nb.replaceChildren(el("b", {}, "A newer installer is out: " + s.release.tag + ". "),
     el("a", {href: s.release.url, target: "_blank", rel: "noopener"}, "Download it"), " and use that one instead.");
   $("#foot").textContent = s.release.state === "current" ? "This is the latest installer." : s.release.state === "failed" ? "Could not check for a newer installer (no internet?). Installing does not need it." : "";
-  if (view === "work" && s.result === "sent" && had && !s.player) sawGone = true;
+  if (view === "work" && had && !s.player) sawGone = true;
+  if (s.result === "sent" && !sentAt) sentAt = Date.now();
   // Move on by itself only where nothing the person is doing would be lost.
   if (view === "connect" && s.player && s.players.length === 1) { go("home"); return true; }
   if ((view === "home" || view === "fix") && !s.player) { go("connect"); return true; }

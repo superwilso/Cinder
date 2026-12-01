@@ -1,15 +1,38 @@
 //! The UI half of v0.5: screen state, drawing and taps. Runs only on the shell's render/input
 //! thread and reads the backend's latest snapshot; nothing here waits for the backend.
 
-use crate::backend::{LoadState, Snapshot};
+use crate::backend::{Cmd, LoadState, Snapshot};
+use crate::covers::{Slot, Want, SLOTS};
+use crate::lists::Edit;
+use crate::pages::{self, Built, Do, Kind};
+use crate::prefs::Group;
+use crate::queue::Queue;
+use crate::sleep::Sleep;
 use cinder_core::display::Sink;
 use cinder_ui::kit::Row;
 use cinder_ui::lib5::{self, LibHit, View};
+use cinder_ui::lyr5::{self, LyrHit};
 use cinder_ui::now_playing::{Hit, NowPlaying};
 use cinder_ui::np5::{self, Size, Tool};
+use cinder_ui::page5::{self, Item, Page, PageHit};
 use cinder_ui::sheet5::{self, SheetHit, Tile};
 use cinder_ui::theme::Theme;
+use cinder_ui::type5::{self, Typed};
+use cinder_ui::up5::{self, UpHit};
 use cinder_ui::{Canvas, FontSet};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+mod bt_ui;
+mod prefs_ui;
+mod shelf_ui;
+mod sound_ui;
+mod typing;
+
+/// A slider's last action, taken once.
+pub fn take_slid() -> i32 {
+    sound_ui::SLID.swap(0, std::sync::atomic::Ordering::SeqCst)
+}
 
 /// The shell's action codes (`cinder.h`, `cinder_action_t`) the UI returns.
 pub const ACT_NONE: i32 = 0;
@@ -22,6 +45,10 @@ pub const ACT_VOLDOWN: i32 = 7;
 pub const ACT_PLAY_INDEX: i32 = 8;
 /// Toggle the screen: what the shell turns a Power tap into.
 pub const ACT_SLEEP: i32 = 10;
+/// Day or Night changed: the shell reads `cinder_get_night`.
+pub const ACT_THEME: i32 = 16;
+/// Repeat moved: the shell reads `cinder_get_repeat_*`.
+pub const ACT_REPEAT: i32 = 23;
 
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
@@ -42,13 +69,60 @@ pub enum Sheet {
     Sort,
     Filter,
     Genre,
+    /// Which playlist the songs go into.
+    Pick,
+    Size,
+    /// The pull-down panel, and Power's menu.
+    Quick,
+    Power,
+    BtPrompt,
+    Shelf,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Screen {
     NowPlaying,
     Library,
+    UpNext,
+    Page(Kind),
+    Search,
+    Name(Naming),
+    /// A playlist being edited.
+    EditList(i64),
+    Settings(crate::prefs::Group),
+    Bt(crate::bt::Page),
+    Sound(crate::sound::Page),
+    Lyrics,
 }
+
+/// What a typed name is for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Naming {
+    New(Vec<i64>),
+    Rename(i64),
+}
+
+/// A row of the song sheet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    PlayNext,
+    AddUp,
+    Like,
+    Info,
+    Album,
+    Artist,
+    AddTo,
+    Sleep,
+    Lyrics,
+    Output,
+}
+
+/// How long a message stays over the return bar.
+const TOAST: Duration = Duration::from_millis(1800);
+/// How long Clear waits for its second tap.
+/// How long the volume's readout stays.
+const VOLUME: Duration = Duration::from_millis(1600);
+const SURE: Duration = Duration::from_secs(3);
 
 pub struct Ui {
     pub sink: Option<Sink>,
@@ -58,13 +132,57 @@ pub struct Ui {
     /// The snapshot version last drawn; a newer one means repaint.
     pub drawn: u64,
     pub dirty: bool,
+    /// When a sliding title next looks different (ms on its own clock).
+    slides_at: Option<u32>,
     pub size: Size,
+    /// Look ▸ Cover.
+    np_cover: np5::Cover,
     pub tools: Vec<Tool>,
     pub sheet: Option<Sheet>,
     pub screen: Screen,
+    /// Where Back goes, the last one first.
+    trail: Vec<(Screen, i32)>,
+    /// The song the sheet is about.
+    about: i64,
+    page: Built,
+    page_scroll: i32,
+    typed: Typed,
+    /// Search's results, for this library and these words.
+    found: ((usize, String), Vec<cinder_ui::search::Hit>),
+    type_scroll: i32,
+    pub search_on: bool,
+    /// The songs the playlist sheet adds, and its scroll.
+    adding: Vec<i64>,
+    pick_scroll: i32,
+    /// The words as laid out (for which lyrics, at which size), the line shown, and whether the
+    /// list follows the song.
+    words: Option<(usize, Size, lyr5::Laid)>,
+    line: Option<usize>,
+    follow: bool,
+    /// The settings change last put to use, and what it set. None: a test that does without.
+    prefs_rev: Option<u64>,
+    night: bool,
+    the: bool,
+    started: bool,
+    /// The settings row that was tapped once and asks (while `sure` runs).
+    asking: Option<usize>,
+    /// The last message the backend sent that was shown.
+    said: u64,
+    /// What a tap asked the backend for; `lib.rs` sends them.
+    pub cmds: Vec<Cmd>,
+    /// Up Next's list, shared with the shell's calls.
+    queue: Arc<Mutex<Queue>>,
+    /// The queue change last drawn, and the text of its time left.
+    drawn_rev: u64,
+    left: (u64, String),
+    up_scroll: i32,
+    up_drag: Option<up5::Drag>,
+    reorder_y: i32,
+    sure: Option<Instant>,
+    toast: Option<(String, Instant)>,
     pub lib: lib5::State,
     /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
-    views: [lib5::State; 3],
+    views: [lib5::State; 4],
     order: lib5::Order,
     /// How far the genre picker is scrolled, px.
     genre_scroll: i32,
@@ -73,16 +191,30 @@ pub struct Ui {
     last_tick: Option<std::time::Instant>,
     /// The snapshot last drawn: what a tap acts on.
     snap: std::sync::Arc<Snapshot>,
-    /// What a tap asked the shell to play, as file paths, and where to start.
-    pub pending: Vec<String>,
-    pub pending_start: usize,
-    /// The cover placeholder for (song, size), baked once: at 432 px it is past `art`'s cache and
+    /// Hold is on: the lock screen, and no touch.
+    locked: bool,
+    /// The slider in the finger's hand, and the writes its last move makes.
+    sliding: Option<usize>,
+    slide_saves: Vec<crate::settings::Save>,
+    /// The Bluetooth change last drawn.
+    bt_rev: u64,
+    /// Its search was opened here, and ends when its page is left.
+    searching: bool,
+    /// When the volume last moved: its readout shows for a moment.
+    vol_at: Option<Instant>,
+    /// The seek bar in the finger's hand, 0..1.
+    scrub: Option<f32>,
+    /// The covers asked for, so each is asked for once.
+    asked: [Option<Want>; SLOTS],
+    /// The Shelf is being edited.
+    shelf_edit: bool,
+    /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
-    cover: Option<(String, Size, cinder_ui::art::Image)>,
+    cover: Option<(String, i32, cinder_ui::art::Image)>,
 }
 
 impl Ui {
-    pub fn new(sink: Option<Sink>) -> Ui {
+    pub fn new(sink: Option<Sink>, queue: Arc<Mutex<Queue>>) -> Ui {
         cinder_ui::chrome::set_bare_bar(true);
         Ui {
             sink,
@@ -91,10 +223,40 @@ impl Ui {
             theme: Theme::day(),
             drawn: u64::MAX,
             dirty: true,
+            slides_at: None,
             size: Size::default(),
+            np_cover: Default::default(),
             tools: Tool::DEFAULT.to_vec(),
             sheet: None,
             screen: Screen::NowPlaying,
+            trail: Vec::new(),
+            about: 0,
+            page: Built::default(),
+            page_scroll: 0,
+            typed: Typed::default(),
+            found: Default::default(),
+            type_scroll: 0,
+            search_on: false,
+            adding: Vec::new(),
+            pick_scroll: 0,
+            words: None,
+            line: None,
+            follow: true,
+            prefs_rev: Some(0),
+            night: false,
+            the: false,
+            started: false,
+            asking: None,
+            said: 0,
+            cmds: Vec::new(),
+            queue,
+            drawn_rev: 0,
+            left: (u64::MAX, String::new()),
+            up_scroll: 0,
+            up_drag: None,
+            reorder_y: 0,
+            sure: None,
+            toast: None,
             lib: lib5::State::default(),
             views: View::ALL.map(|view| lib5::State {
                 view,
@@ -105,21 +267,80 @@ impl Ui {
             fling_v: 0.0,
             last_tick: None,
             snap: Default::default(),
-            pending: Vec::new(),
-            pending_start: 0,
+            locked: false,
+            sliding: None,
+            slide_saves: Vec::new(),
+            bt_rev: 0,
+            searching: false,
+            vol_at: None,
+            scrub: None,
+            asked: [None; SLOTS],
+            shelf_edit: false,
             cover: None,
         }
     }
 
     pub fn draw(&mut self, s: &std::sync::Arc<Snapshot>) {
         self.snap = s.clone();
-        let edge = np5::cover_edge(self.size);
-        if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == self.size) {
+        self.apply_prefs();
+        self.settle_bt();
+        if let Screen::Page(kind) = &self.screen {
+            self.page.update(kind, s);
+            let max = self.page_max();
+            self.page_scroll = self.page_scroll.clamp(0, max);
+        }
+        if s.say.0 != self.said {
+            self.said = s.say.0;
+            self.say(&s.say.1);
+        }
+        match self.screen {
+            Screen::UpNext | Screen::EditList(_) => self.settle_up_next(),
+            Screen::Search => self.settle_search(s),
+            Screen::Lyrics => self.settle_lyrics(s),
+            _ => {}
+        }
+        let v = self.np();
+        let edge = np5::cover_edge(v);
+        self.want(Slot::Now, s.now_id, edge);
+        let page = matches!(self.screen, Screen::Page(_));
+        let song = self.page.songs.first().filter(|_| page).copied();
+        self.want(Slot::Page, song, page5::hero(self.size));
+        if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
             let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0);
-            self.cover = Some((s.art.clone(), self.size, img));
+            self.cover = Some((s.art.clone(), edge, img));
         }
         let mut np = now_playing(s);
-        np.art_full = self.cover.as_ref().map(|c| &c.2);
+        let real = s.covers[0].as_ref().filter(|c| Some(c.0) == self.asked[0]);
+        np.art_full = match real {
+            Some((_, img)) => Some(img),
+            None => self.cover.as_ref().map(|c| &c.2),
+        };
+        let here = (self.sheet == Some(Sheet::Shelf))
+            .then(|| self.here())
+            .flatten();
+        let now_album = s.now_id.and_then(|id| s.song(id)).map_or(0, |r| r.album_id);
+        let q = self.queue.lock().unwrap();
+        self.drawn_rev = q.rev;
+        (np.shuffle, np.repeat) = (q.shuffle, q.repeat);
+        np.lyrics = s.lyrics.is_some();
+        np.liked = s.now_id.is_some_and(|id| s.liked.contains(&id));
+        let now = lib5::Playing {
+            id: s.now_id,
+            title: &s.title,
+            artist: &s.artist,
+            art: &s.art,
+            album: now_album,
+            playing: s.playing,
+        };
+        let scrub = self.scrub.map(|at| {
+            let ms = (at * s.total_ms as f32) as i64;
+            let time = cinder_core::library::fmt_time;
+            let left = format!("-{}", time(s.total_ms as i64 - ms));
+            (at, time(ms), left)
+        });
+        if let Some((at, done, left)) = &scrub {
+            (np.progress, np.elapsed, np.remaining) = (*at, done, left);
+        }
         let (c, t, f) = (&mut self.canvas, &self.theme, &self.fonts);
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
@@ -132,26 +353,153 @@ impl Ui {
                 % 8.0
         });
         cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+        let sleep = Sleep::get();
+        let words = match sleep {
+            Sleep::Off => String::new(),
+            Sleep::SongEnd => cinder_ui::i18n::text("SLEEP AT SONG END").to_string(),
+            Sleep::At(_) => cinder_ui::ui_format!("SLEEP {}M", sleep.minutes()),
+        };
+        if !words.is_empty() {
+            use cinder_ui::text::{Family, Weight};
+            let st = cinder_ui::widgets::sty(Family::Mono, Weight::Regular, 13.0, t.acc, 0.04);
+            let base = cinder_ui::chrome::STATUS_H as f32 / 2.0 + 5.0;
+            cinder_ui::widgets::right(c, f, 392.0, base, &words, &st);
+        }
         cinder_ui::scale::set_big_bar(false);
-        if self.screen == Screen::Library {
-            let rows = self.order.update(&s.library, &self.lib);
+        if self.locked {
+            let song = cinder_ui::lock5::Song {
+                title: &s.title,
+                artist: &s.artist,
+                art: &s.art,
+                album: now_album,
+                // Ids under zero are no album's: this one is the song's own cover.
+                cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)),
+            };
+            let z = self.size;
+            cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &song);
+        } else if self.screen == Screen::Library {
+            let src = lib5::Src {
+                lib: &s.library,
+                thumbs: &s.thumbs,
+                liked: &s.liked,
+                playlists: &s.playlists,
+                search: self.search_on,
+            };
+            let rows = self.order.update(&src, &self.lib);
             self.lib.scroll_px = self
                 .lib
                 .scroll_px
                 .clamp(0, lib5::max_scroll(self.size, rows.len()));
-            let now = lib5::Playing {
-                id: s.now_id,
-                title: &s.title,
-                art: &s.art,
-                playing: s.playing,
+            lib5::render(c, t, f, &src, rows, &self.lib, self.size, &now);
+        } else if self.screen == Screen::UpNext {
+            let mut u = up_view(self.size, &q, self.up_scroll, self.up_drag, &self.left.1);
+            u.sure = self.sure.is_some();
+            let row = |id: i64| s.song(id);
+            up5::render(c, t, f, &s.thumbs, &row, &u, &now);
+        } else if let Screen::Page(_) = self.screen {
+            let mut p = page_view(self.size, &self.page, self.page_scroll);
+            let real = s.covers[1].as_ref().filter(|c| Some(c.0) == self.asked[1]);
+            p.cover = real.map(|c| &*c.1);
+            let l = page5::lay(f, t, &p);
+            page5::render(c, t, f, &s.thumbs, &|id| s.song(id), &p, &l, &now);
+        } else if let Screen::EditList(id) = self.screen {
+            let ids = list_ids(s, id);
+            let name = list_name(s, id);
+            let mut u = list_view(self.size, &ids, &name, self.up_scroll, self.up_drag);
+            u.sure = self.sure.is_some();
+            let row = |id: i64| s.song(id);
+            up5::render(c, t, f, &s.thumbs, &row, &u, &now);
+        } else if self.screen == Screen::Lyrics {
+            let l = self.words.as_ref().map(|w| &w.2);
+            let (z, at) = (self.size, self.page_scroll);
+            lyr5::render(c, t, f, &s.thumbs, z, l, self.line, at, &now);
+        } else if let Screen::Sound(p) = self.screen {
+            let (rows, _) = crate::sound::rows(p);
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            let (z, at) = (self.size, self.page_scroll);
+            let title = crate::sound::title(p);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+        } else if let Screen::Bt(p) = self.screen {
+            let (rows, _) = crate::bt::rows(p, self.sure.and(self.asking));
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            let (z, at) = (self.size, self.page_scroll);
+            let title = crate::bt::title(p);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+        } else if let Screen::Settings(g) = self.screen {
+            let (rows, _) = crate::prefs::rows(g, s, self.sure.and(self.asking));
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            let title = crate::prefs::title(g);
+            let (z, at) = (self.size, self.page_scroll);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+        } else if self.screen == Screen::Search {
+            let (w, rows) = (&self.typed, &self.found.1);
+            type5::search(
+                c,
+                t,
+                f,
+                &s.library,
+                &s.thumbs,
+                self.size,
+                w,
+                rows,
+                self.type_scroll,
+                &now,
+            );
+        } else if let Screen::Name(what) = &self.screen {
+            let (title, hint) = match what {
+                Naming::New(_) => ("New playlist", "Its name"),
+                Naming::Rename(_) => ("Rename playlist", "Its name"),
             };
-            lib5::render(c, t, f, &s.library, rows, &self.lib, self.size, &now);
+            let text = cinder_ui::i18n::text;
+            type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
         } else {
-            np5::render(c, t, f, &np, self.size, &self.tools);
+            np5::render(c, t, f, &np, v, &self.tools);
+        }
+        drop(q);
+        // Every other screen's header has the clock and battery at its right end.
+        let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
+        if !self.locked && !typing && self.screen != Screen::NowPlaying {
+            let st = lib5::Status {
+                clock: np.clock,
+                battery: np.battery,
+                busy,
+            };
+            lib5::status(c, t, f, self.size, &st);
         }
         match self.sheet {
-            Some(Sheet::Actions) => sheet5::song_actions(c, t, f, np.title, &ACTIONS),
-            Some(Sheet::Places) => sheet5::places(c, t, f, &TILES, &LIST),
+            Some(Sheet::Actions) => {
+                let (kicker, title) = match s.song(self.about) {
+                    Some(r) if s.now_id != Some(self.about) => ("SONG", r.title.as_str()),
+                    _ => ("THIS SONG", np.title),
+                };
+                let acts = acts(s, self.about);
+                let subs: Vec<String> = acts.iter().map(|a| act_sub(s, self.about, *a)).collect();
+                let rows: Vec<Row> = acts
+                    .iter()
+                    .zip(&subs)
+                    .map(|(a, sub)| Row::new(act_word(s, self.about, *a)).sub(sub))
+                    .collect();
+                sheet5::song_actions(c, t, f, cinder_ui::i18n::text(kicker), title, &rows);
+            }
+            Some(Sheet::Places) => {
+                let subs = tile_subs(s, &self.queue.lock().unwrap());
+                let tiles: Vec<Tile> = TILES
+                    .iter()
+                    .zip(&subs)
+                    .map(|(&(name, icon), sub)| Tile {
+                        name,
+                        sub,
+                        icon: Some(icon),
+                    })
+                    .collect();
+                sheet5::places(c, t, f, &tiles, &LIST)
+            }
             Some(Sheet::Views) => {
                 let names = View::ALL.map(|v| v.name());
                 let sel = View::ALL
@@ -189,19 +537,73 @@ impl Ui {
                     self.lib.view.name().to_lowercase()
                 );
                 let g = genre_name(&s.library, self.lib.genre);
-                let rows = [
-                    sheet5::Switch {
-                        label: "Hi-Res",
-                        sub: "Better than CD: 24-bit, or above 48 kHz",
-                        on: Some(self.lib.hires),
-                    },
-                    sheet5::Switch {
-                        label: "Genre",
-                        sub: &g,
-                        on: None,
-                    },
-                ];
+                let on = |b| Some(b);
+                let rows = match self.lib.view {
+                    View::Playlists => vec![sheet5::Switch {
+                        label: "Yours",
+                        sub: "Playlists you can change on the player",
+                        on: on(self.lib.own),
+                    }],
+                    _ => vec![
+                        sheet5::Switch {
+                            label: "Liked",
+                            sub: "Songs you like",
+                            on: on(self.lib.liked),
+                        },
+                        sheet5::Switch {
+                            label: "Hi-Res",
+                            sub: "Better than CD: 24-bit, or above 48 kHz",
+                            on: on(self.lib.hires),
+                        },
+                        sheet5::Switch {
+                            label: "Genre",
+                            sub: &g,
+                            on: None,
+                        },
+                    ],
+                };
                 sheet5::filter(c, t, f, &title, &rows);
+            }
+            Some(Sheet::BtPrompt) => {
+                if let Some(p) = crate::bt::prompt() {
+                    let (rows, _) = crate::bt::prompt_rows(&p);
+                    let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                    let title = crate::bt::prompt_title(&p);
+                    sheet5::rows(c, t, f, self.size, title, &rows, &l);
+                }
+            }
+            Some(Sheet::Shelf) => {
+                let q = self.queue.lock().unwrap();
+                shelf_ui::draw(
+                    c,
+                    t,
+                    f,
+                    s,
+                    &q,
+                    self.size,
+                    &self.asked,
+                    here,
+                    self.shelf_edit,
+                );
+            }
+            Some(sheet @ (Sheet::Quick | Sheet::Power)) => {
+                let g = group_of(sheet);
+                let (rows, _) = crate::prefs::rows(g, s, None);
+                let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                sheet5::rows(c, t, f, self.size, crate::prefs::title(g), &rows, &l);
+            }
+            Some(Sheet::Size) => {
+                let sel = (self.size == Size::Huge) as usize;
+                let text = cinder_ui::i18n::text;
+                let names = ["Big, text 130 %", "Huge, text 150 %"];
+                sheet5::sort(c, t, f, text("Size"), &names, sel, false, None);
+            }
+            Some(Sheet::Pick) => {
+                let items = pick_items(s);
+                let rows: Vec<(&str, u32)> = items.iter().map(|i| (i.1.as_str(), i.2)).collect();
+                let title = cinder_ui::i18n::text("Add to playlist");
+                let none = usize::MAX;
+                sheet5::genres(c, t, f, title, &rows, none, self.pick_scroll);
             }
             Some(Sheet::Genre) => {
                 let items = genre_items(&s.library);
@@ -223,35 +625,197 @@ impl Ui {
             }
             None => {}
         }
-    }
-
-    /// Hand the shell these songs (object ids) to play from `start`: v0.4's rule of at most 512,
-    /// the window around the chosen song. Songs without a file are left out. The shell drops the
-    /// ones PlayerService cannot decode (`cinder_uri_undecodable`).
-    fn play(&mut self, ids: &[i64], start: usize) -> i32 {
-        const MAX: usize = 512;
-        let lo = if ids.len() <= MAX {
-            0
-        } else {
-            start.saturating_sub(MAX / 4).min(ids.len() - MAX)
-        };
-        let files = &self.snap.files;
-        let mut out = Vec::new();
-        let mut at = 0;
-        for (k, id) in ids.iter().enumerate().skip(lo).take(MAX) {
-            if let Some(p) = files.path.get(id) {
-                if k == start {
-                    at = out.len();
-                }
-                out.push(p.clone());
+        if self.vol_at.is_some() {
+            let (level, bt) = (crate::volume::shown(), crate::volume::on_bt());
+            match crate::settings::get("volume_hud").as_deref() {
+                Some("minimal") => cinder_ui::overlay::volume_minimal(c, t, level),
+                _ => cinder_ui::overlay::volume_trimmed(c, t, f, level, 0, bt),
             }
         }
-        if out.is_empty() {
-            return ACT_NONE;
+        if let Some((words, _)) = &self.toast {
+            let bot = match self.screen {
+                Screen::NowPlaying => lib5::ret_top(self.size) + 8,
+                _ => lib5::ret_top(self.size),
+            };
+            sheet5::toast(c, t, f, bot, words);
         }
-        self.pending = out;
-        self.pending_start = at;
-        ACT_PLAY_INDEX
+    }
+
+    /// How Now Playing is laid out.
+    fn np(&self) -> np5::Shown {
+        np5::shown(self.size, self.np_cover)
+    }
+
+    fn q(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap()
+    }
+
+    /// Hand the shell these songs (object ids) to play from `start`. The shell drops the ones
+    /// PlayerService cannot decode (`cinder_uri_undecodable`).
+    fn play(&mut self, ids: &[i64], start: usize) -> i32 {
+        let place = self.source();
+        let (ok, aside) = self.q().play_from(place, ids, start, &self.snap.files);
+        self.up_scroll = 0;
+        self.say_aside(aside);
+        if ok {
+            ACT_PLAY_INDEX
+        } else {
+            ACT_NONE
+        }
+    }
+
+    /// ▶: a list made by adding songs to nothing starts here.
+    fn play_pause(&mut self) -> i32 {
+        let mut q = self.q();
+        if q.take_armed() && q.jump(0, &self.snap.files) {
+            return ACT_PLAY_INDEX;
+        }
+        ACT_PLAYPAUSE
+    }
+
+    /// Ask for a big cover, once per song and size.
+    fn want(&mut self, slot: Slot, song: Option<i64>, edge: i32) {
+        let w = song.map(|song| Want { slot, song, edge });
+        let at = &mut self.asked[slot.index()];
+        if w.is_some() && *at != w {
+            self.cmds.extend(w.map(Cmd::Want));
+            *at = w;
+        }
+    }
+
+    pub fn say(&mut self, words: &str) {
+        self.toast = Some((words.to_string(), Instant::now()));
+        self.dirty = true;
+    }
+
+    fn go(&mut self, to: Screen) {
+        if to == self.screen {
+            return;
+        }
+        self.type_scroll = 0;
+        let from = std::mem::replace(&mut self.screen, to);
+        match self.screen {
+            Screen::NowPlaying => self.trail.clear(),
+            _ => self.trail.push((from, self.page_scroll)),
+        }
+        match &self.screen {
+            Screen::UpNext | Screen::EditList(_) => self.up_scroll = 0,
+            Screen::Lyrics => self.follow = true,
+            Screen::Page(Kind::Info(id)) => self.cmds.push(Cmd::Info(*id)),
+            _ => {}
+        }
+        self.page_scroll = 0;
+        (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
+    }
+
+    /// One screen back; Now Playing is the root.
+    fn back(&mut self) {
+        (self.screen, self.page_scroll) = self.trail.pop().unwrap_or((Screen::NowPlaying, 0));
+        if let Screen::Page(Kind::Info(id)) = self.screen {
+            self.cmds.push(Cmd::Info(id));
+        }
+        (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
+        self.dirty = true;
+    }
+
+    /// Up Next's scroll (or an edited playlist's) within its list, a held row's edge scroll, and
+    /// the time left.
+    fn settle_up_next(&mut self) {
+        let (q, snap) = (self.queue.clone(), self.snap.clone());
+        let q = q.lock().unwrap();
+        if self.left.0 != q.rev {
+            self.left = (q.rev, left_text(&snap, q.next()));
+        }
+        let (ids, name) = (self.list_ids_now(), String::new());
+        let mut u = match &ids {
+            Some(ids) => list_view(self.size, ids, &name, self.up_scroll, None),
+            None => up_view(self.size, &q, self.up_scroll, None, ""),
+        };
+        if let Some(d) = self.up_drag {
+            u.scroll = (u.scroll + u.edge_scroll(d.y)).clamp(0, u.max_scroll());
+            self.up_drag = (d.from < u.next.len()).then(|| u.drag_to(d, d.y));
+        }
+        self.up_scroll = u.scroll.clamp(0, u.max_scroll());
+    }
+
+    /// The songs of the playlist being edited; None on Up Next.
+    fn list_ids_now(&self) -> Option<Vec<i64>> {
+        match self.screen {
+            Screen::EditList(id) => Some(list_ids(&self.snap, id)),
+            _ => None,
+        }
+    }
+
+    /// Run `f` on the list screen as drawn: Up Next, or the playlist being edited.
+    fn with_up<R>(&self, f: impl FnOnce(&up5::Up) -> R) -> R {
+        let q = self.q();
+        let ids = self.list_ids_now();
+        let mut u = match &ids {
+            Some(ids) => list_view(self.size, ids, "", self.up_scroll, None),
+            None => up_view(self.size, &q, self.up_scroll, None, ""),
+        };
+        u.sure = self.sure.is_some();
+        f(&u)
+    }
+
+    fn up_hit(&self, x: i32, y: i32) -> Option<UpHit> {
+        self.with_up(|u| up5::hit(&self.fonts, &self.theme, u, x, y))
+    }
+
+    fn on_list(&self) -> bool {
+        matches!(self.screen, Screen::UpNext | Screen::EditList(_))
+    }
+
+    fn page_max(&self) -> i32 {
+        let p = page_view(self.size, &self.page, 0);
+        page5::lay(&self.fonts, &self.theme, &p).max_scroll(self.size)
+    }
+
+    fn up_max(&self) -> i32 {
+        self.with_up(|u| u.max_scroll())
+    }
+
+    /// The row under the finger picked up: it owns the contact until it lifts.
+    pub fn reorder_begin(&mut self, x: i32, y: i32, hold: bool) -> bool {
+        if !self.on_list() || self.sheet.is_some() || self.locked {
+            return false;
+        }
+        let d = self.with_up(|u| u.pick_up(x, y, hold));
+        self.up_drag = d;
+        self.reorder_y = y;
+        self.dirty |= d.is_some();
+        d.is_some()
+    }
+
+    /// `dy`: the finger's whole travel since the row was picked up.
+    pub fn reorder_track(&mut self, dy: i32) {
+        if let Some(d) = self.up_drag {
+            let y = self.reorder_y + dy;
+            self.up_drag = Some(self.with_up(|u| u.drag_to(d, y)));
+            self.dirty = true;
+        }
+    }
+
+    pub fn reorder_release(&mut self) {
+        if let Some(d) = self.up_drag.take() {
+            match self.screen {
+                Screen::EditList(id) => {
+                    let mut ids = list_ids(&self.snap, id);
+                    if d.from != d.to && d.from.max(d.to) < ids.len() {
+                        let moved = ids.remove(d.from);
+                        ids.insert(d.to, moved);
+                        self.edit(Edit::Order(id, ids));
+                    }
+                }
+                _ => self.q().shift(d.from, d.to),
+            }
+            self.dirty = true;
+        }
+    }
+
+    /// Something other than the snapshot moved: the queue, a message, a held row.
+    pub fn moved(&self) -> bool {
+        self.q().rev != self.drawn_rev || crate::bt::rev() != self.bt_rev
     }
 
     /// Show another view, with the sort and filter it had last.
@@ -272,11 +836,15 @@ impl Ui {
                 let a = lib.albums_flat()[rows[k]];
                 (a.track_list.iter().map(|t| t.object_id).collect(), 0)
             }
+            View::Playlists => {
+                let p = &self.snap.playlists[rows[k]];
+                (p.track_list.iter().map(|t| t.object_id).collect(), 0)
+            }
             View::Artists => {
                 let name = &lib.artists[rows[k]].name;
                 let ids = cinder_ui::library::song_order(lib, 5)
                     .into_iter()
-                    .filter(|&i| lib.songs[i].artist == *name)
+                    .filter(|&i| lib.songs[i].group_artist() == name)
                     .map(|i| lib.songs[i].object_id)
                     .collect();
                 (ids, 0)
@@ -297,26 +865,70 @@ impl Ui {
                     .collect()
             }
             View::Artists => lib.songs.iter().map(|r| r.object_id).collect(),
+            View::Playlists => rows
+                .iter()
+                .flat_map(|&i| self.snap.playlists[i].track_list.iter())
+                .map(|t| t.object_id)
+                .collect(),
         };
-        // Fisher-Yates on a xorshift seeded from the clock: no crate for one shuffle.
-        let mut x = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(1, |d| d.as_nanos() as u64)
-            | 1;
-        for i in (1..ids.len()).rev() {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            ids.swap(i, (x % (i as u64 + 1)) as usize);
-        }
+        self.q().fisher(&mut ids);
         ids
     }
 
     /// A vertical drag: the Library's list follows the finger.
     pub fn drag(&mut self, dy: i32) {
+        if self.locked {
+            return;
+        }
         if self.sheet == Some(Sheet::Genre) {
             let max = sheet5::genre_max_scroll(genre_items(&self.snap.library).len());
             self.genre_scroll = (self.genre_scroll + dy).clamp(0, max);
+            self.dirty = true;
+            return;
+        }
+        if self.sheet == Some(Sheet::Pick) {
+            let max = sheet5::genre_max_scroll(pick_items(&self.snap).len());
+            self.pick_scroll = (self.pick_scroll + dy).clamp(0, max);
+            self.dirty = true;
+            return;
+        }
+        if self.screen == Screen::Search && self.sheet.is_none() {
+            self.drag_search(dy);
+            return;
+        }
+        if self.on_list() && self.sheet.is_none() {
+            self.up_scroll = (self.up_scroll + dy).clamp(0, self.up_max());
+            self.dirty = true;
+            return;
+        }
+        if (&self.screen, self.sheet) == (&Screen::Lyrics, None) {
+            let max = self.words.as_ref().map_or(0, |w| w.2.max_scroll(self.size));
+            self.page_scroll = (self.page_scroll + dy).clamp(0, max);
+            self.follow &= dy == 0;
+            self.dirty = true;
+            return;
+        }
+        if let (Screen::Sound(p), None) = (&self.screen, self.sheet) {
+            let (rows, _) = crate::sound::rows(*p);
+            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
+            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            self.dirty = true;
+            return;
+        }
+        if let (Screen::Bt(p), None) = (&self.screen, self.sheet) {
+            let (rows, _) = self.bt_rows(*p);
+            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
+            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            self.dirty = true;
+            return;
+        }
+        if let (Screen::Settings(g), None) = (&self.screen, self.sheet) {
+            self.page_scroll = (self.page_scroll + dy).clamp(0, self.set_max(*g));
+            self.dirty = true;
+            return;
+        }
+        if matches!(self.screen, Screen::Page(_)) && self.sheet.is_none() {
+            self.page_scroll = (self.page_scroll + dy).clamp(0, self.page_max());
             self.dirty = true;
             return;
         }
@@ -329,7 +941,7 @@ impl Ui {
 
     /// The release velocity of a drag; [`Ui::tick`] carries the list on.
     pub fn fling(&mut self, v: i32) {
-        if self.screen == Screen::Library && self.sheet.is_none() {
+        if self.screen != Screen::NowPlaying && self.sheet.is_none() {
             self.fling_v = (v as f32).clamp(-8000.0, 8000.0);
             self.last_tick = None;
         }
@@ -337,6 +949,25 @@ impl Ui {
 
     pub fn stop_fling(&mut self) {
         self.fling_v = 0.0;
+    }
+
+    /// A title too long for its line slides: whether it is due a frame. What overflowed was said
+    /// by the last frame drawn (`widgets::marquee_wait_ms`).
+    pub fn title_slides(&mut self) -> bool {
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let ms = T0
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis() as u32;
+        cinder_ui::widgets::set_marquee_ms(ms);
+        if let Some(wait) = cinder_ui::widgets::marquee_wait_ms() {
+            self.slides_at = Some(ms.wrapping_add(wait));
+        }
+        let due = self.slides_at.is_some_and(|at| ms >= at);
+        if due {
+            self.slides_at = None;
+        }
+        due
     }
 
     /// Spend the fling: v0.4's rule (0.92 a 60 fps frame, over real time; stops under 30 px/s or
@@ -348,14 +979,37 @@ impl Ui {
             .replace(now)
             .map_or(16.7, |t| (now - t).as_secs_f32() * 1000.0)
             .min(100.0);
-        if self.fling_v == 0.0 {
-            return false;
+        if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
+            self.vol_at = None;
+            self.dirty = true;
         }
-        let before = self.lib.scroll_px;
+        let timed = self.toast.is_some() || self.sure.is_some() || self.up_drag.is_some();
+        if self.toast.as_ref().is_some_and(|t| t.1.elapsed() > TOAST) {
+            self.toast = None;
+        }
+        if self.sure.is_some_and(|t| t.elapsed() > SURE) {
+            self.sure = None;
+        }
+        // The frame after the last change still draws, without the message.
+        if self.toast.is_none() && self.sure.is_none() && timed {
+            self.dirty = true;
+        }
+        // The line being sung moved on.
+        if self.screen == Screen::Lyrics {
+            let l = self.snap.lyrics.as_ref();
+            let line = l.and_then(|l| l.current(self.snap.now_ms()));
+            self.dirty |= line != self.line;
+        }
+        if self.fling_v == 0.0 {
+            // A row held at the list's edge scrolls it on, so every frame draws.
+            return self.up_drag.is_some();
+        }
+        let at = |s: &Ui| (s.lib.scroll_px, s.up_scroll, s.page_scroll, s.type_scroll);
+        let before = at(self);
         let step = (self.fling_v * dt / 1000.0) as i32;
         self.drag(step);
         self.fling_v *= 0.92f32.powf(dt / 16.7);
-        if self.fling_v.abs() < 30.0 || (step != 0 && self.lib.scroll_px == before) {
+        if self.fling_v.abs() < 30.0 || (step != 0 && at(self) == before) {
             self.fling_v = 0.0;
         }
         true
@@ -364,9 +1018,17 @@ impl Ui {
     /// A tap at UI coordinates. Returns a `cinder_action_t` for the shell.
     pub fn tap(&mut self, x: i32, y: i32) -> i32 {
         self.dirty = true;
+        if self.locked {
+            return ACT_NONE;
+        }
+        let act = self.tapped(x, y);
+        self.leave_scan(act)
+    }
+
+    fn tapped(&mut self, x: i32, y: i32) -> i32 {
         if let Some(sheet) = self.sheet {
             let hit = match sheet {
-                Sheet::Actions => sheet5::song_actions_hit(ACTIONS.len(), y),
+                Sheet::Actions => sheet5::song_actions_hit(acts(&self.snap, self.about).len(), y),
                 Sheet::Places => sheet5::places_hit(TILES.len(), LIST.len(), x, y),
                 Sheet::Views => sheet5::sort_hit(View::ALL.len(), false, x, y),
                 Sheet::Sort => {
@@ -384,8 +1046,17 @@ impl Ui {
                     return ACT_NONE;
                 }
                 Sheet::Filter => {
-                    match sheet5::filter_hit(2, y) {
+                    let lists = self.lib.view == View::Playlists;
+                    match sheet5::filter_hit(if lists { 1 } else { 3 }, y) {
+                        SheetHit::Item(0) if lists => {
+                            self.lib.own = !self.lib.own;
+                            self.lib.scroll_px = 0;
+                        }
                         SheetHit::Item(0) => {
+                            self.lib.liked = !self.lib.liked;
+                            self.lib.scroll_px = 0;
+                        }
+                        SheetHit::Item(1) => {
                             self.lib.hires = !self.lib.hires;
                             self.lib.scroll_px = 0;
                         }
@@ -396,6 +1067,17 @@ impl Ui {
                         SheetHit::Close => self.sheet = None,
                         SheetHit::Panel => {}
                     }
+                    return ACT_NONE;
+                }
+                Sheet::BtPrompt => return self.tap_prompt(x, y),
+                Sheet::Shelf => return self.tap_shelf(x, y),
+                Sheet::Quick | Sheet::Power => return self.tap_rows(sheet, x, y),
+                Sheet::Size => {
+                    self.tap_size(y);
+                    return ACT_NONE;
+                }
+                Sheet::Pick => {
+                    self.tap_pick(y);
                     return ACT_NONE;
                 }
                 Sheet::Genre => {
@@ -414,13 +1096,38 @@ impl Ui {
             };
             match (sheet, hit) {
                 (Sheet::Views, SheetHit::Item(i)) => self.set_view(View::ALL[i]),
-                (Sheet::Places, SheetHit::Item(0)) => self.screen = Screen::Library,
+                (Sheet::Actions, SheetHit::Item(i)) => {
+                    let act = acts(&self.snap, self.about)[i];
+                    if act == Act::Output {
+                        self.sheet = None;
+                        return self.open_bt(crate::bt::Page::Main);
+                    }
+                    self.act(act);
+                }
+                (Sheet::Places, SheetHit::Item(0)) => self.go(Screen::Library),
+                (Sheet::Places, SheetHit::Item(1)) => self.go(Screen::UpNext),
+                (Sheet::Places, SheetHit::Item(2)) => {
+                    self.go(Screen::Sound(crate::sound::Page::Main));
+                }
+                (Sheet::Places, SheetHit::Item(3)) => {
+                    self.sheet = None;
+                    return self.open_bt(crate::bt::Page::Main);
+                }
+                (Sheet::Places, SheetHit::Item(5)) => self.go(Screen::Settings(Group::All)),
                 _ => {}
             }
             // ponytail: the other items open screens v0.5 builds in P3-P5; until then they close.
-            if hit != SheetHit::Panel {
+            let sleep = matches!((sheet, hit), (Sheet::Actions, SheetHit::Item(i))
+                if acts(&self.snap, self.about).get(i) == Some(&Act::Sleep));
+            if hit != SheetHit::Panel && !sleep && self.sheet == Some(sheet) {
                 self.sheet = None;
             }
+            return ACT_NONE;
+        }
+        // The clock goes to Now Playing from anywhere (a gesture v0.4 had and the owner kept).
+        let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
+        if self.screen != Screen::NowPlaying && !typing && lib5::clock_hit(self.size, x, y) {
+            self.go(Screen::NowPlaying);
             return ACT_NONE;
         }
         if self.screen == Screen::Library {
@@ -439,34 +1146,121 @@ impl Ui {
                     ACT_NONE
                 }
                 Some(LibHit::Return) => {
-                    self.screen = Screen::NowPlaying;
+                    self.go(Screen::NowPlaying);
                     ACT_NONE
                 }
-                Some(LibHit::PlayPause) => ACT_PLAYPAUSE,
-                Some(LibHit::Row(k)) => {
-                    let (ids, start) = self.row_songs(k);
-                    self.play(&ids, start)
+                Some(LibHit::PlayPause) => self.play_pause(),
+                Some(LibHit::Row(k)) => match self.lib.view {
+                    View::Songs => {
+                        let (ids, start) = self.row_songs(k);
+                        self.play(&ids, start)
+                    }
+                    View::Albums => {
+                        let a = self.snap.library.albums_flat()[self.order.rows[k]];
+                        self.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
+                        ACT_NONE
+                    }
+                    View::Artists => {
+                        let name = self.snap.library.artists[self.order.rows[k]].name.clone();
+                        self.go(Screen::Page(Kind::Artist(name)));
+                        ACT_NONE
+                    }
+                    View::Playlists => {
+                        let id = self.snap.playlists[self.order.rows[k]].id;
+                        self.go(Screen::Page(Kind::Playlist(id)));
+                        ACT_NONE
+                    }
+                },
+                Some(LibHit::More(k)) => {
+                    let id = self.snap.library.songs[self.order.rows[k]].object_id;
+                    self.open_actions(id);
+                    ACT_NONE
                 }
                 Some(LibHit::Shuffle) => {
                     let ids = self.shuffled();
                     self.play(&ids, 0)
                 }
-                // ponytail: search needs the keyboard (P5).
+                Some(LibHit::Search) if self.search_on => {
+                    self.open_search();
+                    ACT_NONE
+                }
                 _ => ACT_NONE,
             };
         }
-        match np5::layout(self.size, false, self.tools.len()).hit(x, y) {
-            Some(Hit::PlayPause) => ACT_PLAYPAUSE,
+        if self.screen == Screen::UpNext {
+            return self.tap_up_next(x, y);
+        }
+        match &self.screen {
+            Screen::Page(kind) => {
+                let kind = kind.clone();
+                return self.tap_page(kind, x, y);
+            }
+            Screen::Settings(g) => {
+                let g = *g;
+                return self.tap_settings(g, x, y);
+            }
+            Screen::Sound(p) => {
+                let p = *p;
+                return self.tap_sound(p, x, y);
+            }
+            Screen::Bt(p) => {
+                let p = *p;
+                return self.tap_bt(p, x, y);
+            }
+            Screen::Lyrics => return self.tap_lyrics(x, y),
+            Screen::Search => return self.tap_search(x, y),
+            Screen::Name(what) => {
+                let what = what.clone();
+                self.tap_name(what, x, y);
+                return ACT_NONE;
+            }
+            Screen::EditList(id) => {
+                let id = *id;
+                return self.tap_edit(id, x, y);
+            }
+            _ => {}
+        }
+        match np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).hit(x, y) {
+            Some(Hit::PlayPause) => self.play_pause(),
+            Some(Hit::Shuffle) => {
+                self.q().toggle_shuffle();
+                ACT_NONE
+            }
+            Some(Hit::Repeat) => {
+                self.q().cycle_repeat();
+                ACT_REPEAT
+            }
             Some(Hit::Next) => ACT_NEXT,
             Some(Hit::Prev) => ACT_PREV,
+            Some(Hit::Lyrics) => {
+                self.go(Screen::Lyrics);
+                ACT_NONE
+            }
+            Some(Hit::Like) => {
+                self.cmds.extend(self.snap.now_id.map(Cmd::Like));
+                ACT_NONE
+            }
             Some(Hit::Info) => {
-                self.sheet = Some(Sheet::Actions);
+                self.open_actions(self.snap.now_id.unwrap_or(0));
                 ACT_NONE
             }
             Some(Hit::Toolbar(i)) => {
                 match self.tools.get(i as usize) {
                     Some(Tool::Places) => self.sheet = Some(Sheet::Places),
-                    Some(Tool::Library) => self.screen = Screen::Library,
+                    Some(Tool::Library) => self.go(Screen::Library),
+                    Some(Tool::UpNext) => self.go(Screen::UpNext),
+                    Some(Tool::Settings) => self.go(Screen::Settings(Group::All)),
+                    Some(Tool::Lyrics) => self.go(Screen::Lyrics),
+                    Some(Tool::Shelf) => {
+                        self.open_shelf();
+                    }
+                    Some(Tool::Sound) => self.go(Screen::Sound(crate::sound::Page::Main)),
+                    Some(Tool::Bluetooth) => return self.open_bt(crate::bt::Page::Main),
+                    Some(Tool::Sleep) => {
+                        let next = Sleep::get().step();
+                        next.set();
+                        self.say(&sleep_words(next));
+                    }
                     _ => {}
                 }
                 ACT_NONE
@@ -475,14 +1269,284 @@ impl Ui {
         }
     }
 
-    /// A horizontal swipe on Now Playing skips; on a sheet it does nothing.
-    pub fn swipe(&mut self, dir: i32) -> i32 {
-        match (self.sheet, dir < 0) {
-            (Some(_), _) => ACT_NONE,
-            _ if self.screen == Screen::Library => ACT_NONE,
-            (None, true) => ACT_NEXT,
-            (None, false) => ACT_PREV,
+    /// A finger down on Now Playing's seek bar; a song of unknown length has nowhere to go.
+    pub fn scrub_hit(&mut self, x: i32, y: i32) -> bool {
+        if self.slide_begin(x, y) {
+            return true;
         }
+        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let on = self.screen == Screen::NowPlaying
+            && !self.locked
+            && self.sheet.is_none()
+            && self.snap.total_ms > 0
+            && rail.grabs(x, y);
+        if on {
+            self.scrub_to(x, y);
+        }
+        on
+    }
+
+    pub fn scrub_to(&mut self, x: i32, y: i32) -> i32 {
+        if self.sliding.is_some() {
+            self.slide_to(x, y);
+            return -1;
+        }
+        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let at = rail.fraction(x);
+        self.scrub = Some(at);
+        self.dirty = true;
+        (at * self.snap.total_ms as f32) as i32
+    }
+
+    /// The finger lifted: where to, in ms, or -1.
+    pub fn scrub_end(&mut self) -> i32 {
+        self.dirty = true;
+        self.slide_end();
+        let total = self.snap.total_ms as f32;
+        self.scrub.take().map_or(-1, |at| (at * total) as i32)
+    }
+
+    /// The words of the song playing, the line it is on, and the scroll that shows it.
+    fn settle_lyrics(&mut self, s: &Snapshot) {
+        let key = s.lyrics.as_ref().map(|l| Arc::as_ptr(l) as usize);
+        if self.words.as_ref().map(|w| (w.0, w.1)) != key.map(|k| (k, self.size)) {
+            self.words = s.lyrics.as_ref().zip(key).map(|(l, k)| {
+                let laid = lyr5::lay(&self.fonts, &self.theme, self.size, l);
+                (k, self.size, laid)
+            });
+            (self.page_scroll, self.follow) = (0, true);
+        }
+        self.line = s.lyrics.as_ref().and_then(|l| l.current(s.now_ms()));
+        if let (true, Some(i), Some(w)) = (self.follow, self.line, &self.words) {
+            self.page_scroll = w.2.follow(self.size, i);
+        }
+    }
+
+    fn tap_lyrics(&mut self, x: i32, y: i32) -> i32 {
+        let l = self.words.as_ref().map(|w| &w.2);
+        match lyr5::hit(self.size, l, self.page_scroll, x, y) {
+            Some(LyrHit::Back) => self.back(),
+            Some(LyrHit::Return) => self.go(Screen::NowPlaying),
+            Some(LyrHit::PlayPause) => return self.play_pause(),
+            // ponytail: a tap follows the song again; jumping to the line needs a seek action.
+            Some(LyrHit::Line(_)) => self.follow = true,
+            None => {}
+        }
+        ACT_NONE
+    }
+
+    fn open_actions(&mut self, id: i64) {
+        self.about = id;
+        self.sheet = Some(Sheet::Actions);
+    }
+
+    /// A row of the song sheet.
+    fn act(&mut self, a: Act) {
+        let id = self.about;
+        let Some(r) = self.snap.song(id).cloned() else {
+            return;
+        };
+        match a {
+            Act::PlayNext | Act::AddUp => {
+                let next = a == Act::PlayNext;
+                self.q().insert(&[id], next);
+                self.say(added(next));
+            }
+            Act::Like => self.cmds.push(Cmd::Like(id)),
+            Act::Info => self.go(Screen::Page(Kind::Info(id))),
+            Act::Album => self.go(Screen::Page(pages::album_of(&r))),
+            Act::Artist => self.go(Screen::Page(Kind::Artist(r.group_artist().into()))),
+            Act::Sleep => Sleep::get().step().set(),
+            Act::Lyrics => self.go(Screen::Lyrics),
+            // The caller opens its page: that one asks the shell for something.
+            Act::Output => {}
+            Act::AddTo => {
+                (self.adding, self.pick_scroll) = (vec![id], 0);
+                self.sheet = Some(Sheet::Pick);
+            }
+        }
+    }
+
+    fn page_hit(&self, x: i32, y: i32) -> Option<PageHit> {
+        let p = page_view(self.size, &self.page, self.page_scroll);
+        let l = page5::lay(&self.fonts, &self.theme, &p);
+        page5::hit(&p, &l, x, y)
+    }
+
+    fn tap_page(&mut self, kind: Kind, x: i32, y: i32) -> i32 {
+        match self.page_hit(x, y) {
+            Some(PageHit::Back) => self.back(),
+            Some(PageHit::Return) => self.go(Screen::NowPlaying),
+            Some(PageHit::PlayPause) => return self.play_pause(),
+            // The same star again clears the rating, as v0.4.
+            Some(PageHit::Star(n)) => {
+                if let Kind::Info(id) = kind {
+                    let n = if self.snap.rating(id) == n { 0 } else { n };
+                    self.cmds.push(Cmd::Rate(id, n));
+                }
+            }
+            Some(hit @ (PageHit::Chip(_) | PageHit::Sub)) => {
+                let mut songs = self.page.songs.clone();
+                let act = match hit {
+                    PageHit::Chip(i) => self.page.acts.get(i).copied(),
+                    _ => Some(Do::Artist),
+                };
+                match act {
+                    Some(Do::Play) => return self.play(&songs, 0),
+                    Some(Do::Shuffle) => {
+                        self.q().fisher(&mut songs);
+                        return self.play(&songs, 0);
+                    }
+                    Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
+                    Some(Do::Edit) => {
+                        if let Kind::Playlist(id) = kind {
+                            self.go(Screen::EditList(id));
+                        }
+                    }
+                    Some(Do::Album | Do::Artist) => {
+                        let album = act == Some(Do::Album);
+                        let r = songs.first().and_then(|id| self.snap.song(*id));
+                        if let Some(r) = r {
+                            let kind = match (album, &kind) {
+                                (true, _) => pages::album_of(r),
+                                // An album's own artist, not its first song's guest.
+                                (false, Kind::Album(id, name)) => Kind::Artist(
+                                    pages::find_album(&self.snap, *id, name)
+                                        .map_or(r.group_artist(), |a| &a.artist)
+                                        .to_string(),
+                                ),
+                                _ => Kind::Artist(r.group_artist().into()),
+                            };
+                            self.go(Screen::Page(kind));
+                        }
+                    }
+                    None => {}
+                }
+            }
+            Some(PageHit::Item(i)) => match self.page.items[i].clone() {
+                Item::Song(id, _) => {
+                    let songs = self.page.songs.clone();
+                    let at = songs.iter().position(|s| *s == id).unwrap_or(0);
+                    return self.play(&songs, at);
+                }
+                Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
+                _ => {}
+            },
+            Some(PageHit::More(i)) => {
+                if let Item::Song(id, _) = self.page.items[i] {
+                    self.open_actions(id);
+                }
+            }
+            None => {}
+        }
+        ACT_NONE
+    }
+
+    fn tap_up_next(&mut self, x: i32, y: i32) -> i32 {
+        let hit = self.up_hit(x, y);
+        if hit != Some(UpHit::Clear) {
+            self.sure = None;
+        }
+        let files = self.snap.files.clone();
+        match hit {
+            Some(UpHit::Back) => self.back(),
+            Some(UpHit::Return | UpHit::Now) => self.go(Screen::NowPlaying),
+            Some(UpHit::PlayPause) => return self.play_pause(),
+            Some(UpHit::Mix) => {
+                self.q().mix();
+                self.say(cinder_ui::i18n::text("Mixed"));
+            }
+            Some(UpHit::Save) => {
+                let ids = {
+                    let q = self.q();
+                    q.list[q.idx..].to_vec()
+                };
+                self.name(Naming::New(ids), "Up Next");
+            }
+            // It empties the list, so it asks: the second tap does it.
+            Some(UpHit::Clear) if self.sure.take().is_none() => self.sure = Some(Instant::now()),
+            Some(UpHit::Clear) => {
+                self.q().clear();
+                self.say(cinder_ui::i18n::text("Cleared: it is on the Shelf"));
+            }
+            Some(UpHit::ClearHistory) => self.q().clear_history(),
+            Some(UpHit::Remove(k)) => {
+                self.q().remove(k);
+                self.say(cinder_ui::i18n::text("Removed"));
+            }
+            Some(UpHit::Row(k)) => {
+                let mut q = self.q();
+                let i = q.idx + 1 + k;
+                if q.jump(i, &files) {
+                    return ACT_PLAY_INDEX;
+                }
+            }
+            Some(UpHit::Heard(k)) => {
+                let mut q = self.q();
+                let id = q.hist.len().checked_sub(k + 1).map(|i| q.hist[i]);
+                if id.is_some_and(|id| q.replay(id, &files)) {
+                    return ACT_PLAY_INDEX;
+                }
+            }
+            Some(UpHit::Grip(_)) | None => {}
+        }
+        ACT_NONE
+    }
+
+    /// A horizontal swipe: on Now Playing it skips; on a Library row, right adds it to the end of
+    /// Up Next and left makes it play next; on an Up Next row it takes the song out.
+    pub fn swipe(&mut self, dir: i32, x: i32, y: i32) -> i32 {
+        if self.sheet.is_some() || self.locked {
+            return ACT_NONE;
+        }
+        match self.screen {
+            Screen::NowPlaying if dir < 0 => return ACT_NEXT,
+            Screen::NowPlaying => return ACT_PREV,
+            Screen::Library => {
+                let n = self.order.rows.len();
+                let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
+                if let Some(LibHit::Row(k) | LibHit::More(k)) = hit {
+                    let (ids, start) = self.row_songs(k);
+                    let ids = match self.lib.view {
+                        View::Songs => vec![ids[start]],
+                        _ => ids,
+                    };
+                    self.q().insert(&ids, dir < 0);
+                    self.say(added(dir < 0));
+                }
+            }
+            Screen::Page(_) => {
+                if let Some(PageHit::Item(i) | PageHit::More(i)) = self.page_hit(x, y) {
+                    let ids = match &self.page.items[i] {
+                        Item::Song(id, _) => vec![*id],
+                        Item::Album(id, name, _) => pages::find_album(&self.snap, *id, name)
+                            .map(|a| a.track_list.iter().map(|t| t.object_id).collect())
+                            .unwrap_or_default(),
+                        _ => Vec::new(),
+                    };
+                    self.q().insert(&ids, dir < 0);
+                    self.say(added(dir < 0));
+                }
+            }
+            Screen::Search
+            | Screen::Name(_)
+            | Screen::Settings(_)
+            | Screen::Bt(_)
+            | Screen::Sound(_)
+            | Screen::Lyrics => {}
+            Screen::EditList(id) => {
+                if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {
+                    self.take_out(id, k);
+                }
+            }
+            Screen::UpNext => {
+                if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {
+                    self.q().remove(k);
+                    self.say(cinder_ui::i18n::text("Removed"));
+                }
+            }
+        }
+        ACT_NONE
     }
 
     /// A hardware button.
@@ -491,23 +1555,121 @@ impl Ui {
             // Power toggles the screen (cinder.h). Without it a dark screen never came back
             // (51.64 run 3, 11-30): the shell asks, and anything but Sleep does nothing.
             BTN_POWER => ACT_SLEEP,
-            BTN_PLAY => ACT_PLAYPAUSE,
+            BTN_PLAY => self.play_pause(),
             BTN_NEXT => ACT_NEXT,
             BTN_PREV => ACT_PREV,
-            BTN_VOLUP => ACT_VOLUP,
-            BTN_VOLDOWN => ACT_VOLDOWN,
+            BTN_VOLUP | BTN_VOLDOWN => {
+                crate::volume::step(button == BTN_VOLUP);
+                (self.vol_at, self.dirty) = (Some(Instant::now()), true);
+                if button == BTN_VOLUP {
+                    ACT_VOLUP
+                } else {
+                    ACT_VOLDOWN
+                }
+            }
+            // Hold: the screen answers nothing, the side keys still do.
+            _ if self.locked => ACT_NONE,
+            BTN_BACK if self.sheet == Some(Sheet::BtPrompt) => {
+                // Back is a no: the other device waits for an answer.
+                crate::bt::choose(crate::bt::Do::Answer(false), 0).1
+            }
             BTN_BACK if self.sheet.is_some() => {
                 self.sheet = (self.sheet == Some(Sheet::Genre)).then_some(Sheet::Filter);
                 self.dirty = true;
                 ACT_NONE
             }
-            BTN_BACK if self.screen == Screen::Library => {
-                self.screen = Screen::NowPlaying;
-                self.dirty = true;
-                ACT_NONE
+            BTN_BACK if self.screen != Screen::NowPlaying => {
+                self.back();
+                self.leave_scan(ACT_NONE)
             }
             _ => ACT_NONE,
         }
+    }
+}
+
+fn list_ids(s: &Snapshot, id: i64) -> Vec<i64> {
+    let list = s.playlists.iter().find(|p| p.id == id);
+    list.map_or(Vec::new(), |p| {
+        p.track_list.iter().map(|t| t.object_id).collect()
+    })
+}
+
+fn list_name(s: &Snapshot, id: i64) -> String {
+    let list = s.playlists.iter().find(|p| p.id == id);
+    list.map_or(String::new(), |p| p.name.clone())
+}
+
+/// "New playlist", then the ones the player can change: (id, name, songs).
+fn pick_items(s: &Snapshot) -> Vec<(Option<i64>, String, u32)> {
+    let new = cinder_ui::i18n::text("New playlist").to_string();
+    let mine = s.playlists.iter().filter(|p| p.user);
+    std::iter::once((None, new, 0))
+        .chain(mine.map(|p| (Some(p.id), p.name.clone(), p.tracks)))
+        .collect()
+}
+
+/// A playlist being edited, as `up5` draws it.
+fn list_view<'a>(
+    size: Size,
+    ids: &'a [i64],
+    name: &'a str,
+    scroll: i32,
+    drag: Option<up5::Drag>,
+) -> up5::Up<'a> {
+    up5::Up {
+        size,
+        now: None,
+        next: ids,
+        hist: &[],
+        left: "",
+        scroll,
+        drag,
+        sure: false,
+        list: Some(name),
+    }
+}
+
+fn group_of(s: Sheet) -> Group {
+    match s {
+        Sheet::Power => Group::Power2,
+        _ => Group::Quick,
+    }
+}
+
+/// Up Next as `up5` draws it, from the queue.
+fn up_view<'a>(
+    size: Size,
+    q: &'a Queue,
+    scroll: i32,
+    drag: Option<up5::Drag>,
+    left: &'a str,
+) -> up5::Up<'a> {
+    up5::Up {
+        size,
+        now: q.now(),
+        next: q.next(),
+        hist: &q.hist,
+        left,
+        scroll,
+        drag,
+        sure: false,
+        list: None,
+    }
+}
+
+/// "24 songs, 1:32:10": what is still to come after the playing song.
+fn left_text(s: &Snapshot, next: &[i64]) -> String {
+    if next.is_empty() {
+        return String::new();
+    }
+    let n = lib5::n_songs(next.len());
+    let durs = next.iter().map(|id| s.song(*id).map_or("", |r| &r.dur));
+    match cinder_ui::library::total_secs(durs) {
+        Some(secs) => format!(
+            "{n}  {}",
+            cinder_core::library::fmt_time(secs as i64 * 1000)
+        ),
+        None => n,
     }
 }
 
@@ -540,40 +1702,125 @@ fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
         )
 }
 
-// ponytail: the sheets' content is the boards' until the backend owns the library (P3).
-const ACTIONS: [Row; 6] = [
-    Row::new("Lyrics"),
-    Row::new("Track info and rating"),
-    Row::new("Go to album"),
-    Row::new("Add to playlist"),
-    Row::new("Sleep timer"),
-    Row::new("Output"),
-];
-const TILES: [Tile; 6] = [
-    Tile {
-        name: "Library",
-        sub: "",
-    },
-    Tile {
-        name: "Up Next",
-        sub: "",
-    },
-    Tile {
-        name: "Sound",
-        sub: "",
-    },
-    Tile {
-        name: "Bluetooth",
-        sub: "",
-    },
-    Tile {
-        name: "Wi-Fi",
-        sub: "",
-    },
-    Tile {
-        name: "Settings",
-        sub: "",
-    },
+fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
+    Page {
+        size,
+        head: &b.head,
+        title: &b.title,
+        sub: &b.sub,
+        links: matches!(b.kind(), Some(Kind::Album(..) | Kind::Info(_))),
+        cover: None,
+        album: b.album,
+        art: &b.art,
+        stars: b.stars,
+        chips: &b.chips,
+        items: &b.items,
+        scroll,
+    }
+}
+
+fn sleep_words(s: Sleep) -> String {
+    let text = cinder_ui::i18n::text;
+    match s {
+        Sleep::Off => text("Sleep timer off").to_string(),
+        Sleep::SongEnd => text("At the end of this song").to_string(),
+        Sleep::At(_) => cinder_ui::ui_format!("{n} min left", n = s.minutes()),
+    }
+}
+
+fn added(next: bool) -> &'static str {
+    cinder_ui::i18n::text(if next {
+        "Plays next"
+    } else {
+        "Added to Up Next"
+    })
+}
+
+/// The song sheet's rows for song `id` (0 or unknown: the playing file is not in the library).
+// ponytail: Output joins with their screens.
+fn acts(s: &Snapshot, id: i64) -> Vec<Act> {
+    if s.song(id).is_none() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if s.now_id != Some(id) {
+        out.extend([Act::PlayNext, Act::AddUp]);
+    }
+    out.extend([Act::Like, Act::AddTo, Act::Info, Act::Album, Act::Artist]);
+    if s.now_id == Some(id) {
+        if s.lyrics.is_some() {
+            out.insert(0, Act::Lyrics);
+        }
+        out.extend([Act::Sleep, Act::Output]);
+    }
+    out
+}
+
+fn act_word(s: &Snapshot, id: i64, a: Act) -> &'static str {
+    cinder_ui::i18n::text(match a {
+        Act::PlayNext => "Play next",
+        Act::AddUp => "Add to Up Next",
+        Act::Like if s.liked.contains(&id) => "Unlike",
+        Act::Like => "Like",
+        Act::Info => "Song info and rating",
+        Act::Album => "Go to album",
+        Act::Artist => "Go to artist",
+        Act::AddTo => "Add to playlist",
+        Act::Sleep => "Sleep timer",
+        Act::Lyrics => "Lyrics",
+        Act::Output => "Output",
+    })
+}
+
+fn act_sub(s: &Snapshot, id: i64, a: Act) -> String {
+    let Some(r) = s.song(id) else {
+        return String::new();
+    };
+    match a {
+        Act::Album => {
+            pages::find_album(s, r.album_id, &r.art).map_or(String::new(), |a| a.name.clone())
+        }
+        Act::Artist => r.group_artist().to_string(),
+        Act::Output => match crate::bt::connected() {
+            n if n.is_empty() => cinder_ui::i18n::text("Headphone jack").to_string(),
+            n => n,
+        },
+        Act::Lyrics => s.lyrics.as_ref().map_or(String::new(), |l| l.summary()),
+        Act::Sleep => match Sleep::get() {
+            Sleep::Off => cinder_ui::i18n::text("Off. Tap to set").to_string(),
+            on => sleep_words(on),
+        },
+        _ => String::new(),
+    }
+}
+
+/// The Places tiles' second lines: what is there now.
+fn tile_subs(s: &Snapshot, queue: &Queue) -> [String; 6] {
+    let text = cinder_ui::i18n::text;
+    let albums = s.library.albums_flat().len() as u32;
+    let bt = match crate::bt::connected() {
+        _ if crate::settings::cinder_get_bt_on() == 0 => text("Off").to_string(),
+        name if name.is_empty() => text("Not connected").to_string(),
+        name => name,
+    };
+    [
+        cinder_ui::library::n_albums(albums),
+        lib5::n_songs(queue.next().len() + queue.now().is_some() as usize),
+        crate::sound::summary(),
+        bt,
+        String::new(),
+        text("Look, playback, system").to_string(),
+    ]
+}
+
+/// The Places tiles: name and icon.
+const TILES: [(&str, sheet5::Icon); 6] = [
+    ("Library", cinder_ui::icons::books),
+    ("Up Next", cinder_ui::icons::queue),
+    ("Sound", cinder_ui::icons::eq),
+    ("Bluetooth", cinder_ui::icons::bt),
+    ("Wi-Fi", cinder_ui::icons::wifi),
+    ("Settings", cinder_ui::icons::settings),
 ];
 const LIST: [&str; 6] = [
     "Folders",
@@ -588,12 +1835,12 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     NowPlaying {
         title: &s.title,
         artist: &s.artist,
-        badge: "",
+        badge: &s.badge,
         clock: &s.clock,
         battery: s.battery,
         progress: s.progress,
         playing: s.playing,
-        art: "kind",
+        art: &s.art,
         lyrics: false,
         liked: false,
         elapsed: &s.elapsed,
@@ -607,248 +1854,4 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The tests' taps are at Big's coordinates.
-    fn test_ui() -> Ui {
-        let mut u = Ui::new(None);
-        u.size = Size::Big;
-        u
-    }
-
-    #[test]
-    fn the_transport_answers_and_the_title_opens_this_songs_actions() {
-        let mut u = test_ui();
-        let l = np5::layout(Size::Big, false, 4);
-        let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
-        assert_eq!(u.tap(x, y), ACT_PLAYPAUSE);
-        let (x, y) = l.at(Hit::Info).unwrap().centre();
-        assert_eq!(u.tap(x, y), ACT_NONE);
-        assert_eq!(u.sheet, Some(Sheet::Actions));
-        assert_eq!(u.tap(240, 790), ACT_NONE, "Close");
-        assert_eq!(u.sheet, None);
-    }
-
-    /// The Library opens from the toolbar, its header picks the view, the list scrolls and stops
-    /// at its ends, a fling carries it, and Back (or the return bar) goes back to Now Playing.
-    #[test]
-    fn the_library_opens_scrolls_and_goes_back() {
-        let mut lib = cinder_ui::Library::sample();
-        // Enough songs to scroll: the sample's, eight times over.
-        lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
-        lib.prepare_order();
-        let s = std::sync::Arc::new(Snapshot {
-            library: std::sync::Arc::new(lib),
-            title: "Atlas Hands".into(),
-            ..Snapshot::default()
-        });
-        let mut u = test_ui();
-        assert_eq!(u.tap(60, 780), ACT_NONE, "Library is the first tool");
-        assert_eq!(u.screen, Screen::Library);
-        u.draw(&s);
-        assert!(!u.order.rows.is_empty());
-        u.tap(60, 70);
-        assert_eq!(u.sheet, Some(Sheet::Views));
-        let item = (0..800)
-            .find(|&y| sheet5::sort_hit(3, false, 240, y) == SheetHit::Item(1))
-            .unwrap();
-        u.tap(240, item);
-        assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
-        u.lib.set_sort(2);
-        u.set_view(View::Songs);
-        u.set_view(View::Albums);
-        assert_eq!(u.lib.sort, 2, "a view keeps its own sort");
-        u.set_view(View::Songs);
-        assert_eq!(u.lib.sort, 0);
-        u.draw(&s);
-        u.drag(-50);
-        assert_eq!(u.lib.scroll_px, 0, "stops at the top");
-        u.drag(100_000);
-        let max = lib5::max_scroll(u.size, u.order.rows.len());
-        assert!(max > 0);
-        assert_eq!(u.lib.scroll_px, max, "and at the bottom");
-        u.fling(-3000);
-        assert!(u.tick());
-        assert!(u.lib.scroll_px < max, "the fling carries it up");
-        u.stop_fling();
-        assert!(!u.tick());
-        assert_eq!(u.input(BTN_BACK), ACT_NONE);
-        assert_eq!(u.screen, Screen::NowPlaying);
-        u.tap(60, 780);
-        assert_eq!(u.tap(100, 795), ACT_NONE, "the return bar");
-        assert_eq!(u.screen, Screen::NowPlaying);
-    }
-
-    /// Sort opens a sheet of the view's sorts with a direction; Filter a sheet of switches, whose
-    /// Genre row opens a picker that scrolls; Back from the picker returns to Filter.
-    #[test]
-    fn sort_and_filter_open_sheets_that_change_the_list() {
-        let mut lib = cinder_ui::Library::sample();
-        for (i, s) in lib.songs.iter_mut().enumerate() {
-            s.genre_id = 1 + (i % 2) as i64;
-        }
-        lib.genres = (1..=40)
-            .map(|id| cinder_ui::model::GenreRow {
-                id,
-                name: format!("Genre {id}"),
-                tracks: 41 - id as u32,
-            })
-            .collect();
-        lib.prepare_order();
-        let s = std::sync::Arc::new(Snapshot {
-            library: std::sync::Arc::new(lib),
-            ..Snapshot::default()
-        });
-        let mut u = test_ui();
-        u.tap(60, 780);
-        u.draw(&s);
-        let find = |u: &Ui, want: LibHit| {
-            (0..300)
-                .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
-                .find(|&(x, y)| {
-                    lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y)
-                        == Some(want)
-                })
-                .unwrap()
-        };
-        let (x, y) = find(&u, LibHit::Sort);
-        u.tap(x, y);
-        assert_eq!(u.sheet, Some(Sheet::Sort));
-        u.draw(&s);
-        let n = View::Songs.sorts_for(&s.library).len();
-        let y1 = (0..800)
-            .find(|&y| sheet5::sort_hit(n, true, 240, y) == SheetHit::Item(1))
-            .unwrap();
-        u.tap(240, y1);
-        assert_eq!(
-            (u.lib.sort, u.sheet),
-            (1, Some(Sheet::Sort)),
-            "a choice applies and the sheet stays"
-        );
-        let yd = (0..800)
-            .find(|&y| sheet5::sort_hit(n, true, 400, y) == SheetHit::Item(n + 1))
-            .unwrap();
-        u.tap(400, yd);
-        assert!(u.lib.desc, "the second direction reverses");
-        u.tap(240, 790);
-        assert_eq!(u.sheet, None, "Done");
-        let (x, y) = find(&u, LibHit::Filter);
-        u.tap(x, y);
-        assert_eq!(u.sheet, Some(Sheet::Filter));
-        let yh = (0..800)
-            .find(|&y| sheet5::filter_hit(2, y) == SheetHit::Item(0))
-            .unwrap();
-        u.tap(240, yh);
-        assert!(u.lib.hires);
-        u.tap(240, yh);
-        let yg = (0..800)
-            .find(|&y| sheet5::filter_hit(2, y) == SheetHit::Item(1))
-            .unwrap();
-        u.tap(240, yg);
-        assert_eq!(u.sheet, Some(Sheet::Genre));
-        u.drag(100_000);
-        assert!(u.genre_scroll > 0, "forty genres scroll");
-        u.genre_scroll = 0;
-        let y2 = (0..800)
-            .find(|&y| sheet5::genre_hit(41, 0, y) == SheetHit::Item(1))
-            .unwrap();
-        u.tap(240, y2);
-        assert_eq!(
-            (u.lib.genre, u.sheet),
-            (Some(1), Some(Sheet::Filter)),
-            "most songs first, back to Filter"
-        );
-        u.draw(&s);
-        assert!(u
-            .order
-            .rows
-            .iter()
-            .all(|&i| s.library.songs[i].genre_id == 1));
-        u.tap(240, yg);
-        assert_eq!(u.input(BTN_BACK), ACT_NONE);
-        assert_eq!(
-            u.sheet,
-            Some(Sheet::Filter),
-            "Back leaves the picker for Filter"
-        );
-        u.input(BTN_BACK);
-        assert_eq!(u.sheet, None);
-    }
-
-    /// A song row plays the list from that song, an album row its album, Shuffle all of it; the
-    /// shell gets file paths. Over 512 songs it gets the window around the tapped one.
-    #[test]
-    fn a_row_or_shuffle_hands_the_shell_files_to_play() {
-        let mut lib = cinder_ui::Library::sample();
-        lib.prepare_order();
-        let files = crate::backend::Files {
-            path: lib
-                .songs
-                .iter()
-                .map(|r| (r.object_id, format!("/m/{}.flac", r.object_id)))
-                .collect(),
-            ..Default::default()
-        };
-        let s = std::sync::Arc::new(Snapshot {
-            library: std::sync::Arc::new(lib),
-            files: std::sync::Arc::new(files),
-            ..Snapshot::default()
-        });
-        let mut u = test_ui();
-        u.screen = Screen::Library;
-        u.draw(&s);
-        let row = |k: i32| 180 + 78 * k + 30;
-        assert_eq!(u.tap(240, row(2)), ACT_PLAY_INDEX);
-        let want: Vec<String> = u
-            .order
-            .rows
-            .iter()
-            .map(|&i| format!("/m/{}.flac", s.library.songs[i].object_id))
-            .collect();
-        assert_eq!((u.pending.clone(), u.pending_start), (want.clone(), 2));
-        assert_eq!(u.tap(60, 140), ACT_PLAY_INDEX, "Shuffle");
-        let mut got = u.pending.clone();
-        got.sort();
-        let mut all = want;
-        all.sort();
-        assert_eq!(got, all, "every song, once");
-        u.lib.set_view(View::Albums);
-        u.draw(&s);
-        assert_eq!(u.tap(240, row(0)), ACT_PLAY_INDEX);
-        let a = s.library.albums_flat()[u.order.rows[0]];
-        assert_eq!(u.pending.len(), a.track_list.len());
-        assert_eq!(u.pending_start, 0);
-        // 600 songs, the 550th tapped: 512 of them, starting 128 before it.
-        let ids: Vec<i64> = (0..600).collect();
-        let mut big = s.files.path.clone();
-        big.extend(ids.iter().map(|&i| (i, format!("/b/{i}"))));
-        u.snap = std::sync::Arc::new(Snapshot {
-            files: std::sync::Arc::new(crate::backend::Files {
-                path: big,
-                ..Default::default()
-            }),
-            ..(*s).clone()
-        });
-        assert_eq!(u.play(&ids, 550), ACT_PLAY_INDEX);
-        assert_eq!(u.pending.len(), 512);
-        assert_eq!(u.pending[u.pending_start], "/b/550");
-        assert_eq!(u.pending[0], "/b/88");
-    }
-
-    #[test]
-    fn places_opens_from_the_bar_and_back_closes_it() {
-        let mut u = test_ui();
-        assert_eq!(u.tap(420, 780), ACT_NONE);
-        assert_eq!(u.sheet, Some(Sheet::Places));
-        assert_eq!(u.input(BTN_BACK), ACT_NONE);
-        assert_eq!(u.sheet, None);
-        assert_eq!(u.input(BTN_NEXT), ACT_NEXT);
-        assert_eq!(
-            u.input(BTN_POWER),
-            ACT_SLEEP,
-            "Power wakes and darkens the screen"
-        );
-        assert_eq!(u.swipe(-1), ACT_NEXT);
-    }
-}
+mod tests;

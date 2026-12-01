@@ -10,26 +10,58 @@
 //! (`cinder-home/harness/gen_stubs.py --no-ffi=`).
 
 mod backend;
+mod bt;
+mod covers;
+mod lists;
+mod pages;
+mod prefs;
+mod queue;
+mod resume;
 mod settings;
+mod shelf;
+mod sleep;
+mod sound;
 mod stubs;
 mod ui;
+mod volume;
 
 use backend::{Backend, Cmd};
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};
 use cinder_core::present;
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::Ordering;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use ui::Ui;
 
 fn backend() -> &'static Backend {
     static B: OnceLock<Backend> = OnceLock::new();
-    B.get_or_init(Backend::start)
+    B.get_or_init(|| Backend::start(queue_cell().clone()))
 }
 
 fn ui() -> &'static Mutex<Option<Ui>> {
     static U: Mutex<Option<Ui>> = Mutex::new(None);
     &U
+}
+
+/// Up Next, shared by the shell's calls and the UI (`queue.rs`).
+fn queue_cell() -> &'static Arc<Mutex<queue::Queue>> {
+    static Q: OnceLock<Arc<Mutex<queue::Queue>>> = OnceLock::new();
+    Q.get_or_init(Default::default)
+}
+
+fn queue() -> MutexGuard<'static, queue::Queue> {
+    queue_cell().lock().unwrap()
+}
+
+/// Run an input on the UI and send the backend what it asked for.
+fn with_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
+    let mut g = ui().lock().unwrap();
+    let Some(u) = g.as_mut() else { return 0 };
+    let act = f(u);
+    for c in u.cmds.drain(..) {
+        backend().send(c);
+    }
+    act
 }
 
 unsafe fn cstr(p: *const c_char) -> String {
@@ -54,7 +86,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
             }
         }
     };
-    *ui().lock().unwrap() = Some(Ui::new(sink));
+    *ui().lock().unwrap() = Some(Ui::new(sink, queue_cell().clone()));
     0
 }
 
@@ -66,12 +98,15 @@ pub extern "C" fn cinder_render_tick() {
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return };
     // While the library builds the busy ring turns, so every tick draws.
-    let moving = u.tick();
+    let moving = u.tick() || u.title_slides();
     let spinning = s.lib == backend::LoadState::Loading || moving;
-    if !u.dirty && !spinning && u.drawn == s.version {
+    if !u.dirty && !spinning && !u.moved() && u.drawn == s.version {
         return;
     }
     u.draw(&s);
+    for c in u.cmds.drain(..) {
+        backend().send(c);
+    }
     u.drawn = s.version;
     u.dirty = false;
     let Ui { sink, canvas, .. } = u;
@@ -111,8 +146,13 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     playing: libc::c_int,
     battery: libc::c_int,
 ) -> libc::c_int {
+    let uri = cstr(uri);
+    let files = backend().snapshot().files.clone();
+    if let Some(id) = files.id.get(&uri) {
+        queue().started(*id, &files);
+    }
     backend().send(Cmd::NowPlaying {
-        uri: cstr(uri),
+        uri,
         progress,
         playing: playing != 0,
         battery: battery.clamp(0, 100) as u8,
@@ -128,6 +168,17 @@ pub extern "C" fn cinder_set_play_position(
     total_ms: libc::c_int,
     playing: libc::c_int,
 ) -> libc::c_int {
+    let s = backend().snapshot();
+    {
+        let mut q = queue();
+        // The playing song's album: only repeat-album asks.
+        let album = match q.now().and_then(|id| s.song(id)) {
+            Some(r) if q.repeat == queue::REPEAT_ALBUM => album_of(&s.library, r),
+            _ => Vec::new(),
+        };
+        q.position(cur_ms, total_ms, playing != 0, &s.files, &album);
+    }
+    resume_save(playing == 0);
     backend().send(Cmd::Position {
         cur_ms,
         total_ms,
@@ -139,6 +190,9 @@ pub extern "C" fn cinder_set_play_position(
 #[no_mangle]
 pub extern "C" fn cinder_clock_tick() {
     backend().send(Cmd::Clock(cinder_core::current_hhmm()));
+    for c in volume::due() {
+        backend().send(c);
+    }
 }
 
 #[no_mangle]
@@ -167,17 +221,29 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 eprintln!("cinder-app5: library store is damaged: {e}");
                 Err(-3)
             }
-            // Play counts are read, never written, so far: v0.4's history drives the played sorts.
-            // ponytail: no likes or playlist store yet; they join when lib5 shows them.
+            // Play counts are read, not counted, so far: v0.4's history drives the played sorts.
             Ok(_) => {
                 let stats = cinder_core::stats::Store::open(cinder_core::stats::PATH);
                 let mut lib = cinder_core::library::build_library_with(&db, Some(&stats), true);
+                lib.ignore_the = settings::flag("ignore_the", false);
                 // The collation ranks every Library order reads (v0.4's `set_library` does the same).
                 lib.prepare_order();
-                Ok((
-                    std::sync::Arc::new(lib),
-                    std::sync::Arc::new(backend::Files::read(&db)),
-                ))
+                let files = backend::Files::read(&db, &lib);
+                // The player's own playlists in front of Sony's copies of them.
+                use cinder_core::playlists;
+                let store = playlists::Store::open(playlists::DIR);
+                let mut lists =
+                    playlists::merge(playlists::rows(&store, Some(&db)), &lib.playlists);
+                cinder_core::library::auto_playlist_covers(&mut lists);
+                // ponytail: a likes import from the PC is left for v0.4 to apply until the switch.
+                Ok(backend::Built {
+                    path: cstr(path),
+                    playlists: lists,
+                    store,
+                    liked: cinder_core::likes::liked_load_all(),
+                    library: std::sync::Arc::new(lib),
+                    files: std::sync::Arc::new(files),
+                })
             }
         },
     };
@@ -198,13 +264,19 @@ pub unsafe extern "C" fn cinder_db_content_signature(path: *const c_char) -> u64
     cinder_db::content_signature(&cstr(path)).unwrap_or(0)
 }
 
-/// What the last tap asked to play (`CINDER_ACT_PLAY_INDEX`): how many files.
+/// The songs of `r`'s album: by its id, or by its name where the id is unknown (v0.4's rule).
+fn album_of(lib: &cinder_ui::Library, r: &cinder_ui::model::SongRow) -> Vec<i64> {
+    let same = |s: &&cinder_ui::model::SongRow| match (r.album_id, s.album_id) {
+        (0, _) | (_, 0) => !r.art.is_empty() && s.art == r.art,
+        (a, b) => a == b,
+    };
+    lib.songs.iter().filter(same).map(|s| s.object_id).collect()
+}
+
+/// What the last tap asked to play (`CINDER_ACT_PLAY_INDEX`), or a queue edit: how many files.
 #[no_mangle]
 pub extern "C" fn cinder_pending_play_count() -> libc::c_int {
-    ui().lock()
-        .unwrap()
-        .as_ref()
-        .map_or(0, |u| u.pending.len() as libc::c_int)
+    queue().pending.len() as libc::c_int
 }
 
 /// Copy file `i` of the pending list into `buf`; returns its full length (snprintf rules: a
@@ -221,8 +293,8 @@ pub unsafe extern "C" fn cinder_pending_play_uri(
     if buf.is_null() || cap <= 0 {
         return -1;
     }
-    let g = ui().lock().unwrap();
-    let Some(p) = g.as_ref().and_then(|u| u.pending.get(i as usize)) else {
+    let q = queue();
+    let Some(p) = q.pending.get(i as usize) else {
         return -1;
     };
     let n = p.len().min(cap as usize - 1);
@@ -234,10 +306,363 @@ pub unsafe extern "C" fn cinder_pending_play_uri(
 /// Where in the pending list to start: the song tapped.
 #[no_mangle]
 pub extern "C" fn cinder_pending_play_start() -> libc::c_int {
-    ui().lock()
-        .unwrap()
-        .as_ref()
-        .map_or(0, |u| u.pending_start as libc::c_int)
+    queue().start as libc::c_int
+}
+
+/// A queue edit is ready for PlayerService (reads once).
+#[no_mangle]
+pub extern "C" fn cinder_take_queue_flush() -> libc::c_int {
+    queue().take_flush() as libc::c_int
+}
+
+/// Sony's list could not be edited in place: 1 = held to the song's end, 0 = issue it now.
+#[no_mangle]
+pub extern "C" fn cinder_queue_edit_refused() -> libc::c_int {
+    queue().edit_refused() as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
+    let files = backend().snapshot().files.clone();
+    queue().skip(&files) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_prepare_previous_play() -> libc::c_int {
+    let files = backend().snapshot().files.clone();
+    queue().previous(&files) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_prev_means_restart() -> libc::c_int {
+    queue().prev_restarts() as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_play_position_ms() -> libc::c_int {
+    queue().position_ms()
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_on_last_track() -> libc::c_int {
+    queue().on_last() as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_repeat_all_prepare() -> libc::c_int {
+    let files = backend().snapshot().files.clone();
+    queue().lap_all(&files) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_repeat_one() -> libc::c_int {
+    (queue().repeat == queue::REPEAT_ONE) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_repeat_all() -> libc::c_int {
+    (queue().repeat == queue::REPEAT_ALL) as libc::c_int
+}
+
+/// The Hold switch: the lock screen, until it goes off.
+#[no_mangle]
+pub extern "C" fn cinder_set_hold(held: libc::c_int) {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.set_hold(held != 0);
+    }
+}
+
+/// Power was held: 1 = its menu opened, so letting go must not darken the screen.
+#[no_mangle]
+pub extern "C" fn cinder_power_held() -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().is_some_and(|u| u.power_held()) as libc::c_int
+}
+
+/// The menu a person is about to answer: the screen must not go dark under it.
+#[no_mangle]
+pub extern "C" fn cinder_modal_open() -> libc::c_int {
+    let g = ui().lock().unwrap();
+    g.as_ref().is_some_and(|u| u.power_menu()) as libc::c_int
+}
+
+/// A pull down from the top edge: 1 = the panel's, while its setting is on.
+#[no_mangle]
+pub extern "C" fn cinder_quick_pull_begin(_x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let g = ui().lock().unwrap();
+    g.as_ref().is_some_and(|u| u.pull_begin(y)) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_quick_pull_open() -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().is_some_and(|u| u.pull_open()) as libc::c_int
+}
+
+/// The shell's own message.
+///
+/// # Safety
+/// `s` is NULL or a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_toast(s: *const c_char) {
+    let words = cstr(s);
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.say(&words);
+    }
+}
+
+/// A finger on an Up Next row's handle (or anywhere on the row after a hold): 1 = the row moves
+/// with it until it lifts.
+#[no_mangle]
+pub extern "C" fn cinder_reorder_begin(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().is_some_and(|u| u.reorder_begin(x, y, false)) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_reorder_begin_hold(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().is_some_and(|u| u.reorder_begin(x, y, true)) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_reorder_track(dy_px: libc::c_int) {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.reorder_track(dy_px);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_reorder_release() {
+    with_ui(|u| {
+        u.reorder_release();
+        0
+    });
+}
+
+/// The shell's boot work is done: read the cached covers and build the missing ones, in the
+/// background. The shell logs the ms this took: none here.
+#[no_mangle]
+pub extern "C" fn cinder_art_cache_start() -> libc::c_int {
+    backend().send(Cmd::StartCovers);
+    -1
+}
+
+/// The two resume files, what was last written to each, and when the place was.
+struct Keep {
+    seq: String,
+    pos: String,
+    last_seq: String,
+    last_pos: String,
+    /// The Shelf's file, beside the list's, and what was last written to it.
+    shelf: String,
+    shelf_rev: u64,
+    rev: u64,
+    at: std::time::Instant,
+}
+
+static KEEP: Mutex<Option<Keep>> = Mutex::new(None);
+
+/// Queue the files' writes where something changed: the list when it did, the place every five
+/// seconds (v0.4's rule, for the flash) or at once on a pause.
+fn resume_save(paused: bool) {
+    let mut g = KEEP.lock().unwrap();
+    let Some(k) = g.as_mut() else { return };
+    for (path, body) in k.due(paused) {
+        backend().send(Cmd::Write(path, body));
+    }
+}
+
+impl Keep {
+    fn due(&mut self, now: bool) -> Vec<(String, String)> {
+        let q = queue();
+        let mut out = Vec::new();
+        if q.rev != self.rev {
+            self.rev = q.rev;
+            let body = resume::encode(&q);
+            if body != self.last_seq {
+                self.last_seq = body.clone();
+                out.push((self.seq.clone(), body));
+            }
+        }
+        if q.shelf_rev != self.shelf_rev {
+            self.shelf_rev = q.shelf_rev;
+            out.push((self.shelf.clone(), shelf::encode(&q)));
+        }
+        if now || self.at.elapsed().as_secs() >= 5 {
+            self.at = std::time::Instant::now();
+            if let Some(song) = q.now() {
+                let body = resume::encode_pos(song, q.position_ms());
+                if body != self.last_pos {
+                    self.last_pos = body.clone();
+                    out.push((self.pos.clone(), body));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Bring back what was playing, and keep both files current from here on. 1 = there is a list.
+/// Nothing starts.
+///
+/// # Safety
+/// The paths are NULL or NUL-terminated strings.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_char) -> libc::c_int {
+    let (seq, pos) = (cstr(seq), cstr(pos));
+    if seq.is_empty() || pos.is_empty() {
+        return -2;
+    }
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let (a, b) = (read(&seq), read(&pos));
+    let some = !resume::parse(&a, "").list.is_empty();
+    let shelf = match seq.rfind('/') {
+        Some(i) => format!("{}/shelf5.conf", &seq[..i]),
+        None => "shelf5.conf".into(),
+    };
+    {
+        let mut q = queue();
+        let (src, parked) = shelf::decode(&read(&shelf));
+        (q.src, q.parked) = (src.filter(|_| some), parked);
+    }
+    *KEEP.lock().unwrap() = Some(Keep {
+        seq,
+        pos,
+        // What is on disk is what v0.4 or the last run wrote: not written again until it changes.
+        last_seq: a.clone(),
+        last_pos: b.clone(),
+        shelf,
+        shelf_rev: queue().shelf_rev,
+        rev: queue().rev,
+        at: std::time::Instant::now(),
+    });
+    if some {
+        backend().send(Cmd::Resume(a, b));
+    }
+    some as libc::c_int
+}
+
+/// The first ▶ after a start: the list that came back is in the pending list.
+#[no_mangle]
+pub extern "C" fn cinder_resume_take_pending() -> libc::c_int {
+    let files = backend().snapshot().files.clone();
+    queue().take_resume(&files) as libc::c_int
+}
+
+/// Where in its song the list just taken starts, ms.
+#[no_mangle]
+pub extern "C" fn cinder_take_play_seek_ms() -> libc::c_int {
+    queue().take_seek()
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_resume_rearm() {
+    queue().rearm();
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_resume_cancel() {
+    queue().cancel_resume();
+}
+
+/// Before a restart or power off: written here and now, not queued.
+#[no_mangle]
+pub extern "C" fn cinder_resume_flush() {
+    if let Some(k) = KEEP.lock().unwrap().as_mut() {
+        for (path, body) in k.due(true) {
+            let _ = std::fs::write(path, body);
+        }
+    }
+}
+
+/// Keep a scrobble log at `path`.
+///
+/// # Safety
+/// The arguments are NULL or NUL-terminated strings.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_scrobble_open(
+    path: *const c_char,
+    client: *const c_char,
+) -> libc::c_int {
+    let client = match cstr(client) {
+        c if c.is_empty() => "Cinder NW-A55".to_string(),
+        c => c,
+    };
+    backend().send(Cmd::Scrobble(cstr(path), client));
+    0
+}
+
+/// The listen clock, once a second while the storage is the player's. The real gap is measured:
+/// the shell's loop is slower with the screen off. A long stall credits five seconds at most.
+#[no_mangle]
+pub extern "C" fn cinder_scrobble_tick(playing: libc::c_int) {
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let now = std::time::Instant::now();
+    let was = LAST.lock().unwrap().replace(now);
+    let ms = was.map_or(0, |w| (now - w).as_millis().min(5_000) as u64);
+    backend().send(Cmd::Listen(playing != 0, ms));
+}
+
+/// The sleep timer's minutes are over: 1 once, and the shell pauses.
+#[no_mangle]
+pub extern "C" fn cinder_sleep_should_pause() -> libc::c_int {
+    sleep::due() as libc::c_int
+}
+
+/// "At the end of this song" is set.
+#[no_mangle]
+pub extern "C" fn cinder_get_stop_after() -> libc::c_int {
+    (sleep::Sleep::get() == sleep::Sleep::SongEnd) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_stop_after_done() {
+    sleep::Sleep::Off.set();
+}
+
+/// A finger down on the seek bar takes the whole contact.
+#[no_mangle]
+pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    with_ui(|u| u.scrub_hit(x, y) as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_scrub_to(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().map_or(-1, |u| u.scrub_to(x, y))
+}
+
+/// What a slider's move asks for, once.
+#[no_mangle]
+pub extern "C" fn cinder_scrub_action() -> libc::c_int {
+    ui::take_slid()
+}
+
+/// The finger lifted: the ms to seek to, or -1. The bar stays there until the next report.
+#[no_mangle]
+pub extern "C" fn cinder_scrub_end() -> libc::c_int {
+    let ms = with_ui(|u| u.scrub_end());
+    if ms >= 0 {
+        cinder_notify_seek_ms(ms);
+    }
+    ms
+}
+
+/// The shell moved playback to `ms`: the bar goes there now, not at the next report.
+#[no_mangle]
+pub extern "C" fn cinder_notify_seek_ms(ms: libc::c_int) {
+    queue().moved_to(ms);
+    backend().send(Cmd::Seek(ms));
+}
+
+/// Search is an install option: its button shows only when the shell says so.
+#[no_mangle]
+pub extern "C" fn cinder_set_search_enabled(on: libc::c_int) {
+    if let Some(u) = ui().lock().unwrap().as_mut() {
+        u.search_on = on != 0;
+        u.dirty = true;
+    }
 }
 
 /// 1 if PlayerService cannot decode this file (a FLAC wider than 24 bits), else 0.
@@ -276,19 +701,25 @@ pub extern "C" fn cinder_touch_down() {
 /// A tap at UI coordinates; returns a `cinder_action_t`.
 #[no_mangle]
 pub extern "C" fn cinder_tap(x: libc::c_int, y: libc::c_int) -> libc::c_int {
-    ui().lock().unwrap().as_mut().map_or(0, |u| u.tap(x, y))
+    with_ui(|u| u.tap(x, y))
 }
 
 /// A horizontal swipe (`dir` < 0 = leftward) starting at `(x, y)`.
 #[no_mangle]
-pub extern "C" fn cinder_swipe(dir: libc::c_int, _x: libc::c_int, _y: libc::c_int) -> libc::c_int {
-    ui().lock().unwrap().as_mut().map_or(0, |u| u.swipe(dir))
+pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    with_ui(|u| u.swipe(dir, x, y))
+}
+
+/// A swipe up from the bottom edge: the Shelf. 0: not here.
+#[no_mangle]
+pub extern "C" fn cinder_shelf_swipe() -> libc::c_int {
+    with_ui(|u| u.open_shelf() as i32)
 }
 
 /// A hardware button (`cinder_button_t`).
 #[no_mangle]
 pub extern "C" fn cinder_input(button: libc::c_int) -> libc::c_int {
-    ui().lock().unwrap().as_mut().map_or(0, |u| u.input(button))
+    with_ui(|u| u.input(button))
 }
 
 /// For tests: the latest snapshot.

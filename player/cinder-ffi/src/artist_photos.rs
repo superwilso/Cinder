@@ -95,11 +95,14 @@ pub fn load(path: &Path) -> Option<cinder_ui::art::Image> {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    let key =
-        crate::art_cache::key_of(&format!("{}#artist:{mtime}:{}", path.display(), meta.len()));
-    crate::art_cache::load(key, crate::art_cache::T48).or_else(|| {
-        let full = crate::art_load::decode(&std::fs::read(path).ok()?)?;
-        crate::art_cache::store_image(key, &full.center_square())
+    let key = cinder_core::art_cache::key_of(&format!(
+        "{}#artist:{mtime}:{}",
+        path.display(),
+        meta.len()
+    ));
+    cinder_core::art_cache::load(key, cinder_core::art_cache::T48).or_else(|| {
+        let full = cinder_core::art_load::decode(&std::fs::read(path).ok()?)?;
+        cinder_core::art_cache::store_image(key, &full.center_square())
     })
 }
 

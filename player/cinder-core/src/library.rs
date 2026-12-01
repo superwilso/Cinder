@@ -595,7 +595,7 @@ pub fn build_library_with(
 
     // `thumbs` is filled separately by start_art_cache: the disk cache load is I/O, not model
     // building, and the rest arrives asynchronously from the decoder thread.
-    // Automatic covers for the Sony rows built above. Ours get theirs in `user_playlist_rows`,
+    // Automatic covers for the Sony rows built above. Ours get theirs in `playlists::rows`,
     // and `refresh_playlists` re-runs this over the merged list on every edit.
     let mut playlists: Vec<cinder_ui::model::PlaylistRow> = playlists;
     auto_playlist_covers(&mut playlists);

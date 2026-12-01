@@ -4,6 +4,7 @@
 //! cargo run -p cinder-host              every preview -> out/<name>.png
 //! cargo run -p cinder-host -- --check   compare every preview with golden.txt; exit 1 on any change
 //! cargo run -p cinder-host -- --bless   record the pixels as they are now as the new golden.txt
+//! cargo run -p cinder-host -- --check5 / --bless5   the same for v0.5's own previews (golden5.txt)
 //! cargo run -p cinder-host -- --palette FILE.palette
 //!                                       check a palette the way the player will, then draw every
 //!                                       preview in it -> out/palette_<id>/
@@ -18,6 +19,8 @@
 //! it. That is the guard a render-layer refactor needs — "this changed nothing" becomes a test
 //! rather than a claim — and the review aid a deliberate UI change needs: the diff of golden.txt
 //! names exactly which screens moved, and no others.
+
+mod v5;
 
 use cinder_ui::bluetooth::Bt;
 use cinder_ui::library::Tab;
@@ -4386,6 +4389,9 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
 // ── Golden pixel hashes ────────────────────────────────────────────────────────────────────────
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden.txt");
+/// v0.5's previews. Checked in a process of its own (`tests/golden5.rs`): the glyph cache depends
+/// on what was drawn before.
+const GOLDEN5: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden5.txt");
 
 /// FNV-1a over each 32-bit pixel. Not a security hash: the one question it answers is "did any
 /// pixel change", and it answers it with no dependency and in a single pass.
@@ -4418,8 +4424,8 @@ fn hashes() -> Vec<(String, u64)> {
     got
 }
 
-fn read_golden() -> Vec<(String, u64)> {
-    let body = std::fs::read_to_string(GOLDEN).unwrap_or_default();
+fn read_golden(path: &str) -> Vec<(String, u64)> {
+    let body = std::fs::read_to_string(path).unwrap_or_default();
     body.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -4430,17 +4436,17 @@ fn read_golden() -> Vec<(String, u64)> {
         .collect()
 }
 
-fn write_golden(got: &[(String, u64)]) {
+fn write_golden(path: &str, got: &[(String, u64)]) {
     let mut body = String::from(
         "# One pixel hash per cinder-host preview (FNV-1a over the XRGB buffer), in render order.\n\
          # Checked by `cargo test -p cinder-host`. After a deliberate UI change, look at the PNGs\n\
-         # (`cargo run -p cinder-host`) and then record the new pixels:\n\
-         #   cargo run -p cinder-host -- --bless\n",
+         # (`cargo run -p cinder-host`, `-- --v5`) and then record the new pixels:\n\
+         #   cargo run -p cinder-host -- --bless   (golden5.txt: --bless5)\n",
     );
     for (name, h) in got {
         body.push_str(&format!("{h:016x} {name}\n"));
     }
-    std::fs::write(GOLDEN, body).expect("write golden.txt");
+    std::fs::write(path, body).expect("write the golden file");
 }
 
 /// Human-readable differences between the recorded and the rendered set. Empty = identical.
@@ -4582,230 +4588,9 @@ fn big_view() {
     );
 }
 
-/// `--v5`: each theme folder in `cinder-ui/themes`, refused with its reasons or drawn as the kit
-/// sheet, day and night.
-fn v5_previews() {
-    use cinder_ui::look::{self, DataLook};
-    use cinder_ui::np5;
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../cinder-ui");
-    std::fs::create_dir_all("out/v5").ok();
-    let f = FontSet::load();
-    cinder_ui::chrome::set_bare_bar(true);
-    let mut ids: Vec<String> = std::fs::read_dir(format!("{root}/themes"))
-        .expect("themes folder")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .collect();
-    ids.sort();
-    let mut bad = 0;
-    for id in ids {
-        let body = std::fs::read_to_string(format!("{root}/themes/{id}/{}", look::FILE_NAME))
-            .unwrap_or_default();
-        let d = match DataLook::parse(&id, &body) {
-            Ok(d) => d,
-            Err(p) => {
-                eprintln!("{id}: refused:\n  {}", p.join("\n  "));
-                bad += 1;
-                continue;
-            }
-        };
-        let tokens = match (&d.colours, d.palette.as_deref()) {
-            (Some(t), _) => *t,
-            (None, Some(p)) if p != cinder_ui::palette::BUILTIN_ID => {
-                let body = std::fs::read_to_string(format!("{root}/palettes/{p}.palette"))
-                    .unwrap_or_default();
-                match cinder_ui::palette::Palette::parse(p, &body) {
-                    Ok(p) => p.tokens,
-                    Err(e) => {
-                        eprintln!("{id}: palette `{p}`: {}", e.join("; "));
-                        bad += 1;
-                        continue;
-                    }
-                }
-            }
-            _ => cinder_ui::theme::CINDER,
-        };
-        look::set_active(d);
-        for (size, name, bar) in [
-            (np5::Size::Big, "np-big", false),
-            (np5::Size::Huge, "np-huge", true),
-        ] {
-            let t = {
-                let mut t = tokens.theme(false, cinder_ui::theme::Accent::Amber);
-                t.style = cinder_ui::style::Style::Data;
-                t
-            };
-            let np = np5::sample();
-            let base = || {
-                let mut c = Canvas::new();
-                c.fill(t.bg);
-                cinder_ui::scale::set_big_bar(bar);
-                cinder_ui::chrome::status_bar(&mut c, &t, &f, np.clock, np.badge, np.battery, None);
-                cinder_ui::scale::set_big_bar(false);
-                np5::render(&mut c, &t, &f, &np, size, &np5::Tool::DEFAULT);
-                c
-            };
-            save_png(&base(), &format!("v5/{id}-{name}"));
-            // The Library (P3): each view, the first song playing.
-            {
-                use cinder_ui::lib5::{self, Order, State, View};
-                let mut lib = cinder_ui::model::Library::sample();
-                lib.prepare_order();
-                for v in View::ALL {
-                    let mut st = State::default();
-                    st.set_view(v);
-                    let rows = Order::default().update(&lib, &st).to_vec();
-                    let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
-                    let now = lib5::Playing {
-                        id: Some(first.object_id),
-                        title: &first.title,
-                        art: "kind",
-                        playing: true,
-                    };
-                    let mut c = Canvas::new();
-                    c.fill(t.bg);
-                    cinder_ui::scale::set_big_bar(bar);
-                    cinder_ui::chrome::status_bar(
-                        &mut c, &t, &f, np.clock, np.badge, np.battery, None,
-                    );
-                    cinder_ui::scale::set_big_bar(false);
-                    lib5::render(&mut c, &t, &f, &lib, &rows, &st, size, &now);
-                    let tag = if bar { "huge" } else { "big" };
-                    save_png(
-                        &c,
-                        &format!("v5/{id}-lib-{}-{tag}", format!("{v:?}").to_lowercase()),
-                    );
-                }
-            }
-            if size == np5::Size::Big {
-                use cinder_ui::kit::Row;
-                use cinder_ui::sheet5;
-                let mut a = base();
-                sheet5::song_actions(
-                    &mut a,
-                    &t,
-                    &f,
-                    np.title,
-                    &[
-                        Row::new("Lyrics").sub("Synced, from the file"),
-                        Row::new("Track info and rating").sub("FLAC · 24-bit / 96 kHz · 4:32"),
-                        Row::new("Go to album").sub("Last Smoke Before the Snowstorm"),
-                        Row::new("Add to playlist").sub("Or save Up Next as one"),
-                        Row::new("Sleep timer")
-                            .sub("30 min · 24 min left")
-                            .sel(true),
-                        Row::new("Output").sub("WH-1000XM5 · LDAC 990"),
-                    ],
-                );
-                save_png(&a, &format!("v5/{id}-np-actions"));
-                let mut p = base();
-                sheet5::places(
-                    &mut p,
-                    &t,
-                    &f,
-                    &[
-                        sheet5::Tile {
-                            name: "Library",
-                            sub: "412 albums",
-                        },
-                        sheet5::Tile {
-                            name: "Up Next",
-                            sub: "14 songs · 52 min",
-                        },
-                        sheet5::Tile {
-                            name: "Sound",
-                            sub: "DSEE HX · VPT",
-                        },
-                        sheet5::Tile {
-                            name: "Bluetooth",
-                            sub: "WH-1000XM5 · LDAC",
-                        },
-                        sheet5::Tile {
-                            name: "Wi-Fi",
-                            sub: "Home · radio · speakers",
-                        },
-                        sheet5::Tile {
-                            name: "Settings",
-                            sub: "Look · playback · system",
-                        },
-                    ],
-                    &[
-                        "Folders",
-                        "FM radio",
-                        "Soundscapes",
-                        "USB-DAC",
-                        "Audiobooks",
-                        "Help",
-                    ],
-                );
-                save_png(&p, &format!("v5/{id}-np-places"));
-                let mut so = base();
-                sheet5::sort(
-                    &mut so,
-                    &t,
-                    &f,
-                    "Sort albums",
-                    &[
-                        "Artist",
-                        "Title",
-                        "Recently added",
-                        "Recently played",
-                        "Most played",
-                        "Release date",
-                    ],
-                    0,
-                    false,
-                    Some(["A–Z", "Z–A"]),
-                );
-                save_png(&so, &format!("v5/{id}-lib-sort"));
-                let mut fi = base();
-                sheet5::filter(
-                    &mut fi,
-                    &t,
-                    &f,
-                    "Show artists",
-                    &[
-                        sheet5::Switch {
-                            label: "Hi-Res",
-                            sub: "Better than CD: 24-bit, or above 48 kHz",
-                            on: Some(true),
-                        },
-                        sheet5::Switch {
-                            label: "Genre",
-                            sub: "Any",
-                            on: None,
-                        },
-                    ],
-                );
-                save_png(&fi, &format!("v5/{id}-lib-filter"));
-                let mut ge = base();
-                let names: Vec<String> = (1..30).map(|i| format!("Genre {i}")).collect();
-                let mut items: Vec<(&str, u32)> = vec![("Any genre", 0)];
-                items.extend(
-                    names
-                        .iter()
-                        .map(|n| (n.as_str(), 300 - n.len() as u32 * 10)),
-                );
-                sheet5::genres(&mut ge, &t, &f, "Genre", &items, 0, 30);
-                save_png(&ge, &format!("v5/{id}-lib-genre"));
-            }
-        }
-        for night in [false, true] {
-            let mut t = tokens.theme(night, cinder_ui::theme::Accent::Amber);
-            t.style = cinder_ui::style::Style::Data;
-            save_png(
-                &look::kit_preview(&t, &f),
-                &format!("v5/{id}{}", if night { "-night" } else { "" }),
-            );
-        }
-    }
-    if bad > 0 {
-        std::process::exit(1);
-    }
-}
-
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("--v5") => v5_previews(),
+        Some("--v5") => v5::previews(),
         Some("--big") => big_view(),
         Some("--cut") => {
             let pct = std::env::args()
@@ -4904,11 +4689,24 @@ fn main() {
         }
         Some("--bless") => {
             let got = hashes();
-            write_golden(&got);
+            write_golden(GOLDEN, &got);
             println!("golden.txt: recorded {} previews", got.len());
         }
+        Some("--bless5") => {
+            let got = v5::hashes();
+            write_golden(GOLDEN5, &got);
+            println!("golden5.txt: recorded {} previews", got.len());
+        }
+        Some("--check5") => {
+            let diff = compare(&read_golden(GOLDEN5), &v5::hashes());
+            if !diff.is_empty() {
+                eprintln!("v0.5 previews, golden5.txt:\n  {}", diff.join("\n  "));
+                std::process::exit(1);
+            }
+            println!("golden5.txt: every preview matches");
+        }
         Some("--check") => {
-            let diff = compare(&read_golden(), &hashes());
+            let diff = compare(&read_golden(GOLDEN), &hashes());
             if diff.is_empty() {
                 println!("golden.txt: every preview matches");
             } else {
@@ -4921,7 +4719,7 @@ fn main() {
             }
         }
         Some(other) => {
-            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --audit | --cut PCT | --palette FILE | --v5]");
+            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --audit | --cut PCT | --palette FILE | --v5]");
             std::process::exit(2);
         }
     }
@@ -4968,7 +4766,7 @@ mod tests {
     #[test]
     fn every_preview_matches_its_golden_hash() {
         let _turn = render_turn();
-        let want = read_golden();
+        let want = read_golden(GOLDEN);
         assert!(
             !want.is_empty(),
             "golden.txt is missing or empty — run: cargo run -p cinder-host -- --bless"

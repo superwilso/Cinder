@@ -771,6 +771,123 @@ fn json_string(s: &str) -> Option<(String, &str)> {
     None
 }
 
+/// Build the UI rows for Cinder's own playlists, resolving each member path back to a library
+/// track. A path that no longer resolves is dropped from the list but still counts in `tracks`,
+/// which is the same honesty the Sony rows already have: "3 OF 4 TRACKS AVAILABLE" says the file
+/// is missing rather than quietly shortening the playlist.
+pub fn rows(store: &Store, db: Option<&cinder_db::Db>) -> Vec<cinder_ui::model::PlaylistRow> {
+    // ONE QUERY FOR EVERY ENTRY OF EVERY PLAYLIST. This used to call `track_by_filename` per
+    // entry, and that function runs a full `object_body` scan per call — so the cost was
+    // (entries x library size), with no bound on either. On device (2026-09-05, 8 playlists over a
+    // 3,456-track library) this function measured **3,802 ms**, which was 83% of the whole boot
+    // dead time: `refresh_playlists` calls it during `cinder_db_open`, on every boot.
+    //
+    // `tracks_by_filenames` does one scan and indexes it, and is pinned to resolve every name
+    // identically to `track_by_filename` (cinder-db: `batch_filename_resolution_matches_single`).
+    // A miss stays a miss, so the `filter_map` below drops exactly the entries it dropped before.
+    let resolved = db
+        .map(|db| {
+            // The members, PLUS each list's cover source when that names a music file: an
+            // `#EXTIMG:` can point at a track the playlist does not contain, and resolving it in
+            // the same batch keeps this one query per boot rather than one per playlist.
+            let covers: Vec<String> = store
+                .lists
+                .iter()
+                .filter_map(|l| l.cover_source())
+                .filter(|src| !Playlist::cover_is_image(src))
+                .collect();
+            let names: Vec<&str> = store
+                .lists
+                .iter()
+                .flat_map(|l| l.entries.iter().map(|e| e.uri.as_str()))
+                .chain(covers.iter().map(String::as_str))
+                .collect();
+            db.tracks_by_filenames(&names).unwrap_or_default()
+        })
+        .unwrap_or_default();
+    store
+        .lists
+        .iter()
+        .map(|list| {
+            let members: Vec<(&cinder_db::Track, bool)> = list
+                .entries
+                .iter()
+                .filter_map(|entry| Some((resolved.get(entry.uri.as_str())?, entry.glued)))
+                .collect();
+            // Glue to "the member above" means the one above ON THE PAGE: a missing file between
+            // two glued members does not break them apart, and the first member has nothing above.
+            let glued: Vec<bool> = members
+                .iter()
+                .enumerate()
+                .map(|(i, (_, g))| *g && i > 0)
+                .collect();
+            let track_list: Vec<cinder_ui::model::SongRow> = members
+                .into_iter()
+                .map(|(t, _)| crate::library::song_row_of(t))
+                .collect();
+            cinder_ui::model::PlaylistRow {
+                id: list.id,
+                name: list.name.clone(),
+                tracks: list.entries.len() as u32,
+                art: list.name.clone(),
+                track_list,
+                glued,
+                user: !list.read_only,
+                smart: false,
+                rules: String::new(),
+                edited: list.edited.is_some(),
+                // An `#EXTIMG:` line or a picture dropped beside the file — either way, a cover
+                // the owner chose, which is what the page offers to put back to automatic.
+                cover_custom: list.cover_is_custom(),
+                // The album whose decoded cover this playlist borrows. An `#EXTIMG:` naming a
+                // MUSIC file means "use that track's art", and resolves through the same map the
+                // members just did — no extra query, and no second decode. A picture file has no
+                // album behind it and is handled by `playlist_cover_images`.
+                cover_album_id: list
+                    .cover_source()
+                    .filter(|src| !Playlist::cover_is_image(src))
+                    .and_then(|src| resolved.get(src.as_str())?.album_id)
+                    .unwrap_or(0),
+            }
+        })
+        .collect()
+}
+
+/// Combine OUR editable playlists with Sony's read-only index of them, one row per name.
+///
+/// Pure, and separated out so the precedence below is testable — it shipped wrong precisely
+/// because nothing asserted it.
+pub fn merge(
+    ours: Vec<cinder_ui::model::PlaylistRow>,
+    sonys: &[cinder_ui::model::PlaylistRow],
+) -> Vec<cinder_ui::model::PlaylistRow> {
+    let mut rows = Vec::new();
+    let mut seen_names = std::collections::BTreeSet::new();
+    // OURS FIRST, and that order is the whole point.
+    //
+    // The two sources overlap by design: our playlists are `.m3u8` FILES, and Sony's scanner
+    // indexes those very files into the media DB as container objects with the same name. So a
+    // playlist the user made shows up twice — once as a row we can rewrite, once as a read-only
+    // index OF that row. The de-dup below keeps whichever arrives first.
+    //
+    // Sony's used to arrive first, so the read-only copy won every collision and the editable one
+    // was thrown away. The effect was that NO playlist on the device had edit controls: the page
+    // draws + TRACKS / RENAME / DELETE and the per-row × only when `user` is set, and `user` was
+    // false on all 8 of the reference device's own playlists. Reported 2026-09-10 as "there is
+    // still no way from ui to edit pre existing playlists" — the controls were there the whole
+    // time, attached to rows that had been discarded in this loop.
+    //
+    // Preferring ours is not a coin toss: both rows describe the same file, and only one of them
+    // can write it back.
+    for row in ours.into_iter().chain(sonys.iter().cloned()) {
+        if seen_names.insert(row.name.to_lowercase()) {
+            rows.push(row);
+        }
+    }
+    rows.sort_by(|a, b| cinder_ui::collate::cmp(&a.name, &b.name));
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

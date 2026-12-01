@@ -56,7 +56,7 @@ pub unsafe extern "C" fn cinder_set_airplay_art(data: *const u8, len: c_int) {
     let bytes = unsafe { std::slice::from_raw_parts(data, len as usize) }.to_vec();
     let spawned = std::thread::Builder::new()
         .name("airplay-art".into())
-        .spawn(move || store_art(gen, crate::art_load::decode(&bytes)));
+        .spawn(move || store_art(gen, cinder_core::art_load::decode(&bytes)));
     if spawned.is_err() {
         store_art(gen, None);
     }

@@ -1,0 +1,260 @@
+//! The Shelf: what is on it, and its taps.
+
+use super::*;
+use crate::shelf::{self, Face, Place};
+use cinder_ui::shelf5::{self, ShelfHit, PIN_W};
+
+/// What is on the Shelf, in words the sheet borrows.
+struct Words {
+    carry: Vec<(String, String, i64, String)>,
+    pins: Vec<(String, String, Face)>,
+    here: Option<String>,
+}
+
+fn words(s: &Snapshot, q: &Queue, here: Option<Place>) -> Words {
+    let carry = q.parked.iter().map(|p| {
+        let (list, idx) = (&p.saved.list, p.saved.idx);
+        let song = list.get(idx).and_then(|id| s.song(*id));
+        let time = cinder_core::library::fmt_time(p.saved.pos_ms as i64);
+        let mut sub = cinder_ui::ui_format!(
+            "{i} of {n} at {time}",
+            i = idx + 1,
+            n = list.len(),
+            time = time
+        );
+        if let Some(r) = song {
+            sub = format!("{sub}, {}", r.title);
+        }
+        let (album, art) = song.map_or((0, String::new()), |r| (r.album_id, r.art.clone()));
+        (p.place.name(s), sub, album, art)
+    });
+    let pinned = shelf::pins();
+    // A moment is a new pin every time: the song plays on.
+    let known = |h: &Place| !matches!(h, Place::Moment(..)) && pinned.iter().any(|p| p.same(h));
+    let here = here.filter(|h| !known(h)).map(|h| match &h {
+        Place::Moment(_, ms) => {
+            let time = cinder_core::library::fmt_time(*ms as i64);
+            format!("{time}, {}", h.name(s))
+        }
+        _ => h.name(s),
+    });
+    Words {
+        carry: carry.collect(),
+        pins: pinned.iter().map(|p| p.shown(s)).collect(),
+        here,
+    }
+}
+
+impl Words {
+    fn sheet<'a>(
+        &'a self,
+        s: &'a Snapshot,
+        asked: &[Option<Want>],
+        edit: bool,
+    ) -> shelf5::Shelf<'a> {
+        let carry = self.carry.iter().map(|c| shelf5::Carry {
+            title: &c.0,
+            sub: &c.1,
+            album: c.2,
+            art: &c.3,
+        });
+        let pins = self.pins.iter().enumerate().map(|(i, p)| shelf5::Pin {
+            title: &p.0,
+            sub: &p.1,
+            face: match &p.2 {
+                Face::Icon(icon) => shelf5::Face::Icon(*icon),
+                Face::Cover(album, art, _) => {
+                    let at = Slot::Pin(i as u8).index();
+                    let img = s.covers[at].as_ref().filter(|c| Some(c.0) == asked[at]);
+                    shelf5::Face::Cover(*album, art, img.map(|c| &*c.1))
+                }
+            },
+        });
+        shelf5::Shelf {
+            carry: carry.collect(),
+            pins: pins.collect(),
+            here: self.here.as_deref(),
+            edit,
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    s: &Snapshot,
+    q: &Queue,
+    size: Size,
+    asked: &[Option<Want>],
+    here: Option<Place>,
+    edit: bool,
+) {
+    let w = words(s, q, here);
+    shelf5::render(c, t, f, &s.thumbs, size, &w.sheet(s, asked, edit));
+}
+
+impl Ui {
+    /// The place the screen is, to pin; None where there is nothing to come back to.
+    pub(super) fn here(&self) -> Option<Place> {
+        Some(match &self.screen {
+            Screen::NowPlaying => Place::Moment(self.snap.now_id?, self.snap.now_ms() as i32),
+            Screen::UpNext => Place::UpNext,
+            Screen::Lyrics => Place::Lyrics,
+            Screen::Bt(_) => Place::Bt,
+            Screen::Sound(p) => Place::Sound(*p),
+            Screen::Settings(g) => Place::Settings(*g),
+            Screen::EditList(id) => Place::Playlist(*id, list_name(&self.snap, *id)),
+            Screen::Search | Screen::Name(_) => return None,
+            Screen::Library | Screen::Page(_) => return self.source(),
+        })
+    }
+
+    /// The list a tap on this screen starts.
+    pub(super) fn source(&self) -> Option<Place> {
+        Some(match &self.screen {
+            Screen::Library => Place::View(self.lib.view),
+            Screen::Search => Place::Search,
+            Screen::Page(Kind::Album(id, name)) => {
+                let a = pages::find_album(&self.snap, *id, name);
+                Place::Album(*id, a.map_or(name, |a| &a.name).clone())
+            }
+            Screen::Page(Kind::Artist(name)) => Place::Artist(name.clone()),
+            Screen::Page(Kind::Playlist(id)) => Place::Playlist(*id, list_name(&self.snap, *id)),
+            Screen::Page(Kind::Info(id)) => Place::Moment(*id, 0),
+            _ => return None,
+        })
+    }
+
+    pub(super) fn say_aside(&mut self, aside: Option<Place>) {
+        if let Some(p) = aside {
+            let name = p.name(&self.snap);
+            self.say(&cinder_ui::ui_format!("{name} is on the Shelf"));
+        }
+    }
+
+    /// True when it opened: not over a sheet, while typing, or on the lock screen.
+    pub fn open_shelf(&mut self) -> bool {
+        let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
+        if self.locked || self.sheet.is_some() || typing {
+            return false;
+        }
+        (self.sheet, self.shelf_edit) = (Some(Sheet::Shelf), false);
+        self.want_pins();
+        self.dirty = true;
+        true
+    }
+
+    /// Each pin's cover, read once; a thumbnail stands in until it is.
+    fn want_pins(&mut self) {
+        for (i, p) in shelf::pins().iter().enumerate() {
+            if let Face::Cover(_, _, song) = p.shown(&self.snap).2 {
+                self.want(Slot::Pin(i as u8), song, PIN_W);
+            }
+        }
+    }
+
+    pub(super) fn tap_shelf(&mut self, x: i32, y: i32) -> i32 {
+        let snap = self.snap.clone();
+        let hit = {
+            let w = words(&snap, &self.q(), self.here());
+            let sheet = w.sheet(&snap, &self.asked, self.shelf_edit);
+            shelf5::hit(self.size, &sheet, x, y)
+        };
+        let text = cinder_ui::i18n::text;
+        match hit {
+            ShelfHit::Close => self.sheet = None,
+            ShelfHit::Panel => {}
+            ShelfHit::Edit => self.shelf_edit = !self.shelf_edit,
+            ShelfHit::Carry(i) if self.shelf_edit => self.q().drop_parked(i),
+            ShelfHit::Pin(i) if self.shelf_edit => {
+                self.cmds.extend(shelf::unpin(i).into_iter().map(Cmd::Save));
+                self.want_pins();
+            }
+            ShelfHit::Carry(i) => {
+                let ok = self.q().carry(i, &snap.files);
+                if !ok {
+                    self.say(text("Its songs are not in the library"));
+                    return ACT_NONE;
+                }
+                self.sheet = None;
+                self.go(Screen::NowPlaying);
+                return ACT_PLAY_INDEX;
+            }
+            ShelfHit::Pin(i) => {
+                if let Some(p) = shelf::pins().into_iter().nth(i) {
+                    return self.open_place(p);
+                }
+            }
+            ShelfHit::New => {
+                let saves = self.here().and_then(|p| shelf::pin(&p));
+                match saves {
+                    Some(saves) => {
+                        self.cmds.extend(saves.into_iter().map(Cmd::Save));
+                        self.want_pins();
+                        self.say(text("Pinned"));
+                    }
+                    None => self.say(text("Six pins is the most: Edit takes one off")),
+                }
+            }
+        }
+        // With the last one gone there is nothing to edit.
+        let empty = self.q().parked.is_empty() && shelf::pins().is_empty();
+        self.shelf_edit &= !empty;
+        ACT_NONE
+    }
+
+    fn open_place(&mut self, p: Place) -> i32 {
+        let gone = match &p {
+            Place::Album(id, name) => pages::find_album(&self.snap, *id, name).is_none(),
+            Place::Artist(name) => !self.snap.library.artists.iter().any(|a| a.name == *name),
+            Place::Playlist(id, _) => !self.snap.playlists.iter().any(|l| l.id == *id),
+            Place::Moment(id, _) => self.snap.song(*id).is_none(),
+            _ => false,
+        };
+        if gone {
+            self.say(cinder_ui::i18n::text("It is not in the library any more"));
+            return ACT_NONE;
+        }
+        self.sheet = None;
+        match p {
+            Place::Album(id, name) => self.go(Screen::Page(Kind::Album(id, name))),
+            Place::Artist(name) => self.go(Screen::Page(Kind::Artist(name))),
+            Place::Playlist(id, _) => self.go(Screen::Page(Kind::Playlist(id))),
+            Place::View(v) => {
+                if self.lib.view != v {
+                    self.set_view(v);
+                }
+                self.go(Screen::Library);
+            }
+            Place::Search => self.open_search(),
+            Place::UpNext => self.go(Screen::UpNext),
+            Place::Lyrics => self.go(Screen::Lyrics),
+            Place::Bt => return self.open_bt(crate::bt::Page::Main),
+            Place::Settings(g) => self.go(Screen::Settings(g)),
+            Place::Sound(page) => self.go(Screen::Sound(page)),
+            Place::Moment(id, ms) => return self.play_moment(id, ms),
+        }
+        ACT_NONE
+    }
+
+    /// The song from `ms`: where it is in Up Next, or on its own.
+    fn play_moment(&mut self, id: i64, ms: i32) -> i32 {
+        let files = self.snap.files.clone();
+        let (ok, aside) = {
+            let mut q = self.q();
+            match q.list.iter().position(|x| *x == id) {
+                Some(i) => (q.jump(i, &files), None),
+                None => q.play_from(Some(Place::Moment(id, ms)), &[id], 0, &files),
+            }
+        };
+        if !ok {
+            return ACT_NONE;
+        }
+        self.q().start_at(ms);
+        self.say_aside(aside);
+        self.go(Screen::NowPlaying);
+        ACT_PLAY_INDEX
+    }
+}

@@ -756,7 +756,7 @@ fn get(c: &mut TcpStream, path: &str, query: &str) {
     if let Some(hex) = path.strip_prefix("/api/cover/") {
         let img = u64::from_str_radix(hex, 16)
             .ok()
-            .and_then(crate::art_cache::load_cover);
+            .and_then(cinder_core::art_cache::load_cover);
         return match img {
             Some(img) => reply(
                 c,

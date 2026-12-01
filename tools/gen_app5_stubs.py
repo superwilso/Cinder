@@ -33,6 +33,11 @@ BASE = {'int': 'libc::c_int', 'unsigned': 'libc::c_uint', 'unsigned int': 'libc:
         'void': 'libc::c_void'}
 
 
+# Where 0 is an answer, not "nothing": the stub returns this instead. (12-01: cinder_cue_skip's 0
+# made every skip a seek to 0:00.)
+NOTHING = {'cinder_cue_skip': '-1'}
+
+
 def rust_type(c):
     c = c.strip()
     const = c.startswith('const ')
@@ -75,7 +80,7 @@ def render():
             continue
         seen.add(name)
         ret = '' if rt == 'void' else f" -> {rust_type(rt)}"
-        body = '' if rt == 'void' else ('std::ptr::null_mut()' if '*' in rt else ('0.0' if rt == 'float' else '0'))
+        body = '' if rt == 'void' else ('std::ptr::null_mut()' if '*' in rt else ('0.0' if rt == 'float' else NOTHING.get(name, '0')))
         out.append('#[no_mangle]')
         out.append(f"pub unsafe extern \"C\" fn {name}({', '.join(params)}){ret} {{")
         if body:

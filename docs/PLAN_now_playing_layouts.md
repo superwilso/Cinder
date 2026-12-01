@@ -1,5 +1,7 @@
 # Plan — custom Now Playing screens that people can make and share
 
+> **Superseded (2026-12-01)** by Themes v2 in [`PLAN_v0.5.md`](PLAN_v0.5.md#themes-v2): layouts are slots in a theme's one file.
+
 *Written 2026-09-29. One decision is the owner's (§1); the rest is the order of work once that is
 made.*
 

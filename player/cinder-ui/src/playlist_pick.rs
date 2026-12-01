@@ -5,7 +5,7 @@
 //! learned by the time anyone gets here.
 //!
 //! ONLY CINDER'S OWN PLAYLISTS can be added to. Sony's live in the MediaStore database, which is
-//! rebuilt by a rescan and is not ours to write (see `cinder-ffi/src/playlists.rs`), so offering
+//! rebuilt by a rescan and is not ours to write (see `cinder-core/src/playlists.rs`), so offering
 //! them here would be offering something that silently could not work. The footer says so when the
 //! library has some, rather than leaving their absence looking like a bug.
 

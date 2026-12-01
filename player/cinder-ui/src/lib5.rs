@@ -11,11 +11,12 @@
 
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
-use crate::model::Library;
+use crate::model::{Library, PlaylistRow};
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, fit, right, sty};
+use std::collections::BTreeSet;
 
 /// What the list shows. The header's name opens a picker of these.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -24,16 +25,32 @@ pub enum View {
     Songs,
     Albums,
     Artists,
+    Playlists,
+}
+
+/// Album covers, 48 px, by album id.
+pub type Thumbs = std::collections::HashMap<i64, std::sync::Arc<crate::art::Image>>;
+
+/// What the screen reads.
+#[derive(Clone, Copy)]
+pub struct Src<'a> {
+    pub lib: &'a Library,
+    pub thumbs: &'a Thumbs,
+    pub liked: &'a BTreeSet<i64>,
+    pub playlists: &'a [PlaylistRow],
+    /// Search is installed: its button shows.
+    pub search: bool,
 }
 
 impl View {
-    pub const ALL: [View; 3] = [View::Songs, View::Albums, View::Artists];
+    pub const ALL: [View; 4] = [View::Songs, View::Albums, View::Artists, View::Playlists];
 
     pub fn name(self) -> &'static str {
         crate::i18n::text(match self {
             View::Songs => "Songs",
             View::Albums => "Albums",
             View::Artists => "Artists",
+            View::Playlists => "Playlists",
         })
     }
 
@@ -65,6 +82,11 @@ impl View {
                 ("Recently played", Played),
                 ("Most played", Plays),
             ],
+            View::Playlists => &[
+                ("Recently played", Played),
+                ("Title", V4(0)),
+                ("Yours first", Own),
+            ],
         }
     }
 
@@ -94,6 +116,8 @@ pub enum By {
     Plays,
     /// Newest song added, newest first (Artists).
     Added,
+    /// Playlists this player owns first (Playlists).
+    Own,
 }
 
 /// The Sort chip's word for a sort, and its reverse where a word fits: the board's short form.
@@ -108,6 +132,7 @@ pub fn sort_word(name: &str, desc: bool) -> &'static str {
         "Recently added" => "Added",
         "Recently played" => "Played",
         "Most played" => "Most",
+        "Yours first" => "Yours",
         _ => "Year",
     })
 }
@@ -122,6 +147,10 @@ pub struct State {
     pub desc: bool,
     /// Filter: only Hi-Res songs (and albums and artists with one).
     pub hires: bool,
+    /// Filter: only liked songs (and albums and artists with one).
+    pub liked: bool,
+    /// Filter: only playlists this player owns (Playlists).
+    pub own: bool,
     /// Filter: only this genre (`genres.id`).
     pub genre: Option<i64>,
     pub scroll_px: i32,
@@ -135,7 +164,10 @@ impl State {
 
     /// How many filters are on: the Filter chip's word.
     pub fn filters(&self) -> usize {
-        self.hires as usize + self.genre.is_some() as usize
+        self.liked as usize
+            + self.hires as usize
+            + self.genre.is_some() as usize
+            + self.own as usize
     }
 
     pub fn set_view(&mut self, v: View) {
@@ -151,17 +183,31 @@ impl State {
 /// orders sort the whole library (4,944 songs on the reference player).
 #[derive(Default)]
 pub struct Order {
-    key: Option<(usize, usize, State)>,
+    key: Option<([usize; 3], usize, State)>,
     pub rows: Vec<usize>,
 }
 
 impl Order {
-    pub fn update(&mut self, lib: &Library, st: &State) -> &[usize] {
+    pub fn update(&mut self, src: &Src, st: &State) -> &[usize] {
+        let Src {
+            lib,
+            liked,
+            playlists,
+            ..
+        } = *src;
         let mut k = *st;
         k.scroll_px = 0;
-        let key = (lib as *const Library as usize, lib.songs.len(), k);
+        // A like changes the list only while the filter is on.
+        let likes = if st.liked {
+            liked as *const BTreeSet<i64> as usize
+        } else {
+            0
+        };
+        let lists = playlists.as_ptr() as usize;
+        let ptrs = [lib as *const Library as usize, lists, likes];
+        let key = (ptrs, lib.songs.len(), k);
         if self.key != Some(key) {
-            self.rows = build(lib, st);
+            self.rows = build(src, st);
             self.key = Some(key);
         }
         &self.rows
@@ -173,11 +219,14 @@ fn by_key_desc(rows: &mut [usize], key: impl Fn(usize) -> i64) {
     rows.sort_by_key(|&i| std::cmp::Reverse(key(i)));
 }
 
-fn build(lib: &Library, st: &State) -> Vec<usize> {
+fn build(src: &Src, st: &State) -> Vec<usize> {
+    let (lib, liked) = (src.lib, src.liked);
     let by = st.view.sorts()[st.sort.min(st.view.sorts().len() - 1)].1;
     let v4 = |i| if let By::V4(i) = i { i } else { 0 };
     let keep = |s: &crate::model::SongRow| {
-        (!st.hires || s.is_hires) && st.genre.is_none_or(|g| s.genre_id == g)
+        (!st.hires || s.is_hires)
+            && (!st.liked || liked.contains(&s.object_id))
+            && st.genre.is_none_or(|g| s.genre_id == g)
     };
     let stat = |id: i64| lib.stat(id);
     let mut rows: Vec<usize> = match st.view {
@@ -234,7 +283,7 @@ fn build(lib: &Library, st: &State) -> Vec<usize> {
             let mut per: std::collections::HashMap<&str, (bool, i64, i64, i64)> =
                 std::collections::HashMap::new();
             for s in &lib.songs {
-                let e = per.entry(s.artist.as_str()).or_default();
+                let e = per.entry(s.group_artist()).or_default();
                 let t = stat(s.object_id);
                 *e = (
                     e.0 || keep(s),
@@ -243,7 +292,7 @@ fn build(lib: &Library, st: &State) -> Vec<usize> {
                     e.3 + t.plays as i64,
                 );
             }
-            let filtered = st.hires || st.genre.is_some();
+            let filtered = st.filters() > 0;
             let get = |i: usize| {
                 per.get(lib.artists[i].name.as_str())
                     .copied()
@@ -256,7 +305,21 @@ fn build(lib: &Library, st: &State) -> Vec<usize> {
                 By::Added => by_key_desc(&mut r, |i| get(i).1),
                 By::Played => by_key_desc(&mut r, |i| get(i).2),
                 By::Plays => by_key_desc(&mut r, |i| get(i).3),
-                By::V4(_) => {}
+                By::V4(_) | By::Own => {}
+            }
+            r
+        }
+        View::Playlists => {
+            let pl = src.playlists;
+            let mut r: Vec<usize> = (0..pl.len()).filter(|&i| !st.own || pl[i].user).collect();
+            let last = |i: usize| {
+                let ids = pl[i].track_list.iter().map(|t| t.object_id);
+                ids.map(|id| stat(id).last_played).max().unwrap_or(0)
+            };
+            match by {
+                By::Played => by_key_desc(&mut r, last),
+                By::Own => by_key_desc(&mut r, |i| pl[i].user as i64),
+                _ => {}
             }
             r
         }
@@ -268,40 +331,42 @@ fn build(lib: &Library, st: &State) -> Vec<usize> {
 }
 
 /// One size's numbers, straight off its board.
-struct Geo {
-    top: i32,
-    head_h: i32,
-    head_px: f32,
-    caret: f32,
-    search: f32,
-    chips_h: i32,
-    chip_h: i32,
-    chip_px: f32,
-    chip_icon: f32,
-    row_h: i32,
-    cover: i32,
-    gap: i32,
-    title_px: f32,
-    sub_px: f32,
+pub(crate) struct Geo {
+    pub(crate) top: i32,
+    pub(crate) head_h: i32,
+    pub(crate) head_px: f32,
+    pub(crate) caret: f32,
+    pub(crate) search: f32,
+    pub(crate) chips_h: i32,
+    pub(crate) chip_h: i32,
+    pub(crate) chip_px: f32,
+    pub(crate) chip_icon: f32,
+    pub(crate) row_h: i32,
+    pub(crate) cover: i32,
+    pub(crate) gap: i32,
+    pub(crate) title_px: f32,
+    pub(crate) sub_px: f32,
     /// Title and second-line baselines below the row's top.
-    title_base: i32,
-    sub_base: i32,
-    ret_h: i32,
-    ret_cover: i32,
-    ret_title_px: f32,
-    ret_sub_px: f32,
-    play: i32,
+    pub(crate) title_base: i32,
+    pub(crate) sub_base: i32,
+    pub(crate) ret_h: i32,
+    pub(crate) ret_cover: i32,
+    pub(crate) ret_title_px: f32,
+    pub(crate) ret_sub_px: f32,
+    pub(crate) play: i32,
 }
 
+// The title shares the status bar's row (owner 12-01: use the whole screen; boards "Space"), so a
+// page has one row above its content, and a second only for controls.
 // Big = v0.4's 130 % (owner 11-30, board "Big at 130 % · Library").
-const BIG: Geo = Geo {
-    top: 44,
-    head_h: 68,
-    head_px: 38.0,
+pub(crate) const BIG: Geo = Geo {
+    top: 0,
+    head_h: 60,
+    head_px: 30.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 76,
-    chip_h: 60,
+    chips_h: 68,
+    chip_h: 56,
     chip_px: 20.0,
     chip_icon: 22.0,
     row_h: 88,
@@ -311,22 +376,22 @@ const BIG: Geo = Geo {
     sub_px: 21.0,
     title_base: 40,
     sub_base: 67,
-    ret_h: 88,
-    ret_cover: 60,
+    ret_h: 72,
+    ret_cover: 56,
     ret_title_px: 22.0,
     ret_sub_px: 18.0,
-    play: 60,
+    play: 56,
 };
 
 // Huge = 150 %, for more or for easier reading (board "Huge at 150 % · Library").
-const HUGE: Geo = Geo {
-    top: 56,
-    head_h: 76,
-    head_px: 44.0,
+pub(crate) const HUGE: Geo = Geo {
+    top: 0,
+    head_h: 68,
+    head_px: 35.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 84,
-    chip_h: 68,
+    chips_h: 76,
+    chip_h: 64,
     chip_px: 23.0,
     chip_icon: 22.0,
     row_h: 104,
@@ -336,21 +401,21 @@ const HUGE: Geo = Geo {
     sub_px: 24.0,
     title_base: 47,
     sub_base: 77,
-    ret_h: 100,
-    ret_cover: 68,
+    ret_h: 84,
+    ret_cover: 62,
     ret_title_px: 25.0,
     ret_sub_px: 20.0,
-    play: 68,
+    play: 64,
 };
 
-fn geo(s: Size) -> &'static Geo {
+pub(crate) fn geo(s: Size) -> &'static Geo {
     match s {
         Size::Big => &BIG,
         Size::Huge => &HUGE,
     }
 }
 
-const SIDE: i32 = 24;
+pub(crate) const SIDE: i32 = 24;
 
 impl Geo {
     fn chips_top(&self) -> i32 {
@@ -359,10 +424,10 @@ impl Geo {
     fn list_top(&self) -> i32 {
         self.chips_top() + self.chips_h
     }
-    fn ret_top(&self) -> i32 {
+    pub(crate) fn ret_top(&self) -> i32 {
         H as i32 - self.ret_h
     }
-    fn text_x(&self) -> i32 {
+    pub(crate) fn text_x(&self) -> i32 {
         SIDE + self.cover + self.gap
     }
 }
@@ -376,6 +441,8 @@ pub enum LibHit {
     Sort,
     Filter,
     Row(usize),
+    /// A song row's "…".
+    More(usize),
     Return,
     PlayPause,
 }
@@ -390,11 +457,14 @@ fn chip_words(st: &State) -> [(&'static str, &'static str); 3] {
             crate::i18n::text("SORT"),
         ),
         (
-            crate::i18n::text(match (st.filters(), st.hires) {
-                (0, _) => "All",
-                (1, true) => "Hi-Res",
-                (1, false) => "Genre",
-                _ => "2 on",
+            crate::i18n::text(match (st.filters(), st.hires, st.liked) {
+                (0, ..) => "All",
+                _ if st.own => "Yours",
+                (1, true, _) => "Hi-Res",
+                (1, _, true) => "Liked",
+                (1, ..) => "Genre",
+                (2, ..) => "2 on",
+                _ => "3 on",
             }),
             crate::i18n::text("FILTER"),
         ),
@@ -412,20 +482,35 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
 /// Measured with the fonts, so render and hit share it.
 fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, st: &State) -> Vec<(i32, i32)> {
     let (word, cap) = chip_styles(t, g);
-    let mut x = SIDE;
-    let mut out = Vec::new();
-    for (i, (w, c)) in chip_words(st).iter().take(st.view.chips()).enumerate() {
-        let mut inner = text::measure(f, w, &word);
-        if i == 0 {
-            inner += g.chip_icon + 8.0;
-        } else {
-            inner += 8.0 + text::measure(f, c, &cap);
+    let row = |caps: bool| {
+        let mut x = SIDE;
+        let mut out = Vec::new();
+        for (i, (w, c)) in chip_words(st).iter().take(st.view.chips()).enumerate() {
+            let mut inner = text::measure(f, w, &word);
+            if i == 0 {
+                inner += g.chip_icon + 8.0;
+            } else if caps {
+                inner += 8.0 + text::measure(f, c, &cap);
+            }
+            let wd = 32 + inner.ceil() as i32;
+            out.push((x, wd));
+            x += wd + 8;
         }
-        let wd = 32 + inner.ceil() as i32;
-        out.push((x, wd));
-        x += wd + 8;
+        (out, x)
+    };
+    let (out, end) = row(true);
+    if end <= W as i32 - SIDE - g.chip_h {
+        return out;
     }
-    out
+    row(false).0
+}
+
+/// "12 songs".
+pub fn n_songs(n: usize) -> String {
+    match n {
+        1 => crate::i18n::text("1 song").to_string(),
+        n => crate::ui_format!("{n} songs", n = n),
+    }
 }
 
 /// How far the list can scroll.
@@ -445,31 +530,25 @@ pub fn hit(
 ) -> Option<LibHit> {
     let g = geo(size);
     if y >= g.ret_top() {
-        return Some(if x >= W as i32 - g.ret_h {
-            LibHit::PlayPause
-        } else {
-            LibHit::Return
-        });
+        return Some(return_hit(size, x));
     }
     if y >= g.list_top() {
         let i = (y - g.list_top() + st.scroll_px) / g.row_h;
-        return (i >= 0 && (i as usize) < rows).then_some(LibHit::Row(i as usize));
+        let more = st.view == View::Songs && x >= W as i32 - crate::page5::MORE_W;
+        let at = if more { LibHit::More } else { LibHit::Row };
+        return (i >= 0 && (i as usize) < rows).then_some(at(i as usize));
     }
     if y >= g.chips_top() {
+        if x >= W as i32 - SIDE - g.chip_h {
+            return Some(LibHit::Search);
+        }
         let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
         return chip_rects(f, t, g, st)
             .iter()
             .position(|&(cx, w)| (cx..cx + w).contains(&x))
             .map(|i| hits[i]);
     }
-    if y >= g.top {
-        return Some(if x >= W as i32 - 8 - g.head_h {
-            LibHit::Search
-        } else {
-            LibHit::View
-        });
-    }
-    None
+    Some(LibHit::View)
 }
 
 /// What the return bar shows: the song playing now.
@@ -477,23 +556,25 @@ pub struct Playing<'a> {
     /// The playing song's object id, when the library has it: its row is marked.
     pub id: Option<i64>,
     pub title: &'a str,
+    pub artist: &'a str,
     pub art: &'a str,
+    pub album: i64,
     pub playing: bool,
 }
 
 /// A row's cover: the shell's 48 px thumbnail scaled once to `size` (kept by `art`), else the
 /// generated gradient.
-fn cover(
+pub(crate) fn cover(
     c: &mut Canvas,
     t: &Theme,
-    lib: &Library,
+    thumbs: &Thumbs,
     album_id: i64,
     name: &str,
     x: i32,
     y: i32,
     size: i32,
 ) {
-    match lib.thumbs.get(&album_id) {
+    match thumbs.get(&album_id) {
         Some(img) if img.w == img.h => {
             crate::art::scaled_cached(c, t, x, y, album_id, img, size, 1.0)
         }
@@ -502,7 +583,7 @@ fn cover(
 }
 
 /// The three bars that mark the playing row, in an 18 px box centred on (cx, cy).
-fn playing_bars(c: &mut Canvas, t: &Theme, cx: i32, cy: i32) {
+pub(crate) fn playing_bars(c: &mut Canvas, t: &Theme, cx: i32, cy: i32) {
     let (x, y) = (cx - 9, cy - 9);
     for (dx, dy, h) in [(1, 7, 10), (7, 2, 15), (13, 9, 8)] {
         fill_rect(c, x + dx, y + dy, 3, h, t.acc);
@@ -514,13 +595,14 @@ pub fn render(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
-    lib: &Library,
+    src: &Src,
     rows: &[usize],
     st: &State,
     size: Size,
     now: &Playing,
 ) {
     let g = geo(size);
+    let lib = src.lib;
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
 
     // The list first, so the header and the bars cover a row scrolled under them.
@@ -563,6 +645,11 @@ pub fn render(
                         false,
                     )
                 }
+                View::Playlists => {
+                    let p = &src.playlists[i];
+                    let sub = n_songs(p.tracks as usize);
+                    (&p.name, sub, "", p.cover_album_id, &p.art, false)
+                }
             };
         if on {
             fill_rect(c, 0, y, W as i32, g.row_h, t.row_sel);
@@ -570,15 +657,20 @@ pub fn render(
         cover(
             c,
             t,
-            lib,
+            src.thumbs,
             album,
             art,
             SIDE,
             y + (g.row_h - g.cover) / 2,
             g.cover,
         );
-        let mut w = (W as i32 - SIDE - tx) as f32;
-        let (bx, cy) = (W as i32 - SIDE, y + g.row_h / 2);
+        let mut bx = W as i32 - SIDE;
+        let cy = y + g.row_h / 2;
+        if st.view == View::Songs {
+            bx = W as i32 - crate::page5::MORE_W;
+            crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
+        }
+        let mut w = (bx - tx) as f32;
         if on {
             playing_bars(c, t, bx - 9, cy);
             w -= 18.0 + 14.0;
@@ -619,6 +711,8 @@ pub fn render(
             (lt + 80) as f32,
             crate::i18n::text(if st.filters() > 0 {
                 "Nothing matches the filter"
+            } else if st.view == View::Playlists {
+                "No playlists yet"
             } else {
                 "No music yet"
             }),
@@ -626,32 +720,21 @@ pub fn render(
         );
     }
 
-    // The header: the view's name with its caret (the picker), and search at the right.
+    // The header: the view's name with its caret (the picker).
     fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
-    let mid = g.top + g.head_h / 2;
-    let head = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let name = st.view.name();
-    text::draw(
-        c,
-        f,
-        SIDE as f32,
-        (mid as f32 + g.head_px * 0.36).round(),
-        name,
-        &head,
-    );
-    let cx = SIDE as f32 + text::measure(f, name, &head) + 10.0 + g.caret / 2.0;
-    icons::chevron_down(c, cx, mid as f32, g.caret, t.acc);
-    icons::search(
-        c,
-        (W as i32 - 8 - g.head_h / 2) as f32,
-        mid as f32,
-        g.search,
-        t.dim,
-    );
+    let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
+    let mid = (g.top + g.head_h / 2) as f32;
+    icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
 
     // The chips: Shuffle filled, the others outlined with their caption.
     let (word, cap) = chip_styles(t, g);
-    let cy = g.chips_top() + (g.chips_h - g.chip_h) / 2;
+    let cy = g.chips_top();
+    if src.search {
+        let x = W as i32 - SIDE - g.chip_h;
+        crate::widgets::stroke_rect(c, x, cy, g.chip_h, g.chip_h, t.ctrl(), 1);
+        let (mx, my) = (x + g.chip_h / 2, cy + g.chip_h / 2);
+        icons::search(c, mx as f32, my as f32, g.search, t.dim);
+    }
     let base = (cy + g.chip_h / 2) as f32 + g.chip_px * 0.35;
     for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, st)
         .into_iter()
@@ -673,12 +756,119 @@ pub fn render(
             crate::widgets::stroke_rect(c, x, cy, w, g.chip_h, t.ctrl(), 1);
             text::draw(c, f, (x + 16) as f32, base, wd, &word);
             let cx = (x + 16) as f32 + text::measure(f, wd, &word) + 8.0;
-            text::draw(c, f, cx, base, cp, &cap);
+            // Beside Search the captions can have no room: the words alone, then.
+            if cx + text::measure(f, cp, &cap) <= (x + w) as f32 {
+                text::draw(c, f, cx, base, cp, &cap);
+            }
         }
     }
     fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
 
-    // The return bar: up chevron, the cover, the song, "Back to Now Playing", and Play/Pause.
+    return_bar(c, t, f, src.thumbs, size, now);
+}
+
+/// The room the clock and battery keep at the header's right end.
+pub fn clock_w(size: Size) -> i32 {
+    match size {
+        Size::Big => 140,
+        Size::Huge => 152,
+    }
+}
+
+/// A header's title from `x`, `room` px kept after it. Returns where it ends. A long one steps down
+/// in size before it loses its end.
+pub fn title(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    words: &str,
+    x: i32,
+    room: i32,
+) -> f32 {
+    let g = geo(size);
+    let w = (W as i32 - clock_w(size) - x - room) as f32;
+    let mut st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
+    while st.size > g.head_px * 0.7 && text::measure(f, words, &st) > w {
+        st.size -= 1.0;
+    }
+    let base = ((g.top + g.head_h / 2) as f32 + st.size * 0.36).round();
+    text::draw(c, f, x as f32, base, &fit(f, words, &st, w), &st)
+}
+
+/// A page's header: the way back, and its name.
+pub fn header(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, words: &str) {
+    let g = geo(size);
+    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
+    icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, t.ink);
+    title(c, t, f, size, words, BACK_W, 0);
+}
+
+/// Where a page's content starts.
+pub fn page_top(size: Size) -> i32 {
+    geo(size).top + geo(size).head_h
+}
+
+/// The way back, at the header's left.
+pub const BACK_W: i32 = 60;
+
+/// What the status bar says, at the right end of a header.
+pub struct Status<'a> {
+    pub clock: &'a str,
+    pub battery: u8,
+    /// The busy ring's phase.
+    pub busy: Option<f32>,
+}
+
+pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
+    let g = geo(size);
+    let mid = g.top + g.head_h / 2;
+    // The sound service is gone: that outranks a title (`chrome::status_bar` says the same).
+    if crate::chrome::ipc_dead() {
+        let st = sty(Family::Sans, Weight::Bold, 18.0, t.acc_ink, 0.0);
+        let x = BACK_W;
+        let w = W as i32 - clock_w(size) - x;
+        fill_rect(c, x, mid - 18, w, 36, t.acc);
+        let words = crate::i18n::text("AUDIO STOPPED \u{2014} RESTART");
+        let words = fit(f, words, &st, (w - 16) as f32);
+        text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
+    }
+    let px = g.ret_sub_px - 2.0;
+    let base = (mid as f32 + px * 0.36).round();
+    let (bx, bw, bh) = (W as i32 - 16 - 22, 20, 12);
+    crate::widgets::stroke_rect(c, bx, mid - bh / 2, bw, bh, t.faint, 1);
+    fill_rect(c, bx + bw, mid - 2, 2, 4, t.faint);
+    let full = (bw - 4) * s.battery.min(100) as i32 / 100;
+    fill_rect(c, bx + 2, mid - bh / 2 + 2, full, bh - 4, t.faint);
+    let st = sty(Family::Mono, Weight::Regular, px - 2.0, t.faint, 0.0);
+    let n = s.battery.to_string();
+    right(c, f, (bx - 6) as f32, base - 1.0, &n, &st);
+    let x = (bx - 14) as f32 - text::measure(f, "100", &st);
+    let st = sty(Family::Mono, Weight::Regular, px, t.dim, 0.0);
+    right(c, f, x, base, s.clock, &st);
+    if let Some(phase) = s.busy {
+        let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;
+        crate::widgets::spinner(c, x, mid, 7, 3, phase, t.acc);
+    }
+}
+
+/// The clock, where a tap goes to Now Playing.
+pub fn clock_hit(size: Size, x: i32, y: i32) -> bool {
+    y < page_top(size) && x >= W as i32 - clock_w(size)
+}
+
+/// The bar along the bottom of every screen but Now Playing: the song, the way back to it, and
+/// Play/Pause.
+pub fn return_bar(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    thumbs: &Thumbs,
+    size: Size,
+    now: &Playing,
+) {
+    let g = geo(size);
+    // Up chevron, the cover, the song and its artist, and Play/Pause.
     let rt = g.ret_top();
     fill_rect(c, 0, rt, W as i32, g.ret_h, t.panel);
     fill_rect(c, 0, rt, W as i32, 1, t.line);
@@ -686,16 +876,8 @@ pub fn render(
     let chev = g.ret_cover as f32 * 0.42;
     icons::chevron_up(c, 16.0 + chev / 2.0, rmid as f32, chev, t.acc);
     let cvx = 16 + chev as i32 + 12;
-    crate::art::block_cached(
-        c,
-        t,
-        cvx,
-        rmid - g.ret_cover / 2,
-        g.ret_cover,
-        g.ret_cover,
-        now.art,
-        1.0,
-    );
+    let cvy = rmid - g.ret_cover / 2;
+    cover(c, t, thumbs, now.album, now.art, cvx, cvy, g.ret_cover);
     let rx = (cvx + g.ret_cover + 12) as f32;
     let rw = (W as i32 - g.ret_h - 12) as f32 - rx;
     let title = if now.title.is_empty() {
@@ -711,7 +893,7 @@ pub fn render(
         f,
         rx,
         (rmid + 20) as f32,
-        crate::i18n::text("Back to Now Playing"),
+        &fit(f, now.artist, &rss, rw),
         &rss,
     );
     let px = W as i32 - g.ret_h + (g.ret_h - g.play) / 2;
@@ -724,9 +906,34 @@ pub fn render(
     }
 }
 
+/// The return bar's top; below it a tap is [`return_hit`]'s.
+pub fn ret_top(size: Size) -> i32 {
+    geo(size).ret_top()
+}
+
+pub fn return_hit(size: Size, x: i32) -> LibHit {
+    if x >= W as i32 - geo(size).ret_h {
+        LibHit::PlayPause
+    } else {
+        LibHit::Return
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn src(lib: &Library) -> Src<'_> {
+        static NONE: BTreeSet<i64> = BTreeSet::new();
+        static BARE: std::sync::OnceLock<Thumbs> = std::sync::OnceLock::new();
+        Src {
+            lib,
+            thumbs: BARE.get_or_init(Default::default),
+            liked: &NONE,
+            playlists: &lib.playlists,
+            search: true,
+        }
+    }
 
     fn lib() -> Library {
         let mut l = Library::sample();
@@ -745,11 +952,12 @@ mod tests {
                 let mut st = State::default();
                 st.set_view(v);
                 let mut o = Order::default();
-                let n = o.update(&l, &st).len();
+                let n = o.update(&src(&l), &st).len();
                 assert!(n > 2, "{v:?} has rows");
                 let at = |x, y| hit(&f, &t, size, &st, n, x, y);
                 assert_eq!(at(40, g.top + 10), Some(LibHit::View));
-                assert_eq!(at(470, g.top + 10), Some(LibHit::Search));
+                assert_eq!(at(440, g.chips_top() + 10), Some(LibHit::Search));
+                assert!(!clock_hit(size, 300, 20) && clock_hit(size, 400, 20));
                 let rects = chip_rects(&f, &t, g, &st);
                 assert_eq!(rects.len(), v.chips());
                 assert_eq!(
@@ -766,6 +974,8 @@ mod tests {
                 }
                 assert_eq!(at(240, g.list_top() + 1), Some(LibHit::Row(0)));
                 assert_eq!(at(240, g.list_top() + g.row_h), Some(LibHit::Row(1)));
+                let more = [LibHit::Row(0), LibHit::More(0)][(v == View::Songs) as usize];
+                assert_eq!(at(450, g.list_top() + 1), Some(more));
                 assert_eq!(at(100, H as i32 - 2), Some(LibHit::Return));
                 assert_eq!(at(470, H as i32 - 2), Some(LibHit::PlayPause));
                 st.scroll_px = g.row_h;
@@ -785,45 +995,67 @@ mod tests {
         let l = lib();
         let mut st = State::default();
         let mut o = Order::default();
-        let az = o.update(&l, &st).to_vec();
+        let az = o.update(&src(&l), &st).to_vec();
         assert_eq!(az, crate::library::song_order(&l, 0));
         st.set_sort(1);
         assert_eq!(
-            o.update(&l, &st),
+            o.update(&src(&l), &st),
             crate::library::song_order(&l, 1).as_slice()
         );
         st.desc = true;
         let mut rev = crate::library::song_order(&l, 1);
         rev.reverse();
         assert_eq!(
-            o.update(&l, &st),
+            o.update(&src(&l), &st),
             rev.as_slice(),
             "Z–A is the same order reversed"
         );
         st.desc = false;
         st.hires = true;
-        let hi = o.update(&l, &st).to_vec();
+        let hi = o.update(&src(&l), &st).to_vec();
         assert!(hi.iter().all(|&i| l.songs[i].is_hires));
         assert!(hi.len() < az.len());
         st.set_view(View::Albums);
         assert_eq!(
-            o.update(&l, &st),
+            o.update(&src(&l), &st),
             crate::library::album_display_order(&l, 0).as_slice()
         );
         // A genre keeps only its songs, and the albums and artists that have one.
         let g = l.songs[0].genre_id;
         st.set_view(View::Songs);
         st.genre = Some(g);
-        assert!(o.update(&l, &st).iter().all(|&i| l.songs[i].genre_id == g));
+        assert!(o
+            .update(&src(&l), &st)
+            .iter()
+            .all(|&i| l.songs[i].genre_id == g));
         st.view = View::Artists;
         let names: Vec<_> = o
-            .update(&l, &st)
+            .update(&src(&l), &st)
             .iter()
             .map(|&i| l.artists[i].name.clone())
             .collect();
         assert!(names
             .iter()
             .all(|n| l.songs.iter().any(|s| &s.artist == n && s.genre_id == g)));
+        // Liked keeps what is liked, and the albums and artists with one.
+        let one = l.songs[0].clone();
+        let mut st = State {
+            liked: true,
+            ..State::default()
+        };
+        let set = BTreeSet::from([one.object_id]);
+        let n = |st: &State| {
+            let s = Src {
+                liked: &set,
+                ..src(&l)
+            };
+            Order::default().update(&s, st).to_vec()
+        };
+        assert_eq!(n(&st), [0]);
+        st.view = View::Artists;
+        let got = n(&st);
+        assert_eq!(got.len(), 1);
+        assert_eq!(l.artists[got[0]].name, one.group_artist());
         // Play-count sorts are offered only once there are play counts.
         let mut l2 = lib();
         l2.stats.clear();
