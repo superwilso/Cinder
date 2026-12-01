@@ -18,6 +18,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Fixed
 
+- **Updating from a Mac reaches the player** (#62). The player answers the update command at once but
+  acts on it 200 ms later, and only on the last USB event it saw. The Mac installer let go of the
+  USB connection straight after the answer, macOS reset it, and that reset could replace the update
+  request: the player stayed on the old version. The installer now keeps the connection until the
+  player has restarted, uses one connection for the whole exchange, and no longer takes a broken
+  connection for success. *Found by reading the player's and libusb's code; not run on a Mac.*
+- The installer no longer says "The update did not take" while the player is still on its way to
+  restarting. It waits four minutes.
+- "Save a report" includes the start before the last one, where a black screen leaves its log.
 - **The first play after a start continues where you stopped.** The song came back and the bar
   showed the saved place, but playback began at 0:00: the rule "another song at the front of an
   edited queue starts from zero" also caught the player that had just started and was on no song.

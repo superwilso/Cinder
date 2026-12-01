@@ -19,6 +19,8 @@ const FILES: &[(&str, usize)] = &[
     ("exec.txt", 0),
     (device::CONF_NAME, 0),
     (device::HOME_LOG, 300),
+    // The start before that: a start that failed is only here once the player has started again.
+    ("cinderhome.log.1", 150),
     ("CFW/boot_log.txt", 60),
     ("CFW/settings.txt", 0),
 ];

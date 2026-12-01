@@ -961,42 +961,59 @@ fn open_player() -> io::Result<(rusb::DeviceHandle<rusb::Context>, u8, u8)> {
     Ok((h, out, inp))
 }
 
-/// Send one 12-byte CDB that reads up to `want` bytes, over raw USB mass storage, and return what
-/// came back. `reboots`: the command restarts the player, so the player vanishing before its
-/// status arrives is success, not failure.
+/// Send one 12-byte CDB that reads up to `want` bytes, over raw USB mass storage. Only a "passed"
+/// status is success. The player answers before it starts to restart (its services wait 200 ms,
+/// [`hold_until_gone`]), so a connection that breaks first means the command did not go through.
 #[cfg(target_os = "macos")]
-fn send_cdb_usb(cdb: &[u8; 12], want: usize, reboots: bool) -> io::Result<Vec<u8>> {
+fn send_cdb_usb(
+    (h, out, inp): &(rusb::DeviceHandle<rusb::Context>, u8, u8),
+    cdb: &[u8; 12],
+    want: usize,
+) -> io::Result<()> {
     use crate::bot;
-    let (h, out, inp) = open_player()?;
     let t = std::time::Duration::from_secs(30);
     let tag = u32::from_le_bytes(*b"Cind");
-    h.write_bulk(out, &bot::cbw(tag, want as u32, cdb), t)
+    h.write_bulk(*out, &bot::cbw(tag, want as u32, cdb), t)
         .map_err(usb_err)?;
-    let gone = |e: &rusb::Error| reboots && matches!(e, rusb::Error::NoDevice | rusb::Error::Io);
     let mut data = vec![0u8; want];
     // A device may send less than asked or stall the data stage; the status follows either way.
-    let got = match h.read_bulk(inp, &mut data, t) {
-        Ok(n) => n,
+    match h.read_bulk(*inp, &mut data, t) {
+        Ok(_) => {}
         Err(rusb::Error::Pipe) => {
-            let _ = h.clear_halt(inp);
-            0
+            let _ = h.clear_halt(*inp);
         }
-        Err(e) if gone(&e) => return Ok(Vec::new()),
         Err(e) => return Err(usb_err(e)),
-    };
-    data.truncate(got);
+    }
     let mut st = [0u8; 13];
-    let n = match h.read_bulk(inp, &mut st, t) {
-        Ok(n) => n,
-        Err(e) if gone(&e) => return Ok(data),
-        Err(e) => return Err(usb_err(e)),
-    };
+    let n = h.read_bulk(*inp, &mut st, t).map_err(usb_err)?;
     match bot::csw(&st[..n], tag).map_err(io::Error::other)? {
-        bot::Status::Passed => Ok(data),
+        bot::Status::Passed => Ok(()),
         s => Err(io::Error::other(format!(
             "drive rejected the command ({s:?})"
         ))),
     }
+}
+
+/// Keep the captured interface until the player leaves USB by itself. True if it did.
+///
+/// Letting go of a captured device makes macOS reset it, and that reset can undo the command (#62):
+/// the player's USB service collects status changes for 200 ms and acts on the LAST one only
+/// (`UsbDeviceConnectionMonitor::ConnectionMonitoringThread`), so a disconnect straight after
+/// "update" replaces it and the player never restarts, although it answered "passed". Cinder can
+/// take 60-90 s to restart, and macOS would mount the drive again in between.
+#[cfg(target_os = "macos")]
+fn hold_until_gone(h: &rusb::DeviceHandle<rusb::Context>) -> bool {
+    use std::time::{Duration, Instant};
+    let end = Instant::now() + Duration::from_secs(180);
+    while Instant::now() < end {
+        std::thread::sleep(Duration::from_secs(1));
+        // GET_STATUS of the device: answered while it is on the bus, whatever its storage does.
+        let r = h.read_control(0x80, 0, 0, 0, &mut [0u8; 2], Duration::from_secs(2));
+        if matches!(r, Err(rusb::Error::NoDevice | rusb::Error::NotFound)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Flush, unmount the player's volume (the disk stays attached), then tell it to reboot into its
@@ -1014,21 +1031,25 @@ pub fn trigger_fw_upgrade(target: &Path, mut log: impl FnMut(&str)) -> io::Resul
         log("diskutil could not unmount the player; trying anyway");
     }
     log("telling the player to reboot into its own updater (raw USB)");
+    // One handle for both tries and the wait: every close is a USB reset.
+    let player = open_player()?;
     let fire = |flag: u8| {
         let mut cdb = FW_UPGRADE_CDB;
         cdb[8] = flag;
-        send_cdb_usb(&cdb, 0x80, true).map(|_| ())
+        send_cdb_usb(&player, &cdb, 0x80)
     };
-    match fire(0x80) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err(e),
-        Err(first) => {
-            log(&format!(
-                "newer-style command refused: {first} — trying the older one"
-            ));
-            fire(0x00)
-        }
+    // 0x00 first: every A50 kernel refuses 0x80 (check_command's mask covers bytes 2-6).
+    if let Err(first) = fire(0x00) {
+        log(&format!(
+            "command refused: {first} — trying the newer-style one"
+        ));
+        fire(0x80)?;
     }
+    log("the player took the command; waiting for it to restart (up to 3 minutes, leave the cable in)");
+    if !hold_until_gone(&player.0) {
+        log("the player has not restarted yet; leave the cable in and give it another minute");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
