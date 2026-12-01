@@ -14,6 +14,21 @@ use std::time::Duration;
 pub enum Slot {
     Now,
     Page,
+    /// One of the Shelf's pins.
+    Pin(u8),
+}
+
+/// How many slots there are, and which one `s` is.
+pub const SLOTS: usize = 2 + cinder_ui::shelf5::PINS;
+
+impl Slot {
+    pub fn index(self) -> usize {
+        match self {
+            Slot::Now => 0,
+            Slot::Page => 1,
+            Slot::Pin(i) => 2 + i as usize,
+        }
+    }
 }
 
 /// A big cover wanted: for this song, `edge` px square.

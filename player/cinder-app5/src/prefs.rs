@@ -66,7 +66,7 @@ const ACT_BT_TOGGLE: i32 = 26;
 const ACT_RESCAN: i32 = 45;
 
 /// The buttons the toolbar can hold so far.
-pub const TOOLS: [Tool; 8] = [
+pub const TOOLS: [Tool; 9] = [
     Tool::Library,
     Tool::UpNext,
     Tool::Places,
@@ -75,6 +75,7 @@ pub const TOOLS: [Tool; 8] = [
     Tool::Settings,
     Tool::Lyrics,
     Tool::Sleep,
+    Tool::Shelf,
 ];
 
 type Line = (&'static str, &'static str, What);
@@ -106,6 +107,16 @@ fn lines(g: Group) -> &'static [Line] {
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Theme", "Auto turns Night on by the clock", Theme),
             ("Accent", "", Accent),
+            (
+                "Cover",
+                "Crop fills the width. Whole keeps every edge, with black sides",
+                Choice(
+                    "v5_cover",
+                    &[("size", "By size"), ("crop", "Crop"), ("whole", "Whole")],
+                    0,
+                    0,
+                ),
+            ),
             (
                 "Volume readout",
                 "",
@@ -143,6 +154,11 @@ fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::Playback => &[
+            (
+                "Keep Up Next on the Shelf",
+                "Playing something else sets it aside",
+                Flag("v5_park", true, 0),
+            ),
             (
                 "Volume limit",
                 "Holds the volume to a level that is safe for long listening",
@@ -305,6 +321,15 @@ pub fn size() -> cinder_ui::np5::Size {
     match settings::get("v5_size").as_deref() {
         Some("huge") => cinder_ui::np5::Size::Huge,
         _ => cinder_ui::np5::Size::Big,
+    }
+}
+
+pub fn cover() -> cinder_ui::np5::Cover {
+    use cinder_ui::np5::Cover;
+    match settings::get("v5_cover").as_deref() {
+        Some("crop") => Cover::Crop,
+        Some("whole") => Cover::Whole,
+        _ => Cover::BySize,
     }
 }
 

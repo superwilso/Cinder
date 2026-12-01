@@ -5,7 +5,7 @@ use crate::backend::Files;
 use crate::queue::Queue;
 
 /// The list, as `queue.conf` holds it.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Saved {
     pub list: Vec<i64>,
     pub idx: usize,
@@ -69,6 +69,18 @@ pub fn encode_pos(song: i64, pos_ms: i32) -> String {
 }
 
 impl Saved {
+    /// A list set aside, as [`parse`] reads it.
+    pub fn encode(&self) -> String {
+        let mut s = format!("ctx={}\nidx={}\n", join(&self.list), self.idx);
+        if let Some(pre) = &self.unshuffled {
+            s += &format!("pre={}\n", join(pre));
+        }
+        if !self.glue.is_empty() {
+            s += &format!("glue={}\n", self.glue);
+        }
+        s + &format!("track={}\npos={}\n", self.song, self.pos_ms.max(0))
+    }
+
     /// Leave out what the library no longer has; the place follows the song it was on.
     pub fn fit(&mut self, files: &Files) {
         let has = |id: &i64| files.path.contains_key(id);

@@ -2,7 +2,7 @@
 //! an immutable snapshot. Nothing here draws, and the UI never waits for it. A shell call only
 //! sends a command (`send`), and reading state (`snapshot`) is a pointer clone.
 
-use crate::covers::{self, Slot, Want};
+use crate::covers::{self, Want};
 use crate::queue::Queue;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -166,9 +166,8 @@ pub struct Snapshot {
     pub info: Option<Arc<(i64, Facts)>>,
     pub playlists: Arc<Vec<cinder_ui::model::PlaylistRow>>,
     pub thumbs: Arc<cinder_ui::lib5::Thumbs>,
-    /// Now Playing's cover and the open page's, and what each is of.
-    pub cover: Option<(Want, Arc<cinder_ui::art::Image>)>,
-    pub page_cover: Option<(Want, Arc<cinder_ui::art::Image>)>,
+    /// The big covers, by [`Slot::index`], and what each is of.
+    pub covers: [Option<(Want, Arc<cinder_ui::art::Image>)>; crate::covers::SLOTS],
     /// What to tell the listener, numbered so each is said once.
     pub say: (u64, String),
 }
@@ -513,11 +512,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             return false;
         }
         Cmd::Cover(w, img) => {
-            let at = match w.slot {
-                Slot::Now => &mut s.cover,
-                Slot::Page => &mut s.page_cover,
-            };
-            *at = Some((w, img));
+            s.covers[w.slot.index()] = Some((w, img));
         }
         Cmd::Thumbs(some) => Arc::make_mut(&mut s.thumbs).extend(some),
         Cmd::StartCovers => {

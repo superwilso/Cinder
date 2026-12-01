@@ -140,10 +140,6 @@ pub unsafe extern "C" fn cinder_brightness_wake() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_take_play_seek_ms() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_ipc_dead(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_mem_report(
@@ -434,10 +430,6 @@ pub unsafe extern "C" fn cinder_fm_set_rec_available(_a0: libc::c_int) {}
 pub unsafe extern "C" fn cinder_fm_report_rec(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_shelf_swipe() -> libc::c_int {
     0
 }
 #[no_mangle]

@@ -9,12 +9,15 @@
 // and shuffle deals by songs only until Settings ▸ Shuffle by exists (P4).
 
 use crate::backend::Files;
+use crate::shelf::{Parked, Place, CARRY};
 
 /// The most songs PlayerService is handed, as v0.4.
 pub const MAX: usize = 512;
 const HISTORY_MAX: usize = 200;
 /// A refused edit waits for this much of the song to be left.
 const LEAD_MS: i32 = 2_500;
+/// A list's last song is worth setting aside once this much of it was heard.
+const ASIDE_MS: i32 = 30_000;
 
 /// `NowPlaying::repeat`'s values, in the button's order: off, all, album, one.
 pub const REPEAT_ONE: u8 = 1;
@@ -33,6 +36,16 @@ pub struct Queue {
     pub repeat: u8,
     /// v0.4's glued pairs, kept as they came while the list is theirs.
     pub glue: String,
+    /// What the list was started from; None: made by hand, or unknown.
+    pub src: Option<Place>,
+    /// The lists set aside, the last one first.
+    pub parked: Vec<Parked>,
+    /// Bumped when `src` or `parked` change.
+    pub shelf_rev: u64,
+    /// Settings ▸ Keep Up Next on the Shelf, off.
+    pub no_park: bool,
+    /// Where in the song the shell starts the list it is about to take.
+    seek_ms: i32,
     /// The list came back after a restart: the first ▶ hands it over.
     resume: bool,
     /// The order before the first shuffle.
@@ -112,6 +125,100 @@ impl Queue {
         true
     }
 
+    /// [`Queue::play`] a list that has a name. Another list than the one playing sets that one
+    /// aside; the answer is whether it plays, and what was set aside.
+    pub fn play_from(
+        &mut self,
+        place: Option<Place>,
+        ids: &[i64],
+        start: usize,
+        files: &Files,
+    ) -> (bool, Option<Place>) {
+        let new = place.clone().unwrap_or(Place::UpNext);
+        let aside = self.aside(&new);
+        if !self.play(ids, start, files) {
+            return (false, None);
+        }
+        (true, self.set_aside(aside, place))
+    }
+
+    /// The list playing, to set aside for `new`: None when there is nothing left of it to lose, or
+    /// it is the same list again.
+    fn aside(&self, new: &Place) -> Option<Parked> {
+        let place = self.src.clone().unwrap_or(Place::UpNext);
+        let left = !self.next().is_empty() || self.pos_ms >= ASIDE_MS;
+        let now = self.now()?;
+        if self.no_park || !left || place.same(new) {
+            return None;
+        }
+        Some(Parked {
+            place,
+            saved: crate::resume::Saved {
+                list: self.list.clone(),
+                idx: self.idx,
+                unshuffled: self.unshuffled.clone(),
+                hist: Vec::new(),
+                glue: self.glue.clone(),
+                song: now,
+                pos_ms: self.pos_ms,
+            },
+        })
+    }
+
+    /// `place` plays now and `aside` waits on the Shelf: one list a place, [`CARRY`] in all.
+    fn set_aside(&mut self, aside: Option<Parked>, place: Option<Place>) -> Option<Place> {
+        let gone = [aside.as_ref().map(|a| a.place.clone()), place.clone()];
+        self.parked
+            .retain(|p| !gone.iter().flatten().any(|g| g.same(&p.place)));
+        self.src = place;
+        let name = aside.as_ref().map(|a| a.place.clone());
+        self.parked.splice(0..0, aside);
+        self.parked.truncate(CARRY);
+        self.shelf_rev += 1;
+        name
+    }
+
+    /// Carry on with list `i` of the ones set aside, from its song and its place in it. The list
+    /// playing takes its place on the Shelf.
+    pub fn carry(&mut self, i: usize, files: &Files) -> bool {
+        let Some(p) = self.parked.get(i) else {
+            return false;
+        };
+        let (place, mut s) = (p.place.clone(), p.saved.clone());
+        s.fit(files);
+        let Some(&song) = s.list.get(s.idx) else {
+            self.drop_parked(i);
+            return false;
+        };
+        // The rest of a cleared list is its own song alone: nothing of it is lost.
+        let same = self.next().is_empty() && self.now().is_some_and(|n| s.list.contains(&n));
+        let aside = self.aside(&place).filter(|_| !same);
+        self.push_history(song);
+        (self.list, self.idx) = (s.list, s.idx);
+        (self.unshuffled, self.glue) = (s.unshuffled, s.glue);
+        self.start_list(files);
+        self.start_at(s.pos_ms);
+        self.set_aside(aside, Some(place));
+        !self.pending.is_empty()
+    }
+
+    pub fn drop_parked(&mut self, i: usize) {
+        if i < self.parked.len() {
+            self.parked.remove(i);
+            self.shelf_rev += 1;
+        }
+    }
+
+    /// The list just started begins `ms` into its song.
+    pub fn start_at(&mut self, ms: i32) {
+        (self.seek_ms, self.pos_ms) = (ms.max(0), ms.max(0));
+    }
+
+    /// The shell has the list: where to start it, once.
+    pub fn take_seek(&mut self) -> i32 {
+        std::mem::take(&mut self.seek_ms)
+    }
+
     /// Play the list from row `i` of it.
     pub fn jump(&mut self, i: usize, files: &Files) -> bool {
         let Some(&id) = self.list.get(i) else {
@@ -138,7 +245,7 @@ impl Queue {
         self.rev += 1;
         (self.owed, self.flush, self.refused, self.armed) = (false, false, false, false);
         self.resume = false;
-        self.lap = false;
+        (self.lap, self.seek_ms, self.pos_ms) = (false, 0, 0);
         // Where the playing row lands once rows without a file are left out.
         self.start = self.paths_before(files);
         self.pending = self.paths(0, files);
@@ -165,6 +272,7 @@ impl Queue {
         if self.list.is_empty() {
             self.list = ids.to_vec();
             self.idx = 0;
+            (self.src, self.shelf_rev) = (None, self.shelf_rev + 1);
             self.armed = true;
             self.rev += 1;
             return;
@@ -224,6 +332,9 @@ impl Queue {
     /// Drop everything still to come; the playing song finishes.
     pub fn clear(&mut self) {
         if !self.next().is_empty() {
+            // Clear can be undone: the list waits on the Shelf, and what is left is made by hand.
+            let aside = self.aside(&Place::Search);
+            self.set_aside(aside, None);
             self.list.truncate(self.idx + 1);
             self.unshuffled = None;
             self.changed();
@@ -373,6 +484,7 @@ impl Queue {
             None if self.list.is_empty() => {
                 self.list = vec![id];
                 self.idx = 0;
+                (self.src, self.shelf_rev) = (None, self.shelf_rev + 1);
             }
             None => {}
         }
@@ -678,6 +790,68 @@ mod tests {
         q.position(58_000, 60_000, true, &f, &[]);
         assert!(q.take_flush());
         assert!(!q.edit_refused(), "then the shell does it the old way");
+    }
+
+    /// Another list sets the one playing aside with its song and place; three are kept, one a
+    /// list, and one tap swaps back.
+    #[test]
+    fn playing_something_else_sets_the_list_aside() {
+        let f = files(9);
+        let album = |n: i64| Place::Album(n, String::new());
+        let mut q = Queue::default();
+        assert_eq!(
+            q.play_from(Some(album(1)), &[1, 2, 3], 1, &f),
+            (true, None),
+            "nothing to lose"
+        );
+        q.position(95_000, 200_000, true, &f, &[]);
+        assert_eq!(q.play_from(Some(album(1)), &[1, 2, 3], 2, &f), (true, None));
+        assert!(q.parked.is_empty(), "the same list again");
+        q.play_from(Some(album(1)), &[1, 2, 3], 1, &f);
+        q.position(95_000, 200_000, true, &f, &[]);
+        let got = q.play_from(Some(album(2)), &[4, 5], 0, &f);
+        assert_eq!(got, (true, Some(album(1))));
+        assert_eq!(q.take_seek(), 0);
+        assert!(q.carry(0, &f));
+        assert_eq!((q.now(), q.start, q.take_seek()), (Some(2), 1, 95_000));
+        assert_eq!(q.take_seek(), 0, "once");
+        assert_eq!(q.src, Some(album(1)));
+        assert_eq!(q.parked.len(), 1);
+        assert_eq!(q.parked[0].place, album(2));
+        for n in 3..7 {
+            q.play_from(Some(album(n)), &[6, 7], 0, &f);
+        }
+        let names: Vec<Place> = q.parked.iter().map(|p| p.place.clone()).collect();
+        assert_eq!(names, [album(5), album(4), album(3)]);
+        // A last song barely started is nothing to set aside; half heard it is.
+        q.play_from(Some(album(6)), &[6], 0, &f);
+        assert_eq!(q.play_from(Some(album(7)), &[8], 0, &f).1, None);
+        q.position(31_000, 60_000, true, &f, &[]);
+        assert_eq!(q.play_from(Some(album(8)), &[9], 0, &f).1, Some(album(7)));
+        q.no_park = true;
+        q.position(31_000, 60_000, true, &f, &[]);
+        assert_eq!(q.play_from(Some(album(9)), &[1, 2], 0, &f).1, None);
+    }
+
+    /// Clear is on the Shelf; a list whose songs are all gone leaves it.
+    #[test]
+    fn clear_can_be_carried_on() {
+        let f = files(5);
+        let mut q = Queue::default();
+        let here = Place::Artist("A".into());
+        q.play_from(Some(here.clone()), &[1, 2, 3], 0, &f);
+        q.position(40_000, 60_000, true, &f, &[]);
+        q.clear();
+        assert_eq!((q.src.clone(), q.parked.len()), (None, 1));
+        assert!(q.carry(0, &f));
+        assert_eq!((q.list.clone(), q.take_seek()), (vec![1, 2, 3], 40_000));
+        assert_eq!((q.src.clone(), q.parked.len()), (Some(here), 0));
+        q.play_from(None, &[4, 5], 0, &f);
+        assert_eq!(q.parked.len(), 1);
+        let none = Files::default();
+        assert!(!q.carry(0, &none));
+        assert!(q.parked.is_empty() && q.now() == Some(4));
+        assert!(!q.carry(0, &f));
     }
 
     /// Repeat album laps the album's run of the list; songs added to nothing wait for ▶.

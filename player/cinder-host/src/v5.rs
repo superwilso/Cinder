@@ -64,10 +64,19 @@ pub fn previews() {
                 cinder_ui::scale::set_big_bar(bar);
                 cinder_ui::chrome::status_bar(&mut c, &t, &f, np.clock, np.badge, np.battery, None);
                 cinder_ui::scale::set_big_bar(false);
-                np5::render(&mut c, &t, &f, &np, size, &np5::Tool::DEFAULT);
+                let v = np5::shown(size, np5::Cover::BySize);
+                np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 c
             };
             save_png(&base(), &format!("v5/{id}-{name}"));
+            {
+                // Look ▸ Cover the other way round.
+                let mut c = base();
+                let crop = size == np5::Size::Huge;
+                let v = np5::Shown { size, crop };
+                np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
+                save_png(&c, &format!("v5/{id}-{name}-cover"));
+            }
             // The Library (P3): each view, the first song playing.
             {
                 use cinder_ui::lib5::{self, Order, State, View};
@@ -682,6 +691,23 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         let l = set5::lay(f, t, size, rows);
         sheet5::rows(&mut c, t, f, size, title, rows, &l);
         save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+    }
+    {
+        use cinder_ui::shelf5;
+        let full = shelf5::sample();
+        let edit = shelf5::Shelf {
+            edit: true,
+            ..shelf5::sample()
+        };
+        let new = shelf5::Shelf {
+            here: full.here,
+            ..Default::default()
+        };
+        for (name, s) in [("shelf", &full), ("shelf-edit", &edit), ("shelf-new", &new)] {
+            let mut c = copy();
+            shelf5::render(&mut c, t, f, &Default::default(), size, s);
+            save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+        }
     }
     let mut c = copy();
     let song = lock5::Song {

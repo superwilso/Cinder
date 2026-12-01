@@ -2,7 +2,7 @@
 //! thread and reads the backend's latest snapshot; nothing here waits for the backend.
 
 use crate::backend::{Cmd, LoadState, Snapshot};
-use crate::covers::{Slot, Want};
+use crate::covers::{Slot, Want, SLOTS};
 use crate::lists::Edit;
 use crate::pages::{self, Built, Do, Kind};
 use crate::prefs::Group;
@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 mod bt_ui;
 mod prefs_ui;
+mod shelf_ui;
 mod sound_ui;
 mod typing;
 
@@ -75,6 +76,7 @@ pub enum Sheet {
     Quick,
     Power,
     BtPrompt,
+    Shelf,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -133,6 +135,8 @@ pub struct Ui {
     /// When a sliding title next looks different (ms on its own clock).
     slides_at: Option<u32>,
     pub size: Size,
+    /// Look ▸ Cover.
+    np_cover: np5::Cover,
     pub tools: Vec<Tool>,
     pub sheet: Option<Sheet>,
     pub screen: Screen,
@@ -201,10 +205,12 @@ pub struct Ui {
     /// The seek bar in the finger's hand, 0..1.
     scrub: Option<f32>,
     /// The covers asked for, so each is asked for once.
-    asked: [Option<Want>; 2],
-    /// The cover placeholder for (song, size), baked once: at 432 px it is past `art`'s cache and
+    asked: [Option<Want>; SLOTS],
+    /// The Shelf is being edited.
+    shelf_edit: bool,
+    /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
-    cover: Option<(String, Size, cinder_ui::art::Image)>,
+    cover: Option<(String, i32, cinder_ui::art::Image)>,
 }
 
 impl Ui {
@@ -219,6 +225,7 @@ impl Ui {
             dirty: true,
             slides_at: None,
             size: Size::default(),
+            np_cover: Default::default(),
             tools: Tool::DEFAULT.to_vec(),
             sheet: None,
             screen: Screen::NowPlaying,
@@ -267,7 +274,8 @@ impl Ui {
             searching: false,
             vol_at: None,
             scrub: None,
-            asked: [None; 2],
+            asked: [None; SLOTS],
+            shelf_edit: false,
             cover: None,
         }
     }
@@ -291,21 +299,25 @@ impl Ui {
             Screen::Lyrics => self.settle_lyrics(s),
             _ => {}
         }
-        let edge = np5::cover_edge(self.size);
+        let v = self.np();
+        let edge = np5::cover_edge(v);
         self.want(Slot::Now, s.now_id, edge);
         let page = matches!(self.screen, Screen::Page(_));
         let song = self.page.songs.first().filter(|_| page).copied();
         self.want(Slot::Page, song, page5::hero(self.size));
-        if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == self.size) {
+        if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
             let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0);
-            self.cover = Some((s.art.clone(), self.size, img));
+            self.cover = Some((s.art.clone(), edge, img));
         }
         let mut np = now_playing(s);
-        let real = s.cover.as_ref().filter(|c| Some(c.0) == self.asked[0]);
+        let real = s.covers[0].as_ref().filter(|c| Some(c.0) == self.asked[0]);
         np.art_full = match real {
             Some((_, img)) => Some(img),
             None => self.cover.as_ref().map(|c| &c.2),
         };
+        let here = (self.sheet == Some(Sheet::Shelf))
+            .then(|| self.here())
+            .flatten();
         let now_album = s.now_id.and_then(|id| s.song(id)).map_or(0, |r| r.album_id);
         let q = self.queue.lock().unwrap();
         self.drawn_rev = q.rev;
@@ -386,7 +398,7 @@ impl Ui {
             up5::render(c, t, f, &s.thumbs, &row, &u, &now);
         } else if let Screen::Page(_) = self.screen {
             let mut p = page_view(self.size, &self.page, self.page_scroll);
-            let real = s.page_cover.as_ref().filter(|c| Some(c.0) == self.asked[1]);
+            let real = s.covers[1].as_ref().filter(|c| Some(c.0) == self.asked[1]);
             p.cover = real.map(|c| &*c.1);
             let l = page5::lay(f, t, &p);
             page5::render(c, t, f, &s.thumbs, &|id| s.song(id), &p, &l, &now);
@@ -447,7 +459,7 @@ impl Ui {
             let text = cinder_ui::i18n::text;
             type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
         } else {
-            np5::render(c, t, f, &np, self.size, &self.tools);
+            np5::render(c, t, f, &np, v, &self.tools);
         }
         drop(q);
         // Every other screen's header has the clock and battery at its right end.
@@ -560,6 +572,20 @@ impl Ui {
                     sheet5::rows(c, t, f, self.size, title, &rows, &l);
                 }
             }
+            Some(Sheet::Shelf) => {
+                let q = self.queue.lock().unwrap();
+                shelf_ui::draw(
+                    c,
+                    t,
+                    f,
+                    s,
+                    &q,
+                    self.size,
+                    &self.asked,
+                    here,
+                    self.shelf_edit,
+                );
+            }
             Some(sheet @ (Sheet::Quick | Sheet::Power)) => {
                 let g = group_of(sheet);
                 let (rows, _) = crate::prefs::rows(g, s, None);
@@ -615,6 +641,11 @@ impl Ui {
         }
     }
 
+    /// How Now Playing is laid out.
+    fn np(&self) -> np5::Shown {
+        np5::shown(self.size, self.np_cover)
+    }
+
     fn q(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap()
     }
@@ -622,8 +653,10 @@ impl Ui {
     /// Hand the shell these songs (object ids) to play from `start`. The shell drops the ones
     /// PlayerService cannot decode (`cinder_uri_undecodable`).
     fn play(&mut self, ids: &[i64], start: usize) -> i32 {
-        let ok = self.q().play(ids, start, &self.snap.files);
+        let place = self.source();
+        let (ok, aside) = self.q().play_from(place, ids, start, &self.snap.files);
         self.up_scroll = 0;
+        self.say_aside(aside);
         if ok {
             ACT_PLAY_INDEX
         } else {
@@ -643,7 +676,7 @@ impl Ui {
     /// Ask for a big cover, once per song and size.
     fn want(&mut self, slot: Slot, song: Option<i64>, edge: i32) {
         let w = song.map(|song| Want { slot, song, edge });
-        let at = &mut self.asked[(slot == Slot::Page) as usize];
+        let at = &mut self.asked[slot.index()];
         if w.is_some() && *at != w {
             self.cmds.extend(w.map(Cmd::Want));
             *at = w;
@@ -1037,6 +1070,7 @@ impl Ui {
                     return ACT_NONE;
                 }
                 Sheet::BtPrompt => return self.tap_prompt(x, y),
+                Sheet::Shelf => return self.tap_shelf(x, y),
                 Sheet::Quick | Sheet::Power => return self.tap_rows(sheet, x, y),
                 Sheet::Size => {
                     self.tap_size(y);
@@ -1186,7 +1220,7 @@ impl Ui {
             }
             _ => {}
         }
-        match np5::layout(self.size, self.snap.lyrics.is_some(), self.tools.len()).hit(x, y) {
+        match np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).hit(x, y) {
             Some(Hit::PlayPause) => self.play_pause(),
             Some(Hit::Shuffle) => {
                 self.q().toggle_shuffle();
@@ -1217,6 +1251,9 @@ impl Ui {
                     Some(Tool::UpNext) => self.go(Screen::UpNext),
                     Some(Tool::Settings) => self.go(Screen::Settings(Group::All)),
                     Some(Tool::Lyrics) => self.go(Screen::Lyrics),
+                    Some(Tool::Shelf) => {
+                        self.open_shelf();
+                    }
                     Some(Tool::Sound) => self.go(Screen::Sound(crate::sound::Page::Main)),
                     Some(Tool::Bluetooth) => return self.open_bt(crate::bt::Page::Main),
                     Some(Tool::Sleep) => {
@@ -1237,7 +1274,7 @@ impl Ui {
         if self.slide_begin(x, y) {
             return true;
         }
-        let rail = np5::layout(self.size, self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
         let on = self.screen == Screen::NowPlaying
             && !self.locked
             && self.sheet.is_none()
@@ -1254,7 +1291,7 @@ impl Ui {
             self.slide_to(x, y);
             return -1;
         }
-        let rail = np5::layout(self.size, self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
         let at = rail.fraction(x);
         self.scrub = Some(at);
         self.dirty = true;
@@ -1430,7 +1467,7 @@ impl Ui {
             Some(UpHit::Clear) if self.sure.take().is_none() => self.sure = Some(Instant::now()),
             Some(UpHit::Clear) => {
                 self.q().clear();
-                self.say(cinder_ui::i18n::text("Cleared: the playing song stays"));
+                self.say(cinder_ui::i18n::text("Cleared: it is on the Shelf"));
             }
             Some(UpHit::ClearHistory) => self.q().clear_history(),
             Some(UpHit::Remove(k)) => {

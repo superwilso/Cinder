@@ -14,7 +14,9 @@ impl Ui {
         }
         self.prefs_rev = Some(rev);
         self.size = prefs::size();
+        self.np_cover = prefs::cover();
         self.tools = prefs::tools();
+        self.q().no_park = !settings::flag("v5_park", true);
         let a = prefs::accent();
         self.theme = if settings::night() {
             Theme::night_with(a)

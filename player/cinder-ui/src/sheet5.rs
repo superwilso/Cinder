@@ -32,7 +32,7 @@ fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
 }
 
 /// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
-fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
+pub(crate) fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
     for y in 0..top {
         for x in 0..W as i32 {
@@ -282,7 +282,7 @@ const SEG_H: i32 = 56;
 /// A Filter row: a word, a line under it, and a switch or a chevron.
 const FILT_H: i32 = 80;
 
-fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
+pub(crate) fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
     let st = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
     let s = fit(f, title, &st, (W as i32 - 2 * SIDE) as f32);
     text::draw(c, f, SIDE as f32, (y + 32) as f32, &s, &st);

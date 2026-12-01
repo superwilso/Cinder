@@ -222,6 +222,10 @@ screen" and in the code:
 - Album, artist and playlist buttons sit beside the cover; numbered songs take 64 px rows.
 - Six or more sliders in a row stand side by side (the equalizer).
 - A sheet is as tall as its rows.
+- A page shorter than the screen grows its rows, tiles and buttons to fill it (each kind has a limit).
+- On Now Playing, the cover and the controls share the room. Huge keeps the whole cover with black
+  sides; Look ▸ Cover can crop it to the full width (By size, Crop, Whole).
+The playable prototype has every page drawn this way; it is the plan the remaining screens follow.
 Decided with it: a swipe on the cover skips songs (it changes the visualiser's style while that
 shows); album and artist rows open their page; the Artists view has no "album artists only" filter
 (it lists only those) and playlists have no "recently updated" sort (the files keep no such date).
@@ -249,7 +253,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Status bar (clock, format badge, battery, busy ring) | Status bar | P2 | keep |
 | Tap the clock: Now Playing | same | P2 | keep |
 | Swipe in from the left edge: back | same | P2 | keep |
-| Swipe up: Shelf (pins, "this place") | Shelf | P5 | keep |
+| Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
 | Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, on by default in v0.5 (owner 11-30); the switch stays |
 | One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | P2 | keep |
 | Lock screen (a real keylock) | Lock | P5 | keep |

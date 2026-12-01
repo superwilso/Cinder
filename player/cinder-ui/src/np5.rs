@@ -26,11 +26,38 @@ pub enum Size {
     Huge,
 }
 
+/// Look ▸ Cover: what fills the cover's band. Crop is the width of the screen, so the cover's top
+/// and bottom go; Whole keeps all of it, with the sides black.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Cover {
+    /// Big crops, Huge keeps the whole of it.
+    #[default]
+    BySize,
+    Crop,
+    Whole,
+}
+
+/// How Now Playing is laid out: its size, and whether its cover is cropped.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Shown {
+    pub size: Size,
+    pub crop: bool,
+}
+
+pub fn shown(size: Size, cover: Cover) -> Shown {
+    let crop = match cover {
+        Cover::BySize => size == Size::Big,
+        Cover::Crop => true,
+        Cover::Whole => false,
+    };
+    Shown { size, crop }
+}
+
 /// One size's numbers, straight off its board.
 struct Geo {
     top: i32,
-    /// x, y, w, h. Big's is a band of the square cover (the middle 420 rows of 480).
-    cover: (i32, i32, i32, i32),
+    /// The cover's band: its top and height. [`cover_rect`] says how much of the width it takes.
+    cover: (i32, i32),
     title_top: i32,
     title_px: f32,
     title_lh: i32,
@@ -50,48 +77,47 @@ struct Geo {
     bar_icon: f32,
 }
 
-// Big = v0.4's 130 % (owner 11-30, board "Big at 130 % · Now Playing"): the cover runs edge to
-// edge, cropped to 480 × 420, and the block under it is the board's, 4 px higher for the 44 px bar.
+// The prototype's numbers (12-01): the controls take their share of the room, the cover the rest.
 const BIG: Geo = Geo {
     top: 44,
-    cover: (0, 44, 480, 420),
-    title_top: 474,
+    cover: (44, 404),
+    title_top: 458,
     title_px: 36.0,
     title_lh: 42,
     artist_px: 21.0,
-    heart: 60,
-    heart_icon: 30.0,
-    rail_band: (556, 596),
-    rail_h: 6,
-    thumb: 22,
-    times_px: 17.0,
-    times_base: 612,
-    row_top: 626,
-    row_h: 90,
-    buttons: [(64, 30.0), (88, 38.0), (88, 36.0), (88, 38.0), (64, 30.0)],
-    bar_top: 720,
-    bar_icon: 26.0,
+    heart: 72,
+    heart_icon: 40.0,
+    rail_band: (530, 574),
+    rail_h: 8,
+    thumb: 28,
+    times_px: 19.0,
+    times_base: 592,
+    row_top: 607,
+    row_h: 100,
+    buttons: [(72, 38.0), (96, 56.0), (100, 54.0), (96, 56.0), (72, 38.0)],
+    bar_top: 716,
+    bar_icon: 28.0,
 };
 
 const HUGE: Geo = Geo {
-    top: 56,
-    cover: (70, 60, 340, 340),
-    title_top: 412,
+    top: 44,
+    cover: (44, 328),
+    title_top: 382,
     title_px: 42.0,
     title_lh: 48,
-    artist_px: 24.0,
-    heart: 64,
-    heart_icon: 34.0,
-    rail_band: (498, 546),
-    rail_h: 8,
-    thumb: 24,
-    times_px: 19.0,
-    times_base: 566,
-    row_top: 584,
-    row_h: 104,
-    buttons: [(72, 34.0), (96, 44.0), (104, 40.0), (96, 44.0), (72, 34.0)],
-    bar_top: 700,
-    bar_icon: 30.0,
+    artist_px: 25.0,
+    heart: 70,
+    heart_icon: 48.0,
+    rail_band: (464, 518),
+    rail_h: 10,
+    thumb: 28,
+    times_px: 23.0,
+    times_base: 540,
+    row_top: 559,
+    row_h: 124,
+    buttons: [(70, 46.0), (98, 66.0), (124, 68.0), (98, 66.0), (70, 46.0)],
+    bar_top: 696,
+    bar_icon: 34.0,
 };
 
 fn geo(s: Size) -> &'static Geo {
@@ -192,11 +218,11 @@ impl Tool {
     }
 }
 
-/// The transport row's centres: the board's buttons, spread edge to edge 16 px in.
+/// The transport row's centres: the board's buttons, spread edge to edge 10 px in.
 fn button_cx(g: &Geo) -> [i32; 5] {
     let total: i32 = g.buttons.iter().map(|b| b.0).sum();
-    let gap = (W as i32 - 32 - total) / 4;
-    let mut x = 16;
+    let gap = (W as i32 - 20 - total) / 4;
+    let mut x = 10;
     let mut out = [0; 5];
     for (i, (w, _)) in g.buttons.iter().enumerate() {
         out[i] = x + w / 2;
@@ -205,19 +231,31 @@ fn button_cx(g: &Geo) -> [i32; 5] {
     out
 }
 
-/// The cover's width in px at `size`: what the app bakes or scales a cover to (square).
-pub fn cover_edge(size: Size) -> i32 {
-    geo(size).cover.2
+/// The cover's width in px: what the app bakes or scales a cover to (square).
+pub fn cover_edge(v: Shown) -> i32 {
+    cover_rect(v).2
+}
+
+/// Where the cover is drawn: x, y, w, h.
+fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
+    let (y, h) = geo(v.size).cover;
+    let w = if v.crop { W as i32 } else { h };
+    ((W as i32 - w) / 2, y, w, h)
 }
 
 fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
-    (W as i32 - SIDE - g.heart + 8, g.title_top, g.heart, g.heart)
+    (
+        W as i32 - SIDE - g.heart + 12,
+        g.title_top,
+        g.heart,
+        g.heart,
+    )
 }
 
-/// What is where, for `size` with `tools` in the bar.
-pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
-    let g = geo(size);
-    let (cx, cy, _, ch) = g.cover;
+/// What is where, for `v` with `tools` in the bar.
+pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
+    let g = geo(v.size);
+    let (cx, cy, _, ch) = cover_rect(v);
     let rail = Rail {
         x0: SIDE,
         y: (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
@@ -299,10 +337,10 @@ pub fn layout(size: Size, lyrics: bool, tools: usize) -> Layout {
 }
 
 /// Draw Now Playing below the status bar.
-pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: Size, tools: &[Tool]) {
-    let g = geo(size);
+pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, tools: &[Tool]) {
+    let g = geo(v.size);
     fill_rect(c, 0, g.top, W as i32, crate::canvas::H as i32 - g.top, t.bg);
-    let (cx, cy, cw, ch) = g.cover;
+    let (cx, cy, cw, ch) = cover_rect(v);
     if np.title.is_empty() && np.artist.is_empty() {
         crate::widgets::center(
             c,
@@ -314,7 +352,6 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: Siz
         );
     } else {
         match np.art_full {
-            // ponytail: the shell pre-scales to 480; v0.5 asks for the board's size in P2's app work.
             Some(img) if img.w == cw as usize => {
                 let skip = img.h.saturating_sub(ch as usize) / 2;
                 crate::art::draw_image_rows(c, t, cx, cy, img, 1.0, skip..skip + ch as usize)
@@ -411,7 +448,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: Siz
     let lst = sty(
         Family::Sans,
         Weight::SemiBold,
-        if size == Size::Huge { 20.0 } else { 18.0 },
+        if v.size == Size::Huge { 20.0 } else { 18.0 },
         t.ink,
         0.0,
     );

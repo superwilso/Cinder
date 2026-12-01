@@ -71,6 +71,7 @@ pub mod set5;
 pub mod settings;
 pub mod sheet5;
 pub mod shelf;
+pub mod shelf5;
 pub mod shuffle;
 pub mod skin;
 pub mod skins;

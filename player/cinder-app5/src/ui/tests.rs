@@ -13,6 +13,11 @@ fn pending(u: &Ui) -> (Vec<String>, usize) {
     (q.pending.clone(), q.start)
 }
 
+const BIG: np5::Shown = np5::Shown {
+    size: Size::Big,
+    crop: true,
+};
+
 /// The tests' taps are at Big's coordinates.
 fn test_ui() -> Ui {
     let mut u = Ui::new(None, Default::default());
@@ -25,7 +30,7 @@ fn test_ui() -> Ui {
 #[test]
 fn the_transport_answers_and_the_title_opens_this_songs_actions() {
     let mut u = test_ui();
-    let l = np5::layout(Size::Big, false, 4);
+    let l = np5::layout(BIG, false, 4);
     let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
     assert_eq!(u.tap(x, y), ACT_PLAYPAUSE);
     let (x, y) = l.at(Hit::Info).unwrap().centre();
@@ -321,7 +326,7 @@ fn up_next_edits_the_list() {
     assert_eq!(u.input(BTN_BACK), ACT_NONE);
     assert_eq!(u.screen, Screen::NowPlaying);
     // The transport's two buttons, on Now Playing.
-    let l = np5::layout(Size::Big, false, 4);
+    let l = np5::layout(BIG, false, 4);
     let (x, y) = l.at(Hit::Repeat).unwrap().centre();
     assert_eq!(u.tap(x, y), ACT_REPEAT);
     let (x, y) = l.at(Hit::Shuffle).unwrap().centre();
@@ -357,7 +362,7 @@ fn the_song_sheet_leads_to_its_pages() {
     });
     let mut u = test_ui();
     draw(&mut u, &s);
-    let l = np5::layout(Size::Big, false, 4);
+    let l = np5::layout(BIG, false, 4);
     let (x, y) = l.at(Hit::Like).unwrap().centre();
     u.tap(x, y);
     assert!(matches!(u.cmds.pop(), Some(Cmd::Like(i)) if i == id));
@@ -585,10 +590,10 @@ fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
     };
     let at = |u: &Ui| u.canvas.buf[250 * 480 + 240];
     let before = at(&u);
-    s.cover = Some((w, Arc::new(red)));
+    s.covers[0] = Some((w, Arc::new(red)));
     u.draw(&Arc::new(s.clone()));
     assert_ne!(at(&u), before);
-    let rail = np5::layout(Size::Big, false, 4).rail;
+    let rail = np5::layout(BIG, false, 4).rail;
     let y = (rail.grab_top + rail.grab_bot) / 2;
     assert!(!u.scrub_hit(240, rail.grab_bot + 30));
     assert!(u.scrub_hit(rail.x0, y));
@@ -670,7 +675,7 @@ fn the_words_follow_the_song() {
     };
     let mut u = test_ui();
     u.draw(&Arc::new(s.clone()));
-    let l = np5::layout(Size::Big, true, 4);
+    let l = np5::layout(BIG, true, 4);
     let (x, y) = l.at(Hit::Lyrics).unwrap().centre();
     u.tap(x, y);
     assert_eq!(u.screen, Screen::Lyrics);
@@ -716,7 +721,7 @@ fn the_side_keys_hold_power_and_the_panel() {
     draw(&mut u, &s);
     u.set_hold(true);
     draw(&mut u, &s);
-    let l = np5::layout(Size::Big, false, 4);
+    let l = np5::layout(BIG, false, 4);
     let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
     assert_eq!(u.tap(x, y), ACT_NONE, "locked");
     assert_eq!(u.swipe(-1, 240, 300), ACT_NONE);
@@ -832,4 +837,102 @@ fn a_sound_slider_follows_the_finger() {
 #[test]
 fn no_cue_sheet_is_not_the_start_of_one() {
     assert_eq!(unsafe { crate::stubs::cinder_cue_skip(1) }, -1);
+}
+
+/// The Shelf: a swipe opens it, Pin this pins the page behind it, a pin opens its page, Carry on
+/// swaps the lists, and Edit takes both off.
+#[test]
+fn the_shelf_pins_opens_and_carries_on() {
+    use crate::shelf::Place;
+    use cinder_ui::shelf5::{self, ShelfHit};
+    let _one = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    let files = crate::backend::Files {
+        path: ids.iter().map(|i| (*i, format!("/m/{i}"))).collect(),
+        song: ids.iter().enumerate().map(|(k, i)| (*i, k)).collect(),
+        ..Default::default()
+    };
+    let name = lib.artists[0].name.clone();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    // The first place the sheet answers `want` at.
+    fn find(u: &Ui, want: ShelfHit, carry: usize, pins: usize, here: bool) -> (i32, i32) {
+        let mut sh = shelf5::sample();
+        sh.carry.truncate(carry);
+        sh.pins.truncate(pins);
+        sh.here = here.then_some("x");
+        sh.edit = u.shelf_edit;
+        (0..800)
+            .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| shelf5::hit(u.size, &sh, x, y) == want)
+            .map(|(x, y)| (x + 4, y + 8))
+            .unwrap()
+    }
+    u.go(Screen::Page(Kind::Artist(name.clone())));
+    draw(&mut u, &s);
+    assert!(u.open_shelf());
+    assert!(!u.open_shelf(), "it is open");
+    let (x, y) = find(&u, ShelfHit::New, 0, 0, true);
+    assert_eq!(u.tap(x, y), ACT_NONE);
+    assert_eq!(crate::shelf::pins(), [Place::Artist(name.clone())]);
+    // Pinned: no Pin this. Close, go away, and the pin leads back.
+    u.tap(240, 790);
+    assert_eq!(u.sheet, None);
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    assert!(u.open_shelf());
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert_eq!(
+        (u.sheet, &u.screen),
+        (None, &Screen::Page(Kind::Artist(name.clone())))
+    );
+    // Two lists, one after the other: the first waits with its place, and comes back.
+    u.q()
+        .play_from(Some(Place::Artist(name.clone())), &ids[..3], 0, &s.files);
+    u.q().position(50_000, 200_000, true, &s.files, &[]);
+    u.go(Screen::Library);
+    draw(&mut u, &s);
+    u.play(&ids, 1);
+    assert!(u.toast.as_ref().is_some_and(|t| t.0.contains("Shelf")));
+    assert!(u.open_shelf());
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
+    assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    let now = u.q().now();
+    let at = u.q().take_seek();
+    assert_eq!((now, at), (Some(ids[0]), 50_000));
+    // Edit: a cross each, and Done is gone with the last of them.
+    u.go(Screen::UpNext);
+    u.open_shelf();
+    let (x, y) = find(&u, ShelfHit::Edit, 1, 1, true);
+    u.tap(x, y);
+    assert!(u.shelf_edit);
+    let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
+    u.tap(x, y);
+    assert!(u.q().parked.is_empty() && u.shelf_edit);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert!(crate::shelf::pins().is_empty() && !u.shelf_edit);
+    // A pin of something that left the library says so.
+    u.tap(240, 790);
+    let _ = crate::shelf::pin(&Place::Album(987_654, "Gone".into()));
+    u.open_shelf();
+    draw(&mut u, &s);
+    let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Shelf));
+    assert!(u.toast.is_some());
+    u.tap(240, 790);
+    u.locked = true;
+    assert!(!u.open_shelf());
 }

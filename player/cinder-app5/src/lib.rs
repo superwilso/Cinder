@@ -18,6 +18,7 @@ mod prefs;
 mod queue;
 mod resume;
 mod settings;
+mod shelf;
 mod sleep;
 mod sound;
 mod stubs;
@@ -453,6 +454,9 @@ struct Keep {
     pos: String,
     last_seq: String,
     last_pos: String,
+    /// The Shelf's file, beside the list's, and what was last written to it.
+    shelf: String,
+    shelf_rev: u64,
     rev: u64,
     at: std::time::Instant,
 }
@@ -480,6 +484,10 @@ impl Keep {
                 self.last_seq = body.clone();
                 out.push((self.seq.clone(), body));
             }
+        }
+        if q.shelf_rev != self.shelf_rev {
+            self.shelf_rev = q.shelf_rev;
+            out.push((self.shelf.clone(), shelf::encode(&q)));
         }
         if now || self.at.elapsed().as_secs() >= 5 {
             self.at = std::time::Instant::now();
@@ -509,12 +517,23 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let (a, b) = (read(&seq), read(&pos));
     let some = !resume::parse(&a, "").list.is_empty();
+    let shelf = match seq.rfind('/') {
+        Some(i) => format!("{}/shelf5.conf", &seq[..i]),
+        None => "shelf5.conf".into(),
+    };
+    {
+        let mut q = queue();
+        let (src, parked) = shelf::decode(&read(&shelf));
+        (q.src, q.parked) = (src.filter(|_| some), parked);
+    }
     *KEEP.lock().unwrap() = Some(Keep {
         seq,
         pos,
         // What is on disk is what v0.4 or the last run wrote: not written again until it changes.
         last_seq: a.clone(),
         last_pos: b.clone(),
+        shelf,
+        shelf_rev: queue().shelf_rev,
         rev: queue().rev,
         at: std::time::Instant::now(),
     });
@@ -529,6 +548,12 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
 pub extern "C" fn cinder_resume_take_pending() -> libc::c_int {
     let files = backend().snapshot().files.clone();
     queue().take_resume(&files) as libc::c_int
+}
+
+/// Where in its song the list just taken starts, ms.
+#[no_mangle]
+pub extern "C" fn cinder_take_play_seek_ms() -> libc::c_int {
+    queue().take_seek()
 }
 
 #[no_mangle]
@@ -683,6 +708,12 @@ pub extern "C" fn cinder_tap(x: libc::c_int, y: libc::c_int) -> libc::c_int {
 #[no_mangle]
 pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int) -> libc::c_int {
     with_ui(|u| u.swipe(dir, x, y))
+}
+
+/// A swipe up from the bottom edge: the Shelf. 0: not here.
+#[no_mangle]
+pub extern "C" fn cinder_shelf_swipe() -> libc::c_int {
+    with_ui(|u| u.open_shelf() as i32)
 }
 
 /// A hardware button (`cinder_button_t`).

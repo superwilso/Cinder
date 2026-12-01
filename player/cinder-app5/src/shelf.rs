@@ -1,0 +1,409 @@
+//! The Shelf's data: what a pin opens (and what list is playing), the pins, and the Up Nexts set
+//! aside. Pins live in `cinder_v5.conf`; the set-aside lists in `shelf5.conf`, beside v0.4's
+//! `queue.conf` and in its format.
+
+use crate::backend::Snapshot;
+use crate::pages::find_album;
+use crate::prefs::Group;
+use crate::queue::Queue;
+use crate::resume::{self, Saved};
+use crate::{settings, sound};
+use cinder_ui::i18n::text;
+use cinder_ui::icons;
+use cinder_ui::lib5::View;
+use cinder_ui::sheet5::Icon;
+use cinder_ui::shelf5::PINS;
+
+pub use cinder_ui::shelf5::CARRY;
+
+/// Somewhere to come back to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// The album's id, and its name where the id is unknown (0).
+    Album(i64, String),
+    Artist(String),
+    Playlist(i64, String),
+    View(View),
+    Search,
+    /// A song, and the ms in it.
+    Moment(i64, i32),
+    UpNext,
+    Lyrics,
+    Bt,
+    Settings(Group),
+    Sound(sound::Page),
+}
+
+const VIEWS: [(&str, View); 4] = [
+    ("songs", View::Songs),
+    ("albums", View::Albums),
+    ("artists", View::Artists),
+    ("playlists", View::Playlists),
+];
+const GROUPS: [(&str, Group); 8] = [
+    ("all", Group::All),
+    ("look", Group::Look),
+    ("playback", Group::Playback),
+    ("library", Group::Library),
+    ("gestures", Group::Gestures),
+    ("power", Group::Power),
+    ("system", Group::System),
+    ("about", Group::About),
+];
+const SOUNDS: [(&str, sound::Page); 4] = [
+    ("main", sound::Page::Main),
+    ("eq", sound::Page::Eq),
+    ("tone", sound::Page::Tone),
+    ("more", sound::Page::More),
+];
+
+fn word<T: PartialEq>(all: &[(&'static str, T)], v: &T) -> &'static str {
+    all.iter().find(|o| o.1 == *v).map_or("", |o| o.0)
+}
+
+fn of<T: Copy>(all: &[(&str, T)], w: &str) -> Option<T> {
+    all.iter().find(|o| o.0 == w).map(|o| o.1)
+}
+
+/// How a pin looks.
+pub enum Face {
+    /// The album's id, its gradient's name, and the song its cover is read from.
+    Cover(i64, String, Option<i64>),
+    Icon(Icon),
+}
+
+impl Place {
+    /// One line of a file. The words in it lose what would break the line.
+    pub fn line(&self) -> String {
+        let clean = |s: &str| s.replace(['|', '\n', '\r'], " ");
+        match self {
+            Place::Album(id, name) => format!("album|{id}|{}", clean(name)),
+            Place::Artist(name) => format!("artist|{}", clean(name)),
+            Place::Playlist(id, name) => format!("playlist|{id}|{}", clean(name)),
+            Place::View(v) => format!("view|{}", word(&VIEWS, v)),
+            Place::Search => "search".into(),
+            Place::Moment(id, ms) => format!("moment|{id}|{ms}"),
+            Place::UpNext => "upnext".into(),
+            Place::Lyrics => "lyrics".into(),
+            Place::Bt => "bt".into(),
+            Place::Settings(g) => format!("settings|{}", word(&GROUPS, g)),
+            Place::Sound(p) => format!("sound|{}", word(&SOUNDS, p)),
+        }
+    }
+
+    /// None: not one this build knows (a newer one's, or junk).
+    pub fn parse(line: &str) -> Option<Place> {
+        let f: Vec<&str> = line.trim().split('|').collect();
+        let at = |i: usize| f.get(i).copied().unwrap_or("");
+        let id = || at(1).parse::<i64>().ok();
+        Some(match f[0] {
+            "album" => Place::Album(id()?, at(2).into()),
+            "artist" if !at(1).is_empty() => Place::Artist(at(1).into()),
+            "playlist" => Place::Playlist(id()?, at(2).into()),
+            "view" => Place::View(of(&VIEWS, at(1))?),
+            "search" => Place::Search,
+            "moment" => Place::Moment(id()?, at(2).parse().ok().filter(|ms| *ms >= 0)?),
+            "upnext" => Place::UpNext,
+            "lyrics" => Place::Lyrics,
+            "bt" => Place::Bt,
+            "settings" => Place::Settings(of(&GROUPS, at(1))?),
+            "sound" => Place::Sound(of(&SOUNDS, at(1))?),
+            _ => return None,
+        })
+    }
+
+    /// v0.4's pin (`nav.rs`, `encode_pin`). Its other screens are not v0.5's yet.
+    pub fn from_v4(line: &str) -> Option<Place> {
+        let f: Vec<&str> = line.split('|').collect();
+        let at = |i: usize| f.get(i).copied().unwrap_or("");
+        let id = |i: usize| at(i).parse::<i64>().unwrap_or(-1);
+        if f.len() < 12 {
+            return None;
+        }
+        Some(match f[0] {
+            "album" => Place::Album(id(12).max(0), at(10).into()),
+            // A pin of the Albums tab with an album open names that album.
+            "lib" if at(1) == "albums" && id(13) > 0 => Place::Album(id(13), at(10).into()),
+            "artist" => {
+                let name = Some(at(14)).filter(|n| !n.is_empty()).unwrap_or(at(10));
+                Place::Artist(name.into())
+            }
+            "playlist" => Place::Playlist(id(15), at(10).into()),
+            "lib" => Place::View(of(&VIEWS, at(1))?),
+            "queue" => Place::UpNext,
+            "eq" => Place::Sound(sound::Page::Eq),
+            "sound" => Place::Sound(sound::Page::Main),
+            "bt" => Place::Bt,
+            "settings" => Place::Settings(Group::All),
+            _ => return None,
+        })
+    }
+
+    /// The same place: a moment is its song's, wherever in it.
+    pub fn same(&self, o: &Place) -> bool {
+        match (self, o) {
+            (Place::Album(a, n), Place::Album(b, m)) => a == b && (*a != 0 || n == m),
+            (Place::Playlist(a, _), Place::Playlist(b, _))
+            | (Place::Moment(a, _), Place::Moment(b, _)) => a == b,
+            _ => self == o,
+        }
+    }
+
+    /// Its name, what it is, and how it looks. A place that is gone keeps the name it had.
+    pub fn shown(&self, s: &Snapshot) -> (String, String, Face) {
+        let place = |name: &str, icon: Icon| {
+            let what = text("Place").to_string();
+            (name.to_string(), what, Face::Icon(icon))
+        };
+        match self {
+            Place::Album(id, name) => match find_album(s, *id, name) {
+                Some(a) => {
+                    let song = a.track_list.first().map(|t| t.object_id);
+                    let face = Face::Cover(a.album_id, a.art.clone(), song);
+                    (a.name.clone(), a.artist.clone(), face)
+                }
+                None => (name.clone(), gone(), Face::Cover(0, name.clone(), None)),
+            },
+            Place::Artist(name) => {
+                let r = s.library.artists.iter().find(|a| a.name == *name);
+                let album = r.and_then(|a| a.album_ids.first().copied()).unwrap_or(0);
+                let art = r.and_then(|a| a.arts.first().cloned()).unwrap_or_default();
+                let song = find_album(s, album, &art).and_then(|a| a.track_list.first());
+                let what = match r {
+                    Some(_) => text("Artist").to_string(),
+                    None => gone(),
+                };
+                let face = Face::Cover(album, art, song.map(|t| t.object_id));
+                (name.clone(), what, face)
+            }
+            Place::Playlist(id, name) => match s.playlists.iter().find(|p| p.id == *id) {
+                Some(p) => {
+                    let first = p.track_list.first();
+                    let face = match first {
+                        Some(t) => Face::Cover(t.album_id, p.art.clone(), Some(t.object_id)),
+                        None => Face::Icon(icons::list_view),
+                    };
+                    (p.name.clone(), text("Playlist").to_string(), face)
+                }
+                None => (name.clone(), gone(), Face::Icon(icons::list_view)),
+            },
+            Place::Moment(id, ms) => match s.song(*id) {
+                Some(r) => {
+                    let time = cinder_core::library::fmt_time(*ms as i64);
+                    let face = Face::Cover(r.album_id, r.art.clone(), Some(*id));
+                    (r.title.clone(), cinder_ui::ui_format!("From {time}"), face)
+                }
+                None => (text("Song").into(), gone(), Face::Icon(icons::note)),
+            },
+            Place::View(v) => place(&all_of(*v), icons::books),
+            Place::Search => place(text("Search"), icons::search),
+            Place::UpNext => place(text("Up Next"), icons::queue),
+            Place::Lyrics => place(text("Lyrics"), icons::list_view),
+            Place::Bt => place(text("Bluetooth"), icons::bt),
+            Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
+            Place::Sound(p) => place(sound::title(*p), icons::eq),
+        }
+    }
+
+    pub fn name(&self, s: &Snapshot) -> String {
+        self.shown(s).0
+    }
+}
+
+fn gone() -> String {
+    text("Not in the library").to_string()
+}
+
+fn all_of(v: View) -> String {
+    text(match v {
+        View::Songs => "All songs",
+        View::Albums => "All albums",
+        View::Artists => "All artists",
+        View::Playlists => "All playlists",
+    })
+    .to_string()
+}
+
+// ---- Pins ----
+
+const KEYS: [&str; PINS] = [
+    "v5_pin0", "v5_pin1", "v5_pin2", "v5_pin3", "v5_pin4", "v5_pin5",
+];
+const V4: [&str; 3] = ["pin0", "pin1", "pin2"];
+
+/// The pins as kept, ones this build cannot show among them. Until one is changed here, v0.4's.
+fn kept() -> Vec<String> {
+    let own: Vec<String> = KEYS.iter().filter_map(|k| settings::get(k)).collect();
+    if !own.is_empty() {
+        return own.into_iter().filter(|l| !l.is_empty()).collect();
+    }
+    V4.iter()
+        .filter_map(|k| settings::get(k))
+        .filter_map(|l| Place::from_v4(&l))
+        .map(|p| p.line())
+        .collect()
+}
+
+/// The pins shown, and which of the kept ones each is.
+fn listed() -> Vec<(usize, Place)> {
+    let parsed = kept().into_iter().enumerate();
+    parsed
+        .filter_map(|(i, l)| Some((i, Place::parse(&l)?)))
+        .collect()
+}
+
+pub fn pins() -> Vec<Place> {
+    listed().into_iter().map(|p| p.1).collect()
+}
+
+fn save(all: &[String]) -> Vec<settings::Save> {
+    let at = |i: usize| all.get(i).map_or("", String::as_str);
+    let saves = KEYS.iter().enumerate();
+    saves.filter_map(|(i, k)| settings::set(k, at(i))).collect()
+}
+
+/// None: all six are taken.
+pub fn pin(p: &Place) -> Option<Vec<settings::Save>> {
+    let mut all = kept();
+    if all.len() >= PINS {
+        return None;
+    }
+    all.push(p.line());
+    Some(save(&all))
+}
+
+/// Take pin `i` of the ones shown off.
+pub fn unpin(i: usize) -> Vec<settings::Save> {
+    let mut all = kept();
+    match listed().get(i) {
+        Some((k, _)) => {
+            all.remove(*k);
+            save(&all)
+        }
+        None => Vec::new(),
+    }
+}
+
+// ---- Up Nexts set aside ----
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Parked {
+    pub place: Place,
+    pub saved: Saved,
+}
+
+/// The file: what list is playing, then the lists set aside, newest first.
+// ponytail: after a rollback to v0.4 and back, the list playing may be v0.4's under our name for
+// it, until something else is played.
+pub fn encode(q: &Queue) -> String {
+    let mut out = match &q.src {
+        Some(p) => format!("now={}\n", p.line()),
+        None => "now=\n".to_string(),
+    };
+    for p in &q.parked {
+        out += &format!("\nplace={}\n{}", p.place.line(), p.saved.encode());
+    }
+    out
+}
+
+pub fn decode(body: &str) -> (Option<Place>, Vec<Parked>) {
+    let value = |block: &str, key: &str| {
+        let line = block.lines().find_map(|l| l.strip_prefix(key));
+        line.and_then(Place::parse)
+    };
+    let mut blocks = body.split("\n\n");
+    let now = blocks.next().and_then(|b| value(b, "now="));
+    let parked = blocks.filter_map(|b| {
+        let place = value(b, "place=")?;
+        let saved = resume::parse(b, "");
+        (!saved.list.is_empty()).then_some(Parked { place, saved })
+    });
+    (now, parked.take(CARRY).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::Files;
+
+    #[test]
+    fn every_place_comes_back_as_it_went() {
+        let all = [
+            Place::Album(25, "Just Coolin'".into()),
+            Place::Artist("Buddy Rich".into()),
+            Place::Playlist(-8039065387612828078, "Late".into()),
+            Place::View(View::Artists),
+            Place::Search,
+            Place::Moment(7, 95_000),
+            Place::UpNext,
+            Place::Lyrics,
+            Place::Bt,
+            Place::Settings(Group::Gestures),
+            Place::Sound(sound::Page::Tone),
+        ];
+        for p in all {
+            assert_eq!(Place::parse(&p.line()), Some(p));
+        }
+        for junk in [
+            "",
+            "album",
+            "album|x|y",
+            "moment|3|-1",
+            "artist|",
+            "fm|97.3",
+        ] {
+            assert_eq!(Place::parse(junk), None, "{junk}");
+        }
+        assert_eq!(Place::Artist("a|b\nc".into()).line(), "artist|a b c");
+    }
+
+    /// Lines in v0.4's own form, as its settings file holds them.
+    #[test]
+    fn v04s_pins_carry_over_until_one_is_changed() {
+        let _one = settings::fresh();
+        let body = "pin0=album|albums|1|4|-1|1829|31|0|12|1|Just Coolin'|Art Blakey & The Jazz \
+                    Messengers|25|-1|Amy Winehouse|-8039065387612828078";
+        let line = body.strip_prefix("pin0=").unwrap();
+        let _ = settings::set("pin0", line);
+        let _ = settings::set("pin1", "fm|albums|0|0|-1|0|0|0|0|0|FM radio||-1|-1||-1");
+        let album = Place::Album(25, "Just Coolin'".into());
+        assert_eq!(pins(), std::slice::from_ref(&album));
+        assert!(pin(&Place::UpNext).is_some());
+        assert_eq!(pins(), [album.clone(), Place::UpNext]);
+        assert_eq!(settings::get("pin0").as_deref(), Some(line), "v0.4's stays");
+        // One a newer build wrote is kept, not shown, and counts.
+        let _ = settings::set("v5_pin2", "fm|97.3");
+        for ms in 0..3 {
+            assert!(pin(&Place::Moment(1, ms)).is_some());
+        }
+        assert!(pin(&Place::Bt).is_none(), "six");
+        unpin(0);
+        assert_eq!(pins()[0], Place::UpNext);
+        assert_eq!(settings::get("v5_pin1").as_deref(), Some("fm|97.3"));
+        for _ in 0..4 {
+            unpin(0);
+        }
+        assert!(pins().is_empty(), "and v0.4's do not come back");
+        unpin(9);
+    }
+
+    #[test]
+    fn the_file_keeps_what_was_set_aside() {
+        let f = Files {
+            path: (1..=5).map(|i| (i, format!("/m/{i}"))).collect(),
+            ..Default::default()
+        };
+        let mut q = Queue::default();
+        q.play_from(Some(Place::Album(3, "A".into())), &[1, 2, 3], 1, &f);
+        q.moved_to(95_000);
+        q.play_from(Some(Place::Artist("B".into())), &[4, 5], 0, &f);
+        let body = encode(&q);
+        assert_eq!(
+            body,
+            "now=artist|B\n\nplace=album|3|A\nctx=1,2,3\nidx=1\ntrack=2\npos=95000\n"
+        );
+        let (now, parked) = decode(&body);
+        assert_eq!((now, parked), (q.src.clone(), q.parked));
+        assert_eq!(decode("junk"), (None, vec![]));
+    }
+}
