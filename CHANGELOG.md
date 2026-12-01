@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-11-25
+
 ### Fixed
 
 - **Updating from a Mac reaches the player** (#62). The player answers the update command at once but
@@ -33,11 +35,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   The same fix covers the first play after USB storage, FM and USB-DAC. *Device-verified after a
   restart; the other three device-unverified.*
 - `cinder-home/tools/screenshot.sh`: its last-resort route (reading the panel) works again.
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **Updating with a microSD card in the player installs the update** (#62). The player writes its
   marker file to a card too, so the installer saw two "players" and could copy the update to the
   card, where the player's updater never looks: it reinstalled the old package still on the
