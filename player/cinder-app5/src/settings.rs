@@ -76,6 +76,13 @@ pub fn set(key: &str, value: &str) -> Option<Save> {
     })
 }
 
+/// The folder the settings file is in: `/contents`, where the theme and palette folders are.
+pub fn dir() -> Option<std::path::PathBuf> {
+    let s = STORE.lock().unwrap();
+    let path = std::path::Path::new(&s.as_ref()?.path);
+    Some(path.parent()?.to_path_buf()).filter(|p| !p.as_os_str().is_empty())
+}
+
 fn own(path: &str) -> String {
     match path.rfind('/') {
         Some(i) => format!("{}/cinder_v5.conf", &path[..i]),
@@ -150,6 +157,22 @@ pub unsafe extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_in
     }
     let path = CStr::from_ptr(path).to_string_lossy().into_owned();
     load(&path);
+    // A theme still on trial at a start: that start may be its fault, so Cinder's.
+    if get("v5_theme_trial").is_some_and(|t| !t.is_empty()) {
+        eprintln!("cinder-app5: a theme was on trial at the last stop: Cinder's theme");
+        for (key, v) in [
+            ("v5_theme", "cinder"),
+            ("v5_theme_night", ""),
+            ("v5_theme_trial", ""),
+        ] {
+            if let Some(save) = set(key, v) {
+                save.write();
+            }
+        }
+    }
+    if let Some(dir) = dir() {
+        crate::backend().send(crate::backend::Cmd::Looks(dir));
+    }
     let mut q = crate::queue();
     q.shuffle = flag("shuffle", false);
     q.repeat = clamped("repeat", 0, 0, crate::queue::REPEAT_ALBUM as i32) as u8;

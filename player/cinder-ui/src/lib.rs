@@ -83,6 +83,7 @@ pub mod styles;
 pub mod tape;
 pub mod text;
 pub mod theme;
+pub mod theme5;
 pub mod tone;
 pub mod track_info;
 pub mod type5;

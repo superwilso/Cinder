@@ -345,7 +345,7 @@ impl Theme {
     ///
     /// 55% keeps every relationship in the palette (ink over dim over faint, accent still the
     /// brightest thing) while roughly halving the light the panel actually emits.
-    pub(crate) const NIGHT_DIM_PCT: u32 = 55;
+    pub const NIGHT_DIM_PCT: u32 = 55;
 
     pub fn night_with(a: Accent) -> Self {
         CINDER.theme(true, a)
@@ -461,6 +461,15 @@ impl Theme {
             mix(self.line.g(), self.faint.g()),
             mix(self.line.b(), self.faint.b()),
         )
+    }
+
+    /// How much of a cover's light v0.5 keeps: a third in Night, as v0.4's lists do.
+    pub fn art_op(&self) -> f32 {
+        if self.night {
+            0.30
+        } else {
+            1.0
+        }
     }
 
     /// Apply the night dim to a colour the palette did not provide (album art average, an accent

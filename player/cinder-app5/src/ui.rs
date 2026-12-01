@@ -27,6 +27,7 @@ mod bt_ui;
 mod prefs_ui;
 mod shelf_ui;
 mod sound_ui;
+mod theme_ui;
 mod typing;
 
 /// A slider's last action, taken once.
@@ -77,6 +78,8 @@ pub enum Sheet {
     Power,
     BtPrompt,
     Shelf,
+    /// Why refused theme `i` did not load.
+    Refused(u8),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -208,6 +211,13 @@ pub struct Ui {
     asked: [Option<Want>; SLOTS],
     /// The Shelf is being edited.
     shelf_edit: bool,
+    /// A theme on trial since then (`theme_ui`), and the seconds its bar last showed.
+    trial: Option<Instant>,
+    /// It is tried for Night, so it is drawn in Night's colours.
+    trial_night: bool,
+    trial_shown: u32,
+    /// The themes and palettes last put to use.
+    looks_seen: Arc<crate::looks::Looks>,
     /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
     cover: Option<(String, i32, cinder_ui::art::Image)>,
@@ -276,6 +286,10 @@ impl Ui {
             scrub: None,
             asked: [None; SLOTS],
             shelf_edit: false,
+            trial: None,
+            trial_night: false,
+            trial_shown: 0,
+            looks_seen: Default::default(),
             cover: None,
         }
     }
@@ -586,6 +600,11 @@ impl Ui {
                     self.shelf_edit,
                 );
             }
+            Some(Sheet::Refused(i)) => {
+                let (title, rows) = Self::refused_rows(s, i as usize);
+                let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                sheet5::rows(c, t, f, self.size, &title, &rows, &l);
+            }
             Some(sheet @ (Sheet::Quick | Sheet::Power)) => {
                 let g = group_of(sheet);
                 let (rows, _) = crate::prefs::rows(g, s, None);
@@ -633,17 +652,25 @@ impl Ui {
             }
         }
         if let Some((words, _)) = &self.toast {
-            let bot = match self.screen {
+            let mut bot = match self.screen {
                 Screen::NowPlaying => lib5::ret_top(self.size) + 8,
                 _ => lib5::ret_top(self.size),
             };
+            if self.trial.is_some() {
+                bot = bot.min(cinder_ui::theme5::trial_top(self.size));
+            }
             sheet5::toast(c, t, f, bot, words);
         }
+        self.draw_trial();
     }
 
     /// How Now Playing is laid out.
     fn np(&self) -> np5::Shown {
-        np5::shown(self.size, self.np_cover)
+        let small = self.theme.night && !crate::settings::flag("np_night_cover", false);
+        np5::Shown {
+            small,
+            ..np5::shown(self.size, self.np_cover)
+        }
     }
 
     /// A setting v0.4 keeps under the same key.
@@ -985,6 +1012,7 @@ impl Ui {
             .replace(now)
             .map_or(16.7, |t| (now - t).as_secs_f32() * 1000.0)
             .min(100.0);
+        self.trial_tick();
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
             self.vol_at = None;
             self.dirty = true;
@@ -1032,6 +1060,13 @@ impl Ui {
     }
 
     fn tapped(&mut self, x: i32, y: i32) -> i32 {
+        if let Some(act) = self.trial_tap(x, y) {
+            return act;
+        }
+        if let Some(Sheet::Refused(_)) = self.sheet {
+            self.sheet = None;
+            return ACT_NONE;
+        }
         if let Some(sheet) = self.sheet {
             let hit = match sheet {
                 Sheet::Actions => sheet5::song_actions_hit(acts(&self.snap, self.about).len(), y),
@@ -1076,6 +1111,7 @@ impl Ui {
                     return ACT_NONE;
                 }
                 Sheet::BtPrompt => return self.tap_prompt(x, y),
+                Sheet::Refused(_) => return ACT_NONE,
                 Sheet::Shelf => return self.tap_shelf(x, y),
                 Sheet::Quick | Sheet::Power => return self.tap_rows(sheet, x, y),
                 Sheet::Size => {

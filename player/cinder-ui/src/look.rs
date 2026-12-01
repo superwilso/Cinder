@@ -612,5 +612,91 @@ pub fn kit_preview(t: &Theme, f: &FontSet) -> Canvas {
 /// Cinder's own theme, as the file that ships.
 pub const CINDER_CONF: &str = include_str!("../themes/cinder/theme.conf");
 
+/// The themes that ship inside Cinder, Cinder's first. The `--v5` previews draw the same files.
+const BUILTIN: [(&str, &str); 4] = [
+    ("cinder", CINDER_CONF),
+    ("big-art", include_str!("../themes/big-art/theme.conf")),
+    ("ledger", include_str!("../themes/ledger/theme.conf")),
+    (
+        "paper-soft",
+        include_str!("../themes/paper-soft/theme.conf"),
+    ),
+];
+
+/// How many themes from the folder load: each is a tile on one page.
+pub const MAX_THEMES: usize = 32;
+
+pub fn builtins() -> Vec<DataLook> {
+    BUILTIN
+        .iter()
+        .map(|(id, body)| DataLook::parse(id, body).expect("a built-in theme loads"))
+        .collect()
+}
+
+/// A theme folder that did not load, and every reason.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refused {
+    pub id: String,
+    /// Its `name =` when that line could be read, else the folder's name.
+    pub name: String,
+    pub problems: Vec<String>,
+}
+
+/// What the theme folder holds, as (folder name, its `theme.conf` or why it could not be read),
+/// in any order: the ones that load, by id, and the ones that do not.
+pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook>, Vec<Refused>) {
+    let mut dirs = dirs;
+    dirs.sort_by(|a, b| a.0.cmp(&b.0));
+    let (mut ok, mut bad) = (Vec::new(), Vec::new());
+    for (id, body) in dirs {
+        let name = body
+            .as_ref()
+            .ok()
+            .and_then(|b| {
+                b.lines()
+                    .filter_map(|l| l.split_once('='))
+                    .find(|(k, _)| k.trim() == "name")
+                    .map(|(_, v)| v.split(" # ").next().unwrap_or("").trim().to_string())
+            })
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| id.clone());
+        let problems = if BUILTIN.iter().any(|(b, _)| *b == id) {
+            vec![format!("`{id}` is a built-in theme: rename the folder")]
+        } else if ok.len() == MAX_THEMES {
+            vec![format!("only the first {MAX_THEMES} themes are loaded")]
+        } else {
+            match body.map_err(|e| vec![format!("{FILE_NAME} could not be read ({e})")]) {
+                Ok(body) => match DataLook::parse(&id, &body) {
+                    Ok(d) => {
+                        ok.push(d);
+                        continue;
+                    }
+                    Err(p) => p,
+                },
+                Err(p) => p,
+            }
+        };
+        bad.push(Refused { id, name, problems });
+    }
+    (ok, bad)
+}
+
+/// `verdicts.tsv` beside the themes: each folder and the player's verdict, one line per problem,
+/// for Flint to show. The palettes' format (`contracts/palettes/verdicts.tsv`).
+pub fn verdicts(ok: &[DataLook], bad: &[Refused]) -> String {
+    let mut lines: Vec<(String, String)> = ok.iter().map(|d| (d.id.clone(), "ok".into())).collect();
+    for r in bad {
+        lines.extend(r.problems.iter().map(|p| (r.id.clone(), p.clone())));
+    }
+    lines.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut s = String::from(
+        "# Written by the player: each theme folder and its verdict, one line per problem.\n",
+    );
+    for (id, v) in lines {
+        s.push_str(&format!("{id}\t{v}\n"));
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests;

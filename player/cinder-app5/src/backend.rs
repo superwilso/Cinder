@@ -49,6 +49,8 @@ pub enum Cmd {
     List(crate::lists::Edit),
     /// Read the playlist files again: the card's were not there when the library opened.
     Playlists,
+    /// Read the theme and palette folders in this folder (`/contents`).
+    Looks(std::path::PathBuf),
     /// A big cover is wanted, or has been made.
     Want(Want),
     Cover(Want, Arc<cinder_ui::art::Image>),
@@ -189,6 +191,8 @@ pub struct Snapshot {
     pub covers: [Option<(Want, Arc<cinder_ui::art::Image>)>; crate::covers::SLOTS],
     /// What to tell the listener, numbered so each is said once.
     pub say: (u64, String),
+    /// The themes and palettes there are.
+    pub looks: Arc<crate::looks::Looks>,
 }
 
 impl Snapshot {
@@ -468,6 +472,14 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if !words.is_empty() {
                 s.say = (s.say.0 + 1, words);
             }
+        }
+        Cmd::Looks(dir) => {
+            let l = crate::looks::read(&dir);
+            crate::looks::write_verdicts(&dir, &l);
+            if l == *s.looks {
+                return false;
+            }
+            s.looks = Arc::new(l);
         }
         Cmd::Playlists => {
             if s.lib != LoadState::Ready {

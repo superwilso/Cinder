@@ -2,7 +2,11 @@ use super::*;
 
 /// Both sizes, cropped and whole.
 fn every() -> [Shown; 4] {
-    let v = |size, crop| Shown { size, crop };
+    let v = |size, crop| Shown {
+        size,
+        crop,
+        small: false,
+    };
     use Size::{Big, Huge};
     [v(Big, true), v(Big, false), v(Huge, false), v(Huge, true)]
 }
@@ -122,6 +126,41 @@ fn tool_tokens_round_trip() {
         assert_eq!(Tool::from_token(t.token()), Some(t));
     }
     assert_eq!(Tool::from_token("nope"), None);
+}
+
+/// Night's own layout: every control where the day has it, the song beside its small cover, and
+/// nothing over the edge; the cover is dimmer than the day's either way.
+#[test]
+fn night_is_a_small_dim_cover_with_the_song_beside_it() {
+    let _scale = crate::text::scale_guard();
+    let f = FontSet::load();
+    let np = NowPlaying {
+        title: "Atlas Hands (a much longer remix title that has to scroll)",
+        ..sample()
+    };
+    for day in every() {
+        let v = Shown { small: true, ..day };
+        let (l, d) = (layout(v, true, 4), layout(day, true, 4));
+        for h in [Hit::Like, Hit::PlayPause, Hit::Next, Hit::Toolbar(0)] {
+            assert_eq!(l.at(h), d.at(h), "{v:?} {h:?} stays put");
+        }
+        let (x, y, w, h) = l.at(Hit::Lyrics).unwrap().bounds();
+        assert_eq!(l.hit(x + w / 2, y + h / 2), Some(Hit::Lyrics));
+        let (_, y, _, h) = l.at(Hit::Info).unwrap().bounds();
+        assert_eq!(l.hit(300, y + h / 2), Some(Hit::Info));
+        let mut c = Canvas::new();
+        c.track_text();
+        render(&mut c, &Theme::night(), &f, &np, v, &Tool::DEFAULT);
+        assert_eq!(c.oob_x(), 0);
+        assert!(c.text_collisions().is_empty(), "{:?}", c.text_collisions());
+        let light = |t: &Theme, v| {
+            let mut c = Canvas::new();
+            render(&mut c, t, &f, &np, v, &Tool::DEFAULT);
+            c.to_rgb_bytes().iter().map(|b| *b as u64).sum::<u64>()
+        };
+        let (small, big) = (light(&Theme::night(), v), light(&Theme::night(), day));
+        assert!(small * 3 < big && big < light(&Theme::day(), day));
+    }
 }
 
 /// The owner's rule (12-01): the cover and the controls share the room, so no band of the screen

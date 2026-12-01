@@ -397,6 +397,19 @@ pub fn contrast(a: Rgb888, b: Rgb888) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
+/// The palettes that ship inside Cinder, so a built-in theme that names one always finds it. A
+/// file of the same id in the folder takes its place.
+pub fn builtins() -> Vec<Palette> {
+    [
+        ("paper", include_str!("../palettes/paper.palette")),
+        ("slate", include_str!("../palettes/slate.palette")),
+        ("sony", include_str!("../palettes/sony.palette")),
+    ]
+    .iter()
+    .filter_map(|(id, body)| Palette::parse(id, body).ok())
+    .collect()
+}
+
 // ── The folder ──────────────────────────────────────────────────────────────────────────────
 
 /// `slate.palette` → `slate`. Hidden files are not palettes: macOS writes a `._slate.palette`
@@ -506,6 +519,7 @@ mod tests {
 
     #[test]
     fn every_shipped_palette_loads() {
+        assert_eq!(builtins().len(), 3);
         ok("slate", SLATE);
         assert!(
             ok("paper", PAPER).tokens.accent.is_some(),

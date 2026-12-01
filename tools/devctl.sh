@@ -121,7 +121,8 @@ latency)
          t1=\$(cut -d' ' -f1 /proc/uptime); echo \"press at \$t0, stream RUNNING at \$t1 (\$(grep -l RUNNING /proc/asound/card0/pcm*p/sub0/status 2>/dev/null | head -1))\"" ;;
 wake)
     # The idle timeout says only "panel off"; a touch lights it again and is not passed on.
-    last="$(adb shell 'grep -aE "input: touch (WAKE|SLEEP)|SetLCDBacklightBrightness|screen: " /contents/cinderhome.log | tail -1' | tr -d '\r')"
+    # Brightness(0) is logged after SLEEP and after "panel off", so it says nothing of its own.
+    last="$(adb shell 'grep -aE "input: touch (WAKE|SLEEP)|SetLCDBacklightBrightness|screen: " /contents/cinderhome.log | grep -v "Brightness(0)" | tail -1' | tr -d '\r')"
     case "$last" in *locked*) ;; *"panel off"*) "$0" tap 240 1; sleep 0.5; echo "screen: woken (touch)"; exit 0 ;; *SLEEP*) ;; *) echo "screen: already on"; exit 0 ;; esac
     from="$(adb shell 'wc -l < /contents/cinderhome.log' | tr -d '\r ')"
     "$0" key power >/dev/null

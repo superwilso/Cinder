@@ -16,6 +16,7 @@ fn pending(u: &Ui) -> (Vec<String>, usize) {
 const BIG: np5::Shown = np5::Shown {
     size: Size::Big,
     crop: true,
+    small: false,
 };
 
 /// The tests' taps are at Big's coordinates.
@@ -639,7 +640,7 @@ fn settings_change_the_player() {
     assert_eq!(u.tap(x, y), 20, "the shell sets the backlight");
     assert_eq!(crate::settings::cinder_get_brightness(), 5);
     let day = u.theme.bg;
-    let (x, y) = find(&u, Group::Look, SetHit::Opt(1, 1));
+    let (x, y) = find(&u, Group::Look, SetHit::Opt(3, 1));
     assert_eq!(u.tap(x, y), ACT_THEME);
     draw(&mut u, &s);
     assert_ne!(u.theme.bg, day, "Night");
@@ -938,4 +939,207 @@ fn the_shelf_pins_opens_and_carries_on() {
     u.tap(240, 790);
     u.locked = true;
     assert!(!u.open_shelf());
+}
+
+/// Look ▸ Theme: a tile puts the theme on trial at once; Go back, Keep and the clock end it;
+/// Power's menu takes it back to Cinder's. Look ▸ Colours puts a palette on any theme.
+#[test]
+fn a_theme_is_tried_then_kept_or_given_back() {
+    use cinder_ui::set5::SetHit;
+    use cinder_ui::theme5;
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    u.go(Screen::Settings(Group::Themes));
+    draw(&mut u, &s);
+    let cinder = u.theme;
+    let find = |u: &Ui, g, want| {
+        (44..760)
+            .flat_map(|y| (4..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| u.set_hit(g, x, y) == Some(want))
+            .unwrap_or_else(|| panic!("{want:?} is nowhere"))
+    };
+    let paper = s
+        .looks
+        .themes
+        .iter()
+        .position(|t| t.id == "paper-soft")
+        .unwrap();
+    let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert_eq!(
+        u.screen,
+        Screen::NowPlaying,
+        "the theme is shown where it matters"
+    );
+    assert_eq!(crate::prefs::theme_id(), "paper-soft");
+    assert_ne!(u.theme, cinder, "drawn at once in its own colours");
+    assert_eq!(cinder_ui::look::active().id, "paper-soft");
+    let bar = |u: &Ui, want| {
+        (0..480)
+            .find(|&x| {
+                theme5::trial_hit(&u.fonts, u.size, x, theme5::trial_top(Size::Big) + 40)
+                    == Some(want)
+            })
+            .unwrap()
+    };
+    // Go back: the one before, and nothing kept.
+    let x = bar(&u, theme5::TrialHit::Back);
+    u.tap(x, theme5::trial_top(Size::Big) + 40);
+    draw(&mut u, &s);
+    assert_eq!(
+        (crate::prefs::theme_id().as_str(), u.theme),
+        ("cinder", cinder)
+    );
+    // The clock: 15 s and it goes back by itself.
+    u.go(Screen::Settings(Group::Themes));
+    draw(&mut u, &s);
+    let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
+    u.tap(x, y);
+    u.trial = Some(Instant::now() - Duration::from_secs(16));
+    u.tick();
+    draw(&mut u, &s);
+    assert_eq!(crate::prefs::theme_id(), "cinder", "it went back by itself");
+    // Keep: it stays, and Power's menu offers the way out.
+    u.go(Screen::Settings(Group::Themes));
+    draw(&mut u, &s);
+    let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
+    u.tap(x, y);
+    let x = bar(&u, theme5::TrialHit::Keep);
+    u.tap(x, theme5::trial_top(Size::Big) + 40);
+    draw(&mut u, &s);
+    assert!(u.trial.is_none());
+    assert_eq!(
+        crate::settings::get("v5_theme").as_deref(),
+        Some("paper-soft")
+    );
+    assert_eq!(crate::settings::get("v5_theme_trial").as_deref(), Some(""));
+    assert!(crate::prefs::chosen(&s).tokens.accent.is_some());
+    let (rows, _) = crate::prefs::rows(Group::Look, &s, None);
+    assert!(
+        !rows.iter().any(|r| r.label == "Accent"),
+        "Paper brings its own accent"
+    );
+    let (rows, acts) = crate::prefs::rows(Group::Power2, &s, None);
+    assert_eq!(rows[0].sub, "Paper Soft is on");
+    assert_eq!(acts[0], crate::prefs::What::UseCinder);
+    // Colours: any palette on this theme, and back to its own.
+    u.go(Screen::Settings(Group::Colours));
+    draw(&mut u, &s);
+    let slate = s
+        .looks
+        .palettes
+        .iter()
+        .position(|p| p.id == "slate")
+        .unwrap();
+    let (x, y) = find(&u, Group::Colours, SetHit::Opt(0, slate + 2));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert_eq!(crate::prefs::chosen(&s).colours, "Slate");
+    assert_eq!(
+        u.theme.bg,
+        s.looks
+            .palette("slate")
+            .unwrap()
+            .tokens
+            .theme(false, Default::default())
+            .bg
+    );
+    let (x, y) = find(&u, Group::Colours, SetHit::Opt(0, 0));
+    u.tap(x, y);
+    // Use Cinder's theme.
+    u.sheet = Some(Sheet::Power);
+    draw(&mut u, &s);
+    let (rows, _) = crate::prefs::rows(Group::Power2, &s, None);
+    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    let y = (0..800)
+        .find(|&y| cinder_ui::sheet5::rows_hit(&rows, &l, 240, y) == Some(Some(SetHit::Row(0))))
+        .unwrap();
+    u.tap(240, y);
+    draw(&mut u, &s);
+    assert_eq!(crate::prefs::theme_id(), "cinder");
+    assert_eq!(u.theme, cinder);
+}
+
+/// Look ▸ Theme at night: tried in Night's colours whatever the hour, kept apart from the day's,
+/// in force only in Night; Same as day takes it off.
+#[test]
+fn night_has_a_theme_of_its_own() {
+    use cinder_ui::set5::SetHit;
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    draw(&mut u, &s);
+    let day = u.theme;
+    let tap = |u: &mut Ui, k| {
+        u.go(Screen::Settings(Group::ThemesNight));
+        draw(u, &s);
+        let want = Some(SetHit::Opt(0, k));
+        let (x, y) = (44..720)
+            .flat_map(|y| (4..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| u.set_hit(Group::ThemesNight, x, y) == want)
+            .unwrap();
+        u.tap(x, y);
+        draw(u, &s);
+    };
+    let at = |id| s.looks.themes.iter().position(|t| t.id == id).unwrap();
+    tap(&mut u, at("paper-soft") + 1);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    assert!(
+        u.theme.night,
+        "shown as Night will draw it, though it is day"
+    );
+    assert!(u.np().small);
+    u.end_trial(true);
+    draw(&mut u, &s);
+    assert_eq!(
+        (crate::prefs::theme_id().as_str(), u.theme),
+        ("cinder", day)
+    );
+    crate::settings::remember("night_now", "1");
+    draw(&mut u, &s);
+    assert_eq!(crate::prefs::theme_id(), "paper-soft", "with Night");
+    assert_eq!(cinder_ui::look::active().id, "paper-soft");
+    // The day's page still names and marks the day's theme.
+    assert_eq!(crate::prefs::day_theme_id(), "cinder");
+    let _ = crate::settings::set("np_night_cover", "1");
+    assert!(!u.np().small, "Big cover at night");
+    crate::settings::remember("night_now", "0");
+    draw(&mut u, &s);
+    assert_eq!(
+        (crate::prefs::theme_id().as_str(), u.theme),
+        ("cinder", day)
+    );
+    tap(&mut u, 0);
+    assert_eq!(crate::prefs::night_theme_id(), None);
+    assert!(u.trial.is_none(), "Same as day needs no trial");
+}
+
+/// A start that finds a theme still on trial starts in Cinder's.
+#[test]
+fn a_stop_mid_trial_starts_in_cinders_theme() {
+    let _turn = crate::settings::fresh();
+    let dir = std::env::temp_dir().join(format!("app5-trial-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cinder_settings.conf");
+    std::fs::write(&path, "volume=10\n").unwrap();
+    std::fs::write(
+        dir.join("cinder_v5.conf"),
+        "v5_theme=ledger\nv5_theme_trial=paper-soft\n",
+    )
+    .unwrap();
+    let c = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    unsafe { crate::settings::cinder_settings_load(c.as_ptr()) };
+    assert_eq!(crate::prefs::theme_id(), "cinder");
+    let own = std::fs::read_to_string(dir.join("cinder_v5.conf")).unwrap();
+    assert_eq!(own, "v5_theme=cinder\nv5_theme_trial=\nv5_theme_night=\n");
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "volume=10\n",
+        "v0.4's file untouched"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

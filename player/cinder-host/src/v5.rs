@@ -99,7 +99,11 @@ fn draw(want: impl Fn(&str) -> bool) {
                 // Look ▸ Cover the other way round.
                 let mut c = base();
                 let crop = size == np5::Size::Huge;
-                let v = np5::Shown { size, crop };
+                let v = np5::Shown {
+                    size,
+                    crop,
+                    small: false,
+                };
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 save_png(&c, &format!("v5/{id}-{name}-cover"));
             }
@@ -150,6 +154,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             settings(&id, &t, &f, &np, size, bar);
             lyrics(&id, &t, &f, &np, size, bar);
             overlays(&id, &t, &f, &np, size, &base());
+            themes(&id, &t, &f, &np, size, bar, &base());
             if size == np5::Size::Big {
                 use cinder_ui::kit::Row;
                 use cinder_ui::sheet5;
@@ -277,10 +282,36 @@ fn draw(want: impl Fn(&str) -> bool) {
                 &look::kit_preview(&t, &f),
                 &format!("v5/{id}{}", if night { "-night" } else { "" }),
             );
+            if night {
+                night_np(&id, &t, &f);
+            }
         }
     }
     if bad > 0 {
         std::process::exit(1);
+    }
+}
+
+/// Now Playing in Night: the small cover it starts with, and Big cover at night.
+fn night_np(id: &str, t: &Theme, f: &FontSet) {
+    let np = np5::sample();
+    for (size, tag, bar) in [
+        (np5::Size::Big, "big", false),
+        (np5::Size::Huge, "huge", true),
+    ] {
+        for (small, kind) in [(true, "small"), (false, "full")] {
+            let mut c = Canvas::new();
+            c.fill(t.bg);
+            cinder_ui::scale::set_big_bar(bar);
+            cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+            cinder_ui::scale::set_big_bar(false);
+            let v = np5::Shown {
+                small,
+                ..np5::shown(size, np5::Cover::BySize)
+            };
+            np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
+            save_png(&c, &format!("v5/{id}-night-np-{kind}-{tag}"));
+        }
     }
 }
 
@@ -523,10 +554,21 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let cols = cinder_ui::theme::Accent::ALL.map(|a| a.swatch(false));
     let look = [
         row("Brightness", "", Kind::Steps(5, 3)),
+        row("Theme", "Layout, type and shapes", nav("Cinder")),
         row(
-            "Theme",
+            "Colours",
+            "The theme’s own, or any palette",
+            nav("Theme’s own"),
+        ),
+        row(
+            "Day or night",
             "Auto turns Night on by the clock",
             words(&["Day", "Night", "Auto"], 0),
+        ),
+        row(
+            "Theme at night",
+            "Changes with Night, and back",
+            nav("Same"),
         ),
         row("Accent", "", Kind::Colours(cols.into(), 0)),
         row(
@@ -637,6 +679,140 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         set5::render(&mut c, t, f, &none, size, title, rows, &l, 0, &now);
         stat(&mut c, t, f, np, size);
         save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+    }
+}
+
+/// Look ▸ Theme and Look ▸ Colours (T1), a theme on trial over Now Playing, and why one did not
+/// load.
+#[allow(clippy::too_many_arguments)]
+fn themes(
+    id: &str,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    size: np5::Size,
+    bar: bool,
+    np_c: &Canvas,
+) {
+    use cinder_ui::set5::{self, Kind, Row};
+    use cinder_ui::theme5::{self, Mini, Swatch};
+    use cinder_ui::{look, palette};
+    let tag = if bar { "huge" } else { "big" };
+    let pals = palette::builtins();
+    let own = |d: &look::DataLook| match (&d.colours, d.palette.as_deref()) {
+        (Some(c), _) => *c,
+        (None, Some(p)) => pals
+            .iter()
+            .find(|x| x.id == p)
+            .map_or(cinder_ui::theme::CINDER, |x| x.tokens),
+        _ => cinder_ui::theme::CINDER,
+    };
+    let day = |k: cinder_ui::theme::Tokens| k.theme(false, cinder_ui::theme::Accent::Amber);
+    let mut minis: Vec<Mini> = look::builtins()
+        .iter()
+        .map(|d| Mini {
+            name: d.name.clone(),
+            look: day(own(d)),
+            play: d.play,
+            refused: false,
+        })
+        .collect();
+    minis.push(Mini {
+        name: "Neon Grid".into(),
+        look: *t,
+        play: Default::default(),
+        refused: true,
+    });
+    let mut tiles = vec![
+        Swatch {
+            name: "Theme’s own".into(),
+            look: day(cinder_ui::theme::CINDER),
+        },
+        Swatch {
+            name: "Cinder".into(),
+            look: day(cinder_ui::theme::CINDER),
+        },
+    ];
+    tiles.extend(pals.iter().map(|p| Swatch {
+        name: p.name.clone(),
+        look: day(p.tokens),
+    }));
+    let row = |label: &str, sub: &str, kind| Row {
+        label: label.into(),
+        sub: sub.into(),
+        kind,
+    };
+    let note = |s: &str| row(s, "", Kind::Note);
+    let pages: [(&str, &str, Vec<Row>); 2] = [
+        (
+            "themes",
+            "Theme",
+            vec![
+                row("", "", Kind::Themes(minis, 0)),
+                note("Copy theme folders to cinder_themes on the player: each holds a theme.conf."),
+            ],
+        ),
+        (
+            "colours",
+            "Colours",
+            vec![
+                row("", "", Kind::Swatches(tiles, 0)),
+                row(
+                    "Not loaded",
+                    "day.faint on day.bg: contrast 1.9, needs 3.0",
+                    Kind::Info("neon.palette".into()),
+                ),
+                note("Copy .palette files to cinder_palettes on the player."),
+            ],
+        ),
+    ];
+    let now = cinder_ui::lib5::Playing {
+        id: None,
+        title: np.title,
+        artist: np.artist,
+        art: "kind",
+        album: 0,
+        playing: true,
+    };
+    for (name, title, rows) in pages {
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        cinder_ui::scale::set_big_bar(bar);
+        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::scale::set_big_bar(false);
+        let l = set5::lay(f, t, size, &rows);
+        set5::render(
+            &mut c,
+            t,
+            f,
+            &Default::default(),
+            size,
+            title,
+            &rows,
+            &l,
+            0,
+            &now,
+        );
+        stat(&mut c, t, f, np, size);
+        save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+    }
+    let mut c = Canvas::new();
+    c.buf.copy_from_slice(&np_c.buf);
+    theme5::trial(&mut c, t, f, size, "Paper Soft", 12);
+    save_png(&c, &format!("v5/{id}-trial-{tag}"));
+    if size == np5::Size::Big {
+        let mut c = Canvas::new();
+        c.buf.copy_from_slice(&np_c.buf);
+        let rows: Vec<Row> = [
+            "line 3: `row` wants rule | card | plain | mono, got `cards`",
+            "colours: day.faint on day.bg: contrast 1.9, needs 3.0",
+            "cinder_themes/neon-grid/theme.conf",
+        ]
+        .map(note)
+        .into();
+        let l = set5::lay(f, t, size, &rows);
+        cinder_ui::sheet5::rows(&mut c, t, f, size, "Neon Grid did not load", &rows, &l);
+        save_png(&c, &format!("v5/{id}-refused"));
     }
 }
 

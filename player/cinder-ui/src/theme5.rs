@@ -1,0 +1,353 @@
+//! v0.5's theme pickers and the trial bar (`docs/PLAN_v0.5.md` T1), from the board `PlayIt`:
+//! Look ▸ Theme is a grid of small Now Playings, one a theme; Look ▸ Colours is a grid of
+//! palettes; a theme just tapped is on trial, with Keep and Go back along the bottom.
+//!
+//! The tiles are drawn by `set5` (its `Kind::Themes` and `Kind::Swatches`); each `*_hit` here reads
+//! the numbers its draw does.
+
+use crate::canvas::{Canvas, H, W};
+use crate::look::PlayV;
+use crate::now_playing::Hit;
+use crate::np5::{self, Size};
+use crate::text::{self, Family, FontSet, Weight};
+use crate::theme::Theme;
+use crate::widgets::{center, disc, fill_rect, fit, stroke_rect, sty};
+use embedded_graphics::pixelcolor::Rgb888;
+
+/// One theme's tile: its day colours ([`at_night`] in Night), and the parts the tile shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mini {
+    pub name: String,
+    pub look: Theme,
+    pub play: PlayV,
+    /// It did not load: a dashed outline, and a tap says why.
+    pub refused: bool,
+}
+
+/// One palette's tile: its name and its day colours (with the accent in force; [`at_night`] in Night).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Swatch {
+    pub name: String,
+    pub look: Theme,
+}
+
+/// The theme grid: three across, each a phone's shape over its name.
+pub const THEME_COLS: i32 = 3;
+pub const THEME_SIDE: i32 = 18;
+pub const GAP: i32 = 10;
+/// Under a tile: its name.
+pub const NAME_H: i32 = 34;
+
+pub fn mini_h(size: Size) -> i32 {
+    match size {
+        Size::Big => 172,
+        Size::Huge => 152,
+    }
+}
+
+/// A theme tile's whole height, name included.
+pub fn theme_tile_h(size: Size) -> i32 {
+    mini_h(size) + NAME_H
+}
+
+pub fn theme_tile_w() -> i32 {
+    (W as i32 - 2 * THEME_SIDE - GAP * (THEME_COLS - 1)) / THEME_COLS
+}
+
+/// The tallest a theme tile grows to fill its page: the phone's own shape across its width.
+pub fn theme_tile_max() -> i32 {
+    theme_tile_w() * 800 / 480 + NAME_H
+}
+
+/// The colours grid: two across.
+pub const SWATCH_COLS: i32 = 2;
+pub const SWATCH_H: i32 = 120;
+pub const SWATCH_MAX: i32 = 168;
+
+/// Now Playing at 1/5 scale, in `m`'s colours: cover, title, the rail, the controls and the toolbar
+/// where the screen has them. `sel` = the theme in use.
+#[allow(clippy::too_many_arguments)]
+pub fn mini(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    (x, y, w, tile_h): (i32, i32, i32, i32),
+    m: &Mini,
+    sel: bool,
+    name_px: f32,
+) {
+    let h = tile_h - NAME_H;
+    let p = &m.look;
+    let name = sty(
+        Family::Sans,
+        Weight::SemiBold,
+        name_px,
+        if sel { t.acc } else { t.ink },
+        0.0,
+    );
+    let label = fit(f, &m.name, &name, w as f32);
+    center(
+        c,
+        f,
+        (x + w / 2) as f32,
+        (y + h + 7) as f32 + name_px,
+        &label,
+        &name,
+    );
+    if m.refused {
+        fill_rect(c, x, y, w, h, t.panel);
+        dashed(c, x, y, w, h, t.faint);
+        let st = sty(Family::Sans, Weight::Bold, 40.0, t.faint, 0.0);
+        center(c, f, (x + w / 2) as f32, (y + h / 2 + 14) as f32, "×", &st);
+        return;
+    }
+    fill_rect(c, x, y, w, h, p.bg);
+    // The phone, centred: 480 × 800 at this scale.
+    let k = h as f32 / 800.0;
+    let ox = x + (w - (W as f32 * k) as i32) / 2;
+    let at = |bx: i32, by: i32, bw: i32, bh: i32| {
+        (
+            ox + (bx as f32 * k) as i32,
+            y + (by as f32 * k) as i32,
+            ((bw as f32 * k) as i32).max(1),
+            ((bh as f32 * k) as i32).max(1),
+        )
+    };
+    let v = np5::shown(size, np5::Cover::BySize);
+    let l = np5::layout(v, false, 4);
+    let cover_h = l.page_bot - l.page_top;
+    let cw = if v.crop { W as i32 } else { cover_h };
+    let (cx, cy, cw, ch) = at((W as i32 - cw) / 2, l.page_top, cw, cover_h);
+    fill_rect(c, cx, cy, cw, ch, p.scale_color(dimmed(p.acc, 45)));
+    fill_rect(
+        c,
+        cx + cw / 4,
+        cy + ch / 4,
+        cw / 2,
+        ch / 2,
+        p.scale_color(dimmed(p.acc, 75)),
+    );
+    let rect = |hit| match l.at(hit) {
+        Some(crate::now_playing::Shape::Rect { x, y, w, h }) => Some((x, y, w, h)),
+        _ => None,
+    };
+    if let Some((bx, by, _, _)) = rect(Hit::Info) {
+        let (tx, ty, tw, th) = at(bx + 24, by + 14, 260, 26);
+        fill_rect(c, tx, ty, tw, th, p.ink);
+        let (_, ay, aw, ah) = at(0, by + 54, 180, 16);
+        fill_rect(c, tx, ay, aw, ah, p.dim);
+    }
+    let r = l.rail;
+    let (rx, ry, rw, rh) = at(r.x0, r.y - 4, r.w, 10);
+    fill_rect(c, rx, ry, rw, rh, p.line);
+    fill_rect(c, rx, ry, rw * 2 / 5, rh, p.acc);
+    if let Some((bx, by, bw, bh)) = rect(Hit::PlayPause) {
+        let (mx, my) = (bx + bw / 2, by + bh / 2);
+        let d = 120.min(bh);
+        let (px, py, pw, ph) = at(mx - d / 2, my - d / 2, d, d);
+        match m.play {
+            PlayV::Disc => disc(c, px + pw / 2, py + ph / 2, pw as u32, p.acc),
+            PlayV::Ring => {
+                disc(c, px + pw / 2, py + ph / 2, pw as u32, p.acc);
+                disc(c, px + pw / 2, py + ph / 2, (pw - 4).max(1) as u32, p.bg);
+            }
+            PlayV::Square => fill_rect(c, px, py, pw, ph, p.acc),
+            PlayV::Text => fill_rect(c, px - pw / 4, py + ph / 3, pw * 3 / 2, ph / 3, p.acc),
+        }
+        for side in [-1, 1] {
+            let (sx, sy, sw, sh) = at(mx + side * 120 - 13, my - 12, 26, 24);
+            fill_rect(c, sx, sy, sw, sh, p.ink);
+        }
+    }
+    if let Some((_, by, _, _)) = rect(Hit::Toolbar(0)) {
+        let (_, ly, _, _) = at(0, by, 0, 0);
+        fill_rect(c, ox, ly, (W as f32 * k) as i32, 1, p.line);
+        for i in 0..4 {
+            let (bx, bly, bw, bh) = at(W as i32 / 4 * i + W as i32 / 8 - 22, by + 30, 44, 16);
+            fill_rect(c, bx, bly, bw, bh, p.dim);
+        }
+    }
+    let edge = if sel { t.acc } else { t.line };
+    stroke_rect(c, x, y, w, h, edge, if sel { 2 } else { 1 });
+}
+
+/// A tile's day colours while the page is in Night: about as dark as the page's own ink, so no
+/// tile lights the room. Night's own colours would not do: most themes look alike in them.
+pub fn at_night(p: Theme) -> Theme {
+    const PCT: u32 = 30;
+    Theme {
+        bg: dimmed(p.bg, PCT),
+        dim_pct: 100,
+        ..p.scaled(PCT)
+    }
+}
+
+fn dimmed(c: Rgb888, pct: u32) -> Rgb888 {
+    use embedded_graphics::pixelcolor::RgbColor;
+    let s = |v: u8| (v as u32 * pct / 100) as u8;
+    Rgb888::new(s(c.r()), s(c.g()), s(c.b()))
+}
+
+/// A palette as a tile: its background, its name in its ink, its accent.
+pub fn swatch(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    (x, y, w, h): (i32, i32, i32, i32),
+    s: &Swatch,
+    sel: bool,
+    name_px: f32,
+) {
+    let p = &s.look;
+    fill_rect(c, x, y, w, h, p.bg);
+    let st = sty(Family::Sans, Weight::SemiBold, name_px + 1.0, p.ink, 0.0);
+    let name = fit(f, &s.name, &st, (w - 32) as f32);
+    text::draw(c, f, (x + 16) as f32, (y + 22) as f32 + name_px, &name, &st);
+    let dim = sty(Family::Sans, Weight::Regular, name_px - 2.0, p.dim, 0.0);
+    text::draw(c, f, (x + 16) as f32, (y + 50) as f32 + name_px, "Aa", &dim);
+    fill_rect(c, x + 16, y + h - 26, w / 2, 8, p.acc);
+    fill_rect(c, x + 16 + w / 2 + 6, y + h - 26, w / 6, 8, p.line);
+    if sel {
+        stroke_rect(c, x, y, w, h, t.acc, 3);
+    } else {
+        stroke_rect(c, x, y, w, h, t.line, 1);
+    }
+}
+
+fn dashed(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, col: Rgb888) {
+    for d in (0..w).step_by(12) {
+        let n = 6.min(w - d);
+        fill_rect(c, x + d, y, n, 2, col);
+        fill_rect(c, x + d, y + h - 2, n, 2, col);
+    }
+    for d in (0..h).step_by(12) {
+        let n = 6.min(h - d);
+        fill_rect(c, x, y + d, 2, n, col);
+        fill_rect(c, x + w - 2, y + d, 2, n, col);
+    }
+}
+
+// ── The trial ──────────────────────────────────────────────────────────────────────────────
+
+/// The trial bar's top: Now Playing's toolbar, which it covers and nothing more.
+pub fn trial_top(size: Size) -> i32 {
+    np5::bar_top(size)
+}
+const BUTTON_H: i32 = 64;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TrialHit {
+    Keep,
+    Back,
+    /// The bar itself: nothing.
+    Bar,
+}
+
+fn trial_px(size: Size) -> (f32, f32, f32) {
+    match size {
+        Size::Big => (22.0, 18.0, 20.0),
+        Size::Huge => (25.0, 20.0, 23.0),
+    }
+}
+
+/// Go back's and Keep's boxes: (x, w) each.
+fn trial_buttons(f: &FontSet, size: Size) -> ((i32, i32), (i32, i32)) {
+    let st = sty(
+        Family::Sans,
+        Weight::Bold,
+        trial_px(size).2,
+        Rgb888::new(0, 0, 0),
+        0.0,
+    );
+    let back = crate::i18n::text("Go back");
+    let keep = crate::i18n::text("Keep");
+    let wb = text::measure(f, back, &st).ceil() as i32 + 32;
+    let wk = text::measure(f, keep, &st).ceil() as i32 + 44;
+    let kx = W as i32 - 16 - wk;
+    ((kx - 8 - wb, wb), (kx, wk))
+}
+
+/// The bar: the theme on trial, the seconds before it goes back, and the two choices.
+pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, left: u32) {
+    let (tp, sp, bp) = trial_px(size);
+    let top = trial_top(size);
+    fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
+    fill_rect(c, 0, top, W as i32, 2, t.acc);
+    let ((bx, bw), (kx, kw)) = trial_buttons(f, size);
+    let room = (bx - 24 - 8) as f32;
+    let st = sty(Family::Sans, Weight::Bold, tp, t.ink, 0.0);
+    let mid = (top + H as i32) / 2;
+    text::draw(c, f, 24.0, (mid - 4) as f32, &fit(f, name, &st, room), &st);
+    let st = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
+    let words = crate::ui_format!("Goes back in {n} s", n = left);
+    text::draw(
+        c,
+        f,
+        24.0,
+        mid as f32 + sp + 2.0,
+        &fit(f, &words, &st, room),
+        &st,
+    );
+    let by = mid - BUTTON_H / 2;
+    stroke_rect(c, bx, by, bw, BUTTON_H, t.ctrl(), 1);
+    let st = sty(Family::Sans, Weight::SemiBold, bp, t.ink, 0.0);
+    let base = (by + BUTTON_H / 2) as f32 + bp * 0.35;
+    center(
+        c,
+        f,
+        (bx + bw / 2) as f32,
+        base,
+        crate::i18n::text("Go back"),
+        &st,
+    );
+    fill_rect(c, kx, by, kw, BUTTON_H, t.acc);
+    let st = sty(Family::Sans, Weight::Bold, bp, t.acc_ink, 0.0);
+    center(
+        c,
+        f,
+        (kx + kw / 2) as f32,
+        base,
+        crate::i18n::text("Keep"),
+        &st,
+    );
+}
+
+/// A tap at (x, y), when the bar is up: None = not on the bar.
+pub fn trial_hit(f: &FontSet, size: Size, x: i32, y: i32) -> Option<TrialHit> {
+    if y < trial_top(size) {
+        return None;
+    }
+    let ((bx, bw), (kx, kw)) = trial_buttons(f, size);
+    // The buttons answer the bar's whole height, half the gap each.
+    Some(if (kx - 4..W as i32).contains(&x) && kw > 0 {
+        TrialHit::Keep
+    } else if (bx - 8..kx - 4).contains(&x) && bw > 0 {
+        TrialHit::Back
+    } else {
+        TrialHit::Bar
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_trial_bar_answers_where_it_is_drawn() {
+        let _scale = crate::text::scale_guard();
+        let f = FontSet::load();
+        for size in [Size::Big, Size::Huge] {
+            let ((bx, bw), (kx, kw)) = trial_buttons(&f, size);
+            assert!(
+                bw >= 56 && kw >= 56 && bx > 200,
+                "{size:?}: {bx} {bw} {kx} {kw}"
+            );
+            let y = trial_top(size) + 40;
+            assert_eq!(trial_hit(&f, size, kx + kw / 2, y), Some(TrialHit::Keep));
+            assert_eq!(trial_hit(&f, size, bx + bw / 2, y), Some(TrialHit::Back));
+            assert_eq!(trial_hit(&f, size, 60, y), Some(TrialHit::Bar));
+            assert_eq!(trial_hit(&f, size, kx, trial_top(size) - 1), None);
+        }
+    }
+}

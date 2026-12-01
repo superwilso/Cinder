@@ -196,3 +196,46 @@ fn every_shipped_theme_loads() {
     }
     assert!(n >= 4);
 }
+
+#[test]
+fn the_folder_loads_what_is_good_and_names_what_is_not() {
+    let good = "format = 2\nname = Mine\nrow = card\n";
+    let mut dirs: Vec<(String, Result<String, String>)> = vec![
+        ("mine".into(), Ok(good.into())),
+        ("ledger".into(), Ok(good.into())),
+        ("Caps".into(), Ok(good.into())),
+        (
+            "broken".into(),
+            Ok("format = 2\nname = Broken\nrow = cards\n".into()),
+        ),
+        ("gone".into(), Err("permission denied".into())),
+    ];
+    for i in 0..MAX_THEMES {
+        dirs.push((format!("t{i:02}"), Ok(good.into())));
+    }
+    let (ok, bad) = load_folder(dirs);
+    assert_eq!(ok.len(), MAX_THEMES, "the 33rd is refused");
+    assert!(ok.iter().any(|d| d.id == "mine" && d.name == "Mine"));
+    let why = |id: &str| {
+        bad.iter()
+            .find(|r| r.id == id)
+            .map(|r| r.problems.join("; "))
+    };
+    assert!(why("ledger").unwrap().contains("built-in"));
+    assert!(why("Caps")
+        .unwrap()
+        .contains("cannot be a theme folder name"));
+    assert!(why("gone").unwrap().contains("could not be read"));
+    assert_eq!(
+        bad.iter().find(|r| r.id == "broken").unwrap().name,
+        "Broken"
+    );
+    assert!(why("t31").unwrap().contains("only the first 32"));
+    let v = verdicts(&ok, &bad);
+    assert!(
+        v.contains("mine\tok\n") && v.contains("broken\tline 3: `row` wants"),
+        "{v}"
+    );
+    assert_eq!(builtins().len(), 4);
+    assert_eq!(builtins()[0], DataLook::default());
+}

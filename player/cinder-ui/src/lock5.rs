@@ -40,7 +40,7 @@ pub fn render(
         // Nothing playing: the time alone.
     } else {
         match s.cover {
-            Some((id, img)) => crate::art::scaled_cached(c, t, x, y, id, img, EDGE, 1.0),
+            Some((id, img)) => crate::art::scaled_cached(c, t, x, y, id, img, EDGE, t.art_op()),
             None => lib5::cover(c, t, thumbs, s.album, s.art, x, y, EDGE),
         }
         let st = sty(Family::Sans, Weight::Bold, g.title_px + 2.0, t.ink, 0.0);

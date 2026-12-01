@@ -22,6 +22,10 @@ pub enum Group {
     /// The pull-down panel, and the menu a long Power press opens.
     Quick,
     Power2,
+    /// Look ▸ Theme and Look ▸ Colours.
+    Themes,
+    ThemesNight,
+    Colours,
 }
 
 /// What a row does.
@@ -52,6 +56,13 @@ pub enum What {
     Do(i32, bool),
     Version,
     Songs,
+    /// Tile `k` of the themes (then the refused ones), of the colours.
+    ThemeTile,
+    /// Theme at night: the first tile is the day's theme.
+    NightTile,
+    ColourTile,
+    /// Power's menu: back to Cinder's theme.
+    UseCinder,
 }
 
 use What::*;
@@ -105,7 +116,18 @@ fn lines(g: Group) -> &'static [Line] {
         ],
         Group::Look => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
-            ("Theme", "Auto turns Night on by the clock", Theme),
+            ("Theme", "Layout, type and shapes", Open(Group::Themes)),
+            (
+                "Colours",
+                "The theme’s own, or any palette",
+                Open(Group::Colours),
+            ),
+            ("Day or night", "Auto turns Night on by the clock", Theme),
+            (
+                "Theme at night",
+                "Changes with Night, and back",
+                Open(Group::ThemesNight),
+            ),
             ("Accent", "", Accent),
             (
                 "Cover",
@@ -116,6 +138,11 @@ fn lines(g: Group) -> &'static [Line] {
                     0,
                     0,
                 ),
+            ),
+            (
+                "Big cover at night",
+                "Off: small, with the song beside it",
+                Flag("np_night_cover", false, 0),
             ),
             (
                 "Volume readout",
@@ -276,10 +303,12 @@ fn lines(g: Group) -> &'static [Line] {
             ("Bluetooth", "", Flag("bt_on", true, ACT_BT_TOGGLE)),
         ],
         Group::Power2 => &[
+            ("Use Cinder’s theme", "", UseCinder),
             ("Power off", "", Do(ACT_POWER_OFF, false)),
             ("Restart", "", Do(ACT_RESTART, false)),
         ],
         Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
+        Group::Themes | Group::ThemesNight | Group::Colours => &[],
     }
 }
 
@@ -295,7 +324,156 @@ pub fn title(g: Group) -> &'static str {
         Group::About => "About",
         Group::Quick => "Quick panel",
         Group::Power2 => "Power",
+        Group::Themes => "Theme",
+        Group::ThemesNight => "Theme at night",
+        Group::Colours => "Colours",
     })
+}
+
+/// The theme in force: the one on trial, else Night's in Night, else the day's.
+pub fn theme_id() -> String {
+    settings::get("v5_theme_trial")
+        .filter(|t| !t.is_empty())
+        .or_else(|| night_theme_id().filter(|_| settings::night()))
+        .unwrap_or_else(day_theme_id)
+}
+
+/// The theme kept, else Cinder's.
+pub fn day_theme_id() -> String {
+    settings::get("v5_theme")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| cinder_ui::palette::BUILTIN_ID.to_string())
+}
+
+/// Night's own theme. None: the day's.
+pub fn night_theme_id() -> Option<String> {
+    settings::get("v5_theme_night").filter(|t| !t.is_empty())
+}
+
+/// The colours chosen: `own`, or a palette's id. Unset, the palette v0.4 used (its "cinder" is
+/// its default, so it means the theme's own).
+pub fn colours_id() -> String {
+    let v5 = settings::get("v5_colours").filter(|c| !c.is_empty());
+    let v4 = || settings::get("palette").filter(|p| !p.is_empty() && p != "cinder");
+    v5.or_else(v4).unwrap_or_else(|| "own".into())
+}
+
+pub fn chosen(s: &Snapshot) -> crate::looks::Chosen {
+    crate::looks::resolve(&s.looks, &theme_id(), &colours_id())
+}
+
+/// A theme's name, Cinder's where it is not there (that is what it draws as).
+fn theme_name(s: &Snapshot, id: &str) -> String {
+    s.looks.theme(id).cloned().unwrap_or_default().name
+}
+
+/// Look ▸ Theme, Theme at night and Colours: the tiles, what did not load, and where more come from.
+fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
+    use cinder_ui::theme5::{Mini, Swatch};
+    let l = &s.looks;
+    // The night page's tiles are in night's colours, every other in the day's.
+    let nights = g == Group::ThemesNight;
+    let day = |tokens: cinder_ui::theme::Tokens| {
+        let t = tokens.theme(nights, accent());
+        if settings::night() && !nights {
+            cinder_ui::theme5::at_night(t)
+        } else {
+            t
+        }
+    };
+    let row = |label: &str, sub: String, kind| Row {
+        label: text(label).to_string(),
+        sub,
+        kind,
+    };
+    let mut out = Vec::new();
+    let mut acts = Vec::new();
+    if g != Group::Colours {
+        let mini = |t: &cinder_ui::look::DataLook| Mini {
+            name: t.name.clone(),
+            look: day(crate::looks::own_tokens(l, t).0),
+            play: t.play,
+            refused: false,
+        };
+        let mut minis: Vec<Mini> = l.themes.iter().map(mini).collect();
+        let at = |id: &str| l.themes.iter().position(|t| t.id == id);
+        let today = at(&day_theme_id()).unwrap_or(0);
+        let sel = if nights {
+            let mut same = minis[today].clone();
+            same.name = text("Same as day").to_string();
+            minis.insert(0, same);
+            night_theme_id().map_or(0, |id| at(&id).map_or(0, |i| i + 1))
+        } else {
+            today
+        };
+        minis.extend(l.refused.iter().map(|r| Mini {
+            name: r.name.clone(),
+            look: day(cinder_ui::theme::CINDER),
+            play: Default::default(),
+            refused: true,
+        }));
+        out.push(row("", String::new(), Kind::Themes(minis, sel)));
+        acts.push(if nights { NightTile } else { ThemeTile });
+        out.push(row(
+            "Copy theme folders to cinder_themes on the player: each holds a theme.conf.",
+            String::new(),
+            Kind::Note,
+        ));
+        acts.push(Sec);
+    } else {
+        let now = colours_id();
+        let current = l.theme(&theme_id()).cloned().unwrap_or_default();
+        let mut tiles = vec![
+            Swatch {
+                name: text("Theme’s own").to_string(),
+                look: day(crate::looks::own_tokens(l, &current).0),
+            },
+            Swatch {
+                name: cinder_ui::palette::BUILTIN_NAME.to_string(),
+                look: day(cinder_ui::theme::CINDER),
+            },
+        ];
+        tiles.extend(l.palettes.iter().map(|p| Swatch {
+            name: p.name.clone(),
+            look: day(p.tokens),
+        }));
+        let sel = match now.as_str() {
+            "own" => 0,
+            "cinder" => 1,
+            id => l
+                .palettes
+                .iter()
+                .position(|p| p.id == id)
+                .map_or(0, |i| i + 2),
+        };
+        out.push(row("", String::new(), Kind::Swatches(tiles, sel)));
+        acts.push(ColourTile);
+        for s in &l.skipped {
+            let (file, why) = s.split_once(": ").unwrap_or((s, ""));
+            out.push(row(
+                "Not loaded",
+                why.to_string(),
+                Kind::Info(file.to_string()),
+            ));
+            acts.push(Sec);
+        }
+        out.push(row(
+            "Copy .palette files to cinder_palettes on the player.",
+            String::new(),
+            Kind::Note,
+        ));
+        acts.push(Sec);
+    }
+    (out, acts)
+}
+
+/// The palette id behind colour tile `k`.
+pub fn colour_of(s: &Snapshot, k: usize) -> Option<String> {
+    match k {
+        0 => Some("own".into()),
+        1 => Some("cinder".into()),
+        k => Some(s.looks.palettes.get(k - 2)?.id.clone()),
+    }
 }
 
 /// The toolbar as chosen: 2 to 5 buttons, the default where nothing (or junk) is kept.
@@ -368,12 +546,22 @@ fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
 
 /// The rows of a page, and what each does. `asking` is the row that was tapped once.
 pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
+    if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
+        return looks_rows(g, s);
+    }
+    let chosen = chosen(s);
     let mut out = Vec::new();
     let mut acts = Vec::new();
     for (label, sub, what) in lines(g) {
         let words = |o: &[(&str, &str)]| o.iter().map(|o| text(o.1).to_string()).collect();
         let kind = match *what {
             Sec => Kind::Sec,
+            Open(Group::Themes) => Kind::Nav(theme_name(s, &day_theme_id())),
+            Open(Group::ThemesNight) => Kind::Nav(match night_theme_id() {
+                Some(id) => theme_name(s, &id),
+                None => text("Same").to_string(),
+            }),
+            Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
             Open(_) => Kind::Nav(String::new()),
             Size => Kind::Nav(
                 text(match size() {
@@ -398,9 +586,14 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 let s = crate::sleep::Sleep::get();
                 Kind::Pick(words.map(|w| text(w).to_string()).into(), s.index())
             }
+            // The colours bring an accent of their own: there is nothing to pick.
+            What::Accent if chosen.tokens.accent.is_some() => continue,
+            UseCinder if chosen.look.id == cinder_ui::palette::BUILTIN_ID => continue,
+            UseCinder => Kind::Act(false),
+            ThemeTile | NightTile | ColourTile => continue,
             What::Accent => Kind::Colours(
                 cinder_ui::theme::Accent::ALL
-                    .map(|a| a.swatch(false))
+                    .map(|a| a.swatch(settings::night()))
                     .into(),
                 accent().index(),
             ),
@@ -422,6 +615,15 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         let mut sub = text(sub).to_string();
         if kind == Kind::Act(true) {
             sub = text("Tap again to do it").to_string();
+        }
+        match (what, &chosen.missing) {
+            (UseCinder, _) => {
+                sub = cinder_ui::ui_format!("{name} is on", name = chosen.look.name);
+            }
+            (Open(Group::Colours), Some(id)) => {
+                sub = cinder_ui::ui_format!("{id} is not on the player: Cinder’s colours", id = id);
+            }
+            _ => {}
         }
         out.push(Row {
             label: text(label).to_string(),
@@ -510,7 +712,13 @@ pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
             (save_tools(&now).into_iter().collect(), 0)
         }
         Do(act, _) => (vec![], act),
-        Sec | Open(_) | Size | Version | Songs => (vec![], 0),
+        UseCinder => {
+            let mut saves = save("v5_theme", "cinder");
+            saves.extend(save("v5_theme_night", ""));
+            saves.extend(save("v5_theme_trial", ""));
+            (saves, 0)
+        }
+        Sec | Open(_) | Size | Version | Songs | ThemeTile | NightTile | ColourTile => (vec![], 0),
     }
 }
 
@@ -518,7 +726,10 @@ pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
 mod tests {
     use super::*;
 
-    const ALL: [Group; 10] = [
+    const ALL: [Group; 13] = [
+        Group::Themes,
+        Group::ThemesNight,
+        Group::Colours,
         Group::Quick,
         Group::Power2,
         Group::All,

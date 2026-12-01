@@ -23,7 +23,7 @@ b06d071d813376cc v5/cinder-search-big
 61b6c922302fc8ad v5/cinder-eq-big
 3dc065e90e842a75 v5/cinder-bluetooth-big
 7e388d000804164d v5/cinder-bt-quality-big
-74eee336b5a621fa v5/cinder-look-big
+96a130d4ece3041e v5/cinder-look-big
 95de92b95eb24767 v5/cinder-power-big
 624a3fd8478f4b0b v5/cinder-lyrics-big
 7f54aa3be363245b v5/cinder-quick-big
@@ -33,6 +33,10 @@ b06d071d813376cc v5/cinder-search-big
 36cb4416908d7ba7 v5/cinder-shelf-new-big
 54bb08f91ede8aa6 v5/cinder-lock-big
 59f0eb6c946dd522 v5/cinder-volume-big
+eafbc43f71382427 v5/cinder-themes-big
+fcfb9eadbae234e4 v5/cinder-colours-big
+78a0dd0d09c2d79b v5/cinder-trial-big
+82bdb99b1a083121 v5/cinder-refused
 75c0a491d1692f38 v5/cinder-np-actions
 e27f58f65570a3b6 v5/cinder-np-places
 46cbb88f265b6fd1 v5/cinder-lib-sort
@@ -59,7 +63,7 @@ b5f36087ef273f15 v5/cinder-up-edit-huge
 183b23c29d502b57 v5/cinder-eq-huge
 9fdd8c018c939c26 v5/cinder-bluetooth-huge
 cda1d1bc4babf3a5 v5/cinder-bt-quality-huge
-a7d662d90c3e34f6 v5/cinder-look-huge
+bcb5346050f70ebb v5/cinder-look-huge
 7ec4e5508ff8467f v5/cinder-power-huge
 d93cf9500bc190aa v5/cinder-lyrics-huge
 6aa49042c670b762 v5/cinder-quick-huge
@@ -69,5 +73,12 @@ d65d840c62e4da7d v5/cinder-shelf-edit-huge
 270b2d63ff367946 v5/cinder-shelf-new-huge
 5081858c927a2935 v5/cinder-lock-huge
 aeb1437758177455 v5/cinder-volume-huge
+915bdb9df67d60d0 v5/cinder-themes-huge
+fdbc618b62c16679 v5/cinder-colours-huge
+2e55349069523269 v5/cinder-trial-huge
 d4052fc63bad41d7 v5/cinder
 b798256a2c653cc6 v5/cinder-night
+b6d502cee77ab975 v5/cinder-night-np-small-big
+15e9406f6f45df1c v5/cinder-night-np-full-big
+13b9e3a25fe55d3a v5/cinder-night-np-small-huge
+f8d46a0aaf7b4bf5 v5/cinder-night-np-full-huge

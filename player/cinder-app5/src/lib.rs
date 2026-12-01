@@ -13,6 +13,7 @@ mod backend;
 mod bt;
 mod covers;
 mod lists;
+mod looks;
 mod pages;
 mod prefs;
 mod queue;
@@ -211,6 +212,10 @@ pub extern "C" fn cinder_set_battery(pct: libc::c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     backend().send(Cmd::LibLoading);
+    // A reopen follows USB storage, where themes and palettes may have been copied.
+    if let Some(dir) = settings::dir() {
+        backend().send(Cmd::Looks(dir));
+    }
     let rc = match cinder_db::Db::open(&cstr(path)) {
         Err(e) => {
             eprintln!("cinder-app5: library store won't open: {e}");

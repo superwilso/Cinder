@@ -288,7 +288,7 @@ pub fn render<'a>(
     let hero = hero(p.size);
     if p.scroll < hero {
         match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
-            Some(img) => crate::art::draw_image(c, t, SIDE, sy(0), img, 1.0),
+            Some(img) => crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op()),
             None => lib5::cover(c, t, thumbs, p.album, p.art, SIDE, sy(0), hero),
         }
     }

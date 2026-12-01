@@ -37,11 +37,13 @@ pub enum Cover {
     Whole,
 }
 
-/// How Now Playing is laid out: its size, and whether its cover is cropped.
+/// How Now Playing is laid out: its size, whether its cover is cropped, and Night's own layout (a
+/// small cover with the song beside it, and nothing bright above the controls).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Shown {
     pub size: Size,
     pub crop: bool,
+    pub small: bool,
 }
 
 pub fn shown(size: Size, cover: Cover) -> Shown {
@@ -50,7 +52,11 @@ pub fn shown(size: Size, cover: Cover) -> Shown {
         Cover::Crop => true,
         Cover::Whole => false,
     };
-    Shown { size, crop }
+    Shown {
+        size,
+        crop,
+        small: false,
+    }
 }
 
 /// One size's numbers, straight off its board.
@@ -75,6 +81,8 @@ struct Geo {
     buttons: [(i32, f32); 5],
     bar_top: i32,
     bar_icon: f32,
+    /// Night's small cover.
+    small: i32,
 }
 
 // The prototype's numbers (12-01): the controls take their share of the room, the cover the rest.
@@ -97,6 +105,7 @@ const BIG: Geo = Geo {
     buttons: [(72, 38.0), (96, 56.0), (100, 54.0), (96, 56.0), (72, 38.0)],
     bar_top: 716,
     bar_icon: 28.0,
+    small: 136,
 };
 
 const HUGE: Geo = Geo {
@@ -118,6 +127,7 @@ const HUGE: Geo = Geo {
     buttons: [(70, 46.0), (98, 66.0), (124, 68.0), (98, 66.0), (70, 46.0)],
     bar_top: 696,
     bar_icon: 34.0,
+    small: 160,
 };
 
 fn geo(s: Size) -> &'static Geo {
@@ -231,6 +241,11 @@ fn button_cx(g: &Geo) -> [i32; 5] {
     out
 }
 
+/// Where the toolbar starts: what sits over it (a theme's trial bar) covers nothing else.
+pub fn bar_top(size: Size) -> i32 {
+    geo(size).bar_top
+}
+
 /// The cover's width in px: what the app bakes or scales a cover to (square).
 pub fn cover_edge(v: Shown) -> i32 {
     cover_rect(v).2
@@ -238,9 +253,23 @@ pub fn cover_edge(v: Shown) -> i32 {
 
 /// Where the cover is drawn: x, y, w, h.
 fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let (y, h) = geo(v.size).cover;
+    let g = geo(v.size);
+    let (y, h) = g.cover;
+    if v.small {
+        return (SIDE, y + 20, g.small, g.small);
+    }
     let w = if v.crop { W as i32 } else { h };
     ((W as i32 - w) / 2, y, w, h)
+}
+
+/// The lyrics button: on the cover's corner, or level with the heart where the cover is small.
+fn lyrics_rect(v: Shown) -> (i32, i32, i32, i32) {
+    let g = geo(v.size);
+    if v.small {
+        return (SIDE, g.title_top + (g.heart - 44) / 2, 96, 44);
+    }
+    let (cx, cy, _, _) = cover_rect(v);
+    (cx + 12, cy + 12, 96, 44)
 }
 
 fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
@@ -255,7 +284,7 @@ fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
     let g = geo(v.size);
-    let (cx, cy, _, ch) = cover_rect(v);
+    let (cy, ch) = g.cover;
     let rail = Rail {
         x0: SIDE,
         y: (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
@@ -266,15 +295,8 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
     };
     let mut l = Layout::new(rail, cy, cy + ch);
     if lyrics {
-        l.push(
-            Shape::Rect {
-                x: cx + 12,
-                y: cy + 12,
-                w: 96,
-                h: 44,
-            },
-            Hit::Lyrics,
-        );
+        let (x, y, w, h) = lyrics_rect(v);
+        l.push(Shape::Rect { x, y, w, h }, Hit::Lyrics);
     }
     let (hx, hy, hw, hh) = heart_rect(g);
     l.push(
@@ -286,16 +308,15 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
         },
         Hit::Like,
     );
-    // The title block, from the cover's foot to the rail: this song's actions.
-    l.push(
-        Shape::Rect {
-            x: 0,
-            y: cy + ch + 4,
-            w: hx,
-            h: g.rail_band.0 - (cy + ch + 4),
-        },
-        Hit::Info,
-    );
+    // The title block, from the cover's foot to the rail (beside the small cover, the whole
+    // header): this song's actions.
+    let (x, y, w, h) = if v.small {
+        (0, cy + 8, W as i32, g.small + 24)
+    } else {
+        let y = cy + ch + 4;
+        (0, y, hx, g.rail_band.0 - y)
+    };
+    l.push(Shape::Rect { x, y, w, h }, Hit::Info);
     // The transport row as one band: each control owns the width to the midpoints with its
     // neighbours, from under the rail's times to the toolbar (v0.4's Big view rule).
     const ROW: [Hit; 5] = [
@@ -346,42 +367,55 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
             c,
             f,
             240.0,
-            (cy + ch / 2) as f32,
+            (g.cover.0 + g.cover.1 / 2) as f32,
             crate::i18n::text("Nothing playing"),
             &sty(Family::Sans, Weight::Regular, g.artist_px + 4.0, t.dim, 0.0),
         );
     } else {
+        // At a third in Night, or with the palette (not further) where the full cover was asked for.
+        let op = match (t.night, v.small) {
+            (true, false) => Theme::NIGHT_DIM_PCT as f32 / 100.0,
+            _ => t.art_op(),
+        };
         match np.art_full {
             Some(img) if img.w == cw as usize => {
                 let skip = img.h.saturating_sub(ch as usize) / 2;
-                crate::art::draw_image_rows(c, t, cx, cy, img, 1.0, skip..skip + ch as usize)
+                crate::art::draw_image_rows(c, t, cx, cy, img, op, skip..skip + ch as usize)
             }
-            _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, 1.0),
+            _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, op),
         }
     }
     if np.lyrics {
         let st = sty(Family::Mono, Weight::Regular, 13.0, t.ink, 0.14);
-        fill_rect(c, cx + 12, cy + 12, 96, 44, t.panel);
-        stroke_rect(c, cx + 12, cy + 12, 96, 44, t.ctrl(), 1);
+        let (x, y, w, h) = lyrics_rect(v);
+        fill_rect(c, x, y, w, h, t.panel);
+        stroke_rect(c, x, y, w, h, t.ctrl(), 1);
         crate::widgets::center(
             c,
             f,
-            (cx + 60) as f32,
-            (cy + 39) as f32,
+            (x + w / 2) as f32,
+            (y + 27) as f32,
             crate::i18n::text("LYRICS"),
             &st,
         );
     }
 
-    // Title and artist, left of the heart. The title scrolls rather than losing its end.
+    // Title and artist, left of the heart (beside the small cover, as wide as the screen leaves).
+    // The title scrolls rather than losing its end.
     let (hx, hy, hw, hh) = heart_rect(g);
-    let col_w = (hx - SIDE - 8) as f32;
+    let (tx, title_top, col_w) = if v.small {
+        let x = cx + cw + 18;
+        let block = g.title_lh + g.artist_px as i32 + 10;
+        (x, cy + (ch - block) / 2, (W as i32 - SIDE - x) as f32)
+    } else {
+        (SIDE, g.title_top, (hx - SIDE - 8) as f32)
+    };
     let tst = sty(Family::Sans, Weight::ExtraBold, g.title_px, t.ink, 0.0);
-    let base = g.title_top + g.title_lh - (g.title_lh - g.title_px as i32) / 2 - 4;
-    crate::widgets::marquee(c, f, SIDE as f32, base as f32, np.title, &tst, col_w);
+    let base = title_top + g.title_lh - (g.title_lh - g.title_px as i32) / 2 - 4;
+    crate::widgets::marquee(c, f, tx as f32, base as f32, np.title, &tst, col_w);
     let ast = sty(Family::Sans, Weight::Regular, g.artist_px, t.dim, 0.0);
-    let abase = g.title_top + g.title_lh + g.artist_px as i32 + 2;
-    crate::widgets::marquee(c, f, SIDE as f32, abase as f32, np.artist, &ast, col_w);
+    let abase = title_top + g.title_lh + g.artist_px as i32 + 2;
+    crate::widgets::marquee(c, f, tx as f32, abase as f32, np.artist, &ast, col_w);
     icons::heart(
         c,
         (hx + hw / 2) as f32,

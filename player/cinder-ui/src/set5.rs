@@ -37,6 +37,12 @@ pub enum Kind {
     Act(bool),
     /// Only says something.
     Info(String),
+    /// A paragraph in the dim colour, under the rows: how to get more.
+    Note,
+    /// The themes as small Now Playings; the one in use.
+    Themes(Vec<crate::theme5::Mini>, usize),
+    /// The palettes as tiles; the one in use.
+    Swatches(Vec<crate::theme5::Swatch>, usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +104,9 @@ struct Laid1 {
     label: Vec<String>,
     sub: Vec<String>,
     opts: Vec<(i32, i32, i32)>,
+    /// Each option's height, and the most it grows to fill the page (tiles).
+    opt_h: i32,
+    grow_to: i32,
     /// A band of an equalizer: its column (x, w).
     col: Option<(i32, i32)>,
 }
@@ -200,6 +209,8 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                     label: vec![band_word(&rows[i + k as usize].label)],
                     sub: vec![],
                     opts: vec![],
+                    opt_h: CHIP_H,
+                    grow_to: 0,
                     col: Some((BAND_X + k * w, w)),
                 });
             }
@@ -215,9 +226,53 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 label: vec![r.label.clone()],
                 sub: vec![],
                 opts: vec![],
+                opt_h: CHIP_H,
+                grow_to: 0,
                 col: None,
             });
             y += 52;
+            continue;
+        }
+        if let Some((cols, side, th, n)) = grid(size, &r.kind) {
+            let w = (W as i32 - 2 * side - crate::theme5::GAP * (cols - 1)) / cols;
+            let opts: Vec<(i32, i32, i32)> = (0..n as i32)
+                .map(|k| {
+                    let (cx, cy) = (k % cols, k / cols);
+                    (
+                        side + cx * (w + crate::theme5::GAP),
+                        8 + cy * (th + crate::theme5::GAP),
+                        w,
+                    )
+                })
+                .collect();
+            let h = opts.last().map_or(16, |o| o.1 + th + 14);
+            out.push(Laid1 {
+                y,
+                h,
+                label: vec![],
+                sub: vec![],
+                opts,
+                opt_h: th,
+                grow_to: grid_max(&r.kind),
+                col: None,
+            });
+            y += h;
+            continue;
+        }
+        if r.kind == Kind::Note {
+            let lines = crate::track_info::wrap(f, &r.label, &sub_st(t, &s), wide);
+            let h = lines.len() as i32 * sh + 28;
+            out.push(Laid1 {
+                y,
+                h,
+                label: lines,
+                sub: vec![],
+                opts: vec![],
+                opt_h: CHIP_H,
+                grow_to: 0,
+                col: None,
+            });
+            y += h;
             continue;
         }
         let room = wide - trail_w(f, t, &s, &r.kind);
@@ -273,13 +328,60 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             label,
             sub,
             opts,
+            opt_h: CHIP_H,
+            grow_to: 0,
             col: None,
         });
         y += h;
     }
+    grow(&mut out, &mut y, lib5::ret_top(size) - top(size) - 16);
     Laid {
         rows: out,
         h: y + 16,
+    }
+}
+
+/// A page with few tiles and room under them: its tiles grow into it, so nothing is left empty.
+fn grow(rows: &mut [Laid1], y: &mut i32, room: i32) {
+    let spare = room - *y;
+    let Some(i) = rows.iter().position(|r| r.grow_to > r.opt_h) else {
+        return;
+    };
+    let r = &mut rows[i];
+    let tops: std::collections::BTreeSet<i32> = r.opts.iter().map(|o| o.1).collect();
+    let lines = tops.len().max(1) as i32;
+    let dh = (spare / lines).min(r.grow_to - r.opt_h);
+    if spare <= 0 || dh <= 0 {
+        return;
+    }
+    let step = r.opt_h + crate::theme5::GAP;
+    for o in &mut r.opts {
+        let line = (o.1 - 8) / step;
+        o.1 = 8 + line * (step + dh);
+    }
+    r.opt_h += dh;
+    r.h += dh * lines;
+    for later in &mut rows[i + 1..] {
+        later.y += dh * lines;
+    }
+    *y += dh * lines;
+}
+
+fn grid_max(k: &Kind) -> i32 {
+    match k {
+        Kind::Themes(..) => crate::theme5::theme_tile_max(),
+        Kind::Swatches(..) => crate::theme5::SWATCH_MAX,
+        _ => 0,
+    }
+}
+
+/// A grid of tiles: (columns, side margin, tile height, how many).
+fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
+    use crate::theme5::*;
+    match k {
+        Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
+        Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
+        _ => None,
     }
 }
 
@@ -345,13 +447,18 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
     let r = &l.rows[i];
     match rows.get(i)?.kind {
         // A slider is dragged (`slider_at`), not tapped.
-        Kind::Sec | Kind::Info(_) | Kind::Slider(..) => None,
-        Kind::Pick(..) | Kind::Steps(..) | Kind::Colours(..) => r
+        Kind::Sec | Kind::Info(_) | Kind::Slider(..) | Kind::Note => None,
+        Kind::Pick(..)
+        | Kind::Steps(..)
+        | Kind::Colours(..)
+        | Kind::Themes(..)
+        | Kind::Swatches(..) => r
             .opts
             .iter()
             .position(|&(ox, oy, w)| {
                 // Half the gap belongs to each neighbour.
-                (ox - 4..ox + w + 4).contains(&x) && (oy - 4..oy + CHIP_H + 4).contains(&(cy - r.y))
+                (ox - 5..ox + w + 5).contains(&x)
+                    && (oy - 5..oy + r.opt_h + 5).contains(&(cy - r.y))
             })
             .map(|k| SetHit::Opt(i, k)),
         _ => Some(SetHit::Row(i)),
@@ -405,6 +512,32 @@ pub fn draw_rows(
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
             continue;
+        }
+        match &r.kind {
+            Kind::Note => {
+                let st = sub_st(t, &s);
+                for (k, line) in at.label.iter().enumerate() {
+                    let base = (y + 12 + k as i32 * sh) as f32 + s.sub;
+                    text::draw(c, f, SIDE as f32, base, line.trim_end(), &st);
+                }
+                continue;
+            }
+            Kind::Themes(minis, sel) => {
+                for (k, (m, &(x, oy, w))) in minis.iter().zip(&at.opts).enumerate() {
+                    let px = s.sub - 1.0;
+                    let at = (x, y + oy, w, at.opt_h);
+                    crate::theme5::mini(c, t, f, size, at, m, k == *sel, px);
+                }
+                continue;
+            }
+            Kind::Swatches(sw, sel) => {
+                for (k, (p, &(x, oy, w))) in sw.iter().zip(&at.opts).enumerate() {
+                    let at = (x, y + oy, w, at.opt_h);
+                    crate::theme5::swatch(c, t, f, at, p, k == *sel, s.sub);
+                }
+                continue;
+            }
+            _ => {}
         }
         if let (Some((x, w)), Kind::Slider(lo, hi, v, words)) = (at.col, &r.kind) {
             let (cx, (ty, th)) = (x + w / 2, band_track(at.h));

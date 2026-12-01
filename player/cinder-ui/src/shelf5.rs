@@ -294,7 +294,7 @@ fn pin(
     match &p.face {
         Face::Cover(_, _, Some(img)) if img.w == PIN_W as usize => {
             let rows = 0..img.h.min(l.pin_h as usize);
-            crate::art::draw_image_rows(c, t, x, y, img, 1.0, rows);
+            crate::art::draw_image_rows(c, t, x, y, img, t.art_op(), rows);
         }
         Face::Cover(album, art, _) => lib5::cover(c, t, thumbs, *album, art, cx, y, e),
         Face::Icon(icon) => {

@@ -576,9 +576,9 @@ pub(crate) fn cover(
 ) {
     match thumbs.get(&album_id) {
         Some(img) if img.w == img.h => {
-            crate::art::scaled_cached(c, t, x, y, album_id, img, size, 1.0)
+            crate::art::scaled_cached(c, t, x, y, album_id, img, size, t.art_op())
         }
-        _ => crate::art::block_cached(c, t, x, y, size, size, name, 1.0),
+        _ => crate::art::block_cached(c, t, x, y, size, size, name, t.art_op()),
     }
 }
 

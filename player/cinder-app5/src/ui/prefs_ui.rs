@@ -9,24 +9,18 @@ impl Ui {
     /// Put the settings to use when one changed: size, toolbar, theme, sorting.
     pub(super) fn apply_prefs(&mut self) {
         let rev = settings::rev();
-        if self.prefs_rev.is_none_or(|was| was == rev) {
+        let same = Arc::ptr_eq(&self.looks_seen, &self.snap.looks);
+        if self.prefs_rev.is_none_or(|was| was == rev && same) {
             return;
         }
         self.prefs_rev = Some(rev);
+        self.looks_seen = self.snap.looks.clone();
         self.size = prefs::size();
         self.np_cover = prefs::cover();
         self.tools = prefs::tools();
         self.q().no_park = !settings::flag("v5_park", true);
-        let a = prefs::accent();
-        self.theme = if settings::night() {
-            Theme::night_with(a)
-        } else {
-            Theme::day_with(a)
-        };
-        // The gradient is baked in the theme's light (its own key holds the size).
-        if std::mem::replace(&mut self.night, settings::night()) != settings::night() {
-            self.cover = None;
-        }
+        self.night = settings::night();
+        self.restyle();
         let the = settings::flag("ignore_the", false);
         if self.the != the {
             self.the = the;
@@ -77,7 +71,35 @@ impl Ui {
             None => return ACT_NONE,
         };
         match acts[i] {
-            What::Open(to) => self.go(Screen::Settings(to)),
+            What::Open(to) => {
+                // The folders may have changed over USB since: read them again on the way in.
+                if matches!(
+                    to,
+                    Group::Look | Group::Themes | Group::ThemesNight | Group::Colours
+                ) {
+                    self.cmds.extend(settings::dir().map(Cmd::Looks));
+                }
+                self.go(Screen::Settings(to))
+            }
+            What::NightTile if k == 0 => {
+                let save = settings::set("v5_theme_night", "");
+                self.cmds.extend(save.map(Cmd::Save));
+            }
+            What::ThemeTile | What::NightTile => {
+                let night = acts[i] == What::NightTile;
+                let k = k - usize::from(night);
+                let n = self.snap.looks.themes.len();
+                match k.checked_sub(n) {
+                    None => self.try_theme(k, night),
+                    Some(i) => self.sheet = Some(Sheet::Refused(i.min(255) as u8)),
+                }
+            }
+            What::ColourTile => {
+                if let Some(id) = prefs::colour_of(&self.snap, k) {
+                    self.cmds
+                        .extend(settings::set("v5_colours", &id).map(Cmd::Save));
+                }
+            }
             What::Size => self.sheet = Some(Sheet::Size),
             // It cannot be taken back, so it asks: the second tap does it.
             What::Do(_, true) if self.asking != Some(i) || self.sure.is_none() => {
@@ -158,6 +180,10 @@ impl Ui {
         };
         let (saves, act) = prefs::choose(acts[i], k);
         self.cmds.extend(saves.into_iter().map(Cmd::Save));
+        if acts[i] == What::UseCinder {
+            self.trial = None;
+            self.say(cinder_ui::i18n::text("Cinder’s theme is on"));
+        }
         if sheet == Sheet::Power {
             self.sheet = None;
         }

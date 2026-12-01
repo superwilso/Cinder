@@ -73,7 +73,8 @@ into another, or moved to Advanced. Only what survives is built.
 
 **Night keeps a choice (owner 2026-11-25).** Night shows a small, dark cover by default, or the
 full cover in the night colours with the cover dimmed (*Big cover at night*, v0.4.5's switch,
-same settings key `np_night_cover`). v0.5's Now Playing needs both.
+same settings key `np_night_cover`). Both are built (12-01), and every cover is drawn at a third of its
+light in Night. *Theme at night* (`v5_theme_night`, owner 12-01) comes on with Night and goes with it.
 
 **Nocturne keeps a big cover (2026-11-30, #63).** v0.4's *Big cover* (key `np_big_cover`) draws
 Nocturne's cover full width instead of inset. When v0.5 ports the Now Playing styles (P5), Nocturne
@@ -210,7 +211,7 @@ Rules for this work:
 
 | # | What | Rough size |
 |---|---|---|
-| T1 | app5 loads themes and palettes; Look ▸ Theme and Colours; trial; Power menu; verdicts | 1.5 days |
+| T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
 | T2 | `parts5.rs` | 1.5 days |
 | T3 | Size tables as data | 1.5 days |
 | 3, 4 | Short pages grow to fill; albums end with More by this artist | 1 day |
