@@ -124,32 +124,51 @@ How these threads behave:
 | Extra memory | no more than 8 MB |
 
 ### Themes v2
-A theme is a folder, `/contents/cinder_themes/<id>/`. Its `theme.conf` uses the palette file's
-`key = value` syntax. It has four layers:
+Agreed 2026-12-01; the boards and the playable prototype show it. A theme is a folder,
+`/contents/cinder_themes/<id>/`, with one `theme.conf` in the palette file's `key = value` syntax (so
+it can be pasted in an issue). A key left out is Cinder's.
 
-1. **Tokens.**
-   - Colours: today's palette keys, so palette files keep working.
-   - Type roles and weights, and one font.
-   - Shape: radius and strokes.
-   - Density: Big (the default), Huge, and Compact under Advanced.
-2. **Components.** One variant for each kit part: row, chosen row, chip, switch, play button,
-   header, return bar, toolbar, sheet, and the loading placeholder.
-3. **Layouts.** A slot file for each screen.
-   - It is resolved once, when the theme loads, into fixed rectangles, so it costs nothing per frame.
-   - It must pass the layout contract  or it is refused with a reason:
-     every required control is present; targets are at least 44 px, or 56 px in Big; the seek bar's
-     grab band is clear; text fits at 140 %; it is readable on every palette; it stays within budget.
-4. **Assets.** A background, an icon sheet, a cover frame and transport glyphs, 2 MB at most,
-   scaled once on load.
+| Layer | What it sets |
+|---|---|
+| Colours | a palette by id, or the palette keys inline, under the palette rules |
+| Type | a size and weight for each role |
+| Shape | corners, cover corners, lines |
+| Parts | one variant for each: row, chosen row, chip, switch, play, button, header, return bar, toolbar, sheet, seek bar, icons |
+| Sizes | every number in the screens' size tables, within its limits, for Big and for Huge |
+| Layout | slots (left, top, width, height) on Now Playing, lock, Places, the return bar and list rows |
+| Assets, last | a background, a cover frame, one font: 2 MB in all |
 
-The built-in Cinder theme ships as files, and a test proves it draws exactly as the code defaults
-do.
+- **Theme and Palette are two choices.** A theme suggests its colours; Look ▸ Colours can put any
+  palette on it. A palette chosen in v0.4 carries over.
+- **Size is the listener's** (Big or Huge), never the theme's.
+- **What a theme cannot change:** the order and rows of Settings pages, the status bar, the gestures,
+  the volume readout, and anything that asks before doing it. No scripting.
+- **The contract.** Checked when a theme loads; one failure and it is refused whole, with every reason:
+  every required control is present; targets are 56 px or more (the lyrics chip 44) and do not overlap;
+  the seek band is 44 px or more and clear; nothing to tap in the top 44 px; hostile strings fit at both
+  sizes; its own colours are readable; it stays within its budget. Slots are resolved once, at load.
+- **Never stuck.** A theme is on trial until Keep (it goes back by itself after 15 s, and Cinder starts
+  in its own theme if a trial was still on). Power's menu has "Use Cinder's theme" while another is on.
+- **Built in:** Cinder (a test proves the files draw exactly as the code does), Big Art, Paper Soft,
+  Ledger, and v0.4's Nocturne, Terminal and Clock remade as files. Cassette and Winamp stay code.
+- **One check.** The player, the editor (the drawing code as WebAssembly) and the
+  [cinder-themes](https://github.com/superwilso/cinder-themes) CI (`cinder-host --check-theme`) run the
+  same Rust. Flint checks keys and ranges from a generated list in `contracts/`.
 
-Themes v2 reuses:
-- the palette parser and its contrast checks;
-- the `contracts/` corpus;
-- Flint's port of the parser;
-- the cinder-themes checker.
+| Step | What |
+|---|---|
+| T0 | v0.5 previews hashed in `cinder-host --check` |
+| T1 | app5 loads themes and palettes; Look ▸ Theme and Colours; trial; Power menu; verdicts for Flint |
+| T2 | `parts5.rs`: one function per part; the v0.5 screens draw through it |
+| T3 | one macro per size table: defaults, limits, parser and key list |
+| T4 | slots and the contract; `cinder-host --check-theme` |
+| T5 | the built-in themes |
+| T6 | the editor |
+| T7 | cinder-themes and Flint |
+| T8 | assets |
+
+The short pages that grow and "More by this artist" come after T3, and the remaining screens after T5,
+so each is built on parts and tables once.
 
 This replaces the 2026-09-14 "skins only" decision in [`PLAN_skins.md`](PLAN_skins.md) and
 [`PLAN_now_playing_layouts.md`](PLAN_now_playing_layouts.md). Two worries from those documents and
@@ -203,7 +222,7 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 | P3 Library, Up Next, Song info | A header with the view picker, one Shuffle / Sort / Filter bar, grid and list, search, Up Next. A Song info page for any song, opened from a row's actions or from the title. |
 | P4 Settings | Six groups and the Size sheet, with every settings page reviewed. |
 | P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost: the [feature map](#feature-map-every-v04-feature-and-its-v05-home) is the list. |
-| P6 Open themes | Layout and asset files, the cinder-themes checker for v2, Flint's theme editor. |
+| P6 Open themes | Steps T0 to T8 under [Themes v2](#themes-v2), from 12-01: T0 to T3 before any more screens. |
 | P7 Switch-over | Settings carried over, the installer, v0.5.0 release candidates, v0.4 retired. |
 
 ## How each screen is done
@@ -276,8 +295,8 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Now Playing ▸ Cover: full width or inset (default: full width at Big, inset at Huge) | P4 | merge: two switches become one choice |
 | Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
 | Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
-| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Style | P5 | keep |
-| Winamp skins, cassette tapes | Look ▸ Style ▸ the chip again | P5 | keep |
+| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | P6 | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
+| Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | P6 | keep |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | P5 | keep |
 | Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | P2 | keep (new) |
 
@@ -334,7 +353,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Phase | Decision |
 |---|---|---|---|
 | Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | P4 | merge: one choice sets text, rows, bar and icons |
-| Display: palette, accent, night (auto, from, until), volume HUD | Look | P4 | keep |
+| Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes under Colours) | P4 | keep |
 | Brightness | Look's first row, and the quick panel | P4 | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | P4 | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback | P4 | keep |

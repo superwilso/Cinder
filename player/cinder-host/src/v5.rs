@@ -8,6 +8,31 @@ use cinder_ui::theme::Theme;
 /// `--v5`: each theme folder in `cinder-ui/themes`, refused with its reasons or drawn as the kit
 /// sheet, day and night.
 pub fn previews() {
+    draw(|_| true);
+}
+
+/// The name and pixel hash of each of Cinder's own previews: what a change to the theme code must
+/// not move. The other themes are examples and change on purpose.
+pub fn hashes() -> Vec<(String, u64)> {
+    // As `super::hashes`: the bundled fonts only.
+    std::env::remove_var("CINDER_FONT_DIR");
+    cinder_ui::text::set_scale_pct(100);
+    *HASHES.lock().unwrap() = Some(Vec::new());
+    draw(|id| id == "cinder");
+    HASHES.lock().unwrap().take().unwrap_or_default()
+}
+
+/// The hashes being taken; None: the previews are written as PNGs.
+static HASHES: std::sync::Mutex<Option<Vec<(String, u64)>>> = std::sync::Mutex::new(None);
+
+fn save_png(c: &Canvas, name: &str) {
+    match &mut *HASHES.lock().unwrap() {
+        Some(got) => got.push((name.to_string(), pixel_hash(c))),
+        None => super::save_png(c, name),
+    }
+}
+
+fn draw(want: impl Fn(&str) -> bool) {
     use cinder_ui::look::{self, DataLook};
     use cinder_ui::np5;
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../cinder-ui");
@@ -19,6 +44,7 @@ pub fn previews() {
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .collect();
     ids.sort();
+    ids.retain(|id| want(id));
     let mut bad = 0;
     for id in ids {
         let body = std::fs::read_to_string(format!("{root}/themes/{id}/{}", look::FILE_NAME))

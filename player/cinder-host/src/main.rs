@@ -4,6 +4,7 @@
 //! cargo run -p cinder-host              every preview -> out/<name>.png
 //! cargo run -p cinder-host -- --check   compare every preview with golden.txt; exit 1 on any change
 //! cargo run -p cinder-host -- --bless   record the pixels as they are now as the new golden.txt
+//! cargo run -p cinder-host -- --check5 / --bless5   the same for v0.5's own previews (golden5.txt)
 //! cargo run -p cinder-host -- --palette FILE.palette
 //!                                       check a palette the way the player will, then draw every
 //!                                       preview in it -> out/palette_<id>/
@@ -4388,6 +4389,9 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
 // ── Golden pixel hashes ────────────────────────────────────────────────────────────────────────
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden.txt");
+/// v0.5's previews. Checked in a process of its own (`tests/golden5.rs`): the glyph cache depends
+/// on what was drawn before.
+const GOLDEN5: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/golden5.txt");
 
 /// FNV-1a over each 32-bit pixel. Not a security hash: the one question it answers is "did any
 /// pixel change", and it answers it with no dependency and in a single pass.
@@ -4420,8 +4424,8 @@ fn hashes() -> Vec<(String, u64)> {
     got
 }
 
-fn read_golden() -> Vec<(String, u64)> {
-    let body = std::fs::read_to_string(GOLDEN).unwrap_or_default();
+fn read_golden(path: &str) -> Vec<(String, u64)> {
+    let body = std::fs::read_to_string(path).unwrap_or_default();
     body.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -4432,17 +4436,17 @@ fn read_golden() -> Vec<(String, u64)> {
         .collect()
 }
 
-fn write_golden(got: &[(String, u64)]) {
+fn write_golden(path: &str, got: &[(String, u64)]) {
     let mut body = String::from(
         "# One pixel hash per cinder-host preview (FNV-1a over the XRGB buffer), in render order.\n\
          # Checked by `cargo test -p cinder-host`. After a deliberate UI change, look at the PNGs\n\
-         # (`cargo run -p cinder-host`) and then record the new pixels:\n\
-         #   cargo run -p cinder-host -- --bless\n",
+         # (`cargo run -p cinder-host`, `-- --v5`) and then record the new pixels:\n\
+         #   cargo run -p cinder-host -- --bless   (golden5.txt: --bless5)\n",
     );
     for (name, h) in got {
         body.push_str(&format!("{h:016x} {name}\n"));
     }
-    std::fs::write(GOLDEN, body).expect("write golden.txt");
+    std::fs::write(path, body).expect("write the golden file");
 }
 
 /// Human-readable differences between the recorded and the rendered set. Empty = identical.
@@ -4685,11 +4689,24 @@ fn main() {
         }
         Some("--bless") => {
             let got = hashes();
-            write_golden(&got);
+            write_golden(GOLDEN, &got);
             println!("golden.txt: recorded {} previews", got.len());
         }
+        Some("--bless5") => {
+            let got = v5::hashes();
+            write_golden(GOLDEN5, &got);
+            println!("golden5.txt: recorded {} previews", got.len());
+        }
+        Some("--check5") => {
+            let diff = compare(&read_golden(GOLDEN5), &v5::hashes());
+            if !diff.is_empty() {
+                eprintln!("v0.5 previews, golden5.txt:\n  {}", diff.join("\n  "));
+                std::process::exit(1);
+            }
+            println!("golden5.txt: every preview matches");
+        }
         Some("--check") => {
-            let diff = compare(&read_golden(), &hashes());
+            let diff = compare(&read_golden(GOLDEN), &hashes());
             if diff.is_empty() {
                 println!("golden.txt: every preview matches");
             } else {
@@ -4702,7 +4719,7 @@ fn main() {
             }
         }
         Some(other) => {
-            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --audit | --cut PCT | --palette FILE | --v5]");
+            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --audit | --cut PCT | --palette FILE | --v5]");
             std::process::exit(2);
         }
     }
@@ -4749,7 +4766,7 @@ mod tests {
     #[test]
     fn every_preview_matches_its_golden_hash() {
         let _turn = render_turn();
-        let want = read_golden();
+        let want = read_golden(GOLDEN);
         assert!(
             !want.is_empty(),
             "golden.txt is missing or empty — run: cargo run -p cinder-host -- --bless"
