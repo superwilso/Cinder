@@ -12,17 +12,13 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 mod airplay;
-mod art_cache;
-mod art_load;
 mod artist_photos;
 mod cast;
 mod chromecast;
 mod delete;
 mod drive;
-mod lyrics;
 mod media;
 mod net;
-mod playlists;
 mod remote;
 mod renderer;
 mod settings_io;
@@ -41,7 +37,8 @@ use cinder_core::library::{
 #[cfg(test)]
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
 use cinder_core::{
-    books, cue, likes, mdns, pcm_tap, present, scrobble, shared, stats, write_atomic,
+    art_cache, art_load, books, cue, likes, lyrics, mdns, pcm_tap, playlists, present, scrobble,
+    stats, write_atomic,
 };
 
 pub use settings_io::cinder_settings_load;
@@ -3226,89 +3223,6 @@ fn cover_pictures(
     (pics, worn)
 }
 
-/// Build the UI rows for Cinder's own playlists, resolving each member path back to a library
-/// track. A path that no longer resolves is dropped from the list but still counts in `tracks`,
-/// which is the same honesty the Sony rows already have: "3 OF 4 TRACKS AVAILABLE" says the file
-/// is missing rather than quietly shortening the playlist.
-fn user_playlist_rows(
-    store: &playlists::Store,
-    db: Option<&cinder_db::Db>,
-) -> Vec<cinder_ui::model::PlaylistRow> {
-    // ONE QUERY FOR EVERY ENTRY OF EVERY PLAYLIST. This used to call `track_by_filename` per
-    // entry, and that function runs a full `object_body` scan per call — so the cost was
-    // (entries x library size), with no bound on either. On device (2026-09-05, 8 playlists over a
-    // 3,456-track library) this function measured **3,802 ms**, which was 83% of the whole boot
-    // dead time: `refresh_playlists` calls it during `cinder_db_open`, on every boot.
-    //
-    // `tracks_by_filenames` does one scan and indexes it, and is pinned to resolve every name
-    // identically to `track_by_filename` (cinder-db: `batch_filename_resolution_matches_single`).
-    // A miss stays a miss, so the `filter_map` below drops exactly the entries it dropped before.
-    let resolved = db
-        .map(|db| {
-            // The members, PLUS each list's cover source when that names a music file: an
-            // `#EXTIMG:` can point at a track the playlist does not contain, and resolving it in
-            // the same batch keeps this one query per boot rather than one per playlist.
-            let covers: Vec<String> = store
-                .lists
-                .iter()
-                .filter_map(|l| l.cover_source())
-                .filter(|src| !playlists::Playlist::cover_is_image(src))
-                .collect();
-            let names: Vec<&str> = store
-                .lists
-                .iter()
-                .flat_map(|l| l.entries.iter().map(|e| e.uri.as_str()))
-                .chain(covers.iter().map(String::as_str))
-                .collect();
-            db.tracks_by_filenames(&names).unwrap_or_default()
-        })
-        .unwrap_or_default();
-    store
-        .lists
-        .iter()
-        .map(|list| {
-            let members: Vec<(&cinder_db::Track, bool)> = list
-                .entries
-                .iter()
-                .filter_map(|entry| Some((resolved.get(entry.uri.as_str())?, entry.glued)))
-                .collect();
-            // Glue to "the member above" means the one above ON THE PAGE: a missing file between
-            // two glued members does not break them apart, and the first member has nothing above.
-            let glued: Vec<bool> = members
-                .iter()
-                .enumerate()
-                .map(|(i, (_, g))| *g && i > 0)
-                .collect();
-            let track_list: Vec<cinder_ui::model::SongRow> =
-                members.into_iter().map(|(t, _)| song_row_of(t)).collect();
-            cinder_ui::model::PlaylistRow {
-                id: list.id,
-                name: list.name.clone(),
-                tracks: list.entries.len() as u32,
-                art: list.name.clone(),
-                track_list,
-                glued,
-                user: !list.read_only,
-                smart: false,
-                rules: String::new(),
-                edited: list.edited.is_some(),
-                // An `#EXTIMG:` line or a picture dropped beside the file — either way, a cover
-                // the owner chose, which is what the page offers to put back to automatic.
-                cover_custom: list.cover_is_custom(),
-                // The album whose decoded cover this playlist borrows. An `#EXTIMG:` naming a
-                // MUSIC file means "use that track's art", and resolves through the same map the
-                // members just did — no extra query, and no second decode. A picture file has no
-                // album behind it and is handled by `playlist_cover_images`.
-                cover_album_id: list
-                    .cover_source()
-                    .filter(|src| !playlists::Playlist::cover_is_image(src))
-                    .and_then(|src| resolved.get(src.as_str())?.album_id)
-                    .unwrap_or(0),
-            }
-        })
-        .collect()
-}
-
 /// The songs a folder hold picked (#56), as (path, label) for `Store::add_many`.
 fn picked_tracks(r: &mut Render) -> Vec<(String, String)> {
     let ids = r.app.take_pick_many();
@@ -3402,7 +3316,7 @@ fn playlist_parts(
     db: Option<&cinder_db::Db>,
     db_playlists: &[cinder_ui::model::PlaylistRow],
 ) -> PlaylistParts {
-    let mut rows = merge_playlist_rows(user_playlist_rows(plists, db), db_playlists);
+    let mut rows = playlists::merge(playlists::rows(plists, db), db_playlists);
     // The two cover passes, in the order they depend on each other: the automatic cover needs the
     // finished rows (it reads the first member that actually resolved), and the picture covers are
     // independent of them.
@@ -3424,43 +3338,8 @@ fn install_playlist_parts(r: &mut Render, p: PlaylistParts) {
     r.dirty = true;
 }
 
-/// Combine OUR editable playlists with Sony's read-only index of them, one row per name.
-///
-/// Pure, and separated out so the precedence below is testable — it shipped wrong precisely
-/// because nothing asserted it.
-fn merge_playlist_rows(
-    ours: Vec<cinder_ui::model::PlaylistRow>,
-    sonys: &[cinder_ui::model::PlaylistRow],
-) -> Vec<cinder_ui::model::PlaylistRow> {
-    let mut rows = Vec::new();
-    let mut seen_names = std::collections::BTreeSet::new();
-    // OURS FIRST, and that order is the whole point.
-    //
-    // The two sources overlap by design: our playlists are `.m3u8` FILES, and Sony's scanner
-    // indexes those very files into the media DB as container objects with the same name. So a
-    // playlist the user made shows up twice — once as a row we can rewrite, once as a read-only
-    // index OF that row. The de-dup below keeps whichever arrives first.
-    //
-    // Sony's used to arrive first, so the read-only copy won every collision and the editable one
-    // was thrown away. The effect was that NO playlist on the device had edit controls: the page
-    // draws + TRACKS / RENAME / DELETE and the per-row × only when `user` is set, and `user` was
-    // false on all 8 of the reference device's own playlists. Reported 2026-09-10 as "there is
-    // still no way from ui to edit pre existing playlists" — the controls were there the whole
-    // time, attached to rows that had been discarded in this loop.
-    //
-    // Preferring ours is not a coin toss: both rows describe the same file, and only one of them
-    // can write it back.
-    for row in ours.into_iter().chain(sonys.iter().cloned()) {
-        if seen_names.insert(row.name.to_lowercase()) {
-            rows.push(row);
-        }
-    }
-    rows.sort_by(|a, b| cinder_ui::collate::cmp(&a.name, &b.name));
-    rows
-}
-
 /// For each entry of one of OUR playlists, the object id the library resolves it to, or None when
-/// the file is not in the library right now. The same batch resolve `user_playlist_rows` builds
+/// the file is not in the library right now. The same batch resolve `playlists::rows` builds
 /// the page from, so "the n-th resolved entry" here is the n-th row there.
 fn playlist_entry_ids(r: &Render, id: i64) -> Vec<Option<i64>> {
     let (Some(db), Some(list)) = (r.db.as_ref(), r.plists.get(id)) else {
@@ -3503,7 +3382,7 @@ fn playlist_glue(r: &Render, id: i64) -> std::collections::HashSet<(i64, i64)> {
 fn user_playlist_tracks(r: &Render, id: i64) -> Option<Vec<cinder_db::Track>> {
     let db = r.db.as_ref()?;
     let list = r.plists.get(id)?;
-    // Same batch resolve as `user_playlist_rows` — one scan for the whole playlist instead of one
+    // Same batch resolve as `playlists::rows` — one scan for the whole playlist instead of one
     // per entry. Saved order is preserved because the entries drive the iteration; the map only
     // answers lookups.
     let names: Vec<&str> = list.entries.iter().map(|e| e.uri.as_str()).collect();
@@ -9128,83 +9007,14 @@ pub extern "C" fn cinder_resume_flush() {
 /// is a few MB of sequential reads off ext4, and the decoding — 365 ms per album — happens on the
 /// spawned thread, which takes the lock only to hand over each finished thumbnail.
 fn start_art_cache(r: &mut Render, db_path: &str) {
-    let Some(plan) = r.db.as_ref().and_then(art_cache_plan) else {
+    let Some(plan) = r.db.as_ref().and_then(art_cache::plan) else {
         return;
     };
     art_cache_install(r, plan, db_path);
 }
 
-/// What the cover cache will show and build, worked out from the database and the cache files
-/// alone — no render state, so a library reload does it BEFORE taking the lock (the thumbnail
-/// reads were ~0.3 s of a background reload's frozen swap-in; #57).
-struct ArtPlan {
-    sources: Vec<(i64, i64, u64)>,
-    cached: std::collections::HashMap<i64, cinder_ui::art::Image>,
-    todo: Vec<(i64, i64, u64)>,
-    missing_48: usize,
-}
-
-fn art_cache_plan(db: &cinder_db::Db) -> Option<ArtPlan> {
-    if !art_cache::ensure_dir() {
-        return None;
-    }
-    let sources = match db.album_cover_sources() {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("cinder-ffi: art cache: album source query failed: {e}");
-            return None;
-        }
-    };
-    // Anything already on disk shows up on this first frame. The cache is addressed by the cover's
-    // SOURCE PATH, not by album_id — Sony renumbers album ids on every rescan, and a cache keyed on
-    // them serves the previous database's covers (see `art_cache::key_of`).
-    let mut sources: Vec<(i64, i64, u64)> = sources
-        .into_iter()
-        .map(|(aid, oid, src)| (aid, oid, art_cache::key_of(&src)))
-        .collect();
-    // AND THE ALBUMS SONY FOUND NO COVER FOR, whose art is an image file in their folder
-    // (`art_load::folder_cover`). Keyed by the FOLDER, which the database already knows — so the
-    // key needs no disk access at boot, when the music is not mounted yet — with a suffix no audio
-    // path can end in, so it can never collide with an embedded cover's key.
-    {
-        let bare = db.albums_without_cover().unwrap_or_default();
-        if !bare.is_empty() {
-            let ids: Vec<i64> = bare.iter().map(|(_, oid)| *oid).collect();
-            let paths = db.tracks_by_object_ids(&ids).unwrap_or_default();
-            for (aid, oid) in bare {
-                let dir = paths.get(&oid).and_then(|t| {
-                    std::path::Path::new(&t.filename)
-                        .parent()
-                        .map(|d| d.to_string_lossy().into_owned())
-                });
-                if let Some(dir) = dir {
-                    sources.push((aid, oid, art_cache::key_of(&format!("{dir}/#folder-cover"))));
-                }
-            }
-        }
-    }
-    let cached = art_cache::load_all(sources.iter().map(|(aid, _, k)| (*aid, *k)));
-    let mut todo: Vec<(i64, i64, u64)> = sources
-        .iter()
-        .copied()
-        .filter(|(_, _, k)| !art_cache::is_cached(*k))
-        .collect();
-    // Albums with no row thumbnail first; the ones that only lack a 96 wait for space (#46).
-    todo.sort_by_cached_key(|(_, _, k)| art_cache::has_thumb(*k));
-    let missing_48 = todo
-        .iter()
-        .filter(|(_, _, k)| !art_cache::has_thumb(*k))
-        .count();
-    Some(ArtPlan {
-        sources,
-        cached,
-        todo,
-        missing_48,
-    })
-}
-
-fn art_cache_install(r: &mut Render, plan: ArtPlan, db_path: &str) {
-    let ArtPlan {
+fn art_cache_install(r: &mut Render, plan: art_cache::ArtPlan, db_path: &str) {
+    let art_cache::ArtPlan {
         sources,
         cached,
         todo,
@@ -9230,7 +9040,7 @@ fn art_cache_install(r: &mut Render, plan: ArtPlan, db_path: &str) {
     }
     let path = db_path.to_string();
     std::thread::spawn(move || {
-        lower_thread_priority();
+        cinder_core::lower_thread_priority();
         // The thread opens its OWN read-only DB handle rather than sharing the renderer's: no
         // lifetime plumbing, no lock held across a 365 ms decode, and a read-only SQLite handle
         // per thread is exactly what rusqlite wants.
@@ -9348,7 +9158,7 @@ const ART_BUILD_ROUNDS: u32 = 6;
 /// for the drive the way the cover builder does, since at boot it is not mounted yet.
 fn spawn_artist_photos() {
     std::thread::spawn(|| {
-        lower_thread_priority();
+        cinder_core::lower_thread_priority();
         let mut round = 0u32;
         let found = loop {
             if let Some(f) = artist_photos::scan() {
@@ -9419,22 +9229,6 @@ pub extern "C" fn cinder_font_probe(cp: u32) -> libc::c_int {
     FONTS.with(|f| cinder_ui::text::probe_glyph(f, ch) as libc::c_int)
 }
 
-/// Put the calling thread behind everything that makes sound.
-///
-/// The cover decoder and the thumbnail builder each take about a third of a second of CPU at a
-/// time, and with the screen off there is one core online: the same core Sony's decoder and the
-/// Bluetooth encoder run on, at the same priority these threads were born with. Nice 10 gives them
-/// about a tenth of a contended core and all of an idle one, so a cover is as quick as before on a
-/// lit screen and can no longer hold up audio on a dark one. A thread can always lower its own
-/// priority; on Linux `setpriority` with a thread id moves that one thread.
-fn lower_thread_priority() {
-    #[cfg(target_os = "linux")]
-    unsafe {
-        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
-        libc::setpriority(libc::PRIO_PROCESS as _, tid, 10);
-    }
-}
-
 // An album opened with no cover in the cache (the builder has not reached it, or the source it was
 // given would not decode): its songs are tried once a boot, off the render thread (#53).
 static ALBUM_COVER_ASKED: Mutex<Vec<i64>> = Mutex::new(Vec::new());
@@ -9452,7 +9246,7 @@ fn album_cover_fallback(album_id: i64, key: u64, db_path: String) {
         .name("cinder-album-art".into())
         .stack_size(512 * 1024)
         .spawn(move || {
-            lower_thread_priority();
+            cinder_core::lower_thread_priority();
             let Ok(db) = cinder_db::Db::open(&db_path) else {
                 return;
             };
@@ -9543,7 +9337,7 @@ fn request_cover(r: &Render, object_id: i64) {
         return; // already running
     }
     std::thread::spawn(move || {
-        lower_thread_priority();
+        cinder_core::lower_thread_priority();
         // Own read-only handle, exactly as the thumbnail builder does: no lifetime plumbing, and
         // no chance of holding the renderer's DB across a long decode.
         let db = match cinder_db::Db::open(&path) {
@@ -9797,7 +9591,7 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     let parts = playlist_parts(&plists, Some(&db), &lib.playlists);
     // Boot defers the cover cache to post_up (ART_DEFER); a reload plans it here, off the lock.
     let art_plan = (!ART_DEFER.load(std::sync::atomic::Ordering::Relaxed))
-        .then(|| art_cache_plan(&db))
+        .then(|| art_cache::plan(&db))
         .flatten();
     // A full read of the track table (~50 ms on 4,900 songs): done here, not under the lock.
     let undecodable: std::collections::HashSet<String> =
@@ -9870,7 +9664,7 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     let ms_views = t_sub.elapsed().as_millis();
     let t_sub = std::time::Instant::now();
     // WAS 3,802 ms OF THE BOOT — 83% of the whole dead time, in this one call. See
-    // `user_playlist_rows`, which now batches its filename resolution. Built above, outside the
+    // `playlists::rows`, which now batches its filename resolution. Built above, outside the
     // lock (`ms_parts`); only the moves are here.
     install_playlist_parts(r, parts);
     let ms_refresh = t_sub.elapsed().as_millis();
@@ -10309,42 +10103,13 @@ pub extern "C" fn cinder_scrub_end() -> libc::c_int {
 // line is skipped, not fatal) and is trivially inspectable over USB-MSC, which matters for
 // something the user has curated by hand and cannot otherwise back up.
 fn liked_save(r: &Render) {
-    let body: String = r.liked.iter().map(|id| format!("{id}\n")).collect();
-    for path in likes::LIKED_PATHS {
-        if let Some(parent) = std::path::Path::new(path).parent() {
-            if parent.exists() {
-                let _ = write_atomic(path, &body);
-            }
-        }
-    }
-    liked_export_tsv(r);
-}
-
-/// Export the liked list as `artist \t title`, one per line, next to the music.
-///
-/// LAST.FM: this device has no WiFi — Bluetooth only — so nothing here can ever call the Last.fm
-/// API directly, and the offline `.scrobbler.log` cannot carry loves either: its rating column is
-/// AS/1.1 `L` = *Listened* / `S` = *Skipped*, which is not the same thing as Last.fm's `track.love`.
-/// So syncing takes the same shape scrobbling already does — the device writes a file, a tool on
-/// the PC uploads it on the next USB connection. `artist` + `title` is exactly the pair `track.love`
-/// takes, which is why this is a separate human-readable file rather than the object_id list (those
-/// ids mean nothing off-device).
-fn liked_export_tsv(r: &Render) {
-    let lib = r.app.library();
-    let mut body = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");
-    for id in &r.liked {
-        if let Some(song) = lib.songs.iter().find(|s| s.object_id == *id) {
-            body.push_str(&format!("{}\t{}\n", song.artist, song.title));
-        }
-    }
-    for path in likes::LIKED_PATHS {
-        let tsv = path.replace("cinder_liked.conf", "cinder_loved.tsv");
-        if let Some(parent) = std::path::Path::new(&tsv).parent() {
-            if parent.exists() {
-                let _ = write_atomic(&tsv, &body);
-            }
-        }
-    }
+    let songs = &r.app.library().songs;
+    likes::save_all(&r.liked, |id| {
+        songs
+            .iter()
+            .find(|s| s.object_id == id)
+            .map(|s| (s.artist.as_str(), s.title.as_str()))
+    });
 }
 
 /// Toggle the current track's liked state. Takes `&mut Render` because the action mapper already

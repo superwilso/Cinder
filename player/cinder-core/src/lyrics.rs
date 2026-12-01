@@ -220,8 +220,8 @@ pub fn scrobble_names(
     let credit = artists.first().map_or(db_artist, |a| a.as_str());
     let album_artist = all("ALBUMARTIST");
     let aa = album_artist.first().map_or(db_album_artist, |a| a.as_str());
-    let (artist, guests) = cinder_core::scrobble::main_artist(&values, credit, aa);
-    (artist, cinder_core::scrobble::with_guests(title, &guests))
+    let (artist, guests) = crate::scrobble::main_artist(&values, credit, aa);
+    (artist, crate::scrobble::with_guests(title, &guests))
 }
 
 /// FLAC metadata blocks from `pos`: the Vorbis comment block's kept keys. The value is always

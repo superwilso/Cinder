@@ -1,52 +1,178 @@
-//! v0.4's settings file, read once, for the getters the shell APPLIES to the device at boot.
+//! The settings. v0.4's file is shared: a change rewrites that key's line and leaves every other
+//! line as it was, so v0.4 finds its settings the same after a rollback. Keys only v0.5 knows
+//! (`v5_…`) live in `cinder_v5.conf` beside it.
 //!
-//! Until v0.5 owns its settings (P4), these must not answer the stubs' 0: the first player run
-//! showed what that does. `cinder_get_brightness() == 0` turned the backlight off, and the same 0
-//! means Bluetooth off, the balance hard left and silence. Each getter here returns exactly what
-//! v0.4 writes under its key (`cinder-ffi/src/settings_io.rs`, `settings_body`), or v0.4's default.
-// ponytail: read-only and fixed at boot; a change made on the player is not seen until P4.
+//! Reading is a lock and a lookup, so the shell's getters answer at once; the file is written on
+//! the backend thread (`Cmd::Save`). Getters return exactly what v0.4 writes under its key
+//! (`cinder-ffi/src/settings_io.rs`), or v0.4's default: a 0 here once meant a dark screen,
+//! Bluetooth off and the balance hard left.
 
 use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
-static FILE: OnceLock<HashMap<String, String>> = OnceLock::new();
+#[derive(Default)]
+struct Store {
+    /// v0.4's file; empty until the shell names it.
+    path: String,
+    map: HashMap<String, String>,
+}
 
-fn parse(body: &str) -> HashMap<String, String> {
+static STORE: Mutex<Option<Store>> = Mutex::new(None);
+/// Bumped on every change, so the UI knows to apply them.
+static REV: AtomicU64 = AtomicU64::new(1);
+
+pub fn rev() -> u64 {
+    REV.load(Ordering::SeqCst)
+}
+
+fn parse(body: &str) -> impl Iterator<Item = (String, String)> + '_ {
     body.lines()
         .filter_map(|l| l.split_once('='))
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
-        .collect()
 }
 
-fn get(key: &str, default: i32, lo: i32, hi: i32) -> libc::c_int {
-    FILE.get()
-        .and_then(|m| m.get(key))
-        .and_then(|v| v.parse::<i32>().ok())
-        .map_or(default, |v| v.clamp(lo, hi))
+pub fn get(key: &str) -> Option<String> {
+    let s = STORE.lock().unwrap();
+    s.as_ref()?.map.get(key).cloned()
 }
 
-/// Read the file. Returns 0, "no settings applied", so the shell neither re-applies EQ and sound
-/// (v0.5 does not own them yet) nor pushes a volume from here.
+/// A whole number, or `default` when it is missing or junk.
+pub fn num(key: &str, default: i32) -> i32 {
+    get(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+pub fn flag(key: &str, default: bool) -> bool {
+    num(key, default as i32) != 0
+}
+
+fn clamped(key: &str, default: i32, lo: i32, hi: i32) -> libc::c_int {
+    match get(key).and_then(|v| v.parse::<i32>().ok()) {
+        Some(v) => v.clamp(lo, hi),
+        None => default,
+    }
+}
+
+/// Change a setting now; the answer is the file write to hand the backend, if there is a file.
+#[must_use = "the write goes to the backend"]
+pub fn set(key: &str, value: &str) -> Option<Save> {
+    let mut s = STORE.lock().unwrap();
+    let s = s.get_or_insert_with(Store::default);
+    s.map.insert(key.to_string(), value.to_string());
+    REV.fetch_add(1, Ordering::SeqCst);
+    if s.path.is_empty() {
+        return None;
+    }
+    let file = if key.starts_with("v5_") {
+        own(&s.path)
+    } else {
+        s.path.clone()
+    };
+    Some(Save {
+        file,
+        key: key.to_string(),
+        value: value.to_string(),
+    })
+}
+
+fn own(path: &str) -> String {
+    match path.rfind('/') {
+        Some(i) => format!("{}/cinder_v5.conf", &path[..i]),
+        None => "cinder_v5.conf".into(),
+    }
+}
+
+/// One line of one file to write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Save {
+    file: String,
+    key: String,
+    value: String,
+}
+
+impl Save {
+    /// Put the line in the file, touching no other. The file is read again here, so a line v0.4
+    /// or a person put there since stays. A read that fails is not an empty file: nothing is
+    /// written over what could not be read.
+    pub fn write(&self) {
+        let body = match std::fs::read_to_string(&self.file) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                eprintln!(
+                    "cinder-app5: settings not saved, {} unreadable: {e}",
+                    self.file
+                );
+                return;
+            }
+        };
+        let new = with_line(&body, &self.key, &self.value);
+        if new != body {
+            if let Err(e) = cinder_core::write_atomic(&self.file, &new) {
+                eprintln!("cinder-app5: settings not saved: {e}");
+            }
+        }
+    }
+}
+
+fn with_line(body: &str, key: &str, value: &str) -> String {
+    let line = format!("{key}={value}");
+    let mut done = false;
+    let mut out: Vec<&str> = Vec::new();
+    for l in body.lines() {
+        let mine = l.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+        match (mine, done) {
+            (true, false) => {
+                out.push(&line);
+                done = true;
+            }
+            (true, true) => {}
+            _ => out.push(l),
+        }
+    }
+    if !done {
+        out.push(&line);
+    }
+    out.join("\n") + "\n"
+}
+
+/// Read the files. Returns 2 when a volume was kept, which the shell then writes to the hardware
+/// (v0.4's rule). Not 1, "settings applied": the shell would re-apply EQ and sound, which v0.5 does
+/// not own yet.
 ///
 /// # Safety
 /// `path` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
-    if !path.is_null() {
-        let p = CStr::from_ptr(path).to_string_lossy().into_owned();
-        if let Ok(body) = std::fs::read_to_string(&p) {
-            let _ = FILE.set(parse(&body));
-        }
+    if path.is_null() {
+        return 0;
     }
-    0
+    let path = CStr::from_ptr(path).to_string_lossy().into_owned();
+    load(&path);
+    if get("volume").is_some_and(|v| v.parse::<u8>().is_ok()) {
+        2
+    } else {
+        0
+    }
+}
+
+fn load(path: &str) {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let mut map: HashMap<String, String> = parse(&read(path)).collect();
+    map.extend(parse(&read(&own(path))));
+    *STORE.lock().unwrap() = Some(Store {
+        path: path.to_string(),
+        map,
+    });
+    REV.fetch_add(1, Ordering::SeqCst);
 }
 
 macro_rules! getter {
     ($name:ident, $key:literal, $default:expr, $lo:expr, $hi:expr) => {
         #[no_mangle]
         pub extern "C" fn $name() -> libc::c_int {
-            get($key, $default, $lo, $hi)
+            clamped($key, $default, $lo, $hi)
         }
     };
 }
@@ -59,8 +185,94 @@ getter!(cinder_get_balance, "balance100", 50, 0, 100);
 getter!(cinder_get_screen_off_s, "screen_off", 30, 0, 86_400);
 getter!(cinder_get_auto_off_min, "auto_off", 0, 0, 1_440);
 getter!(cinder_get_bt_codec, "bt_codec", 0, 0, 16);
-getter!(cinder_get_bt_ldac_quality, "bt_ldac_quality", 0xFF, 0, 0xFF);
+getter!(cinder_get_bt_ldac_quality, "bt_ldac_quality", 0, 0, 3);
+getter!(cinder_get_bt_enhanced, "bt_enhanced", 1, 0, 1);
 getter!(cinder_get_mono, "mono", 0, 0, 1);
+getter!(cinder_get_volume_limit, "volume_limit", 0, 0, 1);
+getter!(cinder_get_bt_idle_off, "bt_idle_off", 0, 0, 1);
+getter!(cinder_get_hold_buttons, "hold_buttons", 0, 0, 1);
+getter!(cinder_get_dsd_native, "dsd_native", 0, 0, 1);
+
+// Battery care is the device's own setting, not the file's: the shell reports it at boot.
+getter!(cinder_get_battery_care, "battery_care_now", 0, 0, 1);
+
+#[no_mangle]
+pub extern "C" fn cinder_set_battery_care(on: libc::c_int) {
+    if on >= 0 {
+        remember("battery_care_now", if on != 0 { "1" } else { "0" });
+    }
+}
+
+/// Change a value without a write and without telling the UI: the volume, step by step.
+pub fn keep(key: &str, value: &str) {
+    let mut s = STORE.lock().unwrap();
+    let s = s.get_or_insert_with(Store::default);
+    s.map.insert(key.to_string(), value.to_string());
+}
+
+/// The write of a key as it is now.
+pub fn save_of(key: &str) -> Option<Save> {
+    let s = STORE.lock().unwrap();
+    let s = s.as_ref()?;
+    let value = s.map.get(key)?.clone();
+    (!s.path.is_empty()).then(|| Save {
+        file: s.path.clone(),
+        key: key.to_string(),
+        value,
+    })
+}
+
+/// Keep a value for this run only: nothing is written.
+pub fn remember(key: &str, value: &str) {
+    let mut s = STORE.lock().unwrap();
+    let s = s.get_or_insert_with(Store::default);
+    s.map.insert(key.to_string(), value.to_string());
+    REV.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Night, as the Look page's Theme says: on by hand (never kept: every boot starts in day, as in
+/// v0.4), or by the clock.
+pub fn night() -> bool {
+    if flag("night_sched", false) {
+        let from = num("night_from", 22 * 60).clamp(0, 1439) as u16;
+        let until = num("night_until", 7 * 60).clamp(0, 1439) as u16;
+        return cinder_ui::display::in_night_window(minute(), from, until);
+    }
+    flag("night_now", false)
+}
+
+/// The minute of the local day.
+fn minute() -> u16 {
+    let t = cinder_core::current_hhmm();
+    let (h, m) = t.split_once(':').unwrap_or(("0", "0"));
+    h.parse::<u16>().unwrap_or(0) * 60 + m.parse::<u16>().unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_night() -> libc::c_int {
+    night() as libc::c_int
+}
+
+/// Once a second: the shell's "theme changed" action when the clock turned Night on or off.
+#[no_mangle]
+pub extern "C" fn cinder_night_tick() -> libc::c_int {
+    static WAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let now = night();
+    if WAS.swap(now, Ordering::SeqCst) == now {
+        return 0;
+    }
+    REV.fetch_add(1, Ordering::SeqCst);
+    crate::ui::ACT_THEME
+}
+
+/// The settings are one per process: tests that use them take turns, and start from none.
+#[cfg(test)]
+pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    *STORE.lock().unwrap() = None;
+    turn
+}
 
 #[cfg(test)]
 mod tests {
@@ -68,9 +280,13 @@ mod tests {
 
     #[test]
     fn the_getters_answer_the_file_or_a_safe_default() {
-        let _ = FILE.set(parse(
-            "brightness=4\nbalance100=61\nbt_on=0\nscreen_off=junk\n",
-        ));
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-set-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cinder_settings.conf");
+        let body = "brightness=4\nbalance100=61\nbt_on=0\nscreen_off=junk\nalbum_sound=2\tA=B\n";
+        std::fs::write(&path, body).unwrap();
+        load(path.to_str().unwrap());
         assert_eq!(cinder_get_brightness(), 4);
         assert_eq!(cinder_get_balance(), 61);
         assert_eq!(cinder_get_bt_on(), 0);
@@ -80,5 +296,28 @@ mod tests {
             0,
             "missing volume is silence, never loud"
         );
+        // A change answers at once and rewrites its own line only; v0.5's go to their own file.
+        set("brightness", "2").unwrap().write();
+        set("v5_size", "huge").unwrap().write();
+        assert_eq!(cinder_get_brightness(), 2);
+        let now = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(now, body.replace("brightness=4", "brightness=2"));
+        let own = std::fs::read_to_string(dir.join("cinder_v5.conf")).unwrap();
+        assert_eq!(own, "v5_size=huge\n");
+        load(path.to_str().unwrap());
+        assert_eq!(get("v5_size").as_deref(), Some("huge"));
+        // Unreadable is not empty: nothing is written over it.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        set("brightness", "5").unwrap().write();
+        assert!(path.is_dir());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_line_is_replaced_once_and_the_rest_stays() {
+        let body = "a=1\n# note\nb=2\na=3\n";
+        assert_eq!(with_line(body, "a", "9"), "a=9\n# note\nb=2\n");
+        assert_eq!(with_line("", "c", "1"), "c=1\n");
     }
 }

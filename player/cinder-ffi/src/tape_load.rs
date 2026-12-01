@@ -76,7 +76,7 @@ pub fn load(root: &str, name: &str, reel: Option<&str>) -> Option<Tape> {
     let image = pictures(&dir).iter().find_map(|p| {
         std::fs::read(p)
             .ok()
-            .and_then(|b| crate::art_load::decode(&b))
+            .and_then(|b| cinder_core::art_load::decode(&b))
     })?;
     let image = if (image.w, image.h) == (800, 480) {
         image
@@ -92,7 +92,7 @@ pub fn load(root: &str, name: &str, reel: Option<&str>) -> Option<Tape> {
     for p in pictures(&Path::new(root).join("reel").join(&reel_name)) {
         let Some(img) = std::fs::read(&p)
             .ok()
-            .and_then(|b| crate::art_load::decode(&b))
+            .and_then(|b| cinder_core::art_load::decode(&b))
         else {
             continue;
         };

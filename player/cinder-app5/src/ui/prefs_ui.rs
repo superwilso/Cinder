@@ -1,0 +1,164 @@
+//! The settings screens' taps, and putting the settings to use.
+
+use super::*;
+use crate::prefs::{self, Group, What};
+use crate::settings;
+use cinder_ui::set5::{self, SetHit};
+
+impl Ui {
+    /// Put the settings to use when one changed: size, toolbar, theme, sorting.
+    pub(super) fn apply_prefs(&mut self) {
+        let rev = settings::rev();
+        if self.prefs_rev.is_none_or(|was| was == rev) {
+            return;
+        }
+        self.prefs_rev = Some(rev);
+        self.size = prefs::size();
+        self.tools = prefs::tools();
+        let a = prefs::accent();
+        self.theme = if settings::night() {
+            Theme::night_with(a)
+        } else {
+            Theme::day_with(a)
+        };
+        // The gradient is baked in the theme's light (its own key holds the size).
+        if std::mem::replace(&mut self.night, settings::night()) != settings::night() {
+            self.cover = None;
+        }
+        let the = settings::flag("ignore_the", false);
+        if self.the != the {
+            self.the = the;
+            self.cmds.push(Cmd::IgnoreThe(the));
+        }
+        // The first time, the player opens on what was chosen.
+        if !self.started {
+            self.started = settings::get("home_screen").is_some();
+            match settings::get("home_screen").as_deref() {
+                Some("library") => self.go(Screen::Library),
+                Some("menu") => self.sheet = Some(Sheet::Places),
+                _ => {}
+            }
+        }
+    }
+
+    pub(super) fn set_rows(&self, g: Group) -> (Vec<set5::Row>, Vec<What>) {
+        let asking = self.sure.and(self.asking);
+        prefs::rows(g, &self.snap, asking)
+    }
+
+    pub(super) fn set_max(&self, g: Group) -> i32 {
+        let (rows, _) = self.set_rows(g);
+        set5::lay(&self.fonts, &self.theme, self.size, &rows).max_scroll(self.size)
+    }
+
+    pub(super) fn set_hit(&self, g: Group, x: i32, y: i32) -> Option<SetHit> {
+        let (rows, _) = self.set_rows(g);
+        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        set5::hit(self.size, &rows, &l, self.page_scroll, x, y)
+    }
+
+    pub(super) fn tap_settings(&mut self, g: Group, x: i32, y: i32) -> i32 {
+        let (_, acts) = self.set_rows(g);
+        let hit = self.set_hit(g, x, y);
+        let (i, k) = match hit {
+            Some(SetHit::Back) => {
+                self.back();
+                return ACT_NONE;
+            }
+            Some(SetHit::Return) => {
+                self.go(Screen::NowPlaying);
+                return ACT_NONE;
+            }
+            Some(SetHit::PlayPause) => return self.play_pause(),
+            Some(SetHit::Row(i)) => (i, 0),
+            Some(SetHit::Opt(i, k)) => (i, k),
+            None => return ACT_NONE,
+        };
+        match acts[i] {
+            What::Open(to) => self.go(Screen::Settings(to)),
+            What::Size => self.sheet = Some(Sheet::Size),
+            // It cannot be taken back, so it asks: the second tap does it.
+            What::Do(_, true) if self.asking != Some(i) || self.sure.is_none() => {
+                (self.asking, self.sure) = (Some(i), Some(Instant::now()));
+            }
+            what => {
+                (self.asking, self.sure) = (None, None);
+                let (saves, act) = prefs::choose(what, k);
+                self.cmds.extend(saves.into_iter().map(Cmd::Save));
+                return act;
+            }
+        }
+        ACT_NONE
+    }
+
+    pub(super) fn tap_size(&mut self, y: i32) {
+        match sheet5::sort_hit(2, false, 240, y) {
+            SheetHit::Item(i) => {
+                let word = ["big", "huge"][i.min(1)];
+                self.cmds
+                    .extend(settings::set("v5_size", word).map(Cmd::Save));
+            }
+            SheetHit::Close => self.sheet = None,
+            SheetHit::Panel => {}
+        }
+    }
+
+    /// The Hold switch. Off goes to Now Playing, as v0.4.
+    pub fn set_hold(&mut self, held: bool) {
+        if held != self.locked {
+            self.locked = held;
+            self.sheet = None;
+            self.go(Screen::NowPlaying);
+            (self.scrub, self.dirty) = (None, true);
+        }
+    }
+
+    /// Power was held: its menu, unless Hold is on or it is up already.
+    pub fn power_held(&mut self) -> bool {
+        let opens = !self.locked && !self.power_menu();
+        if opens {
+            self.sheet = Some(Sheet::Power);
+            self.dirty = true;
+        }
+        opens
+    }
+
+    pub fn power_menu(&self) -> bool {
+        self.sheet == Some(Sheet::Power)
+    }
+
+    /// A pull from the top edge is the panel's: on by default in v0.5 (owner, 11-30).
+    pub fn pull_begin(&self, y: i32) -> bool {
+        let on = settings::flag("v5_quick", true);
+        on && y < cinder_ui::chrome::STATUS_H && self.sheet.is_none() && !self.locked
+    }
+
+    pub fn pull_open(&mut self) -> bool {
+        let opens = self.pull_begin(0);
+        if opens {
+            self.sheet = Some(Sheet::Quick);
+            self.dirty = true;
+        }
+        opens
+    }
+
+    pub(super) fn tap_rows(&mut self, sheet: Sheet, x: i32, y: i32) -> i32 {
+        let (rows, acts) = prefs::rows(group_of(sheet), &self.snap, None);
+        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let (i, k) = match sheet5::rows_hit(&rows, &l, x, y) {
+            None => {
+                self.sheet = None;
+                return ACT_NONE;
+            }
+            Some(Some(SetHit::Row(i))) => (i, 0),
+            Some(Some(SetHit::Opt(i, k))) => (i, k),
+            Some(_) => return ACT_NONE,
+        };
+        let (saves, act) = prefs::choose(acts[i], k);
+        self.cmds.extend(saves.into_iter().map(Cmd::Save));
+        if sheet == Sheet::Power {
+            self.sheet = None;
+        }
+        act
+    }
+}

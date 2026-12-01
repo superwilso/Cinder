@@ -315,6 +315,43 @@ pub fn liked_load_all() -> std::collections::BTreeSet<i64> {
     all
 }
 
+/// Write the liked list to every volume that is there, and beside it the PC's copy.
+pub fn save_all<'a>(liked: &BTreeSet<i64>, name: impl Fn(i64) -> Option<(&'a str, &'a str)>) {
+    let body: String = liked.iter().map(|id| format!("{id}\n")).collect();
+    for path in LIKED_PATHS {
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            if parent.exists() {
+                let _ = crate::write_atomic(path, &body);
+            }
+        }
+    }
+    export_tsv(liked, name);
+}
+
+/// Export the liked list as `artist \t title`, one per line, next to the music.
+///
+/// LAST.FM: this device has no WiFi — Bluetooth only — so nothing here can ever call the Last.fm
+/// API directly, and the offline `.scrobbler.log` cannot carry loves either: its rating column is
+/// AS/1.1 `L` = *Listened* / `S` = *Skipped*, which is not the same thing as Last.fm's `track.love`.
+/// So syncing takes the same shape scrobbling already does — the device writes a file, a tool on
+/// the PC uploads it on the next USB connection. `artist` + `title` is exactly the pair `track.love`
+/// takes, which is why this is a separate human-readable file rather than the object_id list (those
+/// ids mean nothing off-device).
+fn export_tsv<'a>(liked: &BTreeSet<i64>, name: impl Fn(i64) -> Option<(&'a str, &'a str)>) {
+    let mut body = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");
+    for (artist, title) in liked.iter().filter_map(|id| name(*id)) {
+        body.push_str(&format!("{artist}\t{title}\n"));
+    }
+    for path in LIKED_PATHS {
+        let tsv = path.replace("cinder_liked.conf", "cinder_loved.tsv");
+        if let Some(parent) = std::path::Path::new(&tsv).parent() {
+            if parent.exists() {
+                let _ = crate::write_atomic(&tsv, &body);
+            }
+        }
+    }
+}
+
 /// Full-file path of the import that sits beside `liked_path`.
 pub fn import_path(liked_path: &str) -> String {
     match liked_path.rfind('/') {

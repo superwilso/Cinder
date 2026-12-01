@@ -251,7 +251,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Phase | Decision |
 |---|---|---|---|
 | Transport, drag-to-seek, shuffle, repeat, like | Now Playing | P2 | keep |
-| Pager: cover, spectrum, level | swipe on the cover | P5 | keep |
+| Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | P5 | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
 | Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | P2 | merge |
 | Track number "3 / 12" (opt-in) | Look ▸ Now Playing | P4 | keep |
 | Cover tint (opt-in) | Look ▸ Now Playing | P4 | keep |
@@ -261,7 +261,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Style | P5 | keep |
 | Winamp skins, cassette tapes | Look ▸ Style ▸ the chip again | P5 | keep |
-| Visualiser (8 styles, cover veil, analyser settings) | Look ▸ Visualiser | P5 | keep |
+| Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | P5 | keep |
 | Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | P2 | keep (new) |
 
 ### Library

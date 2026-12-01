@@ -17,23 +17,6 @@ pub unsafe extern "C" fn cinder_show_usb_storage() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_resume_load(
-    _a0: *const libc::c_char,
-    _a1: *const libc::c_char,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_resume_take_pending() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_resume_rearm() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_resume_cancel() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_resume_flush() {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_zappin_preview_ms() -> libc::c_uint {
     0
 }
@@ -133,26 +116,11 @@ pub unsafe extern "C" fn cinder_swipe_track(_a0: libc::c_int, _a1: libc::c_int) 
 #[no_mangle]
 pub unsafe extern "C" fn cinder_swipe_release() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_reorder_begin(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_reorder_begin_hold(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_hold(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_hold_play_next(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_reorder_track(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_reorder_release() {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_sbar_begin(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
     0
@@ -162,43 +130,13 @@ pub unsafe extern "C" fn cinder_sbar_track(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_sbar_release() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_hold(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_power_held() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_modal_open() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_version() -> *const libc::c_char {
     std::ptr::null_mut()
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_art_cache_defer() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_art_cache_start() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_brightness_wake() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_prev_means_restart() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_prepare_previous_play() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_play_position_ms() -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -206,25 +144,7 @@ pub unsafe extern "C" fn cinder_take_play_seek_ms() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_notify_seek_ms(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_ipc_dead(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrub_hit(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrub_to(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrub_end() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrub_action() -> libc::c_int {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_mem_report(
     _a0: *mut libc::c_char,
@@ -271,15 +191,6 @@ pub unsafe extern "C" fn cinder_dev_radio(_a0: libc::c_int) -> libc::c_int {
 pub unsafe extern "C" fn cinder_dev_fm(_a0: libc::c_int) -> libc::c_int {
     0
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrobble_open(
-    _a0: *const libc::c_char,
-    _a1: *const libc::c_char,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_scrobble_tick(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_wifi_installed(_a0: libc::c_int) {}
 #[no_mangle]
@@ -386,10 +297,6 @@ pub unsafe extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_night_tick() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_battery_detail(
     _a0: libc::c_int,
     _a1: *const libc::c_char,
@@ -432,63 +339,11 @@ pub unsafe extern "C" fn cinder_device_wants_detail() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_toast(_a0: *const libc::c_char) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_toast_key(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_eq_bands(_a0: *mut libc::c_schar) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_battery_care(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_storage(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_rescan_refused() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_sleep_should_pause() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_stop_after() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_stop_after_done() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_battery_care() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_sound_flags() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_vpt_mode() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_dc_type() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_adv_flags() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_dsee_mode() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_vinyl_type() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_clear_bass() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_clear_bass_available(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_w1_chain(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_playlists_reload() -> libc::c_int {
     0
@@ -501,12 +356,6 @@ pub unsafe extern "C" fn cinder_get_nc(
     _a1: *mut libc::c_char,
     _a2: libc::c_int,
 ) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_clearaudio_supported(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_tone_bands(_a0: *mut libc::c_schar) -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -584,8 +433,6 @@ pub unsafe extern "C" fn cinder_fm_set_rec_available(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_fm_report_rec(_a0: libc::c_int) {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_volume(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
     0
 }
@@ -602,76 +449,15 @@ pub unsafe extern "C" fn cinder_np_swipe(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_quick_pull_begin(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_quick_pull_open() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_idle_off() -> libc::c_int {
     0
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_get_volume_limit() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_connected(_a0: *const libc::c_char) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_clock_epoch(_a0: libc::c_longlong) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_clock_epoch() -> libc::c_longlong {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_paired_clear() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_paired_add(
-    _a0: *const libc::c_char,
-    _a1: *const libc::c_char,
-    _a2: libc::c_int,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_pending_bt_device() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_found_clear() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_found_add(_a0: *const libc::c_char, _a1: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_prompt_set(
-    _a0: libc::c_int,
-    _a1: *const libc::c_char,
-    _a2: libc::c_uint,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_prompt_clear() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_scanning() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_scanning(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_volume(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_route(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_route() -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -691,43 +477,7 @@ pub unsafe extern "C" fn cinder_viz_analyzer_window_ms() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_get_night() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_enhanced() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_enhanced_supported(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_take_queue_flush() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_replaygain_started(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_queue_edit_refused() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_on_last_track() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_repeat_all_prepare() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_repeat_all() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_repeat_one() -> libc::c_int {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_mono_shim(_a0: libc::c_int) {}
 #[no_mangle]
@@ -739,10 +489,6 @@ pub unsafe extern "C" fn cinder_get_ambient(
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_ambient_route(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_on(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_search_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
@@ -790,18 +536,6 @@ pub unsafe extern "C" fn cinder_get_usb_dac_low_latency() -> libc::c_int {
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_usb_dac_ll_stats(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_negotiated_codec(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_bt_codecs(_a0: libc::c_int, _a1: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_hold_buttons() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_dsd_native() -> libc::c_int {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0

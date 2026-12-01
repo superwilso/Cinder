@@ -1797,7 +1797,7 @@ pub(crate) fn n_tracks(n: u32) -> String {
 }
 
 /// "1 album" / "3 albums", in the UI's language.
-pub(crate) fn n_albums(n: u32) -> String {
+pub fn n_albums(n: u32) -> String {
     if n == 1 {
         crate::ui_format!("{} album", n)
     } else {
@@ -2168,7 +2168,7 @@ pub fn next_album_sort(lib: &Library, sort: usize) -> usize {
 
 /// A row's length in seconds: "3:05", "1:02:03", or a remaining time's "-2:31". `None` for an
 /// empty or malformed length — an unknown, not a zero.
-pub(crate) fn dur_secs(d: &str) -> Option<u32> {
+pub fn dur_secs(d: &str) -> Option<u32> {
     let d = d.trim().trim_start_matches('-');
     if d.is_empty() {
         return None;
@@ -2180,7 +2180,7 @@ pub(crate) fn dur_secs(d: &str) -> Option<u32> {
 
 /// The sum of some lengths, or `None` if any one is unknown: a total that quietly skips a track
 /// is a wrong number, and nothing is better than a wrong number.
-pub(crate) fn total_secs<'a>(durs: impl IntoIterator<Item = &'a str>) -> Option<u32> {
+pub fn total_secs<'a>(durs: impl IntoIterator<Item = &'a str>) -> Option<u32> {
     durs.into_iter()
         .try_fold(0u32, |acc, d| Some(acc + dur_secs(d)?))
 }

@@ -272,6 +272,11 @@ pub fn render(
         &crate::kit::hint_style(t),
     );
 
+    keys(c, t, f, page, shift);
+}
+
+/// The keys alone, for a screen with its own field (v0.5's search).
+pub fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, page: u8, shift: bool) {
     // ── the keys ─────────────────────────────────────────────────────────────────
     for row in 0..ROWS {
         for col in 0..row_len(page, row) {

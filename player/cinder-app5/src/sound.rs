@@ -1,0 +1,478 @@
+//! Sound: the effects, the equaliser and the tone, in v0.4's keys. The shell reads every getter
+//! here at boot and after a change, and hands the values to Sony's effect service as they are: a
+//! value that is missing must answer v0.4's default and one out of range must be clamped (the
+//! service zeroes a band that is out of range).
+
+use crate::settings::{self, Save};
+use cinder_ui::advanced::{DSEE_MODES, VINYL_TYPES};
+use cinder_ui::data::{EQ_BANDS, EQ_PRESETS};
+use cinder_ui::i18n::text;
+use cinder_ui::nav::{DC_PHASE_TYPES, VPT_MODES};
+use cinder_ui::set5::{Kind, Row};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    Main,
+    Eq,
+    Tone,
+    More,
+}
+
+/// What a row changes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Do {
+    Open(Page),
+    /// A bit of `sound`, or of `adv`.
+    Fx(u8),
+    Adv(u8),
+    /// "Off", then a type: the bit, and the key that holds the type.
+    FxType(u8, &'static str, usize),
+    AdvType(u8, &'static str, usize),
+    Balance,
+    Mono,
+    Preset,
+    Band(usize),
+    ToneBand(usize),
+    ClearBass,
+}
+
+const ACT_EQ: i32 = 12;
+const ACT_SOUND: i32 = 14;
+const ACT_BALANCE: i32 = 38;
+const ACT_MONO: i32 = 46;
+
+const DSEE: u8 = 0;
+const VINYL: u8 = 1;
+const VPT: u8 = 2;
+const DC: u8 = 3;
+const NORM: u8 = 4;
+const CLEAR_AUDIO: u8 = 5;
+
+/// What the shell reported this player's sound chain cannot do.
+static NO_CLEAR_AUDIO: AtomicBool = AtomicBool::new(false);
+static W1_CHAIN: AtomicBool = AtomicBool::new(false);
+static CLEAR_BASS: AtomicBool = AtomicBool::new(false);
+
+/// ±10 dB in Sony's half-decibels.
+const BAND_MAX: i32 = 20;
+
+fn bits(key: &str) -> u8 {
+    settings::num(key, 0).clamp(0, 63) as u8
+}
+
+fn bands<const N: usize>(key: &str) -> [i8; N] {
+    let mut out = [0; N];
+    let kept = settings::get(key).unwrap_or_default();
+    for (o, v) in out.iter_mut().zip(kept.split(',')) {
+        let v = v.trim().parse::<i32>().unwrap_or(0);
+        *o = v.clamp(-BAND_MAX, BAND_MAX) as i8;
+    }
+    out
+}
+
+fn list(v: &[i8]) -> String {
+    let words: Vec<String> = v.iter().map(|b| b.to_string()).collect();
+    words.join(",")
+}
+
+fn index(key: &str, n: usize) -> usize {
+    (settings::num(key, 0).max(0) as usize).min(n - 1)
+}
+
+/// What Sony's ten bands get: flat while the codec carries the jack's curve (`jack_eq=dac`).
+fn eq_for_dsp() -> [i8; 10] {
+    let on_codec = settings::get("jack_eq").as_deref() == Some("dac");
+    if on_codec && !crate::volume::on_bt() {
+        return [0; 10];
+    }
+    bands("eq")
+}
+
+pub fn title(p: Page) -> &'static str {
+    text(match p {
+        Page::Main => "Sound",
+        Page::Eq => "Equalizer",
+        Page::Tone => "Tone control",
+        Page::More => "More effects",
+    })
+}
+
+pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
+    let mut out: Vec<(Row, Do)> = Vec::new();
+    let mut put = |label: &str, sub: &str, kind: Kind, d: Do| {
+        let row = Row {
+            label: label.to_string(),
+            sub: sub.to_string(),
+            kind,
+        };
+        out.push((row, d));
+    };
+    let (fx, adv) = (bits("sound"), bits("adv"));
+    let on = |set: u8, bit: u8| set & (1 << bit) != 0;
+    let nav = || Kind::Nav(String::new());
+    // "Off" and then the types: one row where v0.4 had a switch and a cycle.
+    let types = |set: u8, bit: u8, key: &str, names: &[&str]| {
+        let mut words = vec![text("Off").to_string()];
+        words.extend(names.iter().map(|n| text(n).to_string()));
+        let at = if on(set, bit) {
+            1 + index(key, names.len())
+        } else {
+            0
+        };
+        Kind::Pick(words, at)
+    };
+    let db = |half: i8| match half {
+        0 => "0 dB".to_string(),
+        h if h % 2 == 0 => format!("{:+} dB", h / 2),
+        h => format!("{:+.1} dB", f32::from(h) / 2.0),
+    };
+    let (w1, ca) = (
+        W1_CHAIN.load(Ordering::SeqCst),
+        !NO_CLEAR_AUDIO.load(Ordering::SeqCst),
+    );
+    match p {
+        Page::Main => {
+            put(
+                text("Equalizer"),
+                text("Ten bands"),
+                Kind::Nav(preset_name().to_string()),
+                Do::Open(Page::Eq),
+            );
+            if ca {
+                put(
+                    text("ClearAudio+"),
+                    text("Sony’s own setting for everything below"),
+                    Kind::Toggle(on(fx, CLEAR_AUDIO)),
+                    Do::Fx(CLEAR_AUDIO),
+                );
+            }
+            put(
+                text("DSEE HX"),
+                text("Restores detail in compressed files"),
+                Kind::Toggle(on(fx, DSEE)),
+                Do::Fx(DSEE),
+            );
+            put(
+                text("Dynamic normaliser"),
+                text("Evens the volume between songs"),
+                Kind::Toggle(on(fx, NORM)),
+                Do::Fx(NORM),
+            );
+            let balance = settings::num("balance100", 50).clamp(0, 100);
+            let word = match balance {
+                50 => text("Centre").to_string(),
+                b if b < 50 => format!("L {}", 50 - b),
+                b => format!("R {}", b - 50),
+            };
+            put(
+                text("Balance"),
+                "",
+                Kind::Slider(0, 100, balance, word),
+                Do::Balance,
+            );
+            put(
+                text("Mono"),
+                text("Both ears hear everything"),
+                Kind::Toggle(settings::flag("mono", false)),
+                Do::Mono,
+            );
+            put(
+                text("Tone control"),
+                text("Bass, middle, treble"),
+                nav(),
+                Do::Open(Page::Tone),
+            );
+            put(
+                text("More effects"),
+                text("Vinyl, VPT, DC Phase, DSEE types, amplifier"),
+                nav(),
+                Do::Open(Page::More),
+            );
+        }
+        Page::Eq => {
+            let words = EQ_PRESETS.iter().map(|p| nice(p.0)).collect();
+            let sub = text("Moving a band makes it your own");
+            put(
+                text("Preset"),
+                sub,
+                Kind::Pick(words, preset().unwrap_or(usize::MAX)),
+                Do::Preset,
+            );
+            let eq: [i8; 10] = bands("eq");
+            for (i, (hz, v)) in EQ_BANDS.iter().zip(eq).enumerate() {
+                let label = format!("{hz} Hz");
+                let kind = Kind::Slider(-BAND_MAX, BAND_MAX, v.into(), db(v));
+                put(&label, "", kind, Do::Band(i));
+            }
+        }
+        Page::Tone => {
+            put(
+                text("Tone control"),
+                "",
+                Kind::Toggle(on(adv, 4)),
+                Do::Adv(4),
+            );
+            let tone: [i8; 3] = bands("tone");
+            let names = ["Bass", "Middle", "Treble"];
+            for (i, (name, v)) in names.iter().zip(tone).enumerate() {
+                let kind = Kind::Slider(-BAND_MAX, BAND_MAX, v.into(), db(v));
+                put(text(name), "", kind, Do::ToneBand(i));
+            }
+        }
+        Page::More => {
+            put(
+                text("Source Direct"),
+                text("Past every effect, as recorded"),
+                Kind::Toggle(on(adv, 0)),
+                Do::Adv(0),
+            );
+            let vinyl = types(fx, VINYL, "vinyl_type", &VINYL_TYPES);
+            let d = Do::FxType(VINYL, "vinyl_type", VINYL_TYPES.len());
+            put(text("Vinyl processor"), "", vinyl, d);
+            if !w1 {
+                let vpt = types(fx, VPT, "vpt_mode", &VPT_MODES);
+                let d = Do::FxType(VPT, "vpt_mode", VPT_MODES.len());
+                put(text("VPT surround"), "", vpt, d);
+            }
+            let dc = types(fx, DC, "dc_type", &DC_PHASE_TYPES);
+            let d = Do::FxType(DC, "dc_type", DC_PHASE_TYPES.len());
+            put(text("DC Phase Linearizer"), "", dc, d);
+            let dsee = types(adv, 3, "dsee_mode", &DSEE_MODES);
+            let d = Do::AdvType(3, "dsee_mode", DSEE_MODES.len());
+            put(text("DSEE HX custom"), text("With DSEE HX on"), dsee, d);
+            if !w1 {
+                put(
+                    text("DSEE AI"),
+                    text("In place of DSEE HX"),
+                    Kind::Toggle(on(adv, 2)),
+                    Do::Adv(2),
+                );
+                put(
+                    text("Clear Phase"),
+                    "",
+                    Kind::Toggle(on(adv, 1)),
+                    Do::Adv(1),
+                );
+            }
+            put(
+                text("Linear headphone amplifier"),
+                text("Uses more battery"),
+                Kind::Toggle(on(adv, 5)),
+                Do::Adv(5),
+            );
+            if CLEAR_BASS.load(Ordering::SeqCst) {
+                let v = settings::num("clear_bass", 0).clamp(0, 10);
+                let kind = Kind::Slider(0, 10, v, v.to_string());
+                put(text("Clear Bass"), "", kind, Do::ClearBass);
+            }
+        }
+    }
+    out.into_iter().unzip()
+}
+
+/// "FLAT" as a word.
+fn nice(name: &str) -> String {
+    let mut it = name.chars();
+    let first = it.next().map(String::from).unwrap_or_default();
+    format!("{first}{}", it.as_str().to_lowercase())
+}
+
+fn preset() -> Option<usize> {
+    let eq: [i8; 10] = bands("eq");
+    EQ_PRESETS.iter().position(|p| p.1 == eq)
+}
+
+fn preset_name() -> String {
+    preset().map_or(text("Your own").to_string(), |i| nice(EQ_PRESETS[i].0))
+}
+
+/// Carry a tap out; `k` is the option, or the slider's value.
+pub fn choose(d: Do, k: i32) -> (Vec<Save>, i32) {
+    let save = |key: &str, v: String| settings::set(key, &v).into_iter().collect::<Vec<_>>();
+    let flip = |key: &str, bit: u8| save(key, (bits(key) ^ (1 << bit)).to_string());
+    // Off keeps the type, so On brings the same one back.
+    let typed = |set: &str, bit: u8, key: &str, n: usize| {
+        let now = bits(set);
+        if k <= 0 {
+            return save(set, (now & !(1 << bit)).to_string());
+        }
+        let mut out = save(key, (k as usize - 1).min(n - 1).to_string());
+        out.extend(save(set, (now | 1 << bit).to_string()));
+        out
+    };
+    let band = |key: &str, mut all: Vec<i8>, i: usize| {
+        // Whole decibels: a finger cannot set halves.
+        all[i] = ((k.clamp(-BAND_MAX, BAND_MAX) as f32 / 2.0).round() * 2.0) as i8;
+        save(key, list(&all))
+    };
+    match d {
+        Do::Open(_) => (vec![], 0),
+        Do::Fx(bit) => (flip("sound", bit), ACT_SOUND),
+        Do::Adv(bit) => (flip("adv", bit), ACT_SOUND),
+        Do::FxType(bit, key, n) => (typed("sound", bit, key, n), ACT_SOUND),
+        Do::AdvType(bit, key, n) => (typed("adv", bit, key, n), ACT_SOUND),
+        Do::Balance => {
+            // The middle is easy to find: the last steps before it are it.
+            let v = if (47..=53).contains(&k) { 50 } else { k };
+            (save("balance100", v.clamp(0, 100).to_string()), ACT_BALANCE)
+        }
+        Do::Mono => {
+            let on = !settings::flag("mono", false);
+            (save("mono", (on as u8).to_string()), ACT_MONO)
+        }
+        Do::Preset => match EQ_PRESETS.get(k as usize) {
+            Some(p) => (save("eq", list(&p.1)), ACT_EQ),
+            None => (vec![], 0),
+        },
+        Do::Band(i) => {
+            let all: [i8; 10] = bands("eq");
+            (band("eq", all.into(), i), ACT_EQ)
+        }
+        Do::ToneBand(i) => {
+            let all: [i8; 3] = bands("tone");
+            (band("tone", all.into(), i), ACT_SOUND)
+        }
+        Do::ClearBass => (save("clear_bass", k.clamp(0, 10).to_string()), ACT_SOUND),
+    }
+}
+
+/// # Safety
+/// `out` is NULL or has room for ten.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_get_eq_bands(out: *mut libc::c_schar) {
+    if !out.is_null() {
+        // Always all ten: the shell hands its own stack to the DSP.
+        for (i, b) in eq_for_dsp().iter().enumerate() {
+            *out.add(i) = *b as libc::c_schar;
+        }
+    }
+}
+
+/// # Safety
+/// `out` is NULL or has room for three.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_get_tone_bands(out: *mut libc::c_schar) -> libc::c_int {
+    if out.is_null() {
+        return 0;
+    }
+    let tone: [i8; 3] = bands("tone");
+    for (i, b) in tone.iter().enumerate() {
+        *out.add(i) = *b as libc::c_schar;
+    }
+    tone.len() as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_sound_flags() -> libc::c_int {
+    let mut f = bits("sound");
+    if NO_CLEAR_AUDIO.load(Ordering::SeqCst) {
+        f &= !(1 << CLEAR_AUDIO);
+    }
+    f.into()
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_adv_flags() -> libc::c_int {
+    bits("adv").into()
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_vpt_mode() -> libc::c_int {
+    index("vpt_mode", VPT_MODES.len()) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_dc_type() -> libc::c_int {
+    index("dc_type", DC_PHASE_TYPES.len()) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_dsee_mode() -> libc::c_int {
+    index("dsee_mode", DSEE_MODES.len()) as libc::c_int
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_get_vinyl_type() -> libc::c_int {
+    index("vinyl_type", VINYL_TYPES.len()) as libc::c_int
+}
+
+/// 0 until the shell has said the six-band is in this player's chain.
+#[no_mangle]
+pub extern "C" fn cinder_get_clear_bass() -> libc::c_int {
+    if CLEAR_BASS.load(Ordering::SeqCst) {
+        settings::num("clear_bass", 0).clamp(0, 10)
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_clear_bass_available(on: libc::c_int) {
+    CLEAR_BASS.store(on != 0, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_clearaudio_supported(on: libc::c_int) {
+    NO_CLEAR_AUDIO.store(on == 0, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_w1_chain(on: libc::c_int) {
+    W1_CHAIN.store(on != 0, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eq() -> [i8; 10] {
+        let mut out = [99 as libc::c_schar; 10];
+        unsafe { cinder_get_eq_bands(out.as_mut_ptr()) };
+        out
+    }
+
+    /// What the shell reads at boot is v0.4's file, clamped; nothing kept is flat and off, never
+    /// what was in memory.
+    #[test]
+    fn the_dsp_gets_the_kept_values_or_flat() {
+        let _turn = settings::fresh();
+        crate::volume::cinder_set_bt_route(0);
+        assert_eq!(eq(), [0; 10], "all ten are written");
+        assert_eq!(cinder_get_sound_flags(), 0);
+        settings::keep("eq", "8,6,2,0,-2,0,4,6,99,-99");
+        settings::keep("sound", "5");
+        settings::keep("vpt_mode", "9");
+        assert_eq!(eq(), [8, 6, 2, 0, -2, 0, 4, 6, 20, -20]);
+        assert_eq!((cinder_get_sound_flags(), cinder_get_vpt_mode()), (5, 3));
+        settings::keep("jack_eq", "dac");
+        assert_eq!(eq(), [0; 10], "the codec has the jack's curve");
+        crate::volume::cinder_set_bt_route(1);
+        assert_eq!(eq()[0], 8, "and Bluetooth still has Sony's");
+        crate::volume::cinder_set_bt_route(0);
+    }
+
+    /// A type row is off, or one of its types; off keeps the type. Presets show by their curve.
+    #[test]
+    fn choices_are_kept_and_shown() {
+        let _turn = settings::fresh();
+        let d = Do::FxType(VPT, "vpt_mode", VPT_MODES.len());
+        assert_eq!(choose(d, 3).1, ACT_SOUND);
+        assert_eq!((cinder_get_sound_flags(), cinder_get_vpt_mode()), (4, 2));
+        choose(d, 0);
+        assert_eq!((cinder_get_sound_flags(), cinder_get_vpt_mode()), (0, 2));
+        choose(Do::Preset, 1);
+        assert_eq!(preset_name(), "Rock");
+        assert_eq!(choose(Do::Band(0), 7).1, ACT_EQ);
+        assert_eq!((eq_for_dsp()[0], preset()), (8, Some(1)), "7 rounds to 8");
+        choose(Do::Band(0), -20);
+        assert_eq!((eq_for_dsp()[0], preset()), (-20, None));
+        choose(Do::Balance, 52);
+        assert_eq!(settings::cinder_get_balance(), 50, "the middle holds");
+        for p in [Page::Main, Page::Eq, Page::Tone, Page::More] {
+            let (rows, acts) = rows(p);
+            assert_eq!(rows.len(), acts.len());
+            assert!(rows.len() > 3);
+        }
+    }
+}

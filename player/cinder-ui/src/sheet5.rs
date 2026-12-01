@@ -67,47 +67,91 @@ fn common_hit(top: i32, y: i32) -> Option<SheetHit> {
     }
 }
 
+/// A sheet of settings rows (the quick panel, the power menu): as tall as they are.
+pub fn rows_top(l: &crate::set5::Laid) -> i32 {
+    (CLOSE_TOP - 20 - HEAD - l.h).max(crate::chrome::STATUS_H)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn rows(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: crate::np5::Size,
+    title: &str,
+    rows: &[crate::set5::Row],
+    l: &crate::set5::Laid,
+) {
+    let y0 = panel(c, t, f, rows_top(l));
+    head(c, t, f, y0, title);
+    crate::set5::draw_rows(c, t, f, size, rows, l, 0, (y0 + HEAD, CLOSE_TOP));
+}
+
+/// What a tap on it landed on: None = close it.
+pub fn rows_hit(
+    rows: &[crate::set5::Row],
+    l: &crate::set5::Laid,
+    x: i32,
+    y: i32,
+) -> Option<Option<crate::set5::SetHit>> {
+    let top = rows_top(l);
+    match common_hit(top, y) {
+        Some(_) => None,
+        None => Some(crate::set5::rows_hit(rows, l, x, y - top - 20 - HEAD)),
+    }
+}
+
+/// A short message over what is at the bottom of the screen: its foot is 12 px above `bot`.
+pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
+    let st = sty(Family::Sans, Weight::SemiBold, 20.0, t.ink, 0.0);
+    let s = fit(f, words, &st, (W as i32 - 2 * SIDE - 48) as f32);
+    let w = 48 + text::measure(f, &s, &st).ceil() as i32;
+    let (x, y) = ((W as i32 - w) / 2, bot - 12 - 56);
+    fill_rect(c, x, y, w, 56, t.panel);
+    stroke_rect(c, x, y, w, 56, t.ctrl(), 1);
+    center(c, f, W as f32 / 2.0, (y + 35) as f32, &s, &st);
+}
+
 // ── This song's actions ─────────────────────────────────────────────────────────────────────
 
-const ACT_TOP: i32 = 176;
+/// The board's top for six rows; a longer sheet rises, a shorter one sits lower.
+fn act_top(n: usize) -> i32 {
+    CLOSE_TOP - (20 + ACT_HEAD + n as i32 * ACT_ROW)
+}
 const ACT_HEAD: i32 = 68;
 const ACT_ROW: i32 = 72;
 
 /// The title tap's sheet: "THIS SONG", the title, then `rows` (Lyrics, Track info, Go to album,
 /// Add to playlist, Sleep timer, Output: the app decides which apply).
-pub fn song_actions(c: &mut Canvas, t: &Theme, f: &FontSet, title: &str, rows: &[Row]) {
-    let y = panel(c, t, f, ACT_TOP);
+pub fn song_actions(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    kicker: &str,
+    title: &str,
+    rows: &[Row],
+) {
+    let y = panel(c, t, f, act_top(rows.len()));
     let lst = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
-    text::draw(
-        c,
-        f,
-        SIDE as f32,
-        (y + 26) as f32,
-        crate::i18n::text("THIS SONG"),
-        &lst,
-    );
+    text::draw(c, f, SIDE as f32, (y + 26) as f32, kicker, &lst);
     let tst = sty(Family::Sans, Weight::Bold, crate::scale::TITLE, t.ink, 0.0);
     let s = fit(f, title, &tst, (W as i32 - 2 * SIDE) as f32);
     text::draw(c, f, SIDE as f32, (y + 54) as f32, &s, &tst);
     hline(c, y + ACT_HEAD - 1, t.line);
     let mut ry = y + ACT_HEAD;
-    for r in rows.iter().take(song_actions_fit()) {
+    for r in rows {
         ry = kit::row(c, t, f, ry, ACT_ROW, r);
     }
 }
 
-/// How many action rows fit above the Close bar.
-pub fn song_actions_fit() -> usize {
-    ((CLOSE_TOP - ACT_TOP - 20 - ACT_HEAD) / ACT_ROW) as usize
-}
-
 pub fn song_actions_hit(n: usize, y: i32) -> SheetHit {
-    if let Some(h) = common_hit(ACT_TOP, y) {
+    let top = act_top(n);
+    if let Some(h) = common_hit(top, y) {
         return h;
     }
-    let first = ACT_TOP + 20 + ACT_HEAD;
+    let first = top + 20 + ACT_HEAD;
     let i = (y - first).div_euclid(ACT_ROW);
-    if y >= first && (i as usize) < n.min(song_actions_fit()) {
+    if y >= first && (i as usize) < n {
         SheetHit::Item(i as usize)
     } else {
         SheetHit::Panel
@@ -448,15 +492,17 @@ mod tests {
 
     #[test]
     fn every_action_row_answers_where_it_is_drawn() {
-        let n = 6;
-        assert_eq!(song_actions_fit(), 6, "the board's six rows fit");
-        for i in 0..n {
-            let y = ACT_TOP + 20 + ACT_HEAD + i as i32 * ACT_ROW + ACT_ROW / 2;
-            assert_eq!(song_actions_hit(n, y), SheetHit::Item(i));
+        for n in [5, 8] {
+            let top = act_top(n);
+            assert!(top > crate::chrome::STATUS_H, "{n} rows fit");
+            for i in 0..n {
+                let y = top + 20 + ACT_HEAD + i as i32 * ACT_ROW + ACT_ROW / 2;
+                assert_eq!(song_actions_hit(n, y), SheetHit::Item(i));
+            }
+            assert_eq!(song_actions_hit(n, top - 1), SheetHit::Close);
+            assert_eq!(song_actions_hit(n, CLOSE_TOP + 10), SheetHit::Close);
+            assert_eq!(song_actions_hit(n, top + 40), SheetHit::Panel);
         }
-        assert_eq!(song_actions_hit(n, ACT_TOP - 1), SheetHit::Close);
-        assert_eq!(song_actions_hit(n, CLOSE_TOP + 10), SheetHit::Close);
-        assert_eq!(song_actions_hit(n, ACT_TOP + 40), SheetHit::Panel);
     }
 
     #[test]

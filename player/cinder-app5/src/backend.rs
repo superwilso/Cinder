@@ -2,7 +2,10 @@
 //! an immutable snapshot. Nothing here draws, and the UI never waits for it. A shell call only
 //! sends a command (`send`), and reading state (`snapshot`) is a pointer clone.
 
-use std::collections::{HashMap, HashSet};
+use crate::covers::{self, Slot, Want};
+use crate::queue::Queue;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -32,15 +35,56 @@ pub enum Cmd {
         total_ms: i32,
         playing: bool,
     },
+    /// Playback was moved to this ms.
+    Seek(i32),
     Clock(String),
     Battery(u8),
+    /// Like a song, or take the like back.
+    Like(i64),
+    /// A song's stars, 0 clears them.
+    Rate(i64, u8),
+    /// Song info opened: read the facts that take a moment (the file's size).
+    Info(i64),
+    /// A playlist edit.
+    List(crate::lists::Edit),
+    /// A big cover is wanted, or has been made.
+    Want(Want),
+    Cover(Want, Arc<cinder_ui::art::Image>),
+    /// Album thumbnails, some or all of them.
+    Thumbs(Vec<(i64, Arc<cinder_ui::art::Image>)>),
+    /// The shell is through its boot work: the covers may start (`cinder_art_cache_start`).
+    StartCovers,
+    /// Bring back what was playing: the two files' text.
+    Resume(String, String),
+    /// Write a file whole: Up Next and the place in the song.
+    Write(String, String),
+    /// Scrobbles go to this file, as this client.
+    Scrobble(String, String),
+    /// The listen clock: playing or not, and the ms since the last of these.
+    Listen(bool, u64),
+    /// Write a setting's line.
+    Save(crate::settings::Save),
+    /// Sort as if a leading "The" were not there.
+    IgnoreThe(bool),
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
     LibLoading,
     /// It finished: the new library and its files, or the code it failed with.
-    Library(Result<(Arc<cinder_ui::Library>, Arc<Files>), i32>),
+    Library(Result<Built, i32>),
     /// Tests only: a slow command, standing in for a library reload or a file write.
     #[cfg(test)]
     Sleep(u64),
+}
+
+/// A finished library: its rows, its files, and what is liked.
+pub struct Built {
+    pub library: Arc<cinder_ui::Library>,
+    pub files: Arc<Files>,
+    pub liked: BTreeSet<i64>,
+    pub playlists: Vec<cinder_ui::model::PlaylistRow>,
+    /// The store, for the cover threads.
+    pub path: String,
+    /// The playlist files, for the edits.
+    pub store: cinder_core::playlists::Store,
 }
 
 /// Where each song is on the drive, built with the library: what a tap hands the shell to play,
@@ -51,12 +95,14 @@ pub struct Files {
     pub path: HashMap<i64, String>,
     /// file path -> object id.
     pub id: HashMap<String, i64>,
+    /// object id -> its row in `library.songs`.
+    pub song: HashMap<i64, usize>,
     /// Files PlayerService cannot decode (FLAC wider than 24 bits); the shell leaves them out.
     pub undecodable: HashSet<String>,
 }
 
 impl Files {
-    pub fn read(db: &cinder_db::Db) -> Files {
+    pub fn read(db: &cinder_db::Db, lib: &cinder_ui::Library) -> Files {
         let tracks = db.tracks(cinder_db::Sort::Artist).unwrap_or_default();
         Files {
             id: tracks
@@ -67,10 +113,19 @@ impl Files {
                 .into_iter()
                 .map(|t| (t.object_id, t.filename))
                 .collect(),
+            song: rows_of(lib),
             undecodable: db.undecodable_paths().into_iter().collect(),
         }
     }
 }
+
+pub fn rows_of(lib: &cinder_ui::Library) -> HashMap<i64, usize> {
+    let rows = lib.songs.iter().enumerate();
+    rows.map(|(i, r)| (r.object_id, i)).collect()
+}
+
+/// Song info's rows: what, and its value.
+pub type Facts = Vec<(&'static str, String)>;
 
 /// Everything the UI may read, as of one moment. Cheap to share: the UI holds an `Arc`.
 #[derive(Clone, Default)]
@@ -89,17 +144,86 @@ pub struct Snapshot {
     /// "1:47" and "-2:45", from the last position report; empty until there is one.
     pub elapsed: String,
     pub remaining: String,
+    /// The song's length, 0 until a report gives it.
+    pub total_ms: i32,
+    /// "FLAC", "FLAC HR": the playing file's kind.
+    pub badge: String,
     /// "14:32".
     pub clock: String,
     pub battery: u8,
     pub library: Arc<cinder_ui::Library>,
     pub files: Arc<Files>,
     pub lib: LoadState,
+    pub liked: Arc<BTreeSet<i64>>,
+    /// Stars and plays since the library was built; the rest are in its stats.
+    pub rated: Arc<HashMap<i64, cinder_ui::model::TrackStat>>,
+    /// The playing song's words.
+    pub lyrics: Option<Arc<cinder_ui::lyrics::Lyrics>>,
+    /// Where the song was, and when: the words follow between reports.
+    pub pos_ms: i32,
+    pub pos_at: Option<std::time::Instant>,
+    /// Song info's facts, for this song.
+    pub info: Option<Arc<(i64, Facts)>>,
+    pub playlists: Arc<Vec<cinder_ui::model::PlaylistRow>>,
+    pub thumbs: Arc<cinder_ui::lib5::Thumbs>,
+    /// Now Playing's cover and the open page's, and what each is of.
+    pub cover: Option<(Want, Arc<cinder_ui::art::Image>)>,
+    pub page_cover: Option<(Want, Arc<cinder_ui::art::Image>)>,
+    /// What to tell the listener, numbered so each is said once.
+    pub say: (u64, String),
+}
+
+impl Snapshot {
+    /// Put the bar and the times at `cur` of `total` ms.
+    fn place(&mut self, cur: i32, total: i32) {
+        use cinder_core::library::fmt_time;
+        if total > 0 {
+            let cur = cur.clamp(0, total);
+            (self.pos_ms, self.pos_at) = (cur, Some(std::time::Instant::now()));
+            self.total_ms = total;
+            self.progress = cur as f32 / total as f32;
+            self.elapsed = fmt_time(cur as i64);
+            self.remaining = format!("-{}", fmt_time((total - cur) as i64));
+        }
+    }
+
+    /// The library's row for a song.
+    pub fn song(&self, id: i64) -> Option<&cinder_ui::model::SongRow> {
+        self.library.songs.get(*self.files.song.get(&id)?)
+    }
+
+    pub fn rating(&self, id: i64) -> u8 {
+        self.stat(id).rating
+    }
+
+    pub fn stat(&self, id: i64) -> cinder_ui::model::TrackStat {
+        let built = || self.library.stat(id);
+        self.rated.get(&id).copied().unwrap_or_else(built)
+    }
+
+    /// The ms of the song now: the last report, and the time since it while it plays.
+    pub fn now_ms(&self) -> u32 {
+        let since = match self.pos_at {
+            Some(at) if self.playing => at.elapsed().as_millis().min(5_000) as i32,
+            _ => 0,
+        };
+        (self.pos_ms + since).max(0) as u32
+    }
 }
 
 /// The playing file's title and artist from the library, or its file name when it has none.
 fn name_playing(s: &mut Snapshot) {
     s.now_id = s.files.id.get(&s.uri).copied();
+    let ext = s.uri.rsplit('.').next().unwrap_or("").to_ascii_uppercase();
+    let hires = s
+        .now_id
+        .and_then(|id| s.song(id))
+        .is_some_and(|r| r.is_hires);
+    s.badge = match ext.len() {
+        1..=4 if hires => format!("{ext} HR"),
+        1..=4 => ext,
+        _ => String::new(),
+    };
     match s
         .library
         .songs
@@ -124,13 +248,14 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn start() -> Backend {
+    pub fn start(queue: Arc<Mutex<Queue>>) -> Backend {
         let (tx, rx) = channel();
         let snap = Arc::new(Mutex::new(Arc::new(Snapshot::default())));
         let out = snap.clone();
+        let own = Own::new(tx.clone(), queue);
         std::thread::Builder::new()
             .name("cinder-backend".into())
-            .spawn(move || run(rx, out))
+            .spawn(move || run(rx, out, own))
             .expect("backend thread");
         Backend {
             tx: Mutex::new(tx),
@@ -149,13 +274,94 @@ impl Backend {
     }
 }
 
-fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>) {
+/// What the backend keeps to itself: the playlist files and the cover threads.
+struct Own {
+    tx: Sender<Cmd>,
+    store: cinder_core::playlists::Store,
+    path: String,
+    covers: Option<Sender<Want>>,
+    queue: Arc<Mutex<Queue>>,
+    listen: cinder_core::stats::Listen,
+    scrob: Option<cinder_core::scrobble::Scrobbler>,
+    /// Wanted before there was a library to find it in.
+    wants: Vec<Want>,
+    /// The boot work is done: the thumbnails may be read.
+    ready: bool,
+    alive: Arc<AtomicBool>,
+}
+
+impl Own {
+    fn new(tx: Sender<Cmd>, queue: Arc<Mutex<Queue>>) -> Own {
+        Own {
+            tx,
+            queue,
+            listen: Default::default(),
+            scrob: None,
+            store: Default::default(),
+            path: String::new(),
+            covers: None,
+            wants: Vec::new(),
+            ready: false,
+            alive: Default::default(),
+        }
+    }
+
+    /// Read and build the thumbnails of the library that is open.
+    fn thumbs(&mut self) {
+        if self.ready && !self.path.is_empty() {
+            self.alive.store(false, Ordering::SeqCst);
+            self.alive = Arc::new(AtomicBool::new(true));
+            covers::thumbs(self.path.clone(), self.tx.clone(), self.alive.clone());
+        }
+    }
+
+    /// The playing song changed: its listen starts. Reads the file's tags for the scrobble's
+    /// names, so it runs here, never on the UI's thread.
+    fn listen_to(&mut self, s: &Snapshot) {
+        let Some(r) = s.now_id.and_then(|id| s.song(id)) else {
+            return;
+        };
+        let length_s = cinder_ui::library::dur_secs(&r.dur).unwrap_or(0);
+        self.listen.set_track(&s.uri, length_s);
+        let Some(sc) = self.scrob.as_mut() else {
+            return;
+        };
+        let names = cinder_core::lyrics::scrobble_names;
+        let (artist, title) = names(&s.uri, &r.artist, &r.album_artist, &r.title);
+        let album = crate::pages::find_album(s, r.album_id, &r.art);
+        let track = cinder_core::scrobble::Track {
+            artist,
+            album: album.map_or(String::new(), |a| a.name.clone()),
+            title,
+            track_no: r.track.max(0) as u32,
+            length_s,
+        };
+        if !sc.is_current(&track) {
+            sc.set_track(track, now_unix() as u64);
+        }
+    }
+
+    fn want(&mut self, w: Want) {
+        match &self.covers {
+            Some(tx) => drop(tx.send(w)),
+            None => self.wants.push(w),
+        }
+    }
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>, mut own: Own) {
     let mut s = Snapshot::default();
     while let Ok(c) = rx.recv() {
-        let mut changed = apply(&mut s, c);
+        let mut changed = apply(&mut s, &mut own, c);
         // Drain whatever else is queued before publishing, so a burst costs one snapshot.
         while let Ok(c) = rx.try_recv() {
-            changed |= apply(&mut s, c);
+            changed |= apply(&mut s, &mut own, c);
         }
         // A paused player reports the same position every second: nothing to draw.
         if !changed {
@@ -167,23 +373,21 @@ fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>) {
 }
 
 /// Returns whether anything the UI shows changed.
-fn apply(s: &mut Snapshot, c: Cmd) -> bool {
+fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
     match c {
         Cmd::Position {
             cur_ms,
             total_ms,
             playing,
         } => {
-            use cinder_core::library::fmt_time;
             let was = (s.playing, s.progress, s.elapsed.clone());
             s.playing = playing;
-            if total_ms > 0 {
-                let cur = cur_ms.clamp(0, total_ms);
-                s.progress = cur as f32 / total_ms as f32;
-                s.elapsed = fmt_time(cur as i64);
-                s.remaining = format!("-{}", fmt_time((total_ms - cur) as i64));
-            }
+            s.place(cur_ms, total_ms);
             return was != (s.playing, s.progress, s.elapsed.clone());
+        }
+        Cmd::Seek(ms) => {
+            s.place(ms, s.total_ms);
+            return s.total_ms > 0;
         }
         Cmd::Clock(t) => {
             let changed = t != s.clock;
@@ -204,21 +408,145 @@ fn apply(s: &mut Snapshot, c: Cmd) -> bool {
             if uri != s.uri {
                 s.uri = uri;
                 // The old song's times until the first report of the new one would be a lie.
+                (s.total_ms, s.pos_ms, s.pos_at) = (0, 0, None);
                 s.elapsed.clear();
                 s.remaining.clear();
                 name_playing(s);
+                own.listen_to(s);
+                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             s.progress = progress;
             s.playing = playing;
             s.battery = battery;
         }
+        Cmd::Like(id) => {
+            let liked = Arc::make_mut(&mut s.liked);
+            if !liked.remove(&id) {
+                liked.insert(id);
+            }
+            let name = |id| s.song(id).map(|r| (r.artist.as_str(), r.title.as_str()));
+            cinder_core::likes::save_all(&s.liked, name);
+        }
+        Cmd::Rate(id, stars) => {
+            let st = cinder_ui::model::TrackStat {
+                rating: stars,
+                ..s.stat(id)
+            };
+            Arc::make_mut(&mut s.rated).insert(id, st);
+            // The store is read again each time, so a rating never writes over a newer file.
+            if let Some(path) = s.files.path.get(&id) {
+                let mut store = cinder_core::stats::Store::open(cinder_core::stats::PATH);
+                store.rate(path, stars);
+                if let Err(e) = store.flush() {
+                    eprintln!("cinder-app5: rating not written: {e}");
+                }
+            }
+        }
+        Cmd::List(e) => {
+            let words = crate::lists::apply(&mut own.store, s, e);
+            if !words.is_empty() {
+                s.say = (s.say.0 + 1, words);
+            }
+        }
+        Cmd::Resume(seq, pos) => {
+            let mut saved = crate::resume::parse(&seq, &pos);
+            saved.fit(&s.files);
+            // The screen says what ▶ will play.
+            if let Some(path) = saved
+                .list
+                .get(saved.idx)
+                .and_then(|id| s.files.path.get(id))
+            {
+                if s.uri.is_empty() {
+                    s.uri = path.clone();
+                    name_playing(s);
+                    let id = s.now_id;
+                    let dur = id.and_then(|id| s.song(id)).map(|r| r.dur.clone());
+                    let secs = dur.and_then(|d| cinder_ui::library::dur_secs(&d));
+                    s.place(saved.pos_ms, secs.unwrap_or(0) as i32 * 1000);
+                    s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
+                }
+            }
+            own.queue.lock().unwrap().restore(saved);
+        }
+        Cmd::Write(path, body) => {
+            if let Err(e) = std::fs::write(&path, body) {
+                eprintln!("cinder-app5: {path} not written: {e}");
+            }
+            return false;
+        }
+        Cmd::Scrobble(path, client) => {
+            own.scrob = Some(cinder_core::scrobble::Scrobbler::new(path, client));
+            own.listen_to(s);
+            return false;
+        }
+        Cmd::Listen(playing, ms) => {
+            if let Some(sc) = own.scrob.as_mut() {
+                sc.tick_ms(playing, ms);
+            }
+            let Some(path) = own.listen.tick_ms(playing, ms).map(str::to_string) else {
+                return false;
+            };
+            let mut store = cinder_core::stats::Store::open(cinder_core::stats::PATH);
+            let st = store.count_play(&path, now_unix());
+            if let Err(e) = store.flush() {
+                eprintln!("cinder-app5: play not counted: {e}");
+            }
+            if let Some(id) = s.files.id.get(&path).copied() {
+                Arc::make_mut(&mut s.rated).insert(id, st);
+            }
+        }
+        Cmd::Save(s) => {
+            s.write();
+            return false;
+        }
+        Cmd::IgnoreThe(on) => {
+            if s.library.ignore_the == on {
+                return false;
+            }
+            let lib = Arc::make_mut(&mut s.library);
+            lib.ignore_the = on;
+            lib.prepare_order();
+        }
+        Cmd::Want(w) => {
+            own.want(w);
+            return false;
+        }
+        Cmd::Cover(w, img) => {
+            let at = match w.slot {
+                Slot::Now => &mut s.cover,
+                Slot::Page => &mut s.page_cover,
+            };
+            *at = Some((w, img));
+        }
+        Cmd::Thumbs(some) => Arc::make_mut(&mut s.thumbs).extend(some),
+        Cmd::StartCovers => {
+            if !std::mem::replace(&mut own.ready, true) {
+                own.thumbs();
+            }
+            return false;
+        }
+        Cmd::Info(id) => s.info = Some(Arc::new((id, crate::pages::facts(s, id)))),
         Cmd::LibLoading => s.lib = LoadState::Loading,
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
-        Cmd::Library(Ok((lib, files))) => {
-            s.library = lib;
-            s.files = files;
+        Cmd::Library(Ok(b)) => {
+            s.library = b.library;
+            s.files = b.files;
+            s.liked = Arc::new(b.liked);
+            s.playlists = Arc::new(b.playlists);
+            own.store = b.store;
+            own.path = b.path;
+            // A reload decodes with the new store's ids: what was decoded stays until it is asked
+            // for again.
+            own.covers = Some(covers::start(own.path.clone(), own.tx.clone()));
+            for w in std::mem::take(&mut own.wants) {
+                own.want(w);
+            }
+            own.thumbs();
+            s.rated = Default::default();
             s.lib = LoadState::Ready;
             name_playing(s);
+            own.listen_to(s);
         }
         Cmd::Library(Err(rc)) => s.lib = LoadState::Failed(rc),
         #[cfg(test)]
