@@ -319,6 +319,26 @@ impl Canvas {
         }
     }
 
+    /// `blend` over the whole width from row `y0` to `y1`: the veil behind a sheet. Row by row, so
+    /// the compiler can do several pixels at once; a pixel-by-pixel veil was ~15 ms of a sheet's
+    /// frame on the player (12-01).
+    pub fn veil(&mut self, y0: i32, y1: i32, c: Rgb888, a: u8) {
+        debug_assert!(self.off_x == 0 && self.clip_x0 <= 0 && self.clip_x1 >= W as i32);
+        let (y0, y1) = (y0.max(self.clip_top).max(0), y1.min(self.clip_bot));
+        if y0 >= y1 {
+            return;
+        }
+        let (a, ia) = (a as u32, 255 - a as u32);
+        let add = [c.r() as u32 * a, c.g() as u32 * a, c.b() as u32 * a];
+        for p in &mut self.buf[y0 as usize * W..y1 as usize * W] {
+            let r = div255(((*p >> 16) & 0xff) * ia + add[0]);
+            let g = div255(((*p >> 8) & 0xff) * ia + add[1]);
+            let b = div255((*p & 0xff) * ia + add[2]);
+            *p = (r << 16) | (g << 8) | b;
+        }
+        self.unink_span(y0 as usize * W, y1 as usize * W);
+    }
+
     /// `blend` for a glyph pixel of the current text run: the same write, and with the audit on it
     /// records who inked the pixel and whether another run had it already.
     #[inline]

@@ -60,7 +60,7 @@ static int fmrec_header(struct fmrec* r)
     memcpy(h + 8, "WAVEfmt ", 8);
     fmrec_le(h + 16, 16, 4);  fmrec_le(h + 20, 1, 2);  fmrec_le(h + 22, r->ch, 2);
     fmrec_le(h + 24, r->rate, 4);  fmrec_le(h + 28, (unsigned long)r->rate * r->ch * r->bps, 4);
-    fmrec_le(h + 32, r->ch * r->bps, 2);  fmrec_le(h + 34, 8 * r->bps, 2);
+    fmrec_le(h + 32, (unsigned long)r->ch * r->bps, 2);  fmrec_le(h + 34, 8 * r->bps, 2);
     memcpy(h + 36, "data", 4);  fmrec_le(h + 40, r->bytes, 4);
     if (fflush(r->f) != 0 || fseek(r->f, 0, SEEK_SET) != 0) return -1;
     if (fwrite(h, 1, sizeof h, r->f) != sizeof h) return -1;

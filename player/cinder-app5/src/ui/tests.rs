@@ -255,6 +255,7 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
 /// Library swipe adds. The list starts empty and then ▶ plays it.
 #[test]
 fn up_next_edits_the_list() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -336,6 +337,8 @@ fn up_next_edits_the_list() {
         (q.repeat, q.shuffle)
     };
     assert_eq!(got, (crate::queue::REPEAT_ALL, true));
+    let kept = ["repeat", "shuffle"].map(|k| crate::settings::num(k, 0));
+    assert_eq!(kept, [2, 1], "a restart finds them (v0.4's keys)");
 }
 
 /// The song sheet leads to Song info, whose stars and Like reach the backend, and on to the

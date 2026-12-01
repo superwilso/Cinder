@@ -258,8 +258,8 @@ def main():
 
     bad = leaks(src, sec)
     if bad:
-        for rel, term in bad[:40]:
-            print(f"LEAK: {rel} still contains a scrubbed value ({len(term)} chars)")
+        for rel, _ in bad[:40]:
+            print(f"LEAK: {rel} still contains a scrubbed value")
         raise SystemExit(f"refusing to write {a.out}: {len(bad)} leak(s); output left in {staging} for inspection")
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     shutil.move(src, a.out)

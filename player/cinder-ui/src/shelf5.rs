@@ -116,7 +116,8 @@ fn empty(s: &Shelf) -> bool {
 pub fn lay(size: Size, s: &Shelf) -> Laid {
     let g = geo(size);
     let row = g.row;
-    let tiles = s.pins.len() + usize::from(s.here.is_some() && !s.edit);
+    // Pin this stays while editing: a row less would move Done from under the finger.
+    let tiles = s.pins.len() + usize::from(s.here.is_some());
     let lines = tiles.min(PINS).div_ceil(3) as i32;
     let hint = s.carry.is_empty();
     let carry = match s.carry.len() {
@@ -172,7 +173,7 @@ pub fn hit(size: Size, s: &Shelf, x: i32, y: i32) -> ShelfHit {
             ShelfHit::Panel
         };
     }
-    let more = usize::from(s.here.is_some() && !s.edit);
+    let more = usize::from(s.here.is_some());
     for i in 0..(s.pins.len() + more).min(PINS) {
         let (px, py) = l.pin(i);
         // Half the gap belongs to each neighbour.
@@ -246,15 +247,14 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
             hline(c, y + l.row - 1, t.line);
         }
     }
-    let more = (!s.edit).then_some(s.here).flatten();
-    if !s.pins.is_empty() || more.is_some() {
+    if !s.pins.is_empty() || s.here.is_some() {
         let base = (l.pins_y - 14) as f32;
         text::draw(c, f, SIDE as f32, base, text("PINS"), &sec);
     }
     for (i, p) in s.pins.iter().take(PINS).enumerate() {
         pin(c, t, f, thumbs, &l, i, p, sub_px, s.edit);
     }
-    if let (Some(what), true) = (more, s.pins.len() < PINS) {
+    if let (Some(what), true) = (s.here, s.pins.len() < PINS) {
         let (x, y) = l.pin(s.pins.len());
         dashed(c, x, y, PIN_W, l.pin_h, t.ctrl());
         let mid = (x + PIN_W / 2) as f32;
@@ -486,11 +486,8 @@ mod tests {
             assert_eq!(hit(size, &s, 100, l.carry_y + 10), ShelfHit::Panel);
             assert_eq!(hit(size, &s, 440, l.carry_y + 10), ShelfHit::Carry(0));
             let (x, y) = l.pin(5);
-            assert_eq!(
-                hit(size, &s, x + 60, y + 60),
-                ShelfHit::Panel,
-                "no Pin this"
-            );
+            assert_eq!(hit(size, &s, x + 60, y + 60), ShelfHit::New);
+            assert_eq!(hit(size, &s, 400, l.top + 50), ShelfHit::Edit, "Done stays");
         }
     }
 }

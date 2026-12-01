@@ -646,6 +646,12 @@ impl Ui {
         np5::shown(self.size, self.np_cover)
     }
 
+    /// A setting v0.4 keeps under the same key.
+    fn keep(&mut self, key: &str, value: u8) {
+        let save = crate::settings::set(key, &value.to_string());
+        self.cmds.extend(save.map(Cmd::Save));
+    }
+
     fn q(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap()
     }
@@ -1223,11 +1229,21 @@ impl Ui {
         match np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).hit(x, y) {
             Some(Hit::PlayPause) => self.play_pause(),
             Some(Hit::Shuffle) => {
-                self.q().toggle_shuffle();
+                let on = {
+                    let mut q = self.q();
+                    q.toggle_shuffle();
+                    q.shuffle
+                };
+                self.keep("shuffle", on as u8);
                 ACT_NONE
             }
             Some(Hit::Repeat) => {
-                self.q().cycle_repeat();
+                let now = {
+                    let mut q = self.q();
+                    q.cycle_repeat();
+                    q.repeat
+                };
+                self.keep("repeat", now);
                 ACT_REPEAT
             }
             Some(Hit::Next) => ACT_NEXT,

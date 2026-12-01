@@ -1677,7 +1677,7 @@ static void nfc_dump_payload(const void* p, const char* what) {
     for (int row = 0; row < 4; row++) {
         char line[128];
         int n = std::snprintf(line, sizeof line, "[cinder-probe] nfc: %s +%02x:", what, row * 16);
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 16 && n >= 0 && n < (int)sizeof line; i++)
             n += std::snprintf(line + n, sizeof line - n, " %02x", b[row * 16 + i]);
         std::fprintf(stderr, "%s\n", line);
     }

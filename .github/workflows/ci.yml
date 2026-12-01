@@ -46,6 +46,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# The jobs build and test; none of them writes to the repository. `contents: read` is what the
+# checkout needs.
+permissions:
+  contents: read
+
 jobs:
   rust:
     name: ${{ matrix.what }}

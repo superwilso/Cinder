@@ -747,6 +747,25 @@ static void s_bt_quick_toggle_is_a_new_link(void) {
           "the link that came back was a new one (the connect edge ran)");
 }
 
+// The radio takes ~0.9 s to come up and the switch is on the render thread: the screen keeps
+// painting while it does, and the connect still goes out (a 998 ms frozen screen, 11-30).
+static void s_bt_radio_up_paints(void) {
+    healthy_device();
+    cinder_harness_script("BtCommon::GetBtStatus", 7);   // never reports up: the longest wait
+    cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 26 /* CINDER_ACT_BT_TOGGLE */);
+    cinder_harness_state_set_at(18000, "bt_on", 1);
+    cinder_harness_tap_at(18000, 240, 400);
+    cinder_harness_set_budget_ms(26000);
+    cinder_harness_run();
+    const int frames = cinder_harness_count_between("cinder_render_tick", 18050, 18850);
+    std::printf("  .... %d frames in the 0.8 s after the switch\n", frames);
+    check_range(frames, 30, 100, "the screen paints while the radio comes up");
+    check(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 18000, 20000) >= 1,
+          "the connect is asked for once the wait is over");
+}
+
 // ── a route change that switches the sound profile re-applies the chain ──────────────────────
 // R5: each output (jack, Bluetooth, USB-DAC) remembers which sound profile it uses, and the UI swaps
 // the live one inside cinder_set_bt_route. The shell's half is to ask cinder_take_profile_apply()
@@ -1498,6 +1517,29 @@ static void s_msc_cycle(void) {
     std::printf("  .... %d LUN bind attempts over a 60s wedged session\n", lun_writes);
     check_range(lun_writes, 1, 80, "a LUN that will not bind is retried on a timer, not continuously");
 }
+
+// The same trip with an update package copied during it: Sony's updater is about to restart the
+// player, so no automatic scan is asked for. A package that was already there changes nothing.
+static void msc_trip(bool copied) {
+    healthy_device();
+    cinder_harness_script("cinder_input", 19 /* CINDER_ACT_EXIT_USB_MSC */);
+    cinder_harness_fs_write("/contents/NW_WM_FW.UPG", "an old package");
+    cinder_harness_fs_write_at(60000,  "/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_fs_write_at(60000,  "/sys/class/power_supply/usb/present", "1\n");
+    cinder_harness_fs_write_at(60000,  "/sys/class/android_usb/android0/state", "CONFIGURED\n");
+    if (copied) cinder_harness_fs_write_at(90000, "/contents/NW_WM_FW.UPG", "a new, longer package");
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/online", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/present", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/android_usb/android0/state", "DISCONNECTED\n");
+    cinder_harness_set_budget_ms(200000);
+    cinder_harness_run();
+    const int scans = cinder_harness_count_between("pst:MediaScanner::Scan", 115000, 200000);
+    std::printf("  .... %d scan requests after the session\n", scans);
+    if (copied) check_eq(scans, 0, "no scan just before the update restarts the player");
+    else        check_range(scans, 1, 20, "new music is scanned for after an ordinary session");
+}
+static void s_msc_update(void) { msc_trip(true); }
+static void s_msc_music(void)  { msc_trip(false); }
 
 // ── touch and buttons: the half of the app that had no off-device exercise at all ────────────
 // cinder-home reads /dev/input directly, so until the harness grew fake nodes, every gesture and
@@ -3280,6 +3322,7 @@ static const Scenario kScenarios[] = {
     {"suspend-unplug-back", s_suspend_unplug_goes_back, "…and stage 1 resumes about 15 s later"},
     {"no-services",       s_no_services,             "no Sony service exists: degrade, never die"},
     {"bt-late-service",   s_bt_late_service,         "the BT service arrives after the app does"},
+    {"bt-radio-up",       s_bt_radio_up_paints,      "switching Bluetooth on does not freeze the screen"},
     {"bt-switch",         s_bt_switch_follows_radio, "the UI switch follows the radio, not itself"},
     {"bt-no-self-jam",    s_bt_never_jams_itself,    "the app never arms the mode that refuses its own connects"},
     {"bt-stale-jam",      s_bt_clears_a_stale_jam,   "a retry mode left armed by anything else is cleared"},
@@ -3298,6 +3341,8 @@ static const Scenario kScenarios[] = {
     {"jack-unplug",       s_jack_unplug,             "headphones out mid-track pauses playback"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},
+    {"msc-update",        s_msc_update,              "an update package copied over USB stops the automatic scan"},
+    {"msc-music",         s_msc_music,               "an ordinary USB session is followed by a scan"},
     {"autooff-idle",      s_auto_off_idle,           "idle and silent: power off, and back off if it fails"},
     {"autooff-playing",   s_auto_off_playing,        "never power off while audio is playing"},
     {"autooff-charging",  s_auto_off_charging,       "never power off a device on a charger"},

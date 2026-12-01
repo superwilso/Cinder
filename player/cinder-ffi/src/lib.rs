@@ -9908,8 +9908,25 @@ pub extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
     // would otherwise call NextTrack against the sequence PlayerService still holds — the one
     // WITHOUT the queue — and the staged flush would then be issued on top, starting at index 0,
     // which is the track we had just skipped away from. Playback would jump backwards.
-    if !r.queue_pending && !r.queue_flush {
+    //
+    // Past the list's end PlayerService goes back to the top of what it holds. After a resume, a
+    // shuffle or an edit that is where the list was handed over, not its first song (12-01), so ▷
+    // on the last song hands the whole list over; nothing to do when the service holds it already.
+    let last = r.app.context().len() > 1 && r.app.context_idx() + 1 == r.app.context().len();
+    if !r.queue_pending && !r.queue_flush && !last {
         return 0;
+    }
+    if last {
+        let uris = context_uris(r, 0);
+        if uris.is_empty() || uris == r.pending_play {
+            return 0;
+        }
+        r.queue_pending = false;
+        r.queue_flush = false;
+        r.pending_play = uris;
+        r.pending_play_start = 0;
+        r.dirty = true;
+        return 1;
     }
     // `Action::ShuffleToggle` defers exactly like a queue edit: it reorders the list and raises
     // `queue_pending`, leaving PlayerService holding the sequence it was given BEFORE the shuffle.

@@ -1552,9 +1552,11 @@ while : ; do
 
     sleep 1
 done
+# end of cinderhome-launch.sh
 LAUNCH_EOF
-# verify the launcher wrote fully (must contain its final exec line) before activating it
-if ! "$BB" grep -q 'exec "\$HOME_BIN"' "$LAUNCH.tmp" 2>/dev/null; then
+# Verify the launcher wrote fully before activating it: its last line, whole. The line looked for
+# before (the exec) stands 90 lines above the end, so a write cut off in the crash supervisor passed.
+if ! "$BB" grep -q '^# end of cinderhome-launch\.sh$' "$LAUNCH.tmp" 2>/dev/null; then
     echo "ERROR: launcher write was truncated. ABORT (no .appcfg change; stock intact)."
     "$BB" rm -f "$LAUNCH.tmp" 2>/dev/null; sync; cleanup_mounts; exit 0
 fi

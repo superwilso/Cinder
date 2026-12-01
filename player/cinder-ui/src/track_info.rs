@@ -88,6 +88,8 @@ pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> 
             if cut == 0 {
                 break; // one character does not fit — draw it anyway rather than loop forever
             }
+            // "Rat-Tat-Tat-Tat": at a hyphen that fits, before a cut inside a syllable.
+            let cut = word[..cut].rfind('-').map_or(cut, |i| i + 1);
             let (head, tail) = word.split_at(cut);
             if !line.is_empty() {
                 out.push(std::mem::take(&mut line));

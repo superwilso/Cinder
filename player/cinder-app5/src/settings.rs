@@ -150,6 +150,10 @@ pub unsafe extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_in
     }
     let path = CStr::from_ptr(path).to_string_lossy().into_owned();
     load(&path);
+    let mut q = crate::queue();
+    q.shuffle = flag("shuffle", false);
+    q.repeat = clamped("repeat", 0, 0, crate::queue::REPEAT_ALBUM as i32) as u8;
+    drop(q);
     if get("volume").is_some_and(|v| v.parse::<u8>().is_ok()) {
         2
     } else {

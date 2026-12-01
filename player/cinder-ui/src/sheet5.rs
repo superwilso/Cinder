@@ -34,11 +34,7 @@ fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
 /// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
 pub(crate) fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
-    for y in 0..top {
-        for x in 0..W as i32 {
-            c.blend(x, y, t.bg, 200);
-        }
-    }
+    c.veil(0, top, t.bg, 200);
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
     hline(c, top, t.ctrl());
     fill_rect(c, W as i32 / 2 - 24, top + 8, 48, 4, t.ctrl());
