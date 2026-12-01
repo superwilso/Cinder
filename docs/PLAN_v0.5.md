@@ -21,7 +21,9 @@ it has not been decided. v0.4 gets fixes only until v0.5 replaces it.
 as the Size sheet board already said: **Big, the default, is text 130 %** (built first at about
 105 %, which looked small on the player) and **Huge is 150 %**, for anyone who wants more or needs
 it. Big keeps the full-width cover; Huge keeps the inset one (the full width takes too much room
-there). Compact stays under Advanced. New boards "Size v2" on the canvas; the build follows them.
+there). Compact stays under Advanced. **Changed 12-01 (owner): the cover is whole by default.** At Big it
+is 480 × 480 and the title (30/18 px), time bar, play row (88 px) and toolbar (76 px) give way; at
+Huge it is 328, as before. Crop is the other choice under Look ▸ Cover, with the earlier layout. New boards "Size v2" on the canvas; the build follows them.
 
 ## What v0.5 is
 v0.5.0 is a separate Cinder app, built alongside v0.4 in this repo. It replaces v0.4 when it is
@@ -74,7 +76,8 @@ into another, or moved to Advanced. Only what survives is built.
 **Night keeps a choice (owner 2026-11-25).** Night shows a small, dark cover by default, or the
 full cover in the night colours with the cover dimmed (*Big cover at night*, v0.4.5's switch,
 same settings key `np_night_cover`). Both are built (12-01), and every cover is drawn at a third of its
-light in Night. *Theme at night* (`v5_theme_night`, owner 12-01) comes on with Night and goes with it.
+light in Night. The middle of the small-cover layout is blank, or the visualiser where it is on;
+*Next songs at night* (off) puts the next three there. *Theme at night* (`v5_theme_night`, owner 12-01) comes on with Night and goes with it.
 
 **Nocturne keeps a big cover (2026-11-30, #63).** v0.4's *Big cover* (key `np_big_cover`) draws
 Nocturne's cover full width instead of inset. When v0.5 ports the Now Playing styles (P5), Nocturne
@@ -295,7 +298,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Menu screen (12 rows) | Places sheet: 6 tiles + a list | P2 | merge: every Menu row is a tile or a list row |
 | Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | P4 | keep; "Menu" becomes "Places" |
 | Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
-| Status bar (clock, format badge, battery, busy ring) | Status bar | P2 | keep |
+| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf | P2 | keep (owner 12-01) |
 | Tap the clock: Now Playing | same | P2 | keep |
 | Swipe in from the left edge: back | same | P2 | keep |
 | Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
@@ -318,7 +321,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Track number "3 / 12" (opt-in) | Look ▸ Now Playing | P4 | keep |
 | Cover tint (opt-in) | Look ▸ Now Playing | P4 | keep |
 | Lyrics on Now Playing (opt-in) | Look ▸ Now Playing; also in the song sheet | P4 | keep |
-| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Now Playing ▸ Cover: full width or inset (default: full width at Big, inset at Huge) | P4 | merge: two switches become one choice |
+| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Cover: Whole (default) or Crop; Big cover at night its own switch | P4 | keep (owner 12-01) |
 | Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
 | Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | P6 | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
@@ -331,12 +334,12 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 |---|---|---|---|
 | Tabs: Songs, Albums, Artists, Playlists | View picker in the header | P3 | keep |
 | Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | P3 | merge; the Folders tab switch is cut: the picker has room |
-| Library styles (list, grid) | list and grid per view | P3 | keep |
+| Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists | P3 | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | P3 | keep |
 | Genre filter screen | Filter sheet ▸ Genre | P3 | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | P3 | merge |
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | P3 | keep |
-| A–Z jump rail | lists that sort by name | P3 | keep |
+| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Settings ▸ Library ▸ Edge bar: A–Z, Scroll bar, Off | P3 | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | P3 | keep |
 | Album page, artist page (albums, every song, photo) | same | P3 | keep |
 | Search (opt-in) | Search in the Library header | P3 | keep, still opt-in |
