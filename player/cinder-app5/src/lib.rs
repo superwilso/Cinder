@@ -97,7 +97,7 @@ pub extern "C" fn cinder_render_tick() {
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return };
     // While the library builds the busy ring turns, so every tick draws.
-    let moving = u.tick();
+    let moving = u.tick() || u.title_slides();
     let spinning = s.lib == backend::LoadState::Loading || moving;
     if !u.dirty && !spinning && !u.moved() && u.drawn == s.version {
         return;
@@ -603,9 +603,9 @@ pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_in
 }
 
 #[no_mangle]
-pub extern "C" fn cinder_scrub_to(x: libc::c_int, _y: libc::c_int) -> libc::c_int {
+pub extern "C" fn cinder_scrub_to(x: libc::c_int, y: libc::c_int) -> libc::c_int {
     let mut g = ui().lock().unwrap();
-    g.as_mut().map_or(-1, |u| u.scrub_to(x))
+    g.as_mut().map_or(-1, |u| u.scrub_to(x, y))
 }
 
 /// What a slider's move asks for, once.

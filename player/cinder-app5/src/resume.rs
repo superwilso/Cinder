@@ -110,6 +110,8 @@ mod tests {
         let mut back = Queue::default();
         back.restore(s);
         assert_eq!(encode(&back), seq);
+        back.position(146_000, 300_000, false, &f, &[]);
+        assert_eq!(back.position_ms(), 61_000, "not the last song's place");
         assert!(back.take_resume(&f));
         assert_eq!(back.pending, ["/m/4", "/m/5"]);
         assert_eq!((back.start, back.position_ms()), (0, 61_000));

@@ -2245,6 +2245,26 @@ static void s_book_no_seek_when_play_failed(void) {
     check_eq(cinder_harness_count("cinder_take_play_seek_ms"), 1, "yet the offset was still taken, so it cannot leak");
 }
 
+// ── the first ▶ after a boot starts at the saved place ────────────────────────────────────────
+// PlayerService is on no song then. The in-place rule ("another song at the front starts from
+// zero") took the saved offset with it, and every resume began at 0:00 (found 2026-12-01).
+static void s_resume_seek(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 1 /* CINDER_ACT_PLAYPAUSE */);
+    cinder_harness_script("cinder_resume_load", 1);
+    cinder_harness_script("cinder_resume_take_pending", 1);
+    cinder_harness_script("cinder_pending_play_count", 3);
+    cinder_harness_script("cinder_pending_play_uri", 5);
+    cinder_harness_script("cinder_play_position_ms", 98000);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the saved list was handed over");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 1, "and the saved place was sought to");
+    check_eq(cinder_harness_arg("cinder_audio_seek_ms", 0), 98000, "…1:38");
+}
+
 // ── stop after this song (Sleep ▸ End of song) ──────────────────────────────────────────────────
 // PlayerService has no "stop at the end of this track", and the position arrives ~1x/s, so
 // main.cpp's stop_after_tick() EXTRAPOLATES it between callbacks and pauses STOP_AFTER_LEAD_MS
@@ -3369,6 +3389,7 @@ static const Scenario kScenarios[] = {
      "ordinary queue edits do not seek, resume, or arm preview handoff"},
     {"queue-edit-paused", s_paused_queue_edit_preserves_pause,
      "ordinary queue edits preserve a paused transport state"},
+    {"resume-seek", s_resume_seek, "the first play after a boot starts at the saved place"},
     {"book-no-preview-poll", s_bookmark_selection_does_not_arm_preview_handoff,
      "ordinary book selection restores its bookmark without preview polling"},
     {"still-finger-hold", s_still_finger_is_a_hold, "a finger held still is a long press, a tap is not"},

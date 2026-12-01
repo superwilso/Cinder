@@ -53,7 +53,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     assert_eq!(u.screen, Screen::Library);
     draw(&mut u, &s);
     assert!(!u.order.rows.is_empty());
-    u.tap(60, 70);
+    u.tap(60, 30);
     assert_eq!(u.sheet, Some(Sheet::Views));
     let item = (0..800)
         .find(|&y| sheet5::sort_hit(4, false, 240, y) == SheetHit::Item(1))
@@ -212,7 +212,7 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
         .map(|&i| format!("/m/{}.flac", s.library.songs[i].object_id))
         .collect();
     assert_eq!(pending(&u), (want.clone(), 2));
-    assert_eq!(u.tap(60, 140), ACT_PLAY_INDEX, "Shuffle");
+    assert_eq!(u.tap(60, 80), ACT_PLAY_INDEX, "Shuffle");
     let mut got = pending(&u).0;
     got.sort();
     let mut all = want;
@@ -222,8 +222,9 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     draw(&mut u, &s);
     assert_eq!(u.tap(240, row(0)), ACT_NONE, "an album opens its page");
     draw(&mut u, &s);
-    let y = page5::top(u.size) + 132 + 16 + 20;
-    assert_eq!(u.tap(40, y), ACT_PLAY_INDEX, "Play");
+    // Play sits beside the cover, at its foot.
+    let y = page5::top(u.size) + page5::hero(u.size) - 20;
+    assert_eq!(u.tap(240, y), ACT_PLAY_INDEX, "Play");
     u.back();
     let a = s.library.albums_flat()[u.order.rows[0]];
     assert_eq!(pending(&u).0.len(), a.track_list.len());
@@ -474,7 +475,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
             .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
             .find(|&(x, y)| cinder_ui::keyboard::hit(u.typed.page, x, y) == Some(want))
             .unwrap();
-        u.tap(at.0, at.1);
+        u.tap(at.0, at.1 + type5::DY);
     };
     use cinder_ui::keyboard::Key;
     key(&mut u, Key::Done);
@@ -533,7 +534,10 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     );
     u.type_scroll = 0;
     assert_eq!(
-        u.tap(240, 44 + 68 + 8 + 88 * at.unwrap() as i32 + 20),
+        u.tap(
+            240,
+            page5::top(Size::Big) + 8 + 88 * at.unwrap() as i32 + 20
+        ),
         ACT_PLAY_INDEX
     );
     assert_eq!(u.q().now(), Some(ids[2]));
@@ -588,7 +592,7 @@ fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
     let y = (rail.grab_top + rail.grab_bot) / 2;
     assert!(!u.scrub_hit(240, rail.grab_bot + 30));
     assert!(u.scrub_hit(rail.x0, y));
-    assert_eq!(u.scrub_to(rail.x0 + rail.w / 2), 100_000);
+    assert_eq!(u.scrub_to(rail.x0 + rail.w / 2, 0), 100_000);
     u.draw(&Arc::new(s.clone()));
     assert_eq!((u.scrub_end(), u.scrub_end()), (100_000, -1));
     u.open_actions(id);
@@ -645,7 +649,7 @@ fn settings_change_the_player() {
     let (x, y) = find(&u, Group::System, SetHit::Row(0));
     assert_eq!(u.tap(x, y), ACT_NONE, "Restart asks");
     assert_eq!(u.tap(x, y), 24, "and then does it");
-    u.tap(40, 20);
+    u.tap(400, 20);
     assert_eq!(u.screen, Screen::NowPlaying, "the clock");
 }
 
@@ -809,11 +813,12 @@ fn a_sound_slider_follows_the_finger() {
     draw(&mut u, &s);
     let (rows, _) = sound::rows(Page::Eq);
     let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
-    let y = (44..700).find(|&y| cinder_ui::set5::slider_at(u.size, &rows, &l, 0, y) == Some(1));
-    let y = y.unwrap() + 10;
-    assert!(u.scrub_hit(240, y));
+    // Ten bands side by side: the first column, dragged to the top.
+    let at = |y| cinder_ui::set5::slider_at(u.size, &rows, &l, 0, (30, y));
+    let y = (44..700).find(|&y| at(y) == Some(1)).unwrap() + 200;
+    assert!(u.scrub_hit(30, y));
     take_slid();
-    assert_eq!(u.scrub_to(479), -1, "no seek");
+    assert_eq!(u.scrub_to(30, 100), -1, "no seek");
     assert_eq!(take_slid(), 12, "the equaliser");
     assert_eq!(take_slid(), 0, "once");
     let mut eq = [0 as libc::c_schar; 10];
@@ -821,4 +826,10 @@ fn a_sound_slider_follows_the_finger() {
     assert_eq!(eq[0], 20);
     assert_eq!(u.scrub_end(), -1);
     assert!(!u.scrub_hit(240, cinder_ui::set5::top(u.size) + 4));
+}
+
+/// The stubs the shell reads a 0 from as an answer: 0 here sent every skip to the song's start.
+#[test]
+fn no_cue_sheet_is_not_the_start_of_one() {
+    assert_eq!(unsafe { crate::stubs::cinder_cue_skip(1) }, -1);
 }

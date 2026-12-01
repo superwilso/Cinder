@@ -13,8 +13,6 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, stroke_rect, sty};
 
-const BACK_W: i32 = 64;
-
 /// What is being typed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Typed {
@@ -39,7 +37,9 @@ pub enum TypeHit {
 }
 
 /// Where the keys' panel starts: a little above the first row.
-const KEYS: i32 = keyboard::KEYS_TOP - 12;
+const KEYS: i32 = keyboard::KEYS_TOP + DY - 8;
+/// v0.4 kept a bar under the keys; here they reach the foot of the screen.
+pub const DY: i32 = 60;
 
 fn list_top(size: Size) -> i32 {
     let g = lib5::geo(size);
@@ -89,7 +89,7 @@ pub fn results(lib: &Library, q: &str) -> Vec<Hit> {
 pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> Option<TypeHit> {
     let g = lib5::geo(size);
     if w.keys && y >= KEYS {
-        return keyboard::hit(w.page, x, y).map(TypeHit::Key);
+        return keyboard::hit(w.page, x, y - DY).map(TypeHit::Key);
     }
     if !w.keys && y >= g.ret_top() {
         return Some(match lib5::return_hit(size, x) {
@@ -99,7 +99,7 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
     }
     if y < list_top(size) {
         return (y >= g.top).then_some(match x {
-            x if x < BACK_W => TypeHit::Back,
+            x if x < lib5::BACK_W => TypeHit::Back,
             x if x >= W as i32 - 80 && !w.text.is_empty() => TypeHit::Clear,
             _ => TypeHit::Field,
         });
@@ -116,7 +116,7 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
     fill_rect(c, 0, g.top, W as i32, list_top(size) - g.top, t.bg);
     let mid = g.top + g.head_h / 2;
     icons::back(c, 36.0, mid as f32, 26.0, t.ink);
-    let (x, fw, h) = (BACK_W, W as i32 - BACK_W - SIDE, g.head_h - 8);
+    let (x, fw, h) = (lib5::BACK_W, W as i32 - lib5::BACK_W - SIDE, g.head_h - 8);
     fill_rect(c, x, mid - h / 2, fw, h, t.panel);
     let edge = if w.keys { t.acc } else { t.ctrl() };
     stroke_rect(c, x, mid - h / 2, fw, h, edge, 2);
@@ -147,7 +147,7 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
 fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, w: &Typed) {
     fill_rect(c, 0, KEYS, W as i32, H as i32 - KEYS, t.bg);
     fill_rect(c, 0, KEYS, W as i32, 1, t.line);
-    keyboard::keys(c, t, f, w.page, w.shift);
+    keyboard::keys(c, t, f, w.page, w.shift, DY);
 }
 
 /// Naming something: a field, what it is for, and the keyboard.
@@ -291,7 +291,7 @@ mod tests {
             assert_eq!(at(&w, 200, top + 5), Some(TypeHit::Row(0)));
             let (x, y, kw, kh) = keyboard::key_rect(0, 0, 0).unwrap();
             let q = Some(TypeHit::Key(Key::Char('q')));
-            assert_eq!(at(&w, x + kw / 2, y + kh / 2), q);
+            assert_eq!(at(&w, x + kw / 2, y + kh / 2 + DY), q);
             let song = rows.iter().position(|h| matches!(h, Hit::Song(_))).unwrap();
             let y = top + song as i32 * g.row_h + 5;
             if y < KEYS {

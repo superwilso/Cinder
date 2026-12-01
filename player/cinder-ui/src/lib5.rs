@@ -356,15 +356,17 @@ pub(crate) struct Geo {
     pub(crate) play: i32,
 }
 
+// The title shares the status bar's row (owner 12-01: use the whole screen; boards "Space"), so a
+// page has one row above its content, and a second only for controls.
 // Big = v0.4's 130 % (owner 11-30, board "Big at 130 % · Library").
 pub(crate) const BIG: Geo = Geo {
-    top: 44,
-    head_h: 68,
-    head_px: 38.0,
+    top: 0,
+    head_h: 60,
+    head_px: 30.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 76,
-    chip_h: 60,
+    chips_h: 68,
+    chip_h: 56,
     chip_px: 20.0,
     chip_icon: 22.0,
     row_h: 88,
@@ -374,22 +376,22 @@ pub(crate) const BIG: Geo = Geo {
     sub_px: 21.0,
     title_base: 40,
     sub_base: 67,
-    ret_h: 88,
-    ret_cover: 60,
+    ret_h: 72,
+    ret_cover: 56,
     ret_title_px: 22.0,
     ret_sub_px: 18.0,
-    play: 60,
+    play: 56,
 };
 
 // Huge = 150 %, for more or for easier reading (board "Huge at 150 % · Library").
 pub(crate) const HUGE: Geo = Geo {
-    top: 56,
-    head_h: 76,
-    head_px: 44.0,
+    top: 0,
+    head_h: 68,
+    head_px: 35.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 84,
-    chip_h: 68,
+    chips_h: 76,
+    chip_h: 64,
     chip_px: 23.0,
     chip_icon: 22.0,
     row_h: 104,
@@ -399,11 +401,11 @@ pub(crate) const HUGE: Geo = Geo {
     sub_px: 24.0,
     title_base: 47,
     sub_base: 77,
-    ret_h: 100,
-    ret_cover: 68,
+    ret_h: 84,
+    ret_cover: 62,
     ret_title_px: 25.0,
     ret_sub_px: 20.0,
-    play: 68,
+    play: 64,
 };
 
 pub(crate) fn geo(s: Size) -> &'static Geo {
@@ -480,20 +482,27 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
 /// Measured with the fonts, so render and hit share it.
 fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, st: &State) -> Vec<(i32, i32)> {
     let (word, cap) = chip_styles(t, g);
-    let mut x = SIDE;
-    let mut out = Vec::new();
-    for (i, (w, c)) in chip_words(st).iter().take(st.view.chips()).enumerate() {
-        let mut inner = text::measure(f, w, &word);
-        if i == 0 {
-            inner += g.chip_icon + 8.0;
-        } else {
-            inner += 8.0 + text::measure(f, c, &cap);
+    let row = |caps: bool| {
+        let mut x = SIDE;
+        let mut out = Vec::new();
+        for (i, (w, c)) in chip_words(st).iter().take(st.view.chips()).enumerate() {
+            let mut inner = text::measure(f, w, &word);
+            if i == 0 {
+                inner += g.chip_icon + 8.0;
+            } else if caps {
+                inner += 8.0 + text::measure(f, c, &cap);
+            }
+            let wd = 32 + inner.ceil() as i32;
+            out.push((x, wd));
+            x += wd + 8;
         }
-        let wd = 32 + inner.ceil() as i32;
-        out.push((x, wd));
-        x += wd + 8;
+        (out, x)
+    };
+    let (out, end) = row(true);
+    if end <= W as i32 - SIDE - g.chip_h {
+        return out;
     }
-    out
+    row(false).0
 }
 
 /// "12 songs".
@@ -530,20 +539,16 @@ pub fn hit(
         return (i >= 0 && (i as usize) < rows).then_some(at(i as usize));
     }
     if y >= g.chips_top() {
+        if x >= W as i32 - SIDE - g.chip_h {
+            return Some(LibHit::Search);
+        }
         let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
         return chip_rects(f, t, g, st)
             .iter()
             .position(|&(cx, w)| (cx..cx + w).contains(&x))
             .map(|i| hits[i]);
     }
-    if y >= g.top {
-        return Some(if x >= W as i32 - 8 - g.head_h {
-            LibHit::Search
-        } else {
-            LibHit::View
-        });
-    }
-    None
+    Some(LibHit::View)
 }
 
 /// What the return bar shows: the song playing now.
@@ -551,6 +556,7 @@ pub struct Playing<'a> {
     /// The playing song's object id, when the library has it: its row is marked.
     pub id: Option<i64>,
     pub title: &'a str,
+    pub artist: &'a str,
     pub art: &'a str,
     pub album: i64,
     pub playing: bool,
@@ -714,29 +720,21 @@ pub fn render(
         );
     }
 
-    // The header: the view's name with its caret (the picker), and search at the right.
+    // The header: the view's name with its caret (the picker).
     fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
-    let mid = g.top + g.head_h / 2;
-    let head = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let name = st.view.name();
-    text::draw(
-        c,
-        f,
-        SIDE as f32,
-        (mid as f32 + g.head_px * 0.36).round(),
-        name,
-        &head,
-    );
-    let cx = SIDE as f32 + text::measure(f, name, &head) + 10.0 + g.caret / 2.0;
-    icons::chevron_down(c, cx, mid as f32, g.caret, t.acc);
-    if src.search {
-        let cx = (W as i32 - 8 - g.head_h / 2) as f32;
-        icons::search(c, cx, mid as f32, g.search, t.dim);
-    }
+    let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
+    let mid = (g.top + g.head_h / 2) as f32;
+    icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
 
     // The chips: Shuffle filled, the others outlined with their caption.
     let (word, cap) = chip_styles(t, g);
-    let cy = g.chips_top() + (g.chips_h - g.chip_h) / 2;
+    let cy = g.chips_top();
+    if src.search {
+        let x = W as i32 - SIDE - g.chip_h;
+        crate::widgets::stroke_rect(c, x, cy, g.chip_h, g.chip_h, t.ctrl(), 1);
+        let (mx, my) = (x + g.chip_h / 2, cy + g.chip_h / 2);
+        icons::search(c, mx as f32, my as f32, g.search, t.dim);
+    }
     let base = (cy + g.chip_h / 2) as f32 + g.chip_px * 0.35;
     for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, st)
         .into_iter()
@@ -758,12 +756,105 @@ pub fn render(
             crate::widgets::stroke_rect(c, x, cy, w, g.chip_h, t.ctrl(), 1);
             text::draw(c, f, (x + 16) as f32, base, wd, &word);
             let cx = (x + 16) as f32 + text::measure(f, wd, &word) + 8.0;
-            text::draw(c, f, cx, base, cp, &cap);
+            // Beside Search the captions can have no room: the words alone, then.
+            if cx + text::measure(f, cp, &cap) <= (x + w) as f32 {
+                text::draw(c, f, cx, base, cp, &cap);
+            }
         }
     }
     fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
 
     return_bar(c, t, f, src.thumbs, size, now);
+}
+
+/// The room the clock and battery keep at the header's right end.
+pub fn clock_w(size: Size) -> i32 {
+    match size {
+        Size::Big => 140,
+        Size::Huge => 152,
+    }
+}
+
+/// A header's title from `x`, `room` px kept after it. Returns where it ends. A long one steps down
+/// in size before it loses its end.
+pub fn title(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    words: &str,
+    x: i32,
+    room: i32,
+) -> f32 {
+    let g = geo(size);
+    let w = (W as i32 - clock_w(size) - x - room) as f32;
+    let mut st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
+    while st.size > g.head_px * 0.7 && text::measure(f, words, &st) > w {
+        st.size -= 1.0;
+    }
+    let base = ((g.top + g.head_h / 2) as f32 + st.size * 0.36).round();
+    text::draw(c, f, x as f32, base, &fit(f, words, &st, w), &st)
+}
+
+/// A page's header: the way back, and its name.
+pub fn header(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, words: &str) {
+    let g = geo(size);
+    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
+    icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, t.ink);
+    title(c, t, f, size, words, BACK_W, 0);
+}
+
+/// Where a page's content starts.
+pub fn page_top(size: Size) -> i32 {
+    geo(size).top + geo(size).head_h
+}
+
+/// The way back, at the header's left.
+pub const BACK_W: i32 = 60;
+
+/// What the status bar says, at the right end of a header.
+pub struct Status<'a> {
+    pub clock: &'a str,
+    pub battery: u8,
+    /// The busy ring's phase.
+    pub busy: Option<f32>,
+}
+
+pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
+    let g = geo(size);
+    let mid = g.top + g.head_h / 2;
+    // The sound service is gone: that outranks a title (`chrome::status_bar` says the same).
+    if crate::chrome::ipc_dead() {
+        let st = sty(Family::Sans, Weight::Bold, 18.0, t.acc_ink, 0.0);
+        let x = BACK_W;
+        let w = W as i32 - clock_w(size) - x;
+        fill_rect(c, x, mid - 18, w, 36, t.acc);
+        let words = crate::i18n::text("AUDIO STOPPED \u{2014} RESTART");
+        let words = fit(f, words, &st, (w - 16) as f32);
+        text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
+    }
+    let px = g.ret_sub_px - 2.0;
+    let base = (mid as f32 + px * 0.36).round();
+    let (bx, bw, bh) = (W as i32 - 16 - 22, 20, 12);
+    crate::widgets::stroke_rect(c, bx, mid - bh / 2, bw, bh, t.faint, 1);
+    fill_rect(c, bx + bw, mid - 2, 2, 4, t.faint);
+    let full = (bw - 4) * s.battery.min(100) as i32 / 100;
+    fill_rect(c, bx + 2, mid - bh / 2 + 2, full, bh - 4, t.faint);
+    let st = sty(Family::Mono, Weight::Regular, px - 2.0, t.faint, 0.0);
+    let n = s.battery.to_string();
+    right(c, f, (bx - 6) as f32, base - 1.0, &n, &st);
+    let x = (bx - 14) as f32 - text::measure(f, "100", &st);
+    let st = sty(Family::Mono, Weight::Regular, px, t.dim, 0.0);
+    right(c, f, x, base, s.clock, &st);
+    if let Some(phase) = s.busy {
+        let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;
+        crate::widgets::spinner(c, x, mid, 7, 3, phase, t.acc);
+    }
+}
+
+/// The clock, where a tap goes to Now Playing.
+pub fn clock_hit(size: Size, x: i32, y: i32) -> bool {
+    y < page_top(size) && x >= W as i32 - clock_w(size)
 }
 
 /// The bar along the bottom of every screen but Now Playing: the song, the way back to it, and
@@ -777,7 +868,7 @@ pub fn return_bar(
     now: &Playing,
 ) {
     let g = geo(size);
-    // The return bar: up chevron, the cover, the song, "Back to Now Playing", and Play/Pause.
+    // Up chevron, the cover, the song and its artist, and Play/Pause.
     let rt = g.ret_top();
     fill_rect(c, 0, rt, W as i32, g.ret_h, t.panel);
     fill_rect(c, 0, rt, W as i32, 1, t.line);
@@ -802,7 +893,7 @@ pub fn return_bar(
         f,
         rx,
         (rmid + 20) as f32,
-        crate::i18n::text("Back to Now Playing"),
+        &fit(f, now.artist, &rss, rw),
         &rss,
     );
     let px = W as i32 - g.ret_h + (g.ret_h - g.play) / 2;
@@ -865,7 +956,8 @@ mod tests {
                 assert!(n > 2, "{v:?} has rows");
                 let at = |x, y| hit(&f, &t, size, &st, n, x, y);
                 assert_eq!(at(40, g.top + 10), Some(LibHit::View));
-                assert_eq!(at(470, g.top + 10), Some(LibHit::Search));
+                assert_eq!(at(440, g.chips_top() + 10), Some(LibHit::Search));
+                assert!(!clock_hit(size, 300, 20) && clock_hit(size, 400, 20));
                 let rects = chip_rects(&f, &t, g, &st);
                 assert_eq!(rects.len(), v.chips());
                 assert_eq!(

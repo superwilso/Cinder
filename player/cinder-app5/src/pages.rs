@@ -28,7 +28,7 @@ pub enum Do {
 #[derive(Default)]
 pub struct Built {
     key: Option<(Kind, [usize; 5])>,
-    pub head: &'static str,
+    pub head: String,
     pub title: String,
     pub sub: String,
     pub album: i64,
@@ -56,7 +56,7 @@ use cinder_ui::lib5::n_songs;
 
 fn playlist(s: &Snapshot, id: i64) -> Built {
     let mut b = Built {
-        head: "Playlist",
+        head: text("Playlist").into(),
         ..Default::default()
     };
     let Some(p) = s.playlists.iter().find(|p| p.id == id) else {
@@ -94,6 +94,10 @@ fn playlist(s: &Snapshot, id: i64) -> Built {
 }
 
 impl Built {
+    pub fn kind(&self) -> Option<&Kind> {
+        self.key.as_ref().map(|k| &k.0)
+    }
+
     pub fn update(&mut self, kind: &Kind, s: &Snapshot) {
         let key = (
             kind.clone(),
@@ -130,7 +134,7 @@ impl Built {
 
 fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     let mut b = Built {
-        head: "Album",
+        head: text("Album").into(),
         ..Default::default()
     };
     let Some(a) = find_album(s, id, name) else {
@@ -143,7 +147,6 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     (b.album, b.art) = (a.album_id, a.art.clone());
     b.chip("Play", Do::Play);
     b.chip("Shuffle", Do::Shuffle);
-    b.chip("Artist", Do::Artist);
     let discs = a.track_list.iter().any(|t| t.disc > 1);
     let mut disc = 0;
     for (i, t) in a.track_list.iter().enumerate() {
@@ -158,14 +161,14 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
         };
         b.items.push(Item::Song(t.object_id, Some(n)));
     }
-    let mut songs = a.track_list.len().to_string();
+    // The page says its year and length at the top, not under the last song.
+    b.head = n_songs(a.track_list.len());
+    if !matches!(a.year.trim(), "" | "0") {
+        b.head = format!("{}, {}", a.year.trim(), b.head);
+    }
     if let Some(secs) = total {
         let time = cinder_core::library::fmt_time(secs as i64 * 1000);
-        songs = format!("{songs}, {time}");
-    }
-    b.items.push(Item::Field("Songs", songs));
-    if !matches!(a.year.trim(), "" | "0") {
-        b.items.push(Item::Field("Year", a.year.clone()));
+        b.head = format!("{}, {time}", b.head);
     }
     b
 }
@@ -178,7 +181,7 @@ const DISCS: [&str; 10] = [
 fn artist(s: &Snapshot, name: &str) -> Built {
     let lib = &s.library;
     let mut b = Built {
-        head: "Artist",
+        head: text("Artist").into(),
         title: name.to_string(),
         ..Default::default()
     };
@@ -196,7 +199,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
         .filter(|&i| lib.songs[i].group_artist() == name)
         .map(|i| lib.songs[i].object_id)
         .collect();
-    b.sub = format!(
+    b.head = format!(
         "{}, {}",
         cinder_ui::library::n_albums(albums.len() as u32),
         n_songs(b.songs.len())
@@ -221,7 +224,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
 
 fn info(s: &Snapshot, id: i64) -> Built {
     let mut b = Built {
-        head: "Song info",
+        head: text("Song info").into(),
         ..Default::default()
     };
     let Some(r) = s.song(id) else {

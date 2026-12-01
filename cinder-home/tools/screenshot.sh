@@ -63,7 +63,10 @@ try_sony() {
 # Bytes are BGRX (Canvas u32 0x00RRGGBB little-endian) -> reorder to RGB.
 try_raw() {
     local tmp; tmp=$(mktemp)
-    adb exec-out "dd if=/dev/graphics/fb0 bs=1920 count=800 2>/dev/null" > "$tmp" 2>/dev/null
+    # Through a file: this adbd answers exec-out with nothing.
+    adb shell "dd if=/dev/graphics/fb0 of=/tmp/cinder_fb.raw bs=1920 count=800 2>/dev/null" >/dev/null 2>&1
+    adb pull /tmp/cinder_fb.raw "$tmp" >/dev/null 2>&1
+    adb shell "rm /tmp/cinder_fb.raw" >/dev/null 2>&1
     [ -s "$tmp" ] || { echo "  (raw: empty read)" >&2; rm -f "$tmp"; return 1; }
     python3 - "$tmp" "$OUT" <<'PY' || { rm -f "$tmp"; return 1; }
 import sys, struct, zlib

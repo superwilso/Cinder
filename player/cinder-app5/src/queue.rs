@@ -404,6 +404,11 @@ impl Queue {
 
     /// The shell's once-a-second report: the moment an owed edit, or a repeat-album lap, goes out.
     pub fn position(&mut self, cur: i32, total: i32, playing: bool, files: &Files, album: &[i64]) {
+        // A list that came back and has not been handed over: a paused service is still on
+        // another song, and its place is not this one's (12-01: 2:26 over a saved 1:38).
+        if self.resume && !playing {
+            return;
+        }
         (self.pos_ms, self.dur_ms, self.playing) = (cur, total, playing);
         let near_end = total > 0 && total - cur <= LEAD_MS;
         if !playing || cur <= 0 {

@@ -9,7 +9,7 @@ use crate::text::{Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, sty};
 
-const EDGE: i32 = 240;
+const EDGE: i32 = W as i32;
 
 /// The song on it. `cover` is the decoded cover and an id for it, kept scaled once.
 pub struct Song<'a> {
@@ -30,11 +30,12 @@ pub fn render(
     s: &Song,
 ) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    let top = crate::chrome::STATUS_H;
+    fill_rect(c, 0, top, W as i32, H as i32 - top, t.bg);
     let w = (W - 48) as f32;
     let st = sty(Family::Mono, Weight::Light, 100.0, t.ink, -0.02);
-    center(c, f, 240.0, 214.0, clock, &st);
-    let (x, y) = ((W as i32 - EDGE) / 2, 270);
+    center(c, f, 240.0, 142.0, clock, &st);
+    let (x, y) = (0, 172);
     if s.title.is_empty() {
         // Nothing playing: the time alone.
     } else {
@@ -43,12 +44,12 @@ pub fn render(
             None => lib5::cover(c, t, thumbs, s.album, s.art, x, y, EDGE),
         }
         let st = sty(Family::Sans, Weight::Bold, g.title_px + 2.0, t.ink, 0.0);
-        let base = (y + EDGE + 48) as f32;
+        let base = (y + EDGE + 42) as f32;
         center(c, f, 240.0, base, &fit(f, s.title, &st, w), &st);
         let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-        center(c, f, 240.0, base + 34.0, &fit(f, s.artist, &st, w), &st);
+        center(c, f, 240.0, base + 32.0, &fit(f, s.artist, &st, w), &st);
     }
-    let st = sty(Family::Sans, Weight::Regular, g.sub_px - 2.0, t.dim, 0.0);
+    let st = sty(Family::Sans, Weight::Regular, 17.0, t.faint, 0.0);
     let words = crate::i18n::text("Locked. Slide Hold to unlock");
-    center(c, f, 240.0, 752.0, words, &st);
+    center(c, f, 240.0, 784.0, words, &st);
 }

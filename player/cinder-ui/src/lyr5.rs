@@ -2,16 +2,13 @@
 //! follow the song until the finger takes the list; plain words just scroll.
 
 use crate::canvas::{Canvas, H, W};
-use crate::icons;
 use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::lyrics::Lyrics;
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, fit, sty};
+use crate::widgets::{center, fill_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
-
-const BACK_W: i32 = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LyrHit {
@@ -84,7 +81,7 @@ pub fn hit(size: Size, l: Option<&Laid>, scroll: i32, x: i32, y: i32) -> Option<
         });
     }
     if y < top(size) {
-        return (y >= lib5::geo(size).top && x < BACK_W * 2).then_some(LyrHit::Back);
+        return (y >= lib5::geo(size).top && x < lib5::BACK_W * 2).then_some(LyrHit::Back);
     }
     let cy = y - top(size) + scroll;
     let i = l?.rows.partition_point(|r| r.0 <= cy).checked_sub(1)?;
@@ -137,14 +134,7 @@ pub fn render(
             center(c, f, 240.0, (tp + 156) as f32, words, &st);
         }
     }
-    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
-    let mid = g.top + g.head_h / 2;
-    icons::back(c, 36.0, mid as f32, 26.0, t.ink);
-    let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let base = (mid as f32 + g.head_px * 0.36).round();
-    let words = crate::i18n::text("Lyrics");
-    let words = fit(f, words, &st, (W as i32 - BACK_W - SIDE) as f32);
-    text::draw(c, f, BACK_W as f32, base, &words, &st);
+    lib5::header(c, t, f, size, crate::i18n::text("Lyrics"));
     fill_rect(c, 0, tp - 1, W as i32, 1, t.line);
     lib5::return_bar(c, t, f, thumbs, size, now);
 }

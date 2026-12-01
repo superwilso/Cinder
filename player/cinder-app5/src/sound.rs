@@ -98,6 +98,30 @@ pub fn title(p: Page) -> &'static str {
     })
 }
 
+/// What is on, in a few words (the Places tile).
+pub fn summary() -> String {
+    let fx = bits("sound");
+    let on = |bit: u8| fx & (1 << bit) != 0;
+    let names = [
+        (CLEAR_AUDIO, "ClearAudio+"),
+        (DSEE, "DSEE HX"),
+        (NORM, "Normaliser"),
+    ];
+    let eq = preset_name();
+    let mut words: Vec<&str> = names
+        .iter()
+        .filter(|n| on(n.0))
+        .map(|n| text(n.1))
+        .collect();
+    if !on(CLEAR_AUDIO) && bands::<10>("eq").iter().any(|v| *v != 0) {
+        words.push(&eq);
+    }
+    match words.is_empty() {
+        true => text("No effects").to_string(),
+        false => words.join(", "),
+    }
+}
+
 pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
     let mut out: Vec<(Row, Do)> = Vec::new();
     let mut put = |label: &str, sub: &str, kind: Kind, d: Do| {

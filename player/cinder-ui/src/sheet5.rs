@@ -34,7 +34,7 @@ fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
 /// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
 fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
-    for y in crate::chrome::STATUS_H..top {
+    for y in 0..top {
         for x in 0..W as i32 {
             c.blend(x, y, t.bg, 200);
         }
@@ -160,46 +160,60 @@ pub fn song_actions_hit(n: usize, y: i32) -> SheetHit {
 
 // ── Places ──────────────────────────────────────────────────────────────────────────────────
 
-const PL_TOP: i32 = 52;
-const TILE_TOP: i32 = PL_TOP + 20 + 56 + 4;
-const TILE_H: i32 = 96;
+const PL_TOP: i32 = 44;
+const TILE_TOP: i32 = PL_TOP + 20 + 46;
+const TILE_H: i32 = 112;
 const GAP: i32 = 8;
 const TILE_W: i32 = (W as i32 - 2 * SIDE - GAP) / 2;
-const LIST_TOP: i32 = TILE_TOP + 3 * TILE_H + 2 * GAP + 16;
-const LI_H: i32 = 56;
+const LIST_TOP: i32 = TILE_TOP + 3 * TILE_H + 2 * GAP + 8;
+/// A list row's least height, and what four rows of them share.
+const LI_MIN: i32 = 56;
+const LI_ALL: i32 = CLOSE_TOP - LIST_TOP - 1;
+
+/// A list row's height: the rows share the room there is.
+fn li_h(list: usize) -> i32 {
+    let rows = list.min(list_fit()).div_ceil(2).max(1) as i32;
+    (LI_ALL / rows).min(88)
+}
 
 /// A tile: a name and what is there now ("412 albums").
 pub struct Tile<'a> {
     pub name: &'a str,
     pub sub: &'a str,
+    pub icon: Option<Icon>,
 }
+
+pub type Icon = fn(&mut Canvas, f32, f32, f32, embedded_graphics::pixelcolor::Rgb888);
 
 /// Places: up to six tiles, then the rest as a two-column list. Opt-in places (SensMe, Preview,
 /// Audiobooks) are in `list` only while they are switched on.
 pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], list: &[&str]) {
     let y = panel(c, t, f, PL_TOP);
-    let hst = sty(Family::Sans, Weight::ExtraBold, 26.0, t.ink, 0.0);
+    let hst = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
     text::draw(
         c,
         f,
         SIDE as f32,
-        (y + 38) as f32,
+        (y + 32) as f32,
         crate::i18n::text("Places"),
         &hst,
     );
-    let nst = sty(Family::Sans, Weight::Bold, 21.0, t.ink, 0.0);
-    let sst = sty(Family::Sans, Weight::Regular, 15.0, t.dim, 0.0);
+    let nst = sty(Family::Sans, Weight::Bold, 24.0, t.ink, 0.0);
+    let sst = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
     for (i, tile) in tiles.iter().take(6).enumerate() {
         let (x, ty) = tile_at(i);
         fill_rect(c, x, ty, TILE_W, TILE_H, t.bg);
         stroke_rect(c, x, ty, TILE_W, TILE_H, t.line, 1);
+        if let Some(icon) = tile.icon {
+            icon(c, (x + 30) as f32, (ty + 30) as f32, 30.0, t.acc);
+        }
         let w = (TILE_W - 32) as f32;
         let name = fit(f, crate::i18n::text(tile.name), &nst, w);
         text::draw(
             c,
             f,
             (x + 16) as f32,
-            (ty + TILE_H - 38) as f32,
+            (ty + TILE_H - 40) as f32,
             &name,
             &nst,
         );
@@ -207,18 +221,19 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], list: &[&s
             c,
             f,
             (x + 16) as f32,
-            (ty + TILE_H - 16) as f32,
+            (ty + TILE_H - 15) as f32,
             &fit(f, tile.sub, &sst, w),
             &sst,
         );
     }
     hline(c, LIST_TOP, t.line);
-    let lst = sty(Family::Sans, Weight::SemiBold, 18.0, t.ink, 0.0);
+    let lst = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
+    let h = li_h(list.len());
     for (i, name) in list.iter().take(list_fit()).enumerate() {
-        let (x, ly) = li_at(i);
+        let (x, ly) = li_at(i, h);
         let s = fit(f, crate::i18n::text(name), &lst, (TILE_W - 24) as f32);
-        text::draw(c, f, (x + 12) as f32, (ly + LI_H / 2 + 7) as f32, &s, &lst);
-        fill_rect(c, x, ly + LI_H - 1, TILE_W, 1, t.line);
+        text::draw(c, f, (x + 12) as f32, (ly + h / 2 + 7) as f32, &s, &lst);
+        fill_rect(c, x, ly + h - 1, TILE_W, 1, t.line);
     }
 }
 
@@ -227,14 +242,14 @@ fn tile_at(i: usize) -> (i32, i32) {
     (SIDE + col * (TILE_W + GAP), TILE_TOP + row * (TILE_H + GAP))
 }
 
-fn li_at(i: usize) -> (i32, i32) {
+fn li_at(i: usize, h: i32) -> (i32, i32) {
     let (col, row) = ((i % 2) as i32, (i / 2) as i32);
-    (SIDE + col * (TILE_W + GAP), LIST_TOP + 1 + row * LI_H)
+    (SIDE + col * (TILE_W + GAP), LIST_TOP + 1 + row * h)
 }
 
 /// How many list items fit above the Close bar.
 pub fn list_fit() -> usize {
-    (2 * ((CLOSE_TOP - LIST_TOP - 1) / LI_H)) as usize
+    (2 * (LI_ALL / LI_MIN)) as usize
 }
 
 /// A tap on Places: tiles are items `0..tiles`, list items follow them.
@@ -249,7 +264,8 @@ pub fn places_hit(tiles: usize, list: usize, x: i32, y: i32) -> SheetHit {
     if let Some(i) = (0..tiles.min(6)).find(|&i| inside(tile_at(i), TILE_H)) {
         return SheetHit::Item(i);
     }
-    match (0..list.min(list_fit())).find(|&i| inside(li_at(i), LI_H - GAP)) {
+    let h = li_h(list);
+    match (0..list.min(list_fit())).find(|&i| inside(li_at(i, h), h - GAP)) {
         Some(i) => SheetHit::Item(tiles.min(6) + i),
         None => SheetHit::Panel,
     }
@@ -417,12 +433,19 @@ pub fn filter_hit(n: usize, y: i32) -> SheetHit {
     }
 }
 
-/// The Genre picker: the whole height, a list that scrolls (a player has ~100 genres).
-const GENRE_TOP: i32 = 52;
-const GENRE_LIST: i32 = GENRE_TOP + 20 + HEAD;
+/// The Genre picker's top: as low as its rows let it be, up to the whole height, where the list
+/// scrolls (a player has ~100 genres).
+fn genre_top(n: usize) -> i32 {
+    (CLOSE_TOP - 20 - HEAD - n as i32 * OPT_H).max(52)
+}
+
+/// Where its first row starts.
+fn genre_list(n: usize) -> i32 {
+    genre_top(n) + 20 + HEAD
+}
 
 pub fn genre_max_scroll(n: usize) -> i32 {
-    (n as i32 * OPT_H - (CLOSE_TOP - GENRE_LIST)).max(0)
+    (n as i32 * OPT_H - (CLOSE_TOP - genre_list(n))).max(0)
 }
 
 /// `items`: (name, songs); `sel` is marked; `scroll` px down the list.
@@ -435,11 +458,12 @@ pub fn genres(
     sel: usize,
     scroll: i32,
 ) {
-    let y0 = panel_with(c, t, f, GENRE_TOP, "Done");
+    let (top, list) = (genre_top(items.len()), genre_list(items.len()));
+    let y0 = panel_with(c, t, f, top, "Done");
     let num = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.06);
     let first = (scroll / OPT_H).max(0) as usize;
     for (i, (name, n)) in items.iter().enumerate().skip(first) {
-        let y = GENRE_LIST + i as i32 * OPT_H - scroll;
+        let y = list + i as i32 * OPT_H - scroll;
         if y >= CLOSE_TOP {
             break;
         }
@@ -466,19 +490,20 @@ pub fn genres(
         hline(c, y + OPT_H - 1, t.line);
     }
     // The header and the Done bar sit over rows that scrolled under them.
-    fill_rect(c, 0, GENRE_TOP + 20, W as i32, HEAD, t.panel);
+    fill_rect(c, 0, top + 20, W as i32, HEAD, t.panel);
     head(c, t, f, y0, title);
     close_bar(c, t, f, "Done");
 }
 
 pub fn genre_hit(n: usize, scroll: i32, y: i32) -> SheetHit {
-    if let Some(h) = common_hit(GENRE_TOP, y) {
+    if let Some(h) = common_hit(genre_top(n), y) {
         return h;
     }
-    if y < GENRE_LIST {
+    let list = genre_list(n);
+    if y < list {
         return SheetHit::Panel;
     }
-    let i = ((y - GENRE_LIST + scroll) / OPT_H) as usize;
+    let i = ((y - list + scroll) / OPT_H) as usize;
     if i < n {
         SheetHit::Item(i)
     } else {
@@ -534,11 +559,17 @@ mod tests {
                 SheetHit::Item(i)
             );
         }
-        assert_eq!(genre_hit(50, 0, GENRE_LIST + 5), SheetHit::Item(0));
+        assert_eq!(genre_hit(50, 0, genre_list(50) + 5), SheetHit::Item(0));
         assert_eq!(
-            genre_hit(50, OPT_H, GENRE_LIST + 5),
+            genre_hit(50, OPT_H, genre_list(50) + 5),
             SheetHit::Item(1),
             "scrolled one row"
+        );
+        assert_eq!(genre_hit(3, 0, CLOSE_TOP - 5), SheetHit::Item(2));
+        assert_eq!(
+            genre_hit(3, 0, 300),
+            SheetHit::Close,
+            "a short one is short"
         );
         assert_eq!(genre_max_scroll(3), 0);
         assert!(genre_max_scroll(100) > 0);
@@ -560,9 +591,9 @@ mod tests {
             );
         }
         for i in 0..list {
-            let (x, y) = li_at(i);
+            let (x, y) = li_at(i, li_h(list));
             assert_eq!(
-                places_hit(tiles, list, x + 20, y + LI_H / 2),
+                places_hit(tiles, list, x + 20, y + li_h(list) / 2),
                 SheetHit::Item(tiles + i)
             );
         }

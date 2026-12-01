@@ -45,21 +45,24 @@ impl Ui {
         }
         let (rows, _) = sound::rows(p);
         let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
-        self.sliding = set5::slider_at(self.size, &rows, &l, self.page_scroll, y);
+        self.sliding = set5::slider_at(self.size, &rows, &l, self.page_scroll, (x, y));
         if self.sliding.is_some() {
-            self.slide_to(x);
+            self.slide_to(x, y);
         }
         self.sliding.is_some()
     }
 
-    pub(super) fn slide_to(&mut self, x: i32) {
+    pub(super) fn slide_to(&mut self, x: i32, y: i32) {
         let (Screen::Sound(p), Some(i)) = (&self.screen, self.sliding) else {
             return;
         };
         let (rows, acts) = sound::rows(*p);
         if let Some(Row5::Slider(lo, hi, ..)) = rows.get(i).map(|r| &r.kind) {
             // The file is written once, when the finger lifts.
-            let (saves, act) = sound::choose(acts[i], set5::slider_value(*lo, *hi, x));
+            let (z, at) = (self.size, self.page_scroll);
+            let l = set5::lay(&self.fonts, &self.theme, z, &rows);
+            let v = set5::slider_value(z, &l, at, i, (*lo, *hi), (x, y));
+            let (saves, act) = sound::choose(acts[i], v);
             self.slide_saves = saves;
             SLID.store(act, Ordering::SeqCst);
             self.dirty = true;

@@ -193,6 +193,17 @@ getter!(cinder_get_bt_idle_off, "bt_idle_off", 0, 0, 1);
 getter!(cinder_get_hold_buttons, "hold_buttons", 0, 0, 1);
 getter!(cinder_get_dsd_native, "dsd_native", 0, 0, 1);
 
+/// Minutes after midnight, -1 when off (v0.4's two keys).
+#[no_mangle]
+pub extern "C" fn cinder_alarm_minutes() -> libc::c_int {
+    let on = get("alarm").is_some_and(|v| v == "1");
+    let at = get("alarm_at").and_then(|v| cinder_ui::alarm::parse_hhmm(&v));
+    match at {
+        Some(m) if on => m as libc::c_int,
+        _ => -1,
+    }
+}
+
 // Battery care is the device's own setting, not the file's: the shell reports it at boot.
 getter!(cinder_get_battery_care, "battery_care_now", 0, 0, 1);
 
@@ -296,6 +307,13 @@ mod tests {
             0,
             "missing volume is silence, never loud"
         );
+        // No alarm is -1: 0 is midnight, and the shell arms the clock chip for it.
+        assert_eq!(cinder_alarm_minutes(), -1);
+        for (on, at, want) in [("0", "07:00", -1), ("1", "07:00", 420), ("1", "x", -1)] {
+            keep("alarm", on);
+            keep("alarm_at", at);
+            assert_eq!(cinder_alarm_minutes(), want, "{on} {at}");
+        }
         // A change answers at once and rewrites its own line only; v0.5's go to their own file.
         set("brightness", "2").unwrap().write();
         set("v5_size", "huge").unwrap().write();

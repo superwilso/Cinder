@@ -13,7 +13,6 @@ use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, right, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
-const BACK_W: i32 = 64;
 const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
@@ -99,6 +98,8 @@ struct Laid1 {
     label: Vec<String>,
     sub: Vec<String>,
     opts: Vec<(i32, i32, i32)>,
+    /// A band of an equalizer: its column (x, w).
+    col: Option<(i32, i32)>,
 }
 
 pub struct Laid {
@@ -115,6 +116,43 @@ impl Laid {
 pub fn top(size: Size) -> i32 {
     let g = lib5::geo(size);
     g.top + g.head_h
+}
+
+/// Each line of boxes spread to `end`, its slack shared out. One box alone on a line keeps its size.
+pub(crate) fn stretch(opts: &mut [(i32, i32, i32)], end: i32) {
+    let mut a = 0;
+    while a < opts.len() {
+        let y = opts[a].1;
+        let b = a + opts[a..].iter().take_while(|o| o.1 == y).count();
+        let n = (b - a) as i32;
+        let slack = end - (opts[b - 1].0 + opts[b - 1].2);
+        if n > 1 {
+            let mut x = opts[a].0;
+            for (k, o) in opts[a..b].iter_mut().enumerate() {
+                // The last box takes what does not divide.
+                let more = slack / n + if k as i32 == n - 1 { slack % n } else { 0 };
+                *o = (x, y, o.2 + more);
+                x += o.2 + 8;
+            }
+        }
+        a = b;
+    }
+}
+
+const BANDS: usize = 6;
+const BAND_X: i32 = 14;
+/// Above and below a band's track: its value and its name.
+const BAND_TOP: i32 = 52;
+const BAND_FOOT: i32 = 48;
+
+/// "1000 Hz" in a narrow column.
+fn band_word(s: &str) -> String {
+    s.trim_end_matches(" Hz").to_string()
+}
+
+/// A band's track: its y from the row's top, and its height.
+fn band_track(h: i32) -> (i32, i32) {
+    (BAND_TOP, h - BAND_TOP - BAND_FOOT)
 }
 
 /// The room a row's right end keeps for its switch, chevron or value.
@@ -147,7 +185,29 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
     let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
     let mut y = 0;
     let mut out = Vec::new();
-    for r in rows {
+    let slides = |r: &Row| matches!(r.kind, Kind::Slider(..));
+    let mut i = 0;
+    while let Some(r) = rows.get(i) {
+        // Six sliders or more in a row are bands: side by side, all in view.
+        let n = rows[i..].iter().take_while(|r| slides(r)).count();
+        if n >= BANDS {
+            let h = (lib5::ret_top(size) - top(size) - y - 16).max(340);
+            let w = (W as i32 - 2 * BAND_X) / n as i32;
+            for k in 0..n as i32 {
+                out.push(Laid1 {
+                    y,
+                    h,
+                    label: vec![band_word(&rows[i + k as usize].label)],
+                    sub: vec![],
+                    opts: vec![],
+                    col: Some((BAND_X + k * w, w)),
+                });
+            }
+            y += h;
+            i += n;
+            continue;
+        }
+        i += 1;
         if r.kind == Kind::Sec {
             out.push(Laid1 {
                 y,
@@ -155,6 +215,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 label: vec![r.label.clone()],
                 sub: vec![],
                 opts: vec![],
+                col: None,
             });
             y += 52;
             continue;
@@ -193,6 +254,9 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             Kind::Colours(c, _) => c.len(),
             _ => 0,
         };
+        if let Kind::Pick(..) = r.kind {
+            stretch(&mut opts, W as i32 - SIDE);
+        }
         for k in 0..n as i32 {
             let w = (W as i32 - 2 * SIDE - 8 * (n as i32 - 1)) / n as i32;
             opts.push((SIDE + k * (w + 8), oy, w));
@@ -209,6 +273,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             label,
             sub,
             opts,
+            col: None,
         });
         y += h;
     }
@@ -226,29 +291,52 @@ pub fn hit(size: Size, rows: &[Row], l: &Laid, scroll: i32, x: i32, y: i32) -> O
         });
     }
     if y < top(size) {
-        return (y >= lib5::geo(size).top && x < BACK_W * 2).then_some(SetHit::Back);
+        return (y >= lib5::geo(size).top && x < lib5::BACK_W * 2).then_some(SetHit::Back);
     }
     rows_hit(rows, l, x, y - top(size) + scroll)
 }
 
-/// The slider whose track is at screen y, if one is: a finger down there takes it.
-pub fn slider_at(size: Size, rows: &[Row], l: &Laid, scroll: i32, y: i32) -> Option<usize> {
+/// The slider at screen (x, y), if one is: a finger down there takes it.
+pub fn slider_at(
+    size: Size,
+    rows: &[Row],
+    l: &Laid,
+    scroll: i32,
+    (x, y): (i32, i32),
+) -> Option<usize> {
     if y < top(size) || y >= lib5::ret_top(size) {
         return None;
     }
     let cy = y - top(size) + scroll;
     rows.iter().zip(&l.rows).position(|(r, at)| {
+        if let Some((cx, w)) = at.col {
+            return (cx..cx + w).contains(&x) && (at.y..at.y + at.h).contains(&cy);
+        }
         let track = at.opts.first().map(|o| at.y + o.1);
         let on = track.is_some_and(|t| (t..t + CHIP_H).contains(&cy));
         on && matches!(r.kind, Kind::Slider(..))
     })
 }
 
-/// The value a finger at `x` sets.
-pub fn slider_value(lo: i32, hi: i32, x: i32) -> i32 {
-    let w = W as i32 - 2 * SIDE;
-    let at = (x - SIDE).clamp(0, w) as f32 / w as f32;
-    lo + (at * (hi - lo) as f32).round() as i32
+/// The value a finger at screen (x, y) gives row `i`'s slider.
+pub fn slider_value(
+    size: Size,
+    l: &Laid,
+    scroll: i32,
+    i: usize,
+    (lo, hi): (i32, i32),
+    (x, y): (i32, i32),
+) -> i32 {
+    let at = &l.rows[i];
+    let part = if at.col.is_some() {
+        let (ty, th) = band_track(at.h);
+        let down = y - top(size) + scroll - at.y - ty;
+        1.0 - down.clamp(0, th) as f32 / th as f32
+    } else {
+        let w = W as i32 - 2 * SIDE;
+        (x - SIDE).clamp(0, w) as f32 / w as f32
+    };
+    lo + (part * (hi - lo) as f32).round() as i32
 }
 
 /// [`hit`] for the rows alone, `cy` px down them: a sheet that holds some.
@@ -286,14 +374,7 @@ pub fn render(
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
     draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.ret_top()));
-    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
-    let mid = g.top + g.head_h / 2;
-    icons::back(c, 36.0, mid as f32, 26.0, t.ink);
-    let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let base = (mid as f32 + g.head_px * 0.36).round();
-    let w = (W as i32 - BACK_W - SIDE) as f32;
-    let words = crate::widgets::fit(f, title, &st, w);
-    text::draw(c, f, BACK_W as f32, base, &words, &st);
+    lib5::header(c, t, f, size, title);
     lib5::return_bar(c, t, f, thumbs, size, now);
 }
 
@@ -323,6 +404,22 @@ pub fn draw_rows(
         if r.kind == Kind::Sec {
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
+            continue;
+        }
+        if let (Some((x, w)), Kind::Slider(lo, hi, v, words)) = (at.col, &r.kind) {
+            let (cx, (ty, th)) = (x + w / 2, band_track(at.h));
+            let py = |n: i32| y + ty + th - (n - lo) * th / (hi - lo).max(1);
+            fill_rect(c, cx - 3, y + ty, 6, th, t.line);
+            let (a, b) = (py(0).min(py(*v)), py(0).max(py(*v)));
+            fill_rect(c, cx - 3, a, 6, b - a, t.acc);
+            fill_rect(c, cx - 9, py(0) - 1, 18, 2, t.ctrl());
+            disc(c, cx, py(*v), 30, t.acc);
+            let num = words.trim_end_matches(" dB");
+            let st = sty(Family::Sans, Weight::SemiBold, s.sub - 1.0, t.acc, 0.0);
+            center(c, f, cx as f32, (y + 26) as f32, num, &st);
+            let st = sty(Family::Sans, Weight::Regular, s.sub - 2.0, t.dim, 0.0);
+            let name = crate::widgets::fit(f, &at.label[0], &st, w as f32);
+            center(c, f, cx as f32, (y + at.h - 14) as f32, &name, &st);
             continue;
         }
         let asks = r.kind == Kind::Act(true);
@@ -486,12 +583,26 @@ mod tests {
             let (y, r) = at(7);
             let track = y + r.opts[0].1 + 10;
             let s = (track - 500).max(0);
-            assert_eq!(slider_at(size, &rows, &l, s, track - s), Some(7));
-            assert_eq!(slider_at(size, &rows, &l, s, y + 4 - s), None);
+            let on = |y: i32| slider_at(size, &rows, &l, s, (240, y - s));
+            assert_eq!((on(track), on(y + 4)), (Some(7), None));
             assert_eq!(hit(size, &rows, &l, s, 240, track - s), None);
-            assert_eq!(slider_value(-20, 20, 0), -20);
-            assert_eq!(slider_value(-20, 20, 240), 0);
-            assert_eq!(slider_value(-20, 20, 479), 20);
+            let value = |x| slider_value(size, &l, s, 7, (-20, 20), (x, 0));
+            assert_eq!((value(0), value(240), value(479)), (-20, 0, 20));
+            // Ten in a row stand side by side, in view, each answering its own column.
+            let bands: Vec<Row> = (0..10)
+                .map(|i| row("32 Hz", Kind::Slider(-20, 20, i, "+1 dB".into())))
+                .collect();
+            let l = lay(&f, &t, size, &bands);
+            assert_eq!(l.max_scroll(size), 0);
+            for i in 0..10 {
+                let (x, w) = l.rows[i].col.unwrap();
+                let (ty, th) = band_track(l.rows[i].h);
+                let y = |part: i32| top(size) + ty + th * part / 2;
+                assert_eq!(slider_at(size, &bands, &l, 0, (x + w / 2, y(1))), Some(i));
+                let at = |y| slider_value(size, &l, 0, i, (-20, 20), (x, y));
+                assert_eq!((at(y(0)), at(y(1)), at(y(2))), (20, 0, -20));
+                assert_eq!(hit(size, &bands, &l, 0, x + w / 2, y(1)), None);
+            }
         }
     }
 }

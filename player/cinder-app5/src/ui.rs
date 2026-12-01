@@ -130,6 +130,8 @@ pub struct Ui {
     /// The snapshot version last drawn; a newer one means repaint.
     pub drawn: u64,
     pub dirty: bool,
+    /// When a sliding title next looks different (ms on its own clock).
+    slides_at: Option<u32>,
     pub size: Size,
     pub tools: Vec<Tool>,
     pub sheet: Option<Sheet>,
@@ -215,6 +217,7 @@ impl Ui {
             theme: Theme::day(),
             drawn: u64::MAX,
             dirty: true,
+            slides_at: None,
             size: Size::default(),
             tools: Tool::DEFAULT.to_vec(),
             sheet: None,
@@ -312,6 +315,7 @@ impl Ui {
         let now = lib5::Playing {
             id: s.now_id,
             title: &s.title,
+            artist: &s.artist,
             art: &s.art,
             album: now_album,
             playing: s.playing,
@@ -446,6 +450,16 @@ impl Ui {
             np5::render(c, t, f, &np, self.size, &self.tools);
         }
         drop(q);
+        // Every other screen's header has the clock and battery at its right end.
+        let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
+        if !self.locked && !typing && self.screen != Screen::NowPlaying {
+            let st = lib5::Status {
+                clock: np.clock,
+                battery: np.battery,
+                busy,
+            };
+            lib5::status(c, t, f, self.size, &st);
+        }
         match self.sheet {
             Some(Sheet::Actions) => {
                 let (kicker, title) = match s.song(self.about) {
@@ -461,7 +475,19 @@ impl Ui {
                     .collect();
                 sheet5::song_actions(c, t, f, cinder_ui::i18n::text(kicker), title, &rows);
             }
-            Some(Sheet::Places) => sheet5::places(c, t, f, &TILES, &LIST),
+            Some(Sheet::Places) => {
+                let subs = tile_subs(s, &self.queue.lock().unwrap());
+                let tiles: Vec<Tile> = TILES
+                    .iter()
+                    .zip(&subs)
+                    .map(|(&(name, icon), sub)| Tile {
+                        name,
+                        sub,
+                        icon: Some(icon),
+                    })
+                    .collect();
+                sheet5::places(c, t, f, &tiles, &LIST)
+            }
             Some(Sheet::Views) => {
                 let names = View::ALL.map(|v| v.name());
                 let sel = View::ALL
@@ -892,6 +918,25 @@ impl Ui {
         self.fling_v = 0.0;
     }
 
+    /// A title too long for its line slides: whether it is due a frame. What overflowed was said
+    /// by the last frame drawn (`widgets::marquee_wait_ms`).
+    pub fn title_slides(&mut self) -> bool {
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let ms = T0
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis() as u32;
+        cinder_ui::widgets::set_marquee_ms(ms);
+        if let Some(wait) = cinder_ui::widgets::marquee_wait_ms() {
+            self.slides_at = Some(ms.wrapping_add(wait));
+        }
+        let due = self.slides_at.is_some_and(|at| ms >= at);
+        if due {
+            self.slides_at = None;
+        }
+        due
+    }
+
     /// Spend the fling: v0.4's rule (0.92 a 60 fps frame, over real time; stops under 30 px/s or
     /// at either end). True while it moves, so the frame draws.
     pub fn tick(&mut self) -> bool {
@@ -1046,7 +1091,8 @@ impl Ui {
             return ACT_NONE;
         }
         // The clock goes to Now Playing from anywhere (a gesture v0.4 had and the owner kept).
-        if y < cinder_ui::chrome::STATUS_H && x < 110 && self.screen != Screen::NowPlaying {
+        let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
+        if self.screen != Screen::NowPlaying && !typing && lib5::clock_hit(self.size, x, y) {
             self.go(Screen::NowPlaying);
             return ACT_NONE;
         }
@@ -1198,14 +1244,14 @@ impl Ui {
             && self.snap.total_ms > 0
             && rail.grabs(x, y);
         if on {
-            self.scrub_to(x);
+            self.scrub_to(x, y);
         }
         on
     }
 
-    pub fn scrub_to(&mut self, x: i32) -> i32 {
+    pub fn scrub_to(&mut self, x: i32, y: i32) -> i32 {
         if self.sliding.is_some() {
-            self.slide_to(x);
+            self.slide_to(x, y);
             return -1;
         }
         let rail = np5::layout(self.size, self.snap.lyrics.is_some(), self.tools.len()).rail;
@@ -1302,9 +1348,13 @@ impl Ui {
                     self.cmds.push(Cmd::Rate(id, n));
                 }
             }
-            Some(PageHit::Chip(i)) => {
+            Some(hit @ (PageHit::Chip(_) | PageHit::Sub)) => {
                 let mut songs = self.page.songs.clone();
-                match self.page.acts.get(i) {
+                let act = match hit {
+                    PageHit::Chip(i) => self.page.acts.get(i).copied(),
+                    _ => Some(Do::Artist),
+                };
+                match act {
                     Some(Do::Play) => return self.play(&songs, 0),
                     Some(Do::Shuffle) => {
                         self.q().fisher(&mut songs);
@@ -1317,7 +1367,7 @@ impl Ui {
                         }
                     }
                     Some(Do::Album | Do::Artist) => {
-                        let album = self.page.acts[i] == Do::Album;
+                        let album = act == Some(Do::Album);
                         let r = songs.first().and_then(|id| self.snap.song(*id));
                         if let Some(r) = r {
                             let kind = match (album, &kind) {
@@ -1618,9 +1668,10 @@ fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
 fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
     Page {
         size,
-        head: cinder_ui::i18n::text(b.head),
+        head: &b.head,
         title: &b.title,
         sub: &b.sub,
+        links: matches!(b.kind(), Some(Kind::Album(..) | Kind::Info(_))),
         cover: None,
         album: b.album,
         art: &b.art,
@@ -1706,32 +1757,33 @@ fn act_sub(s: &Snapshot, id: i64, a: Act) -> String {
     }
 }
 
-// ponytail: the tiles' second lines come with the screens they stand for.
-const TILES: [Tile; 6] = [
-    Tile {
-        name: "Library",
-        sub: "",
-    },
-    Tile {
-        name: "Up Next",
-        sub: "",
-    },
-    Tile {
-        name: "Sound",
-        sub: "",
-    },
-    Tile {
-        name: "Bluetooth",
-        sub: "",
-    },
-    Tile {
-        name: "Wi-Fi",
-        sub: "",
-    },
-    Tile {
-        name: "Settings",
-        sub: "",
-    },
+/// The Places tiles' second lines: what is there now.
+fn tile_subs(s: &Snapshot, queue: &Queue) -> [String; 6] {
+    let text = cinder_ui::i18n::text;
+    let albums = s.library.albums_flat().len() as u32;
+    let bt = match crate::bt::connected() {
+        _ if crate::settings::cinder_get_bt_on() == 0 => text("Off").to_string(),
+        name if name.is_empty() => text("Not connected").to_string(),
+        name => name,
+    };
+    [
+        cinder_ui::library::n_albums(albums),
+        lib5::n_songs(queue.next().len() + queue.now().is_some() as usize),
+        crate::sound::summary(),
+        bt,
+        String::new(),
+        text("Look, playback, system").to_string(),
+    ]
+}
+
+/// The Places tiles: name and icon.
+const TILES: [(&str, sheet5::Icon); 6] = [
+    ("Library", cinder_ui::icons::books),
+    ("Up Next", cinder_ui::icons::queue),
+    ("Sound", cinder_ui::icons::eq),
+    ("Bluetooth", cinder_ui::icons::bt),
+    ("Wi-Fi", cinder_ui::icons::wifi),
+    ("Settings", cinder_ui::icons::settings),
 ];
 const LIST: [&str; 6] = [
     "Folders",

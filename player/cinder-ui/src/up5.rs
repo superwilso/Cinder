@@ -16,9 +16,8 @@ use crate::theme::Theme;
 use crate::widgets::{fill_rect, fit, right, stroke_rect, sty};
 
 const SEC_H: i32 = 48;
-const CHIP_H: i32 = 60;
-const CHIPS_H: i32 = CHIP_H + 16;
-const BACK_W: i32 = 64;
+const CHIP_H: i32 = 56;
+const CHIPS_H: i32 = CHIP_H + 12;
 /// The handle's and the cross's strips at a row's ends.
 const GRIP_W: i32 = 52;
 const CROSS_W: i32 = 64;
@@ -278,7 +277,7 @@ pub fn hit(f: &FontSet, t: &Theme, u: &Up, x: i32, y: i32) -> Option<UpHit> {
         let (_, hit, live) = chips(u).swap_remove(i);
         return live.then_some(hit);
     }
-    (y >= g.top && x < BACK_W * 2).then_some(UpHit::Back)
+    (y >= g.top && x < lib5::BACK_W * 2).then_some(UpHit::Back)
 }
 
 /// One song: its cover, name and artist, with `x0` px kept at the left and `x1` at the right.
@@ -438,16 +437,18 @@ pub fn render<'a>(
 
     // The header and the chips cover what scrolled under them.
     fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
-    let mid = g.top + g.head_h / 2;
-    icons::back(c, 36.0, mid as f32, 26.0, t.ink);
-    let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let base = (mid as f32 + g.head_px * 0.36).round();
-    let title = u.list.unwrap_or(crate::i18n::text("Up Next"));
-    let w = (W as i32 - BACK_W - SIDE) as f32;
-    text::draw(c, f, BACK_W as f32, base, &fit(f, title, &st, w), &st);
-    let st = sty(Family::Mono, Weight::Regular, 15.0, t.dim, 0.04);
-    right(c, f, (W as i32 - SIDE) as f32, base - 4.0, u.left, &st);
-    let cy = chips_top(u.size) + 4;
+    let words = u.list.unwrap_or(crate::i18n::text("Up Next"));
+    lib5::header(c, t, f, u.size, words);
+    let cy = chips_top(u.size);
+    // How much there is, where the chips leave room.
+    let st = sty(Family::Mono, Weight::Regular, 15.0, t.dim, 0.0);
+    let end = chip_rects(f, t, u).last().map_or(SIDE, |r| r.0 + r.1);
+    for (i, s) in u.left.split("  ").enumerate() {
+        if ((W as i32 - SIDE - end - 8) as f32) > text::measure(f, s, &st) {
+            let y = (cy + 24 + i as i32 * 22) as f32;
+            right(c, f, (W as i32 - SIDE) as f32, y, s, &st);
+        }
+    }
     for ((x, w), (word, hit, live)) in chip_rects(f, t, u).into_iter().zip(chips(u)) {
         let (edge, ink) = match (hit == UpHit::Clear && u.sure, live) {
             (true, _) => (t.acc, t.acc),

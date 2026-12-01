@@ -10118,7 +10118,10 @@ static void reclaim_contents() {
 // StartNew       = main's restore_position=false: start at `start` from 0:00.
 // RestoreIfSame  = main's restore_position=true, unchanged: edit in place when PlayerService is
 //                  on the same song, keep its offset only then, and a refused seek is logged
-//                  and ignored. Ordinary resume (boot/FM/USB) and queue flushes use this.
+//                  and ignored. Queue flushes use this.
+// Resume         = RestoreIfSame, except that a service on no song (or another one) still gets the
+//                  saved offset: the first ▶ after a boot, FM or USB, where the offset is the
+//                  saved song's own. As RestoreIfSame it always started at 0:00.
 // RestoreAfterPreview = a track preview handing the pre-preview queue back: the bookmark is
 //                  applied even to a different URI, and a refused seek pauses and fails, so the
 //                  sample offset can never become the restored song's position.
@@ -10126,6 +10129,7 @@ enum class PendingSequenceMode {
     StartNew,
     RestoreAfterPreview,
     RestoreIfSame,
+    Resume,
 };
 
 // Set when play_pending_sequence kept the service's own (paused) song and only edited the list.
@@ -10133,7 +10137,7 @@ static bool g_pending_edited_in_place = false;
 static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
     g_pending_edited_in_place = false;
     bool restore_position = mode == PendingSequenceMode::RestoreAfterPreview
-        || mode == PendingSequenceMode::RestoreIfSame;
+        || mode == PendingSequenceMode::RestoreIfSame || mode == PendingSequenceMode::Resume;
     int n = cinder_pending_play_count();
     if (n <= 0) return false;
     ambient_yield_for_music();   // the output is about to be PlayerService's (see set_transport)
@@ -10214,7 +10218,7 @@ static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
         g_last_play_started_uri[sizeof g_last_play_started_uri - 1] = 0;
         cinder_replaygain_started(ptrs[start]);   // its gain before its first samples
     } else {
-        if (mode == PendingSequenceMode::RestoreIfSame) {
+        if (mode != PendingSequenceMode::RestoreAfterPreview) {
             // PlayerService keeps decoding the same track and consults the edited sequence at the
             // next boundary. Preserve the current position and pause intent; do not seek or Play.
             // (The ▶ that took a pending resume plays it itself: see g_pending_edited_in_place.)
@@ -12555,7 +12559,7 @@ void carry_out(int act) {
                 // restore_position picks up the saved offset, which cinder_resume_load has
                 // already put in cinder_play_position_ms().
                 if (!g_zappin.owns_sequence && g_playing && cinder_resume_take_pending()) {
-                    play_pending_sequence("resume", PendingSequenceMode::RestoreIfSame);
+                    play_pending_sequence("resume", PendingSequenceMode::Resume);
                     // The service was paused on this same song: the list was edited in place and
                     // nothing told it to play, so ▶ was silent (seen 2026-11-19 after a live restore).
                     if (g_pending_edited_in_place) cinder_audio_play();

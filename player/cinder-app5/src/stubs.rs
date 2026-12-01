@@ -368,7 +368,7 @@ pub unsafe extern "C" fn cinder_get_vol_curve(_a0: *mut libc::c_uchar) -> libc::
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
-    0
+    -1
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_vol_curve_available(_a0: libc::c_int) {}
@@ -434,10 +434,6 @@ pub unsafe extern "C" fn cinder_fm_set_rec_available(_a0: libc::c_int) {}
 pub unsafe extern "C" fn cinder_fm_report_rec(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_alarm_minutes() -> libc::c_int {
     0
 }
 #[no_mangle]

@@ -16,6 +16,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **The first play after a start continues where you stopped.** The song came back and the bar
+  showed the saved place, but playback began at 0:00: the rule "another song at the front of an
+  edited queue starts from zero" also caught the player that had just started and was on no song.
+  The same fix covers the first play after USB storage, FM and USB-DAC. *Device-verified after a
+  restart; the other three device-unverified.*
+- `cinder-home/tools/screenshot.sh`: its last-resort route (reading the panel) works again.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

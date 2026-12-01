@@ -213,6 +213,19 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 4. Build it in `cinder-app5`, starting from the v0.4 module.
 5. Compare `cinder-host --v5` previews with the board, then with a screenshot from the player.
 
+## Use the whole screen (owner, 2026-12-01)
+480 × 800 is small, so an empty band is content lost. The rules, on the canvas row "Use the whole
+screen" and in the code:
+- A page's title shares the status bar's row (60 px at Big). A second row exists only for controls.
+- The return bar is 72 px and shows the artist; the whole bar still opens Now Playing.
+- Options in a row stretch to the full width.
+- Album, artist and playlist buttons sit beside the cover; numbered songs take 64 px rows.
+- Six or more sliders in a row stand side by side (the equalizer).
+- A sheet is as tall as its rows.
+Decided with it: a swipe on the cover skips songs (it changes the visualiser's style while that
+shows); album and artist rows open their page; the Artists view has no "album artists only" filter
+(it lists only those) and playlists have no "recently updated" sort (the files keep no such date).
+
 ## Feature map: every v0.4 feature and its v0.5 home
 This is the list P3–P5 tick off, so nothing from v0.4 is lost. It covers all 58 v0.4 screens
 (`cinder-ui/src/nav.rs` `Screen`), every Settings, Display, Sound, Advanced, Bluetooth and Wi-Fi
@@ -224,7 +237,7 @@ How to read the Decision column:
 - **Advanced**: moved under Advanced.
 - **cut**: removed for the stated reason.
 
-Cuts and merges are proposals until the owner agrees on the canvas ("Feature map" board). An
+The cuts and merges below were agreed on 2026-12-01. An
 opt-in stays an opt-in: "if on" means the place shows only when its install option or switch is on.
 
 ### Getting around

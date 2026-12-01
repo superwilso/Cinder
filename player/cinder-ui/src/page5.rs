@@ -5,7 +5,6 @@
 //! [`lay`] places everything once; [`render`] and [`hit`] read what it placed.
 
 use crate::canvas::{Canvas, H, W};
-use crate::icons;
 use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::model::SongRow;
 use crate::np5::Size;
@@ -13,9 +12,8 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, fit, right, stroke_rect, sty};
 
-const BACK_W: i32 = 64;
 const SEC_H: i32 = 48;
-const CHIP_H: i32 = 60;
+const CHIP_H: i32 = 56;
 /// The "…" at a song row's right end.
 pub const MORE_W: i32 = 60;
 const STAR: i32 = 44;
@@ -44,6 +42,8 @@ pub struct Page<'a> {
     pub head: &'a str,
     pub title: &'a str,
     pub sub: &'a str,
+    /// `sub` opens something.
+    pub links: bool,
     /// The decoded cover at [`hero`] px, once there is one; else the album's thumbnail, else the
     /// gradient from `art`.
     pub cover: Option<&'a crate::art::Image>,
@@ -60,6 +60,8 @@ pub struct Page<'a> {
 pub enum PageHit {
     Back,
     Star(u8),
+    /// The line under the title.
+    Sub,
     Chip(usize),
     Item(usize),
     /// A song item's "…".
@@ -71,17 +73,22 @@ pub enum PageHit {
 /// Where everything is, in content px.
 pub struct Laid {
     title: Vec<String>,
+    /// A title line's height, and where the line under it ends.
+    lh: i32,
+    sub_end: i32,
     stars_y: i32,
+    /// (x, y, w)
     chips: Vec<(i32, i32, i32)>,
-    items: Vec<(i32, i32)>,
+    /// (x, y, w, h)
+    items: Vec<(i32, i32, i32, i32)>,
     h: i32,
 }
 
 /// The page's cover, px.
 pub fn hero(size: Size) -> i32 {
     match size {
-        Size::Big => 132,
-        Size::Huge => 140,
+        Size::Big => 164,
+        Size::Huge => 176,
     }
 }
 
@@ -100,6 +107,16 @@ fn field_st(t: &Theme, g: &lib5::Geo) -> text::TextStyle {
 }
 
 const FIELD_X: i32 = SIDE + 136;
+/// Half the width, for two short facts side by side.
+const HALF: i32 = (W as i32 - 2 * SIDE - 32) / 2;
+
+/// A numbered song: one line, so less height than a row with an artist under it.
+fn track_h(size: Size) -> i32 {
+    match size {
+        Size::Big => 64,
+        Size::Huge => 76,
+    }
+}
 
 /// `s` on at most `n` lines, the last one cut.
 fn lines(f: &FontSet, s: &str, st: &text::TextStyle, w: f32, n: usize) -> Vec<String> {
@@ -124,41 +141,71 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     let st = title_st(t, g);
     let title = lines(f, p.title, &st, (W as i32 - SIDE - tx) as f32, 2);
     let lh = (st.size * 1.18) as i32;
-    let text_h = title.len() as i32 * lh + g.sub_px as i32 + 10;
-    let stars_y = text_h.max(hero - STAR);
-    let block = if p.stars.is_some() {
-        (stars_y + STAR).max(hero)
+    let sub_h = if p.sub.is_empty() {
+        0
     } else {
-        hero.max(text_h)
+        g.sub_px as i32 + 10
     };
+    let text_h = title.len() as i32 * lh + sub_h;
     let word = chip_st(t, g, false);
-    let (mut x, mut y) = (SIDE, block + 16);
-    let mut chips = Vec::new();
+    let end = W as i32 - SIDE;
+    let wide = |c: &Chip| 24 + text::measure(f, &c.word, &word).ceil() as i32;
+    let row: i32 = p.chips.iter().map(|c| wide(c) + 8).sum();
+    // The buttons sit beside the cover where they fit, so the list starts right under it.
+    let beside = p.stars.is_none() && row - 8 <= end - tx;
+    let stars_y = text_h.max(hero - STAR);
+    let (x0, mut y) = match (beside, p.stars) {
+        (true, _) => (tx, (text_h + 8).max(hero - CHIP_H)),
+        (_, Some(_)) => (SIDE, (stars_y + STAR).max(hero) + 12),
+        _ => (SIDE, hero.max(text_h) + 12),
+    };
+    let (mut x, mut chips) = (x0, Vec::new());
     for c in p.chips {
-        let w = 40 + text::measure(f, &c.word, &word).ceil() as i32;
-        if x > SIDE && x + w > W as i32 - SIDE {
-            (x, y) = (SIDE, y + CHIP_H + 8);
+        let w = wide(c);
+        if x > x0 && x + w > end {
+            (x, y) = (x0, y + CHIP_H + 8);
         }
         chips.push((x, y, w));
         x += w + 8;
     }
-    y += if chips.is_empty() { 0 } else { CHIP_H + 16 };
+    crate::set5::stretch(&mut chips, end);
+    let foot = chips.last().map_or(0, |c| c.1 + CHIP_H);
+    let mut y = foot.max(hero).max(text_h) + 12;
     let fst = field_st(t, g);
-    let mut items = Vec::new();
+    let nst = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.dim, 0.0);
+    let mut items: Vec<(i32, i32, i32, i32)> = Vec::new();
+    // A short fact waiting for another to share its line.
+    let mut half = false;
     for it in p.items {
         let h = match it {
             Item::Sec(_) => SEC_H,
+            Item::Song(_, Some(_)) => track_h(p.size),
             Item::Song(..) | Item::Album(..) => g.row_h,
-            Item::Field(_, v) => {
-                let n = crate::track_info::wrap(f, v, &fst, (W as i32 - SIDE - FIELD_X) as f32);
-                n.len() as i32 * (fst.size * 1.25) as i32 + 28
+            Item::Field(n, v) => {
+                let name = text::measure(f, crate::i18n::text(n), &nst);
+                let h = (fst.size * 1.25) as i32 + 24;
+                if name + 12.0 + text::measure(f, v, &fst) <= HALF as f32 {
+                    let x = if half { end - HALF } else { SIDE };
+                    if half {
+                        y -= h;
+                    }
+                    items.push((x, y, HALF, h));
+                    half = !half;
+                    y += h;
+                    continue;
+                }
+                let n = crate::track_info::wrap(f, v, &fst, (end - FIELD_X) as f32);
+                n.len() as i32 * (fst.size * 1.25) as i32 + 24
             }
         };
-        items.push((y, h));
+        half = false;
+        items.push((0, y, W as i32, h));
         y += h;
     }
     Laid {
         title,
+        lh,
+        sub_end: text_h,
         stars_y,
         chips,
         items,
@@ -186,7 +233,7 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         });
     }
     if y < tp {
-        return (y >= lib5::geo(p.size).top && x < BACK_W * 2).then_some(PageHit::Back);
+        return (y >= lib5::geo(p.size).top && x < lib5::BACK_W * 2).then_some(PageHit::Back);
     }
     let cy = y - tp + p.scroll;
     if p.stars.is_some() && (l.stars_y..l.stars_y + STAR).contains(&cy) {
@@ -194,6 +241,10 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         if let Some(n) = crate::kit::star_at(x0, STAR, x) {
             return Some(PageHit::Star(n));
         }
+    }
+    let sub_y = l.title.len() as i32 * l.lh;
+    if p.links && x >= SIDE + hero(p.size) && (sub_y - 6..l.sub_end).contains(&cy) {
+        return Some(PageHit::Sub);
     }
     if let Some(i) = l
         .chips
@@ -205,7 +256,7 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     let i = l
         .items
         .iter()
-        .position(|&(t, h)| (t..t + h).contains(&cy))?;
+        .position(|&(l, t, w, h)| (l..l + w).contains(&x) && (t..t + h).contains(&cy))?;
     match p.items[i] {
         Item::Song(..) if x >= W as i32 - MORE_W => Some(PageHit::More(i)),
         Item::Song(..) | Item::Album(..) => Some(PageHit::Item(i)),
@@ -248,7 +299,9 @@ pub fn render<'a>(
         let y = sy(i as i32 * lh) + (st.size * 0.95) as i32;
         text::draw(c, f, tx as f32, y as f32, s.trim_end(), &st);
     }
-    let sub = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.dim, 0.0);
+    // On an album and a song the line under the title is its artist: it opens them.
+    let ink = if p.links { t.acc } else { t.dim };
+    let sub = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, ink, 0.0);
     let y = sy(l.title.len() as i32 * lh) + g.sub_px as i32;
     let s = fit(f, p.sub, &sub, (W as i32 - SIDE - tx) as f32);
     text::draw(c, f, tx as f32, y as f32, &s, &sub);
@@ -266,23 +319,17 @@ pub fn render<'a>(
         let base = (y + CHIP_H / 2) as f32 + g.chip_px * 0.35;
         center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
     }
-    for (it, &(y, h)) in p.items.iter().zip(&l.items) {
+    for (it, &(x, y, w, h)) in p.items.iter().zip(&l.items) {
         let y = sy(y);
         if y >= rt {
             break;
         }
         if y + h > tp {
-            item(c, t, f, thumbs, row, g, now, it, y, h);
+            item(c, t, f, thumbs, row, g, now, it, (x, w), y, h);
         }
     }
 
-    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
-    let mid = g.top + g.head_h / 2;
-    icons::back(c, 36.0, mid as f32, 26.0, t.ink);
-    let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let base = (mid as f32 + g.head_px * 0.36).round();
-    let w = (W as i32 - BACK_W - SIDE) as f32;
-    text::draw(c, f, BACK_W as f32, base, &fit(f, p.head, &st, w), &st);
+    lib5::header(c, t, f, p.size, p.head);
     lib5::return_bar(c, t, f, thumbs, p.size, now);
 }
 
@@ -296,6 +343,7 @@ fn item<'a>(
     g: &lib5::Geo,
     now: &Playing,
     it: &Item,
+    (x0, w0): (i32, i32),
     y: i32,
     h: i32,
 ) {
@@ -372,7 +420,14 @@ fn item<'a>(
             let st = field_st(t, g);
             let nst = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.dim, 0.0);
             let lh = (st.size * 1.25) as i32;
-            let base = y + 14 + (st.size * 0.95) as i32;
+            let base = y + 12 + (st.size * 0.95) as i32;
+            if w0 == HALF {
+                let name = crate::i18n::text(name);
+                text::draw(c, f, x0 as f32, base as f32, name, &nst);
+                right(c, f, (x0 + w0) as f32, base as f32, value, &st);
+                fill_rect(c, x0, y + h - 1, w0, 1, t.line);
+                return;
+            }
             let name = fit(
                 f,
                 crate::i18n::text(name),
@@ -419,6 +474,7 @@ mod tests {
                 head: "Song info",
                 title: "A title that takes two lines at this width",
                 sub: "Artist",
+                links: true,
                 cover: None,
                 album: 0,
                 art: "x",
@@ -440,10 +496,10 @@ mod tests {
             }
             assert!(l.chips[0].1 >= l.stars_y + STAR);
             let last = l.items.len() - 1;
-            assert!(l.items[last].1 > 60, "a long path wraps");
+            assert!(l.items[last].3 > 60, "a long path wraps");
             p.scroll = l.max_scroll(size);
             assert!(p.scroll > 0);
-            let y = tp + l.items[last - 1].0 - p.scroll + 10;
+            let y = tp + l.items[last - 1].1 - p.scroll + 10;
             assert_eq!(hit(&p, &l, 240, y), Some(PageHit::Item(last - 1)));
             assert_eq!(hit(&p, &l, 470, y), Some(PageHit::More(last - 1)));
             assert_eq!(hit(&p, &l, 470, 795), Some(PageHit::PlayPause));
