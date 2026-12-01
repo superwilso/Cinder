@@ -1,5 +1,7 @@
 # Soundscapes — procedural ambient sound, over the music or on its own
 
+> **State (2026-12-01): Reference, built in v0.4; a v0.5 page to come ([`PLAN_v0.5.md`](PLAN_v0.5.md)).**
+
 *Written 2026-10-04. Built and host-tested the same day; the device run is
 [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §28.*
 

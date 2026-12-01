@@ -1,26 +1,21 @@
 # Cinder v0.5.0: a new app on today's shell
 
-**State (2026-11-30): P0 and P1 done; P2 offline done; P3 under way.**
-- P0: `cinder-core`, `cinder-app5` with the stall test, `CINDER_APP=5` builds.
-- P1: `cinder-ui/src/look.rs` reads a theme folder's `theme.conf` (tokens and component variants)
-  and draws it through `Style::Data`. `cinder-ui/themes/` ships Cinder plus three examples, and a
-  test proves the Cinder theme draws exactly what the code does. `cinder-host --v5` checks and
-  previews every theme folder.
+> **State (2026-12-01): Live.** The plan for the app; what is left is under [What is left](#what-is-left).
 
-- P2 (offline part): `cinder-ui/src/np5.rs` (Now Playing at Big and Huge from the boards, the chosen
-  toolbar), `sheet5.rs` (this song's actions, Places), the app drawing them with taps, buttons and
-  swipes, and D1 behind `/contents/cinder_fb_queue` (`cinder-core/src/ovl.rs`). Next: the first
-  player run (`tools/cinder-install.sh --v5`), then P3. v0.4 gets fixes only until v0.5 replaces it.
+**Where it stands**
 
-- P3 (started): the library builder, stats and books moved to `cinder-core`. The app's
-  `cinder_db_open` builds the library on the shell's own worker thread and hands it to the backend
-  as one shared value; the status-bar ring turns while it builds.
-  The Library screen (`cinder-ui/src/lib5.rs`, 2026-11-30) is drawn from the Library boards at Big
-  and Huge: the view's name opens a picker (Songs, Albums, Artists), one bar of Shuffle, Sort and
-  Filter (All or Hi-Res), the list with drag and fling, and the return bar. It opens from the
-  toolbar and from Places; Back and the return bar go back to Now Playing. The orders are v0.4's,
-  with fewer sorts. Next: a row or Shuffle starts playback through the shell's pending-play list,
-  then Up Next with the queue, then Song info.
+| Phase | State |
+|---|---|
+| P0 Foundations, P1 Look v2 core | done |
+| P2 Now Playing | built, ran on a player (rows 51.64, 51.67). The sizes and cover option of 12-01 have not (51.68) |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, most of 51.67 passed. Folders, smart playlists, grid and A–Z are left |
+| P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
+| P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
+| P6 Themes v2 | planned and drawn; T0 done |
+| P7 Switch-over | not started |
+
+Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and when other people first get
+it has not been decided. v0.4 gets fixes only until v0.5 replaces it.
 
 **Size (owner 2026-11-30, after the first look on the player):** v0.4's 130 % text is v0.5's 100 %,
 as the Size sheet board already said: **Big, the default, is text 130 %** (built first at about
@@ -211,6 +206,35 @@ Rules for this work:
 - D1 lands with P2 (the first run on a player). D2 lands with P2's Now Playing. D3 and D4 come
   after P3.
 
+## The order from here (2026-12-01)
+
+| # | What | Rough size |
+|---|---|---|
+| T1 | app5 loads themes and palettes; Look ▸ Theme and Colours; trial; Power menu; verdicts | 1.5 days |
+| T2 | `parts5.rs` | 1.5 days |
+| T3 | Size tables as data | 1.5 days |
+| 3, 4 | Short pages grow to fill; albums end with More by this artist | 1 day |
+| T4, T5 | Slots and the contract; the built-in themes | 5 days |
+| 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |
+| T6–T8 | The editor; cinder-themes and Flint; assets | 10 days |
+| P7 | Switch-over and v0.5.0 release candidates | |
+
+Beside it, whenever a player is free: the rest of row 51.67, then 51.68, then each step's own row.
+
+## What is left
+Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5` answers 224 and stubs
+129 (`tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
+
+| Area | Missing in v0.5 |
+|---|---|
+| Needed before anyone else runs it | USB storage screen, version line, first-run pages, Help |
+| Now Playing | the visualiser (13 styles and its settings), live sources (radio, AirPlay, DLNA) |
+| Wi-Fi | all of it: networks, internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload |
+| FM, USB-DAC, BT receiver, line out | all |
+| Sound | noise cancelling, DAC EQ, volume curve, presets and compare, ReplayGain, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
+| Device | storage, battery detail, vital signs, clock, alarm, language, reset, boot to stock |
+| Library | Folders, A–Z rail and scrollbar, grid, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
+
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 
@@ -222,7 +246,7 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 | P3 Library, Up Next, Song info | A header with the view picker, one Shuffle / Sort / Filter bar, grid and list, search, Up Next. A Song info page for any song, opened from a row's actions or from the title. |
 | P4 Settings | Six groups and the Size sheet, with every settings page reviewed. |
 | P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost: the [feature map](#feature-map-every-v04-feature-and-its-v05-home) is the list. |
-| P6 Open themes | Steps T0 to T8 under [Themes v2](#themes-v2), from 12-01: T0 to T3 before any more screens. |
+| P6 Open themes | Steps T0 to T8 under [Themes v2](#themes-v2). T0 to T3 come before any more screens: [the order from here](#the-order-from-here-2026-12-01). |
 | P7 Switch-over | Settings carried over, the installer, v0.5.0 release candidates, v0.4 retired. |
 
 ## How each screen is done

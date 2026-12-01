@@ -1,5 +1,7 @@
 # The 2026-09 redesign — what landed, and a home for every feature
 
+> **State (2026-12-01): Superseded for v0.5 by [`PLAN_v0.5.md`](PLAN_v0.5.md), whose feature map is the list for the app.** What is left here: the Library view bar, Search scopes and saved views (R3, R4) are v0.5's; Flint 0.3 (R6) and the installer's window (R7) are in [`ROADMAP.md`](ROADMAP.md).
+
 **What this is.** The owner commissioned a design pass over Cinder, [Flint](https://github.com/superwilso/flint)
 and the Windows installer. It arrived on 2026-09-27 as a handoff folder: HTML mock-ups of 29
 screens, a written spec, and a design brief. This document is the ledger that goes with it.

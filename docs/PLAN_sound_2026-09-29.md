@@ -1,5 +1,7 @@
 # Sound settings: plan (2026-09-29)
 
+> **State (2026-12-01): Reference, built.** Left: three listening decisions (linear amp, the WM1A curve as the default, the "Experimental" label on DAC EQ), listed in [`ROADMAP.md`](ROADMAP.md).
+
 What this plan works from:
 
 - the Walkman One deep dive ([`analysis/RE_walkmanone_installers.md`](../analysis/RE_walkmanone_installers.md)),

@@ -14,14 +14,14 @@
 > `cinder-aac/`), never mixed into PolyForm files.
 >
 > **The live documents, in order of what you probably want:**
-> - **The redesign (2026-09-27 handoff):** [`docs/PLAN_redesign_2026-09.md`](docs/PLAN_redesign_2026-09.md) — every screen and every promised feature with a state and a phase; spec in [`docs/SPEC_redesign_2026-09.md`](docs/SPEC_redesign_2026-09.md); new screens draw with `player/cinder-ui/src/kit.rs`.
+> - **v0.5 (`player/cinder-app5`, `player/cinder-ui/src/*5.rs`), where new work goes:** [`docs/PLAN_v0.5.md`](docs/PLAN_v0.5.md) — the design, the order, every v0.4 feature's home and what is left. v0.4 (`cinder-ffi`, the rest of `cinder-ui`) gets fixes only; its screens draw with `kit.rs` to [`docs/SPEC_redesign_2026-09.md`](docs/SPEC_redesign_2026-09.md).
 > - **Before writing any helper:** the table in [`CONTRIBUTING.md`](CONTRIBUTING.md) § Reuse before you write — the shared helpers (FFI `read`/`write`/`repaint`, opt-ins in `opt.rs`, `next_in`/`from_token`, HTTP, encoding, …). Reuse one; if you make a new shared one, add its row.
 > - **What is planned, and where help is wanted:** [`docs/ROADMAP.md`](docs/ROADMAP.md).
 > - **What shipped, release by release:** [`CHANGELOG.md`](CHANGELOG.md).
 > - **Feature state (works / partial / stationary):** [`cinder-home/STATUS.md`](cinder-home/STATUS.md) — the single source of truth.
 > - **Device run sheet:** [`docs/DEVICE_CHECKLIST.md`](docs/DEVICE_CHECKLIST.md) — safety rules first.
 > - **Structural weaknesses:** [`docs/SHORTCOMINGS.md`](docs/SHORTCOMINGS.md) — cited by section ID (note: §A1's coverage table is superseded by `PLAN_2026-09-14.md` §A1).
-> - **Every audit, and which are history:** [`docs/README.md`](docs/README.md).
+> - **Which document holds what, and every plan and audit with its state:** [`docs/README.md`](docs/README.md).
 > - **RE detail:** [`analysis/RE_playerservice_sound.md`](analysis/RE_playerservice_sound.md), plus `analysis/{E,F,G,H}_*/RE_findings.md`.
 
 **Purpose:** A single onboarding document that takes you from a stock Windows PC to a

@@ -1,6 +1,6 @@
 # Swappable UIs — palettes, then skins
 
-> **Superseded for v0.5 (2026-12-01)** by Themes v2 in [`PLAN_v0.5.md`](PLAN_v0.5.md#themes-v2). v0.4 keeps what is described here.
+> **State (2026-12-01): Superseded for v0.5 by [Themes v2](PLAN_v0.5.md#themes-v2).** v0.4 keeps what is described here.
 
 > **2026-09-29: steps 2–4 continue as [`PLAN_design_styles.md`](PLAN_design_styles.md).** Now
 > Playing's pure layout and two new styles (Nocturne, Terminal) are built. The design rules are in

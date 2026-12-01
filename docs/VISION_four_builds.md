@@ -1,5 +1,7 @@
 # Cinder as a full firmware replacement — four builds, and what can go in them
 
+> **State (2026-12-01): Proposal, undecided.** The questions in §7 were never answered as a set.
+
 **Draft for selection, 2026-09-21.** Nothing here is decided. It exists so the owner can tick
 things and so we are demonstrably on the same page before any of it is built.
 

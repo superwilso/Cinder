@@ -1,5 +1,7 @@
 # Community reports and requests — 2026-09-23
 
+> **State (2026-12-01): Done, kept as history.** Other models and Clear Bass are the two items left, both in [`ROADMAP.md`](ROADMAP.md); Walkman One rows are [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §18.
+
 **Sources read:**
 * GitHub `superwilso/Cinder`: issues #14 (closed) and #16 (open), all comments.
 * `superwilso/Sony-sync` and `superwilso/flint`: no issues filed.

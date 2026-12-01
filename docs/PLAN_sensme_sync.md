@@ -1,5 +1,7 @@
 # SensMe channels, and the sync tool that feeds them — plan
 
+> **State (2026-12-01): Reference, built in Cinder and Flint (FLAC and MP3).** Left: M4A tags, in [`ROADMAP.md`](ROADMAP.md). The questions in §7 are history: tagging the player's copies, the name Flint and Rust were the answers. Its successor is "mood channels without SensMe" there.
+
 **Written 2026-09-17. A plan, not a change.** It supersedes the *analyser choice* in
 [`PLAN_sensme.md`](https://github.com/superwilso/Cinder/blob/claude/exciting-planck-7yzhfs/docs/PLAN_sensme.md)
 (draft PR #13) and the SensMe line of Sony-sync's `PLAN_walkman_suite.md` (draft PR #1). The two

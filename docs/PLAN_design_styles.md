@@ -1,5 +1,7 @@
 # Plan — design styles
 
+> **State (2026-12-01): Superseded for v0.5 by [Themes v2](PLAN_v0.5.md#themes-v2): Nocturne, Terminal and Clock become theme files.** Steps 1, 3, 4 and 6 are built in v0.4; step 5 (Lock and Menu) is not planned there, and steps 7 and 8 became themes. Its player run is [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §23.
+
 *Written 2026-09-29. Step 1 is built and host-tested; the rest is the order of work. The design
 rules every style follows are in [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md).*
 

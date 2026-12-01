@@ -1,5 +1,7 @@
 # Up Next v2 — a context chain
 
+> **State (2026-12-01): Reference, partly built.** Up Next became one list (2026-09-23) and P5 and P6 are built; the chain of runs (P1 to P3) and Autoplay (P7) are not, and v0.5 does not plan them. Its Shelf ("Carry on") keeps the list you left.
+
 Status: DESIGN, revised 2026-09-22 after two adversarial reviews.
 Audience: whoever implements this — the owner, or a contributor picking it up cold.
 

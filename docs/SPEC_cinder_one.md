@@ -1,5 +1,7 @@
 # Cinder One — spec
 
+> **State (2026-12-01): Proposal, undecided, nothing built.**
+
 **Status: a proposal, written 2026-09-22.** It exists so decision 2 in
 [`VISION_four_builds.md`](VISION_four_builds.md) §7 ("Cinder One — yes or no?") can be answered
 against a concrete design rather than a slogan. Nothing here is built. Where a claim rests on static

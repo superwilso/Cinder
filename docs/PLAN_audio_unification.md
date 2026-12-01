@@ -1,5 +1,7 @@
 # One player, five sources, three outputs — making the audio features agree
 
+> **State (2026-12-01): Live, small.** The eight gaps at the end are still open; [`ROADMAP.md`](ROADMAP.md) lists them as one item. 3 (one Now Playing for every source) and 8 (one volume scale) are v0.5 questions.
+
 *Started 2026-10-04 at the owner's request: "unify the experience across the audio features and
 match features between Bluetooth, wired, radio. Make everything logical. Hardware is the only
 limit." This is the ledger: what each source gets on each output today, what was changed that day,

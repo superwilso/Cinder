@@ -1,7 +1,16 @@
 # Cinder — status & flash/verify guide
 
 Newest first: each dated block below is what changed then. The full audit was 2026-07-26; later
-blocks are deltas on top of it. Last updated 2026-11-22.
+blocks are deltas on top of it. Last updated 2026-12-01.
+
+> ## 2026-12-01 — v0.4.5, and where v0.5 is
+>
+> - **v0.4.5-rc5:** updates from a Mac keep the USB connection until the player restarts, and the installer
+>   offers only the player's own storage when a card is in (#62; not run on a Mac, row 51.69). Artist albums
+>   A–Z by default with a switch (#61), big cover in Nocturne (#63) and at night (#60), Big view by default,
+>   scrobbles name the main artist (row 51.66), no power-off mid-song.
+> - **v0.5 is not in any release.** Everything below describes v0.4. What v0.5 has and lacks:
+>   [`../docs/PLAN_v0.5.md`](../docs/PLAN_v0.5.md#what-is-left).
 
 > ## 2026-11-22 — USB sessions, screen wake, Play from a dark screen, folders to playlists
 >
