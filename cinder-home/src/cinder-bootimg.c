@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define PAGE 2048u
 #define MAX_IMG (16u << 20)
@@ -100,6 +101,7 @@ static int load(const char* path, Img* im)
     uint32_t len = PAGE + padded(ks) + padded(rs);
     if (len > MAX_IMG) { fprintf(stderr, "%s: %u bytes, over 16 MiB\n", path, len); fclose(f); return -1; }
     im->p = malloc(len);
+    if (!im->p) { fprintf(stderr, "%s: out of memory\n", path); fclose(f); return -1; }
     im->len = len;
     memcpy(im->p, h, PAGE);
     size_t got = fread(im->p + PAGE, 1, len - PAGE, f);
@@ -120,11 +122,11 @@ static int marked(const Img* im) { return memcmp(im->p + 48, MARK, sizeof MARK) 
 static int write_all(const char* path, const uint8_t* p, uint32_t n)
 {
     FILE* f = fopen(path, "wb");
-    if (!f || fwrite(p, 1, n, f) != n || fclose(f) != 0) {
-        fprintf(stderr, "%s: cannot write\n", path);
-        return -1;
-    }
-    return 0;
+    /* On the disk, not only in the cache: what this writes is flashed next. */
+    int ok = f && fwrite(p, 1, n, f) == n && fflush(f) == 0 && (fsync(fileno(f)) == 0 || errno == EINVAL);
+    if (f && fclose(f) != 0) ok = 0;
+    if (!ok) fprintf(stderr, "%s: cannot write\n", path);
+    return ok ? 0 : -1;
 }
 
 /* SRC with its kernel replaced: header fields kept, the ramdisk copied as it is. */
@@ -133,6 +135,7 @@ static int swap(const Img* src, const char* zpath, const char* out)
     FILE* f = fopen(zpath, "rb");
     if (!f) { fprintf(stderr, "%s: %s\n", zpath, strerror(errno)); return -1; }
     uint8_t* z = malloc(MAX_IMG);
+    if (!z) { fprintf(stderr, "out of memory\n"); fclose(f); return -1; }
     size_t zn = fread(z, 1, MAX_IMG, f);
     fclose(f);
     if (zn < 0x30 || zn >= MAX_IMG || rd32(z + 0x24) != 0x016F2818) {
@@ -144,6 +147,7 @@ static int swap(const Img* src, const char* zpath, const char* out)
     uint32_t len = PAGE + padded(ks) + padded(rs);
     if (len > MAX_IMG) { fprintf(stderr, "the new image would be over 16 MiB\n"); return -1; }
     uint8_t* o = calloc(1, len);
+    if (!o) { fprintf(stderr, "out of memory\n"); return -1; }
     memcpy(o, src->p, PAGE);                 /* addresses, tags, page size, command line */
     wr32(o + 8, ks);
     memset(o + 48, 0, 16);
@@ -185,6 +189,7 @@ int main(int argc, char** argv)
         FILE* f = fopen(argv[2], "rb");
         if (!f) return 2;
         uint8_t* p = malloc(b.len);
+        if (!p) { fprintf(stderr, "out of memory\n"); fclose(f); return 2; }
         size_t got = fread(p, 1, b.len, f);
         fclose(f);
         return got == b.len && memcmp(p, b.p, b.len) == 0 ? 0 : 1;

@@ -20,11 +20,14 @@ on:
   workflow_call:
   pull_request:
     paths:
-      - "cinder-home/src/**"
-      - "cinder-home/build.sh"
-      - "cinder-home/tools/**"
-      - "player/cinder-ffi/**"
+      - "cinder-home/**"
+      - "cinder-audio/**"
+      - "cinder-aac/**"
+      - "wifi/**"
+      - "kernel/**"
+      - "player/**"
       - "tools/ci_build_payload.sh"
+      - "!**/*.md"
 
 permissions:
   contents: read

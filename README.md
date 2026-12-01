@@ -18,14 +18,14 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
 ## What you get
 
 - **Faster:** The whole app takes up around 6 MB
-- **WIFI:** Unlocks the MediaTek's full capabilities bringing the A50 up to speed with the android DAPs
-- **A Queue:** Heavily inspired by apples queue implementation, with some other added nicities
-- **Bluetooth Unlocked:** Fm radio, Usb DAC and AAC all unlocked over BT with improved codec support and all of sony's features still included
+- **Wi-Fi:** Unlocks the MediaTek's full capabilities bringing the A50 up to speed with the android DAPs
+- **A Queue:** Heavily inspired by Apple's queue implementation, with some other added niceties
+- **Bluetooth Unlocked:** FM radio, USB DAC and AAC all unlocked over BT with improved codec support and all of Sony's features still included
 - **All of Sony's sound features:** DSEE HX and DSEE AI, VPT, Clear Phase, DC Phase Linearizer,
   Vinyl Processor, Clear Bass, the 10-band EQ and tone control, an EQ in the DAC chip itself, named presets (system, album or song) and your own volume curve
 - **Better battery:** With the screen off, Cinder powers the display hardware down and lets the chip
   reach its deepest idle state.
-- **Extras:** Scrobbler, lyrics, SensMe™ (will soon be superseeded by a more modern genre classifier, I'm undecided so recomendations are as always welcome), colour palettes ([share and download them](https://github.com/superwilso/cinder-themes)) and full customisable ui designing system coming soon
+- **Extras:** Scrobbler, lyrics, SensMe™ (will soon be superseded by a more modern genre classifier, I'm undecided so recommendations are as always welcome), colour palettes ([share and download them](https://github.com/superwilso/cinder-themes)) and full customisable ui designing system coming soon
 - **Your layout:** Open on the Library, Now Playing, the Menu or wherever you left off. Six Now
   Playing styles: Cinder, Nocturne, Terminal, Clock, Cassette (with your own tapes) and Winamp
   (with classic `.wsz` skins). Big view for larger text and buttons, your own font, and an optional
@@ -37,7 +37,7 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
 All 40 screens, from Now Playing to the installer: [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
 ## Status
 
-I use cinder daily, but I tend to update over adb so some updater bugs might slip past me. Every [`CHANGELOG.md`](CHANGELOG.md) entry says whether
+I use Cinder daily, but I tend to update over adb so some updater bugs might slip past me. Every [`CHANGELOG.md`](CHANGELOG.md) entry says whether
 it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STATUS.md`](cinder-home/STATUS.md).
 
 **Known issues and limitations**
@@ -162,7 +162,7 @@ UI work can be rendered with: `cd player && cargo run --release -p cinder-host`
 > This is a personal project that was made for myself. If people want to tweak it and adapt it to
 > their own use, please do, but I can't promise features or support in the future. Raise issues in the issues
 > section if you find them **Back up before you install**
-> ([how](#install)), and if you have the time and skill, please contribute pull requests.
+> ([how](#installing)), and if you have the time and skill, please contribute pull requests.
 >
 > I have deliberately not included any way to sponsor or pay for this project. I want it to be free,
 > and I don't want the obligation for support that comes with payment; as I said, I made this for me.

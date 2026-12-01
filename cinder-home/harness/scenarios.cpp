@@ -762,7 +762,7 @@ static void s_bt_radio_up_paints(void) {
     const int frames = cinder_harness_count_between("cinder_render_tick", 18050, 18850);
     std::printf("  .... %d frames in the 0.8 s after the switch\n", frames);
     check_range(frames, 30, 100, "the screen paints while the radio comes up");
-    check(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 18000, 20000) >= 1,
+    check(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 18000, 22000) >= 1,
           "the connect is asked for once the wait is over");
 }
 

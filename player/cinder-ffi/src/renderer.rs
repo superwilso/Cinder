@@ -1005,10 +1005,11 @@ fn respond(req: &Request, r: &mut impl BufRead) -> (&'static str, &'static str, 
             let Some(url) = req.header("callback").and_then(callback) else {
                 return ("412 Precondition Failed", XML, String::new(), String::new());
             };
-            let sid = format!(
-                "uuid:{}",
-                crate::remote::new_code() + &crate::remote::new_code()
-            );
+            let Some(id) = crate::remote::random(8) else {
+                return ("503 Service Unavailable", XML, String::new(), String::new());
+            };
+            let sid: String = id.iter().map(|b| format!("{b:02x}")).collect();
+            let sid = format!("uuid:{sid}");
             s.subs.retain(|x| x.until > Instant::now());
             if s.subs.len() >= 16 {
                 s.subs.remove(0);

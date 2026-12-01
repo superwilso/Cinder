@@ -19,7 +19,10 @@ SVC = {'c': 'BtCommon', 'g_bt_common': 'BtCommon',
 
 
 def main():
-    src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'cinder-home/src/main.cpp').read_text()
+    path = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'cinder-home/src/main.cpp')
+    # The parts moved out of main.cpp are included in place, so read them in place.
+    part = lambda m: (path.parent / m.group(1)).read_text()
+    src = re.sub(r'^#include "(bt_(?:radio|volume|link|nfc|connect)\.h)".*$', part, path.read_text(), flags=re.M)
 
     # Every VIDX_ constant ever assigned, and every value it is assigned. A name used with two
     # different values in the two services (AddListener) shows up here as two entries, which is why

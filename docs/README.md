@@ -27,7 +27,7 @@ One home for each kind of fact; a copy elsewhere goes stale and is believed firs
 | Work below the app: audio, Bluetooth, library index, boot | [`PLAN_hardware_first.md`](PLAN_hardware_first.md) |
 | Anything that needs a player | [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) |
 | What works today | [`../cinder-home/STATUS.md`](../cinder-home/STATUS.md) |
-| What shipped | [`../CHANGELOG.md`](../CHANGELOG.md) |
+| What shipped | [`../CHANGELOG.md`](../CHANGELOG.md), before 0.4 [`CHANGELOG-0.1-0.3.md`](CHANGELOG-0.1-0.3.md) |
 
 Every PLAN, SPEC and VISION file starts with a **State** line: live, reference, superseded, done or proposal,
 and where its open items went.

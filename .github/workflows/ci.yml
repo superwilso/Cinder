@@ -171,6 +171,14 @@ jobs:
       - name: cinder.h matches the Rust exports
         run: python3 tools/check_ffi_header.py --self-test && python3 tools/check_ffi_header.py
 
+      # v0.5's app answers every cinder.h call: the ones it does not implement yet as stubs.
+      - name: cinder-app5 stubs are up to date
+        run: python3 tools/gen_app5_stubs.py --check
+
+      # Every licence file the release carries is there, and the script that joins them runs.
+      - name: Third-party licences
+        run: python3 tools/third_party_licenses.py /tmp/licences.txt
+
       # The pure-logic rules that decide whether the device pauses, reconnects, reboots, notices new
       # music or believes its own battery gauge. Every *_selftest.cpp, globbed — the same script
       # build.sh and .githooks/pre-push run.
@@ -229,6 +237,9 @@ jobs:
       # scenarios that need a map say skip.
       - name: Off-device harness, real UI linked
         run: CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+
+      - name: Off-device harness, v0.5's app linked
+        run: CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
 
       # The Bluetooth PCM rate monitor both the AAC library and the mono shim log from (#44).
       - name: Bluetooth PCM rate monitor
@@ -389,6 +400,28 @@ jobs:
       - name: Clippy for the player's target
         working-directory: player
         run: cargo clippy --target arm-unknown-linux-gnueabihf -p cinder-ffi -p cinder-app5 --all-targets -- -D warnings
+
+  # How much of the player's Rust the tests reach, in the run's summary. A number to find untested
+  # modules with, not a gate. The C++ shell is not in it: the harness is what runs that.
+  coverage:
+    name: coverage (player)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: player
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked --version ^0.9
+      - name: Test, and measure
+        working-directory: player
+        run: |
+          cargo llvm-cov --workspace --summary-only > "$RUNNER_TEMP/cov.txt"
+          { echo '```'; sed -n '/^Filename/,$p' "$RUNNER_TEMP/cov.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   payload:
     name: dist payload is complete

@@ -58,8 +58,9 @@ agree", not "the device build works". That is still `build.sh`. Skip it with `--
 `CINDER_SKIP_PREPUSH=1` when you mean to.
 
 `cinder-home/build.sh [stable|dev]` is the only gate that does the ARM link, the GLIBC ≤ 2.23
-ceiling and the qemu preflight. **CI cannot do this** — it has no cross toolchain — so a green CI
-says nothing about whether the thing links for the device. Run it before claiming a change builds.
+ceiling and the qemu preflight on your machine. The ordinary CI jobs do not link for the device; the
+`payload` workflow does, on pull requests that touch the player's code and on every release tag. Run
+`build.sh` before claiming a change builds.
 It also runs the harness and the self-tests.
 
 ## The off-device harness
@@ -226,6 +227,7 @@ A tag with a suffix such as `-rc1` becomes a pre-release.
 
 * Do not guess vtable slot indices into Sony services.
 * Do not write `/proc/regmon/<chip>/value`.
-* Do not commit build byproducts. `*.unstripped` is gitignored; `dist/` is deliberate and stays.
+* Do not commit build byproducts. `*.unstripped` and `dist/` are gitignored; only
+  `dist/PAYLOAD.sha256` is committed.
 * Do not add a settings option that cannot be undone from the device without a reboot.
 * Do not reboot a test device casually — it boots to stock, and the user recovers by hand.

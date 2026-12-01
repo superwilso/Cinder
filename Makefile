@@ -79,9 +79,3 @@ clean:
 	rm -f $(ARTIFACTS)/.phase*.done
 	@echo "Sentinels cleared. Re-run make phaseN to redo a phase."
 
-clean-analysis:
-	rm -rf $(ANALYSIS)/
-	@echo "analysis/ cleared."
-
-clean-all: clean clean-analysis
-	@echo "Full clean done. artifacts/repos and firmware are preserved."

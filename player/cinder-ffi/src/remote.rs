@@ -88,20 +88,26 @@ fn state() -> &'static Mutex<Shared> {
     STATE.get_or_init(|| Mutex::new(Shared::default()))
 }
 
-/// `n` bytes from the kernel's random pool (no crate for it).
-fn random(n: usize) -> Vec<u8> {
+/// `n` bytes from the kernel's random pool (no crate for it; the player's 3.10 kernel has no
+/// `getrandom`). None when it cannot be read: a code or a token is never made of zeros.
+pub(crate) fn random(n: usize) -> Option<Vec<u8>> {
+    random_from("/dev/urandom", n)
+}
+
+fn random_from(path: &str, n: usize) -> Option<Vec<u8>> {
     let mut b = vec![0u8; n];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
-    b
+    let mut f = std::fs::File::open(path).ok()?;
+    f.read_exact(&mut b).ok()?;
+    Some(b)
 }
 
 /// A 6-digit code.
-pub fn new_code() -> String {
-    let b = random(4);
-    format!(
+pub fn new_code() -> Option<String> {
+    let b = random(4)?;
+    Some(format!(
         "{:06}",
         u32::from_le_bytes([b[0], b[1], b[2], b[3]]) % 1_000_000
-    )
+    ))
 }
 
 // ── Paired phones ────────────────────────────────────────────────────────────────────────────────
@@ -147,14 +153,14 @@ fn save_phones(list: &[String]) {
 }
 
 /// Remember one more phone; the oldest goes past [`MAX_PHONES`]. Returns its token.
-fn pair() -> String {
-    let token: String = random(16).iter().map(|b| format!("{b:02x}")).collect();
+fn pair() -> Option<String> {
+    let token: String = random(16)?.iter().map(|b| format!("{b:02x}")).collect();
     let mut list = phones();
     list.push(token.clone());
     let over = list.len().saturating_sub(MAX_PHONES);
     list.drain(..over);
     save_phones(&list);
-    token
+    Some(token)
 }
 
 /// Settings ▸ Wi-Fi ▸ Phone remote ▸ Forget phones.
@@ -730,7 +736,9 @@ fn login(c: &mut TcpStream, r: &mut impl Read, req: &Request) {
     if !s.code.is_empty() && given.trim() == s.code {
         s.fails = 0;
         drop(s);
-        let token = pair();
+        let Some(token) = pair() else {
+            return refuse(c, "503 Service Unavailable", "Try again.");
+        };
         let cookie = format!(
             "Set-Cookie: cinder={token}; Path=/; Max-Age=34560000; SameSite=Strict; HttpOnly\r\nLocation: /\r\n"
         );
@@ -1020,7 +1028,9 @@ mod tests {
         );
         assert_eq!(url_decode("a+b%21%zz"), "a b!%zz");
         assert_eq!(json_str("<script>\"x\""), "\"\\u003cscript>\\\"x\\\"\"");
-        let c = new_code();
+        assert!(random_from("/no/such/pool", 4).is_none(), "never zeros");
+        assert!(random_from("/dev/null", 4).is_none());
+        let c = new_code().unwrap();
         assert!(c.len() == 6 && c.chars().all(|d| d.is_ascii_digit()));
         assert_eq!(ids_of("1, 2,x,-3"), vec![1, 2, -3]);
         assert_eq!(query_get("q=a+b%26c&at=2", "q").as_deref(), Some("a b&c"));
@@ -1035,7 +1045,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cinder-phones-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::env::set_var("CINDER_REMOTE_PHONES", dir.join("phones"));
-        let t = pair();
+        let t = pair().unwrap();
         assert!(token_ok(&t));
         let req = |cookie: &str| Request {
             headers: vec![("Cookie".into(), format!("cinder={cookie}"))],

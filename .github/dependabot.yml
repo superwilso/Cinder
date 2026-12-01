@@ -14,13 +14,12 @@
 # green check, and main was broken for the next hour.
 #
 # The compile break was the visible half. The half that matters more is invisible to CI:
-# **cinder-home/build.sh is the only thing on earth that checks this tree against glibc 2.23.**
+# **cinder-home/build.sh was the only thing that checked this tree against glibc 2.23.**
 # The device is glibc 2.23 (2016), rusqlite `bundled` compiles SQLite from vendored C, and
 # build.sh's header says that C must be built against the 2.23 headers with LFS off or it emits
-# *_time64/stat64/fcntl64 references the device's ld-2.23 refuses to resolve. No hosted runner
-# does that link — deliberately, it needs a cross toolchain and a xenial armhf sysroot — so a
-# rusqlite bump is a change **no automated gate in this repository can validate**. It can only
-# fail on a maintainer's machine, or on the player.
+# *_time64/stat64/fcntl64 references the device's ld-2.23 refuses to resolve. No runner did that
+# link then. payload.yml does now (a pull request that touches the player runs it), but nothing
+# automated runs the result on a player.
 #
 # So the policy below is not general caution. It is: dependabot may only propose what CI can
 # actually judge.

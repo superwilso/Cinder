@@ -118,11 +118,10 @@ pub fn running() -> bool {
 }
 
 /// A new code: 8 characters from an alphabet with no look-alikes (no 0/o, 1/l/i).
-pub fn new_code() -> String {
+pub fn new_code() -> Option<String> {
     const A: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-    let mut b = [0u8; 8];
-    let _ = fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
-    b.iter().map(|x| A[*x as usize % A.len()] as char).collect()
+    let b = crate::remote::random(8)?;
+    Some(b.iter().map(|x| A[*x as usize % A.len()] as char).collect())
 }
 
 /// Share `root` under `/<code>/`, and `sd` under `/<code>-sd/`. Returns the port.
@@ -607,7 +606,11 @@ fn handle(req: &Request, r: &mut impl BufRead, c: &mut TcpStream) -> bool {
                 }
                 st = "201 Created";
             }
-            let token = format!("opaquelocktoken:{}-{}", new_code(), new_code());
+            let (Some(a), Some(b)) = (new_code(), new_code()) else {
+                reply(c, "503 Service Unavailable", &[], b"");
+                return true;
+            };
+            let token = format!("opaquelocktoken:{a}-{b}");
             let xml = format!(
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock>\
                  <D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth>\
@@ -1067,7 +1070,7 @@ mod tests {
             Some(1_793_893_760)
         );
         assert_eq!(iso_date(1_793_893_760), "2026-11-05T15:49:20Z");
-        let c = new_code();
+        let c = new_code().unwrap();
         assert!(
             c.len() == 8
                 && c.chars()

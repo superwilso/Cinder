@@ -122,7 +122,7 @@ latency)
 wake)
     # The idle timeout says only "panel off"; a touch lights it again and is not passed on.
     last="$(adb shell 'grep -aE "input: touch (WAKE|SLEEP)|SetLCDBacklightBrightness|screen: " /contents/cinderhome.log | tail -1' | tr -d '\r')"
-    case "$last" in *"panel off"*) "$0" tap 240 1; sleep 0.5; echo "screen: woken (touch)"; exit 0 ;; *SLEEP*) ;; *) echo "screen: already on"; exit 0 ;; esac
+    case "$last" in *locked*) ;; *"panel off"*) "$0" tap 240 1; sleep 0.5; echo "screen: woken (touch)"; exit 0 ;; *SLEEP*) ;; *) echo "screen: already on"; exit 0 ;; esac
     from="$(adb shell 'wc -l < /contents/cinderhome.log' | tr -d '\r ')"
     "$0" key power >/dev/null
     "$0" wait 'touch WAKE' 10 "$from" >/dev/null && echo "screen: woken" ;;

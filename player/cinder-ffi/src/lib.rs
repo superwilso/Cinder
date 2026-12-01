@@ -4326,7 +4326,11 @@ fn drive_tick(r: &mut Render) {
     let want = r.app.wifi_drive() && r.app.wifi_connected();
     if want && !drive::running() {
         if r.app.drive_code().is_empty() {
-            r.app.set_drive_code(&drive::new_code());
+            // None: the next frame asks again.
+            let Some(code) = drive::new_code() else {
+                return;
+            };
+            r.app.set_drive_code(&code);
             save_settings(r);
         }
         let ip = cast::own_ip_towards("http://239.255.255.250:1900");
@@ -7141,7 +7145,9 @@ fn remote_tick(r: &mut Render) {
         r.dirty = true;
     }
     if want && !remote::running() && !remote::gave_up() && r.app.wifi_connected() {
-        let code = remote::new_code();
+        let Some(code) = remote::new_code() else {
+            return;
+        };
         match remote::start(&code) {
             Ok(port) => r.app.set_remote(true, &code, port),
             Err(_) => r

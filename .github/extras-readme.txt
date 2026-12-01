@@ -8,6 +8,7 @@ the installer for your computer has both packages inside it and flashes them its
 
   A package with the wrong key is refused silently: the player restarts and nothing changes.
 
+  THIRD_PARTY_LICENSES.txt   the licences of everything in the installers and the player's files.
   LICENSE-libusb.txt   the licence of libusb (GNU LGPL 2.1), which the macOS installer and
                        every cinder-rescue contain. Its source and how to relink: the release notes.
 

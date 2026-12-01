@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""check_ffi_header.py — does player/cinder-ffi/include/cinder.h still match the Rust exports?
+"""check_ffi_header.py — does player/cinder-ffi/include/cinder.h still match the Rust exports, of v0.4
+(cinder-ffi) and of v0.5 (cinder-app5)?
 
 The header is hand-written and the C++ shell trusts it; nothing compiled the two against each
 other, so a Rust signature change (an int that became a u64, a new argument) linked fine and
@@ -16,7 +17,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADER = ROOT / "player/cinder-ffi/include/cinder.h"
-RUST = sorted((ROOT / "player/cinder-ffi/src").glob("*.rs"))
+# v0.4, then v0.5. Each is checked on its own: the shell links one of them, and both define most names.
+APPS = {app: sorted((ROOT / "player" / app / "src").rglob("*.rs")) for app in ("cinder-ffi", "cinder-app5")}
+# cinder-app5/src/settings.rs: `getter!(cinder_get_x, …);` is an `extern "C" fn cinder_get_x() -> c_int`.
+GETTER = re.compile(r"^getter!\((\w+),.*?\);", re.M | re.S)
 
 
 def c_class(t):
@@ -96,6 +100,7 @@ def parse_header(text):
 def parse_rust(texts):
     fns = {}
     for text in texts:
+        text = GETTER.sub(r'pub extern "C" fn \1() -> libc::c_int {}', text)
         for m in re.finditer(r'pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+(\w+)\s*\(', text):
             i, depth = m.end(), 1
             while depth:
@@ -142,6 +147,7 @@ def self_test():
         unsigned long long cinder_b(void);
         void cinder_c(float v, int (*cb)(int));
         int cinder_d(int x);
+        float cinder_f(void);
     """)
     r = parse_rust(["""
         #[no_mangle] pub extern "C" fn cinder_a(x: libc::c_int, s: *const c_char) -> libc::c_int {}
@@ -149,10 +155,12 @@ def self_test():
         #[no_mangle] pub unsafe extern "C" fn cinder_c(v: f32, cb: Option<extern "C" fn(i32) -> i32>) {}
         #[no_mangle] pub extern "C" fn cinder_d(x: u64) -> libc::c_int {}
         #[no_mangle] pub extern "C" fn cinder_e() {}
+getter!(cinder_f, "f", 3, 1, 5);
     """])
     errs = compare(h, r)
     assert errs == [
         "cinder_d: argument 1 is i32 in the header, i64 in Rust",
+        "cinder_f: returns f32 in the header, i32 in Rust",
         "cinder_e: exported by Rust but not declared in cinder.h",
     ], errs
     print("check_ffi_header: self-test ok")
@@ -163,9 +171,12 @@ if __name__ == "__main__":
         self_test()
         sys.exit(0)
     header = parse_header(HEADER.read_text())
-    rust = parse_rust(p.read_text() for p in RUST)
-    errs = compare(header, rust)
-    for e in errs:
-        print("  " + e)
-    print(f"check_ffi_header: {len(header)} prototypes, {len(rust)} Rust exports, {len(errs)} mismatch(es)")
-    sys.exit(1 if errs else 0)
+    bad = False
+    for app, files in APPS.items():
+        rust = parse_rust(p.read_text() for p in files)
+        errs = compare(header, rust)
+        for e in errs:
+            print(f"  {app}: {e}")
+        print(f"check_ffi_header: {len(header)} prototypes, {len(rust)} {app} exports, {len(errs)} mismatch(es)")
+        bad |= bool(errs)
+    sys.exit(bad)

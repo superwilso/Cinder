@@ -23,8 +23,8 @@ no SLA, and there is no bug bounty.
 
 The parts where a defect can cost someone their device or their root:
 
-* **The setuid helpers** — all seven: `cinder-power`, `cinder-msc`, `cinder-clock`, `cinder-fm`,
-  `cinder-voltable`, `cinder-battery`, `cinder-umount` (the `chmod 4755` lines
+* **The setuid helpers** — all eight: `cinder-power`, `cinder-msc`, `cinder-clock`, `cinder-fm`,
+  `cinder-voltable`, `cinder-battery`, `cinder-umount`, `cinder-wifi` (the `chmod 4755` lines
   in `install_cinderhome.sh` are the authoritative list). They run as root on behalf of an
   unprivileged UI. Argument handling, path handling and anything reachable from `/contents`
   (which is FAT, world-writable, and shared with any PC the player is plugged into) matter most.
@@ -45,9 +45,9 @@ The parts where a defect can cost someone their device or their root:
 * **The unsigned installer.** Known and documented (`docs/SHORTCOMINGS.md` D7). Code-signing
   certificates cost money this project does not have. The release publishes `SHA256SUMS`; verify
   the download against it.
-* **Committed binary payload.** `cinder-home/dist/` holds prebuilt ARM binaries because building
-  them needs a glibc-2.23 + libc++-3.9.0 cross toolchain. `tools/release.sh` rebuilds and compares
-  them byte-for-byte before it will tag — but see D4/D7: that guard is currently opt-in.
+* **The ARM payload is not reviewed line by line.** It is not in the repository: `payload.yml` builds
+  it from the tag on a GitHub runner, and the release stops unless every file matches
+  `cinder-home/dist/PAYLOAD.sha256`, the manifest of the maintainer's own build.
 
 ## Rules that exist because something went wrong
 
@@ -82,6 +82,6 @@ gh attestation verify cinder-installer-windows-x64.exe -R superwilso/Cinder
 
 A pass means the file was produced by `.github/workflows/release.yml` in this repository, from the
 commit the tag points at — signed through Sigstore, so it cannot be forged by whoever uploads a
-file. What it does not cover (D7): the installer is still unsigned for SmartScreen, and the ARM
-payload inside it is built on a maintainer's machine rather than on the runner, so for those bytes the attestation
-leans on `tools/release.sh`'s rebuild-and-compare manifest (D4).
+file. What it does not cover (D7): the installer is still unsigned for SmartScreen. The ARM payload
+inside it is built on a runner from the same tag (`payload.yml`) and must match the manifest
+`tools/release.sh` wrote (D4).

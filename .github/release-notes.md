@@ -11,17 +11,17 @@
 | `cinder-installer-windows-x64.exe` | Install, update or uninstall. Connect the Walkman in USB mass-storage mode and run it. |
 | `cinder-installer-linux-x64` | The same, run with `sudo`. |
 | `cinder-installer-macos` | The same, run with `sudo`. Experimental: not yet run on a real Mac. |
-| `cinder-rescue-*` | Experimental. Backs up the player's memory, and restores it after a boot loop. [RECOVERY.md](../blob/main/RECOVERY.md), step 3. |
-| `cinder-extras.zip` | The `.UPG` packages for flashing by hand, and libusb's licence. |
+| `cinder-rescue-*` | Experimental. Backs up the player's memory, and restores it after a boot loop. [RECOVERY.md](https://github.com/superwilso/Cinder/blob/{{TAG}}/RECOVERY.md), step 3. |
+| `cinder-extras.zip` | The `.UPG` packages for flashing by hand, and every third-party licence. |
 | `cinder-payload.tar.gz` | The player-side files every installer carries, built on GitHub from this tag. |
 
 An update keeps the options already chosen on the player. Steps, the command line and the options:
-[install.md](../blob/main/install.md). **Read [RECOVERY.md](../blob/main/RECOVERY.md) first.**
+[install.md](https://github.com/superwilso/Cinder/blob/{{TAG}}/install.md). **Read [RECOVERY.md](https://github.com/superwilso/Cinder/blob/{{TAG}}/RECOVERY.md) first.**
 
 ## Checking a download
 
 `sha256sum -c --ignore-missing SHA256SUMS`, and `gh attestation verify <file> -R superwilso/Cinder`
-for where it was built. Windows and the details: [install.md, Checking a download](../blob/main/install.md#checking-a-download).
+for where it was built. Windows and the details: [install.md, Checking a download](https://github.com/superwilso/Cinder/blob/{{TAG}}/install.md#checking-a-download).
 The `.exe` is unsigned, so SmartScreen warns about it.
 
 The Mac installer and cinder-rescue link [libusb](https://libusb.info) 1.0.27 statically (LGPL 2.1;

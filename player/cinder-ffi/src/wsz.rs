@@ -16,9 +16,37 @@ fn u32le(b: &[u8], o: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?) as usize)
 }
 
-/// Every member of a zip as (name, bytes). Folders inside the zip are kept in the name.
-pub fn unzip(z: &[u8]) -> Vec<(String, Vec<u8>)> {
-    let mut out = Vec::new();
+/// What a skin is made of; nothing else in the zip is unpacked.
+const WANTED: [&str; 16] = [
+    "main.bmp",
+    "titlebar.bmp",
+    "cbuttons.bmp",
+    "numbers.bmp",
+    "nums_ex.bmp",
+    "text.bmp",
+    "posbar.bmp",
+    "shufrep.bmp",
+    "volume.bmp",
+    "balance.bmp",
+    "playpaus.bmp",
+    "monoster.bmp",
+    "pledit.bmp",
+    "pledit.txt",
+    "viscolor.txt",
+    "region.txt",
+];
+/// Sheets are tens of KB; a file with more than this is not a skin.
+const MAX_TOTAL: usize = 16 * 1024 * 1024;
+
+fn base(name: &str) -> &str {
+    name.rsplit(['/', '\\']).next().unwrap_or(name)
+}
+
+/// The zip's [`WANTED`] members as (name, bytes), the first of each name. Folders inside the zip
+/// are kept in the name.
+fn unzip(z: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut total = 0;
     // The end-of-central-directory record, within the last 64 KiB (its comment can be that long).
     let lo = z.len().saturating_sub(65_557);
     let Some(eocd) = (lo..z.len().saturating_sub(21))
@@ -57,14 +85,18 @@ pub fn unzip(z: &[u8]) -> Vec<(String, Vec<u8>)> {
         let name =
             String::from_utf8_lossy(z.get(p + 46..p + 46 + nlen).unwrap_or(&[])).into_owned();
         p += 46 + nlen + xlen + clen;
-        if usize_ > MAX_MEMBER || name.ends_with('/') {
+        let Some(want) = WANTED.iter().find(|w| base(&name).eq_ignore_ascii_case(w)) else {
+            continue;
+        };
+        if usize_ > MAX_MEMBER || out.iter().any(|(n, _)| base(n).eq_ignore_ascii_case(want)) {
             continue;
         }
         let (Some(ln), Some(lx)) = (u16le(z, lho + 26), u16le(z, lho + 28)) else {
             continue;
         };
-        let start = lho + 30 + ln + lx;
-        let Some(data) = z.get(start..start + csize) else {
+        // 32-bit on the player: an offset in the file can be near the top of a usize.
+        let start = lho.checked_add(30 + ln + lx);
+        let Some(data) = start.and_then(|s| z.get(s..s.checked_add(csize)?)) else {
             continue;
         };
         let bytes = match method {
@@ -75,6 +107,10 @@ pub fn unzip(z: &[u8]) -> Vec<(String, Vec<u8>)> {
             },
             _ => continue,
         };
+        total += bytes.len();
+        if total > MAX_TOTAL {
+            break;
+        }
         out.push((name, bytes));
     }
     out
@@ -220,22 +256,14 @@ pub fn skin_from(z: &[u8], name: &str) -> Option<Skin> {
     let sheet = |want: &str| {
         members
             .iter()
-            .find(|(n, _)| {
-                n.rsplit(['/', '\\'])
-                    .next()
-                    .is_some_and(|b| b.eq_ignore_ascii_case(want))
-            })
+            .find(|(n, _)| base(n).eq_ignore_ascii_case(want))
             .and_then(|(_, d)| decode_bmp(d))
     };
     let main = sheet("main.bmp")?.scaled_to(MAIN_W, MAIN_H);
     let txt = |want: &str| {
         members
             .iter()
-            .find(|(n, _)| {
-                n.rsplit(['/', '\\'])
-                    .next()
-                    .is_some_and(|b| b.eq_ignore_ascii_case(want))
-            })
+            .find(|(n, _)| base(n).eq_ignore_ascii_case(want))
             .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
     };
     Some(Skin {
@@ -395,6 +423,30 @@ mod tests {
         );
         assert!(skin_from(&zip(&[("x.bmp", &nums, false)]), "x.wsz").is_none());
         assert!(skin_from(b"not a zip", "y.wsz").is_none());
+    }
+
+    /// A zip of many large members is not unpacked: only a skin's own sheets are, once each.
+    #[test]
+    fn only_a_skins_own_sheets_are_unpacked() {
+        let main = bmp8(275, 116);
+        let big = vec![0u8; 1024 * 1024];
+        let names: Vec<String> = (0..150).map(|i| format!("pad{i}.bin")).collect();
+        let mut m: Vec<(&str, &[u8], bool)> =
+            names.iter().map(|n| (n.as_str(), &big[..], true)).collect();
+        m.extend([
+            ("a/main.bmp", &main[..], true),
+            ("b/main.bmp", &big[..], true),
+        ]);
+        let out = unzip(&zip(&m));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, "a/main.bmp");
+        // An offset and a size at the top of 32 bits end the member, not the app.
+        let mut z = zip(&[("main.bmp", &main, false)]);
+        let cd = z.windows(4).rposition(|w| w == [0x50, 0x4b, 1, 2]).unwrap();
+        z[cd + 20..cd + 24].fill(0xff);
+        assert!(unzip(&z).is_empty());
+        z[cd + 42..cd + 46].fill(0xff);
+        assert!(unzip(&z).is_empty());
     }
 
     #[test]

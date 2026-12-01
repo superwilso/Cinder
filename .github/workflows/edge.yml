@@ -81,7 +81,9 @@ jobs:
         with:
           name: edge-payload
           path: cinder-home/dist
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
       - name: Test
         working-directory: installer
         run: cargo test
@@ -110,7 +112,9 @@ jobs:
         with:
           name: edge-payload
           path: cinder-home/dist
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
       - name: Test
         working-directory: installer
         run: cargo test --release
@@ -139,8 +143,9 @@ jobs:
         with:
           name: edge-payload
           path: cinder-home/dist
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Test
         working-directory: installer

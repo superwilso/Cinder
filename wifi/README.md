@@ -16,7 +16,7 @@ Cinder's own files for that reason.
 | `compat.ko`, `cfg80211.ko` | backports-3.17.1 in Sony's GPL kernel tree | the wireless core the kernel lacks |
 | `mtk_wmt_wifi_soc.ko` | MediaTek's CONSYS WMT glue, same tree | powers the Wi-Fi function on the combo chip |
 | `wlan_mt.ko` | MediaTek's `mt_soc` wlan driver, same tree, two patches | the driver; makes `wlan0` |
-| `wpa_supplicant`, `wpa_cli` | wpa_supplicant 2.10 + OpenSSL 3.0, static | joins WPA2, WPA3 (SAE) and OWE networks, and WPA2 enterprise (PEAP or TTLS with MSCHAPv2) |
+| `wpa_supplicant`, `wpa_cli` | wpa_supplicant 2.12 + OpenSSL 3.5, static | joins WPA2, WPA3 (SAE) and OWE networks, and WPA2 enterprise (PEAP or TTLS with MSCHAPv2) |
 | `iw` | iw 5.19, static | reads the link (signal) |
 | `wifiscan` | [`tools/wifiscan.c`](tools/wifiscan.c) | a scan with no libraries, for bring-up |
 | `curl`, `cacert.pem` | curl 8.22.0 + OpenSSL 3.0, static; Mozilla's CA list as curl.se publishes it | HTTPS: ListenBrainz, the update check, internet radio |
