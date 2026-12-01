@@ -7,8 +7,8 @@
 | Phase | State |
 |---|---|
 | P0 Foundations, P1 Look v2 core | done |
-| P2 Now Playing | built, ran on a player (rows 51.64, 51.67). The sizes and cover option of 12-01 have not (51.68) |
-| P3 Library, Up Next, Song info, playlists, search, lyrics | built, most of 51.67 passed. Folders, smart playlists, grid and A–Z are left |
+| P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). Folders, smart playlists, grid and A–Z are left |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
 | P6 Themes v2 | planned and drawn; T0 done |
@@ -219,15 +219,16 @@ Rules for this work:
 | T6–T8 | The editor; cinder-themes and Flint; assets | 10 days |
 | P7 | Switch-over and v0.5.0 release candidates | |
 
-Beside it, whenever a player is free: the rest of row 51.67, then 51.68, then each step's own row.
+Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5` answers 224 and stubs
-129 (`tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
+Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5` answers 225 and stubs
+128 (`tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
 |---|---|
 | Needed before anyone else runs it | USB storage screen, version line, first-run pages, Help |
+| Sizes | the Size sheet does not grow at Huge |
 | Now Playing | the visualiser (13 styles and its settings), live sources (radio, AirPlay, DLNA) |
 | Wi-Fi | all of it: networks, internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload |
 | FM, USB-DAC, BT receiver, line out | all |

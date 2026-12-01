@@ -126,7 +126,7 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
     let end = if w.text.is_empty() {
         let st = sty(Family::Sans, Weight::Regular, g.title_px, t.faint, 0.0);
         text::draw(c, f, tx, base, &fit(f, hint, &st, room), &st);
-        tx
+        tx - 6.0 // the caret stands before the hint, not on its first letter
     } else {
         let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
         // The end of the text: what was just typed stays in view.

@@ -142,6 +142,8 @@ verify_launcher() {  # $1 = path to the extracted launcher
     # The same sanity grep install_cinderhome.sh runs before it writes the file. If the launcher
     # cannot exec cinder-home, installing it is how a device stops booting.
     grep -q 'exec "\$HOME_BIN"' "$f" || die "extracted launcher never execs \$HOME_BIN — refusing to install it"
+    # And its last line, whole: a launcher cut off after the exec above is still valid-looking shell.
+    [ "$(tail -n 1 "$f")" = "# end of cinderhome-launch.sh" ] || die "extracted launcher has no last line — cut off; refusing to install it"
     # Catch a truncation or a mangled quote that the greps above would sail past.
     bash -n "$f" 2>/dev/null || die "extracted launcher is not valid shell (bash -n failed) — refusing to install it"
 }

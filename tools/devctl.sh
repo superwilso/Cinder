@@ -6,6 +6,7 @@
 #   tools/devctl.sh hold voldn|volup|play|next|prev MS     hold a key MS milliseconds (ramp tests)
 #   tools/devctl.sh tap X Y                                screen coordinates, 480x800
 #   tools/devctl.sh swipe X0 Y0 X1 Y1                      one drag
+#   tools/devctl.sh holddrag X0 Y0 X1 Y1 [MS]              hold MS (700), then drag
 #   tools/devctl.sh shot [out.png]                         cinder-home/tools/screenshot.sh
 #   tools/devctl.sh state                                  playing?, codec, screen, suspend
 #   tools/devctl.sh log [N]                                last N lines of cinderhome.log
@@ -59,9 +60,12 @@ hold)   # hold a key for MS milliseconds (volume ramp tests): devctl.sh hold vol
 tap)
     x=$(( $2 * 2 )) y=$(( $3 * 2 ))
     sh_ "sendevent $TOUCH 1 330 1; sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $x; sendevent $TOUCH 3 54 $y; sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0; sendevent $TOUCH 3 48 0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 1 330 0; sendevent $TOUCH 0 0 0" ;;
-swipe)
+swipe|holddrag)
     x0=$(($2*2)) y0=$(($3*2)) x1=$(($4*2)) y1=$(($5*2)) n=12
     cmd="sendevent $TOUCH 1 330 1;"
+    if [ "$1" = holddrag ]; then
+        cmd+=" sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $x0; sendevent $TOUCH 3 54 $y0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0; usleep $((${6:-700}*1000));"
+    fi
     for ((i=0;i<=n;i++)); do
         cmd+=" sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $(( x0+(x1-x0)*i/n )); sendevent $TOUCH 3 54 $(( y0+(y1-y0)*i/n )); sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0;"
     done
@@ -116,8 +120,9 @@ latency)
          i=0; while [ \$i -lt 1000 ]; do grep -l RUNNING /proc/asound/card0/pcm*p/sub0/status >/dev/null 2>&1 && break; i=\$((i+1)); done
          t1=\$(cut -d' ' -f1 /proc/uptime); echo \"press at \$t0, stream RUNNING at \$t1 (\$(grep -l RUNNING /proc/asound/card0/pcm*p/sub0/status 2>/dev/null | head -1))\"" ;;
 wake)
-    last="$(adb shell 'grep -a "input: touch \(WAKE\|SLEEP\)" /contents/cinderhome.log | tail -1' | tr -d '\r')"
-    case "$last" in *SLEEP*) ;; *) echo "screen: already on"; exit 0 ;; esac
+    # The idle timeout says only "panel off"; a touch lights it again and is not passed on.
+    last="$(adb shell 'grep -aE "input: touch (WAKE|SLEEP)|SetLCDBacklightBrightness|screen: " /contents/cinderhome.log | tail -1' | tr -d '\r')"
+    case "$last" in *"panel off"*) "$0" tap 240 1; sleep 0.5; echo "screen: woken (touch)"; exit 0 ;; *SLEEP*) ;; *) echo "screen: already on"; exit 0 ;; esac
     from="$(adb shell 'wc -l < /contents/cinderhome.log' | tr -d '\r ')"
     "$0" key power >/dev/null
     "$0" wait 'touch WAKE' 10 "$from" >/dev/null && echo "screen: woken" ;;
@@ -145,5 +150,5 @@ hci)
               for f in $(sh_ 'ls /tmp/hci_sniffer_log_*.cfa 2>/dev/null' | tr -d '\r'); do adb pull "$f" "$3/" >/dev/null && echo "$3/$(basename "$f")"; done ;;
         *) echo "hci: on|off|pull DIR" >&2; exit 2 ;;
     esac ;;
-*) sed -n 2,14p "$0"; exit 2 ;;
+*) sed -n 2,15p "$0"; exit 2 ;;
 esac

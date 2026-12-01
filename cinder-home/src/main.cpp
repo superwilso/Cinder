@@ -1884,7 +1884,7 @@ void deferred_up() {
     // call, that used to keep the screen dead (11-10). Nothing is playing yet ("plays on the first
     // press"), and carry_out runs post_up before any action, so the chain is in place before
     // anything can be played.
-    if (g_settings_loaded) {
+    if (g_settings_loaded || cinder_get_repeat_one()) {   // v0.5 answers 2, not 1, and keeps repeat
         // This one IS a restore: repeat-one is sticky inside the audio shim and applied to every
         // sequence it builds, so pushing the restored value once here is enough — nothing is
         // playing yet at this point. With no file there is nothing to restore.
@@ -4568,6 +4568,11 @@ static void bt_set_rf(bool on) {
 }
 
 // Apply the Settings switch to the radio. Run ONLY via run_guarded — every call here is Sony IPC.
+// The radio was asked for and is on its way up; the second half of switching on waits for it, until
+// this moment at the latest. 0 = nothing waits.
+static long long g_bt_up_by = 0;
+static void bt_switch_on_rest();
+
 void apply_bt_toggle() {
     bool want = cinder_get_bt_on() != 0;
     // Tell the route poll's reconcile to keep its hands off for a few seconds: powering the radio
@@ -4585,6 +4590,7 @@ void apply_bt_toggle() {
     clog_(m);
     if (st < 0) { clog_("bt: BtCommonServiceClient unavailable — switch is UI-only this session"); return; }
 
+    g_bt_up_by = 0;
     if (!want) {
         bt_connect_wait(false);
         bt_service_retry(false, false);
@@ -4601,19 +4607,39 @@ void apply_bt_toggle() {
         return;
     }
 
-    // Power the radio up if it is not already. KEEP THIS SHORT: it runs on the render/input thread,
-    // so every millisecond here is a frozen UI. The first version polled for up to 5 s, and the
-    // freeze read as "the switch doesn't work" — the user tapped again, and the second tap turned
-    // Bluetooth straight back off. Poll briefly, then proceed regardless: the connect below is
-    // asynchronous anyway, and the reconcile on the next Settings entry will show the true state.
+    // Power the radio up if it is not already, and NEVER WAIT FOR IT HERE: this is the render
+    // thread. It polled for up to 5 s once ("the switch doesn't work": the second tap turned
+    // Bluetooth back off), then for 0.9 s, and "Turn off when idle" spends those on every screen-on
+    // after ten idle minutes (a 998 ms frozen screen, 11-30). bt_up_tick goes on from here.
     if (!bt_radio_up(st)) {
         bt_set_rf(true);
-        for (int i = 0; i < 6 && !bt_radio_up(st); i++) { usleep(150000); st = bt_status(); }
-        std::snprintf(m, sizeof m, "bt: radio after SetRfOnOff(true) = %d%s", st,
-                      bt_radio_up(st) ? "" : "  (not up yet — connect may be dropped)");
-        clog_(m);
+        g_bt_up_by = now_ms() + 900;
+        return;
     }
+    bt_switch_on_rest();
+}
 
+// Every frame: the radio is up, or its time is out — the connect is asynchronous either way, and
+// the reconcile on the next Settings entry shows the true state.
+static void bt_up_tick() {
+    if (!g_bt_up_by) return;
+    if (cinder_get_bt_on() == 0) { g_bt_up_by = 0; return; }
+    static long long next = 0;
+    const long long now = now_ms();
+    if (now < next && now < g_bt_up_by) return;
+    next = now + 150;
+    const int st = bt_status();
+    if (!bt_radio_up(st) && now < g_bt_up_by) return;
+    g_bt_up_by = 0;
+    char m[128];
+    std::snprintf(m, sizeof m, "bt: radio after SetRfOnOff(true) = %d%s", st,
+                  bt_radio_up(st) ? "" : "  (not up yet — connect may be dropped)");
+    clog_(m);
+    bt_switch_on_rest();
+}
+
+// Switching on, with the radio up: the codec, then the connect.
+static void bt_switch_on_rest() {
     // Codec BEFORE the connect, not after: A2DP negotiates the codec during connection setup, so a
     // preference applied to an already-established link doesn't take until the next one.
     apply_bt_codec();
@@ -9884,8 +9910,18 @@ static void ensure_msc_lun() {
 // carry_out is defined below (it dispatches every navigator action, including this one).
 void carry_out(int act);
 
+// The update package as the PC may have left it: size and time, 0 = none. One that appeared or
+// changed during a session means an update is about to restart the player.
+static long long upg_stamp() {
+    struct stat st;
+    if (::stat("/contents/NW_WM_FW.UPG", &st) != 0) return 0;
+    return (long long)st.st_mtime * 1000000007LL ^ ((long long)st.st_size + 1);
+}
+static long long g_msc_upg = 0;   // as the session began
+
 void enter_usb_msc() {
     clog_("usb-msc: entering (session log -> /tmp/cinder_msc.log, spliced back on exit)");
+    g_msc_upg = upg_stamp();
     // For the PC: Flint's health card reads this line from cinderhome.log once the drive is up.
     // /data is not on the drive, and at 4 MB free it went unseen (AUDIT_2026-10-01 C5, G1.2).
     {
@@ -10057,6 +10093,12 @@ void exit_usb_msc() {
             clog_("usb-msc: the SD card did NOT come back — skipping the automatic re-scan, which "
                   "would drop every album on it. Restart the player to remount the card, then run "
                   "Settings ▸ Database.");
+        } else if (upg_stamp() != 0 && upg_stamp() != g_msc_upg) {
+            // …NOR JUST BEFORE AN UPDATE. Sony's updater restarts the player seconds after the PC
+            // lets go, and a scan cut off by a restart leaves an empty library (MTPDB). Music
+            // copied in the same session waits for the next one, or for Settings ▸ Database.
+            clog_("usb-msc: an update package was copied — skipping the automatic re-scan, which "
+                  "the update's restart would cut off. Settings ▸ Database scans when wanted.");
         } else {
             clog_("usb-msc: the PC had the volume — asking MediaStore to re-scan for new music");
             run_guarded("usb-msc: rescan after transfer", 20, media_rescan);
@@ -10566,8 +10608,8 @@ static void fm_record_fn() {
     FILE* f = std::fopen(tmp, "w");
     if (!f) { cinder_toast("Couldn't start recording"); return; }
     std::fprintf(f, "%s\n", path);
+    ::fchmod(::fileno(f), 0644);
     std::fclose(f);
-    ::chmod(tmp, 0644);
     if (::rename(tmp, FMREC_CTL) != 0) { ::unlink(tmp); cinder_toast("Couldn't start recording"); return; }
     g_fmrec_on = true;
     g_fmrec_t0 = now_ms();
@@ -14842,6 +14884,7 @@ void* render_driver(void*) {
             //
             // The guard still wraps every call that actually walks, which is where it matters:
             // a step issues Sony IPC and that is what can hang.
+            if (g_bt_up_by) run_guarded("loop: BT radio up", 8, bt_up_tick);
             if (g_bt_vol_walk_target >= 0) run_guarded("loop: BT volume walk", 6, bt_vol_walk_tick);
             if (g_bt_volw.pending_at) run_guarded("loop: BT volume watch", 6, bt_volw_tick);
             // The USB host started or changed its stream. Start() can only succeed once a format

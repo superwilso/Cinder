@@ -341,10 +341,6 @@ pub unsafe extern "C" fn cinder_set_storage(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_rescan_refused() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_playlists_reload() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_nc_plug(_a0: libc::c_int, _a1: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_nc(

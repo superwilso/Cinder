@@ -29,7 +29,7 @@ b06d071d813376cc v5/cinder-search-big
 7f54aa3be363245b v5/cinder-quick-big
 026391075d70ee5a v5/cinder-power-menu-big
 4142105e80043609 v5/cinder-shelf-big
-b6b20cd9fe3e599c v5/cinder-shelf-edit-big
+18ff904de5b989b6 v5/cinder-shelf-edit-big
 36cb4416908d7ba7 v5/cinder-shelf-new-big
 54bb08f91ede8aa6 v5/cinder-lock-big
 59f0eb6c946dd522 v5/cinder-volume-big
@@ -65,7 +65,7 @@ d93cf9500bc190aa v5/cinder-lyrics-huge
 6aa49042c670b762 v5/cinder-quick-huge
 6a6723dac045aa8f v5/cinder-power-menu-huge
 5b264c5f25b6777c v5/cinder-shelf-huge
-2a01beaad4e38327 v5/cinder-shelf-edit-huge
+d65d840c62e4da7d v5/cinder-shelf-edit-huge
 270b2d63ff367946 v5/cinder-shelf-new-huge
 5081858c927a2935 v5/cinder-lock-huge
 aeb1437758177455 v5/cinder-volume-huge

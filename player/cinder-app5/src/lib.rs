@@ -252,6 +252,13 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     code
 }
 
+/// The card was mounted: its playlists are read on the backend thread. -1 = no count to report yet.
+#[no_mangle]
+pub extern "C" fn cinder_playlists_reload() -> libc::c_int {
+    backend().send(Cmd::Playlists);
+    -1
+}
+
 /// What the library is built from, as one number (0 = cannot tell). Read-only, any thread.
 ///
 /// # Safety
@@ -521,11 +528,12 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
         Some(i) => format!("{}/shelf5.conf", &seq[..i]),
         None => "shelf5.conf".into(),
     };
-    {
-        let mut q = queue();
+    let (shelf_rev, rev) = {
         let (src, parked) = shelf::decode(&read(&shelf));
+        let mut q = queue();
         (q.src, q.parked) = (src.filter(|_| some), parked);
-    }
+        (q.shelf_rev, q.rev)
+    };
     *KEEP.lock().unwrap() = Some(Keep {
         seq,
         pos,
@@ -533,8 +541,8 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
         last_seq: a.clone(),
         last_pos: b.clone(),
         shelf,
-        shelf_rev: queue().shelf_rev,
-        rev: queue().rev,
+        shelf_rev,
+        rev,
         at: std::time::Instant::now(),
     });
     if some {
@@ -783,6 +791,24 @@ mod tests {
         cinder_set_battery(i32::from(latest().battery) ^ 1);
         wait_for(|s| s.version > v);
         assert_eq!(latest().version, v + 1, "the repeat published nothing");
+    }
+
+    /// The boot's own call. It once held Up Next's lock twice in one statement and never returned
+    /// (12-01, the first player start with the Shelf in it).
+    #[test]
+    fn bringing_the_list_back_returns() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("app5-resume-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("queue.conf"), "ctx=1,2\nidx=1\n").unwrap();
+        std::fs::write(dir.join("resume.conf"), "track=2\npos=9000\n").unwrap();
+        let c = |n: &str| std::ffi::CString::new(dir.join(n).to_str().unwrap()).unwrap();
+        let (q, r) = (c("queue.conf"), c("resume.conf"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(unsafe { cinder_resume_load(q.as_ptr(), r.as_ptr()) }));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(1));
+        *KEEP.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Wait for the backend to publish a snapshot that passes `ok`.

@@ -782,7 +782,7 @@ int cinder_audio_dump_status(char* buf, int cap) {
     for (int row = 0; row < 128; row += 16) {
         if (n > cap - 60) break;
         n += std::snprintf(buf + n, cap - n, "+0x%02x:", row);
-        for (int i = 0; i < 16; ++i) n += std::snprintf(buf + n, cap - n, " %02x", p[row + i]);
+        for (int i = 0; i < 16 && n < cap; ++i) n += std::snprintf(buf + n, cap - n, " %02x", p[row + i]);
         if (n < cap - 1) buf[n++] = '\n';
     }
     buf[n < cap ? n : cap - 1] = '\0';

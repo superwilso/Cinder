@@ -47,6 +47,8 @@ pub enum Cmd {
     Info(i64),
     /// A playlist edit.
     List(crate::lists::Edit),
+    /// Read the playlist files again: the card's were not there when the library opened.
+    Playlists,
     /// A big cover is wanted, or has been made.
     Want(Want),
     Cover(Want, Arc<cinder_ui::art::Image>),
@@ -116,6 +118,23 @@ impl Files {
             song: rows_of(lib),
             undecodable: db.undecodable_paths().into_iter().collect(),
         }
+    }
+
+    /// The song a playlist's line names. `Db::tracks_by_filenames`' three steps, so a list reads
+    /// the same after an edit as it did when the library opened: the path as written, a path
+    /// relative to somewhere, then the file's name alone.
+    // ponytail: a miss reads every path; playlists are small and this runs on the backend thread.
+    pub fn find(&self, uri: &str) -> Option<i64> {
+        let clean = uri.replace('\\', "/").replace("%20", " ");
+        if let Some(id) = self.id.get(uri).or_else(|| self.id.get(&clean)) {
+            return Some(*id);
+        }
+        let base = |p: &str| p.rsplit('/').next().unwrap_or(p).to_string();
+        let name = base(&clean);
+        let same = || self.path.iter().filter(|(_, p)| base(p) == name);
+        let near = |p: &str| p.ends_with(&clean) || clean.ends_with(p);
+        let first = same().filter(|(_, p)| near(p)).map(|(id, _)| *id).min();
+        first.or_else(|| same().map(|(id, _)| *id).min())
     }
 }
 
@@ -286,6 +305,8 @@ struct Own {
     wants: Vec<Want>,
     /// The boot work is done: the thumbnails may be read.
     ready: bool,
+    /// The playlist files are to be read again once the library being built is in.
+    reread: bool,
     alive: Arc<AtomicBool>,
 }
 
@@ -301,6 +322,7 @@ impl Own {
             covers: None,
             wants: Vec::new(),
             ready: false,
+            reread: false,
             alive: Default::default(),
         }
     }
@@ -447,6 +469,13 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.say = (s.say.0 + 1, words);
             }
         }
+        Cmd::Playlists => {
+            if s.lib != LoadState::Ready {
+                own.reread = true;
+                return false;
+            }
+            crate::lists::reread(&mut own.store, s, &own.path);
+        }
         Cmd::Resume(seq, pos) => {
             let mut saved = crate::resume::parse(&seq, &pos);
             saved.fit(&s.files);
@@ -540,6 +569,9 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             own.thumbs();
             s.rated = Default::default();
             s.lib = LoadState::Ready;
+            if std::mem::take(&mut own.reread) {
+                crate::lists::reread(&mut own.store, s, &own.path);
+            }
             name_playing(s);
             own.listen_to(s);
         }

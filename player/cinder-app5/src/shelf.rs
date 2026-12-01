@@ -229,7 +229,8 @@ fn all_of(v: View) -> String {
 const KEYS: [&str; PINS] = [
     "v5_pin0", "v5_pin1", "v5_pin2", "v5_pin3", "v5_pin4", "v5_pin5",
 ];
-const V4: [&str; 3] = ["pin0", "pin1", "pin2"];
+/// Every slot v0.4 has.
+const V4: [&str; cinder_ui::shelf::SLOTS] = ["pin0", "pin1", "pin2", "pin3", "pin4", "pin5"];
 
 /// The pins as kept, ones this build cannot show among them. Until one is changed here, v0.4's.
 fn kept() -> Vec<String> {

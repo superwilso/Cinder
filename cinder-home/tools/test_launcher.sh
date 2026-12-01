@@ -338,6 +338,19 @@ check "  stock started in under 5 s" "$([ $(( $(date +%s) - T0 )) -lt 5 ] && ech
 check "installer writes bootcount 0, never removes it" \
   "$(grep -c '^echo 0 > /data/cinder/bootcount$' "$SRC"; awk "/<<'LAUNCH_EOF'/{f=1} /^LAUNCH_EOF\$/{f=0} !f" "$SRC" | grep -c 'rm -f.*/data/cinder/bootcount')" "1
 0"
+# The installer's own check on the file it has just written, on the whole launcher and on one cut off
+# every 97 bytes after the line the old check looked for (90 lines above the end).
+GATE="$(sed -n '/^LAUNCH_EOF$/,/^fi$/p' "$SRC" | sed -n 's/^if ! \(.*\); then$/\1/p' | head -1)"
+awk "/<<'LAUNCH_EOF'/{f=1;next} /^LAUNCH_EOF\$/{f=0} f" "$SRC" > "$SP/whole"
+gate() { BB=env LAUNCH="$1" bash -c "$GATE"; }
+cp "$SP/whole" "$SP/cut.tmp"
+check "installer takes the whole launcher" "$(gate "$SP/cut" && echo yes || echo no)" yes
+size=$(wc -c < "$SP/whole"); from=$(grep -bF 'exec "$HOME_BIN"' "$SP/whole" | tail -1 | cut -d: -f1); taken=0; cuts=0
+for ((n = from; n < size - 1; n += 97)); do
+  head -c "$n" "$SP/whole" > "$SP/cut.tmp"; cuts=$((cuts+1)); gate "$SP/cut" && taken=$((taken+1))
+done
+head -c $((size - 2)) "$SP/whole" > "$SP/cut.tmp"; gate "$SP/cut" && taken=$((taken+1))
+check "installer refuses it cut off anywhere after that ($cuts lengths)" "$taken" 0
 rm -rf "$SP"/lt.*
 echo
 echo "$PASS passed, $FAIL failed"

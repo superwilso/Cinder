@@ -53,11 +53,8 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
             let Some(list) = store.get(id) else {
                 return String::new();
             };
-            let resolved: Vec<Option<i64>> = list
-                .entries
-                .iter()
-                .map(|e| s.files.id.get(&e.uri).copied())
-                .collect();
+            let resolved: Vec<Option<i64>> =
+                list.entries.iter().map(|e| s.files.find(&e.uri)).collect();
             // Each song keeps its glue to the one above, except the first, which has none.
             let glued: Vec<bool> = order
                 .iter()
@@ -77,6 +74,20 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
         eprintln!("cinder-app5: playlist: {e}");
         text("Not saved: the storage is busy or full").to_string()
     })
+}
+
+/// Read every playlist file again. The store is opened for its one-query name lookup: a list from
+/// the card names its songs by relative paths, and `Files::find` would read every path for each.
+pub fn reread(store: &mut Store, s: &mut Snapshot, db: &str) {
+    use cinder_core::playlists::{merge, rows, DIR};
+    let Ok(db) = cinder_db::Db::open(db) else {
+        return;
+    };
+    *store = Store::open(DIR);
+    let mut all = merge(rows(store, Some(&db)), &s.library.playlists);
+    cinder_core::library::auto_playlist_covers(&mut all);
+    eprintln!("cinder-app5: playlists read again: {}", store.lists.len());
+    s.playlists = Arc::new(all);
 }
 
 /// (path, label) of these songs, as the files keep them.
@@ -102,7 +113,7 @@ fn row(l: &Playlist, s: &Snapshot) -> PlaylistRow {
     let members: Vec<(&SongRow, bool)> = l
         .entries
         .iter()
-        .filter_map(|e| Some((s.song(*s.files.id.get(&e.uri)?)?, e.glued)))
+        .filter_map(|e| Some((s.song(s.files.find(&e.uri)?)?, e.glued)))
         .collect();
     let old = s.playlists.iter().find(|p| p.id == l.id);
     PlaylistRow {
@@ -173,6 +184,16 @@ mod tests {
         assert_eq!(songs(&s), [ids[4], ids[0], ids[2]]);
         apply(&mut store, &mut s, Edit::Rename(id, "Walk".into()));
         assert_eq!(s.playlists[0].name, "Walk");
+        // A list with relative paths (a PC made it) keeps its songs when another one is edited.
+        let rel = format!("#EXTM3U\n../m/{}.flac\nm/{}.flac\n", ids[2], ids[1]);
+        std::fs::write(dir.join("PC.m3u8"), rel).unwrap();
+        store = Store::open(&dir);
+        apply(&mut store, &mut s, Edit::Add(id, vec![ids[5]]));
+        let pc = s.playlists.iter().find(|l| l.name == "PC").unwrap();
+        let got: Vec<i64> = pc.track_list.iter().map(|t| t.object_id).collect();
+        assert_eq!(got, [ids[2], ids[1]]);
+        std::fs::remove_file(dir.join("PC.m3u8")).unwrap();
+        store = Store::open(&dir);
         let files = std::fs::read_dir(&dir).unwrap().count();
         assert_eq!(files, 1);
         apply(&mut store, &mut s, Edit::Delete(id));

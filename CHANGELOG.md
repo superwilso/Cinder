@@ -16,6 +16,25 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Skipping past the last song starts the list's first one.** After playback had been opened in the
+  middle of a list, ▷ on the last song could go back to that middle song, not the first.
+- **No freeze of about a second when Bluetooth wakes from idle.** The render loop waited up to 0.9 s
+  for the radio; it now checks on the next frames. *Harness-tested; device-unverified.*
+- **No library scan right before an update's restart.** When an update was copied to the player over
+  USB, ejecting started a scan that the update's restart could interrupt, which is known to leave an
+  empty library. The scan is skipped for that session, and the log says so; music copied in the same session
+  is found by the next scan. *Harness-tested; device-unverified.*
+- **A launcher cut off while being copied is refused.** The install checks looked for a line well before
+  the launcher's end, so a copy cut after it passed. They now require the last line.
+- `probe` and the player shim keep their hex dumps inside their buffers, and an FM recording's
+  permissions are set before it takes its final name.
+
+### Security
+
+- The CI jobs run with read-only repository permissions.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed
