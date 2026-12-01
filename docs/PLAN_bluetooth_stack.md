@@ -1,5 +1,7 @@
 # Plan — reaching the Bluetooth stack below Sony's services
 
+> **State (2026-12-01): Reference: how Sony's Bluetooth services work.** Cinder's own stack is Phase 4 of [`PLAN_hardware_first.md`](PLAN_hardware_first.md).
+
 *Rewritten 2026-08-19 from measurement. The 2026-08-18 version of this file proposed sniffing
 `/tmp/bt.app.gap` as Route A, then `/proc/btmtk`, then raw HCI on `/dev/stpbt`. **Route A as written
 is impossible and Route C is unnecessary** — both for the same reason, which is that the transport

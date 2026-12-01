@@ -5,11 +5,13 @@ What is planned for Cinder and Flint, and where help is welcome. Feature state l
 [`../CHANGELOG.md`](../CHANGELOG.md). To help with anything here, open an issue saying which item
 you are taking, or report a result there.
 
-## v0.5.0, the next major release
+## Now: v0.5.0, the next major release
 
 A new Cinder app on the same shell, built alongside v0.4, which now gets fixes only. It brings the
-2026-11-24 redesign, drawing on its own thread so nothing stalls, and Themes v2, so people can design
-their own UI. The plan and phases are in [`PLAN_v0.5.md`](PLAN_v0.5.md).
+redesign with Big as the normal size, drawing on its own thread so nothing stalls, and Themes v2, so
+people can design their own UI. Now Playing, the Library, Up Next, playlists, Settings, the Shelf,
+Bluetooth and Sound are built; themes come next, then the remaining screens. The plan, the order and the
+list of what is left are in [`PLAN_v0.5.md`](PLAN_v0.5.md). It is not in any release yet.
 
 ## Built, waiting for a test on a player
 
@@ -27,20 +29,27 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
 - **Look and buttons:** a list of Winamp skins and cassette tapes to pick from, swapping ⏮ and ⏭,
   dragging a long Winamp title, and your own font from the drive.
 
-## Being built next
+## Also being built
 
-1. **A backup tool that can rescue a player stuck in a boot loop.** Built 2026-10-26 as
-   `cinder-rescue` (`rescue/`, [`RECOVERY.md`](../RECOVERY.md) Step 3): back up, verify, and
-   restore only the partitions a boot loop breaks, only to the player the backup came from. Backup
-   and restore have run on one A55 under Windows. Left: a release build, and the help wanted below.
-2. **Big view** (Settings ▸ Big view, off by default): 130 % text and 25 % taller rows and touch
-   zones. The switch is built; the pages that still break in it are listed, with a direction for
-   each, in [`PLAN_big_view.md`](PLAN_big_view.md). A good first contribution: pick one page.
+- **A backup tool that can rescue a player stuck in a boot loop.** Built 2026-10-26 as
+  `cinder-rescue` (`rescue/`, [`RECOVERY.md`](../RECOVERY.md) Step 3): back up, verify, and
+  restore only the partitions a boot loop breaks, only to the player the backup came from. Backup
+  and restore have run on one A55 under Windows. It ships with each release. Left: the help wanted below.
 
-Later: the rest of the redesign ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) Part F:
-the Library view bar, Search scopes, the sideways page swipe, saved views, the installer window),
-CUE tracks listed in Songs, the RMT-NWS20 remote, and Flint 0.3 (setup, convert-on-transfer,
-copying, the palette preview).
+## Later
+
+- **Settings from a computer** (#66): a page beside v0.5's theme editor, opened by Flint or a browser. A value
+  Cinder cannot use is ignored and its default kept.
+- **Flint 0.3** ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
+  copying, the palette preview; SensMe tags for M4A ([`PLAN_sensme_sync.md`](PLAN_sensme_sync.md)).
+- **The installer's window** (the same plan, Part D).
+- **The audio sources agree with each other** ([`PLAN_audio_unification.md`](PLAN_audio_unification.md), eight
+  gaps): mono and the visualiser on every source, one Now Playing, one volume scale.
+- **Three listening decisions** ([`PLAN_sound_2026-09-29.md`](PLAN_sound_2026-09-29.md)): the linear headphone amp,
+  the WM1A volume curve as the default, and the "Experimental" label on DAC EQ.
+- **Generated files that keep themselves current** (screenshots, counts, the docs index), and signing the
+  installers ([`PLAN_2026-09-14.md`](PLAN_2026-09-14.md) E7, E8).
+- CUE tracks listed in Songs; the RMT-NWS20 remote.
 
 **Future: mood channels without SensMe.** SensMe sorts songs into channels with Sony's 2009-era
 analyser, which only Music Center runs and which adds data to every file. The plan is to replace it:
@@ -54,9 +63,9 @@ stay readable alongside. See [`PLAN_sensme_sync.md`](PLAN_sensme_sync.md) for ho
 ## Help wanted
 
 **Testers with a Mac.** The installer has a macOS build (Apple silicon and Intel, one binary). It
-is experimental until someone installs and uninstalls with it on a real Mac, on stock firmware and
-on Walkman One. The first thing to find out is whether current macOS lets root take the player's
-mass-storage interface. Steps are in [`../install.md`](../install.md).
+is experimental until someone installs, updates and removes Cinder with it on a real Mac, on stock
+firmware and on Walkman One. What matters most now is an **update**, with and without a microSD card
+(#62, checklist 51.69). Steps are in [`../install.md`](../install.md).
 
 **Device tests.** If you have an NW-A50-series player, the rows in
 [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) are what turns host-tested features into verified
@@ -64,13 +73,14 @@ ones. Read its safety rules first. Grouped by what each needs:
 
 | Session | Rows | Setup |
 |---|---|---|
-| New since 0.3.17 | §37 audiobooks; Sound ▸ Presets; the DAC EQ at the jack; 38.1 the queue on Bluetooth; 38.7 NC; AAC and SBC XQ from the installer; the receiver's codec choice with an Android phone (LDAC) | NC earphones for 38.7 |
+| Since 0.3.17 | §37 audiobooks; Sound ▸ Presets; the DAC EQ at the jack; 38.1 the queue on Bluetooth; 38.7 NC; AAC and SBC XQ from the installer; the receiver's codec choice with an Android phone (LDAC) | NC earphones for 38.7 |
 | Standalone features | §39: ATRAC, FM recording, album sound, the volume curve, CUE sheets, the Cassette, Clock and Winamp styles, the guided installer | a `.wsz` skin, a CUE album |
 | Daily use | 19.x–30.x, 11.7, 11.12, 13.4, 13.7, 13.8, 15.1–15.5 | none |
 | Bluetooth | 2A.1–2A.5, 2C.1–2C.3, 5.2, 5.3, 21.10, 26.x, 28.2, 28.6, 31.5, 31.6, 32.3, 36.1, 36.2, 38.4 | headphones |
 | Sony's own firmware | the EQ chain with `preload` on (a +10 dB band must be audible over Bluetooth) | a player on stock firmware |
 | Power | 5.5 a discharge number; §33, §34, 36.3–36.5 | `tools/battery_track.sh` |
 | Walkman One | 18.2–18.6, and installing a `.UPG` on a Walkman One player | a Walkman One player |
+| Since 0.4.0 | §45 casting and the phone remote, §48 headphone EQ, §49 media servers, 51.41 USB on a Mac, 51.66 scrobble names, 51.69 the Mac installer | a Mac, iPhone, speaker or media server |
 
 **Research.** Each of these is open and needs no code to start:
 

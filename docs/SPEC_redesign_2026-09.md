@@ -1,5 +1,7 @@
 # The 2026-09 redesign — the spec
 
+> **State (2026-12-01): Superseded for v0.5 by [`PLAN_v0.5.md`](PLAN_v0.5.md).** v0.4, Flint and the installer still follow it, and code cites its sections.
+
 This is the handoff's written spec, kept in the repository so the code can point at it. It
 covers the Cinder shell, [Flint](https://github.com/superwilso/flint)'s window and the Windows
 installer. The ledger is [`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md). It says which of

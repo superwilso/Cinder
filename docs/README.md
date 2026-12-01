@@ -16,30 +16,52 @@ The four documents that are always current live outside this directory:
 
 ---
 
-## Start here
+## Where each thing lives
+
+One home for each kind of fact; a copy elsewhere goes stale and is believed first.
+
+| Question | Home |
+|---|---|
+| What is planned, and where can I help? | [`ROADMAP.md`](ROADMAP.md) |
+| v0.5: design, steps, what is left | [`PLAN_v0.5.md`](PLAN_v0.5.md) |
+| Work below the app: audio, Bluetooth, library index, boot | [`PLAN_hardware_first.md`](PLAN_hardware_first.md) |
+| Anything that needs a player | [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) |
+| What works today | [`../cinder-home/STATUS.md`](../cinder-home/STATUS.md) |
+| What shipped | [`../CHANGELOG.md`](../CHANGELOG.md) |
+
+Every PLAN, SPEC and VISION file starts with a **State** line: live, reference, superseded, done or proposal,
+and where its open items went.
+
+## Live
 
 | Document | What it is |
 |---|---|
 | [`ROADMAP.md`](ROADMAP.md) | **What is planned, and where help is wanted:** what is being built next, testers with a Mac, device tests grouped by setup, open research, other models and translations. |
 | [`PLAN_v0.5.md`](PLAN_v0.5.md) | **Cinder v0.5.0 (2026-11-24).** A new app on the same shell: the redesign, drawing on its own thread with no stalls, and Themes v2 that let people design their own UI. Crates, threads, phases and checks. |
 | [`PLAN_hardware_first.md`](PLAN_hardware_first.md) | **Hardware is the only limit (2026-11-18).** What Sony's software still decides that the hardware doesn't, and the plan to take it back in phases: Bluetooth volume after a redial, battery, Cinder's own library index, Cinder's own decoder and playback engine, an own Bluetooth stack, boot time and memory. Each phase has its research, measurements and state. |
-| [`MONO.md`](MONO.md) | **Mono, and why Cinder stands on its own.** What Sound ▸ MONO does, the install option that puts it in Sony's sound service, its safety, and how it led to Cinder needing nothing else installed. |
-| [`PLAN_big_view.md`](PLAN_big_view.md) | **Big view.** Bigger text and controls in one switch; the pages still to redesign for it. |
-| [`COMPARE_cinder_sony.md`](COMPARE_cinder_sony.md) | **Cinder against Sony's firmware, in pictures:** what Cinder replaces, the effect chain by firmware, what Clear Bass does at the jack, what the effects cost the processor, and what Bluetooth costs during jack playback. Measured 2026-10-11 on one Walkman One player. |
-| [`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) | **The redesign ledger.** Every screen in the 2026-09 design handoff (Cinder, Flint, the installer) and every promised feature the handoff does not draw — the goals, Walkman One parity, the community's requests — each with a state and a phase. What landed first, and where the build departs from the mock on purpose. |
 | [`PLAN_audio_unification.md`](PLAN_audio_unification.md) | **Every audio source on every output.** Library, soundscape, FM, the Bluetooth receiver and USB-DAC against the jack and Bluetooth: what each gets (audible test, sleep timer, mono, DSP, visualiser, volume), what changed 2026-10-04 and what is left |
-| [`SPEC_redesign_2026-09.md`](SPEC_redesign_2026-09.md) | The redesign's spec: the shared row / section / switch / chip anatomy, the tokens, and each screen's changes. `player/cinder-ui/src/kit.rs` is held to it. |
-| [`PLAN_sound_2026-09-29.md`](PLAN_sound_2026-09-29.md) | **Sound settings.** Which levers change the signal (region table, volume curve, headphone amp, Sony DSP, tone table) and which don't (Walkman One's signatures and tuning), what the live codec tables hold, and the order: linear-amp listening test, then the curve decision, then decoding the tone and device-gain tables. |
-| [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md) | **Designing for Cinder.** The one guide for anyone making a palette, a mockup or a style: the device, the three layers (palette, style, accent), the screen's bands, colour tokens, type roles, touch targets, gestures, glyphs, Now Playing's must-haves, performance limits, and how to contribute. |
-| [`PLAN_design_styles.md`](PLAN_design_styles.md) | **Design styles.** Nocturne and Terminal for Now Playing (built 2026-09-29), the pure layout both draw and tap read, the contract every style passes, and the order for the rest: the kit, the header, Lock and Menu, the Library. |
-| [`PLAN_pcm_visualiser.md`](PLAN_pcm_visualiser.md) | **The visualiser from the decoded audio.** PlayerService's PCM queue in `/dev/shm` is readable by cinder-home, so our own FFT can replace Sony's 12-band analyzer for library playback: the layout found, the safety rules (`pread`, never `mmap`), and the order. |
-| [`PLAN_now_playing_layouts.md`](PLAN_now_playing_layouts.md) | **Custom Now Playing screens, shared as files.** A bounded `.layout` format for Now Playing only (an exception to "skins only" that the owner has to accept), the checks the player applies, sharing through the community repo and Flint, and the order: Now Playing `LayoutMap` first. |
-| [`PLAN_community_2026-09-23.md`](PLAN_community_2026-09-23.md) | **What users reported and asked for** (GitHub #14/#16, the r/walkman thread): each bug with its root cause and state, the feature requests ranked, and the facts each reply needs. |
-| [`PLAN_2026-09-14.md`](PLAN_2026-09-14.md) | **The 2026-09-14 audit and forward plan** (its Part E order is superseded by `ROADMAP.md`). Every offline gate re-run against v0.3.4, what is open and in what order, the revised skins contract, and how the maintainer watch works. |
 | [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) | **The run sheet.** Every device-gated item in the project in one ordered list, safety rules first, with what a PASS looks like for each. If you have the player in your hand, this is the file. |
-| [`SHORTCOMINGS.md`](SHORTCOMINGS.md) | Standing reference: what is structurally weak about the project and its repository, with evidence per claim. Cited by section ID (A1, B1, D4…) from other documents. |
 | [`DEVICE_TESTS.md`](DEVICE_TESTS.md) | The backlog of things only ears or a hand can settle, ordered by payoff. |
+
+## Guides and formats
+
+| Document | What it is |
+|---|---|
+| [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md) | **Designing for Cinder.** The one guide for anyone making a palette, a mockup or a style: the device, the three layers (palette, style, accent), the screen's bands, colour tokens, type roles, touch targets, gestures, glyphs, Now Playing's must-haves, performance limits, and how to contribute. |
+| [`PALETTES.md`](PALETTES.md) | Writing a palette: the colour keys, the readability rules the player enforces, and previewing one on a PC. |
+| [`SCREENSHOTS.md`](SCREENSHOTS.md) | Every screen in one gallery, rendered by `cinder-host`, plus the Windows installer. The README links here instead of carrying the tables. |
+| [`MONO.md`](MONO.md) | **Mono, and why Cinder stands on its own.** What Sound ▸ MONO does, the install option that puts it in Sony's sound service, its safety, and how it led to Cinder needing nothing else installed. |
+| [`COMPARE_cinder_sony.md`](COMPARE_cinder_sony.md) | **Cinder against Sony's firmware, in pictures:** what Cinder replaces, the effect chain by firmware, what Clear Bass does at the jack, what the effects cost the processor, and what Bluetooth costs during jack playback. Measured 2026-10-11 on one Walkman One player. |
 | [`DEVICE_SHELL_GOTCHAS.md`](DEVICE_SHELL_GOTCHAS.md) | The device's busybox is not your shell. Written after an install reported success while doing three things wrong. Read before writing anything that runs on the player. |
+| [`SHORTCOMINGS.md`](SHORTCOMINGS.md) | Standing reference: what is structurally weak about the project and its repository, with evidence per claim. Cited by section ID (A1, B1, D4…) from other documents. |
+| [`BATTERY_BT.md`](BATTERY_BT.md) | Battery during Bluetooth playback: the measurement method first, then the finding. Written before any optimisation on purpose. |
+| [`PLAYLISTS.md`](PLAYLISTS.md) | Playlists made on the device (`.m3u8` under `/contents`, negative ids). |
+| [`TRACK_DATA.md`](TRACK_DATA.md) | Ratings, play counts and saved views: where each lives, and the two file formats (`cinder_stats.tsv`, `cinder_views.conf`). |
+| [`LIKES_SYNC.md`](LIKES_SYNC.md) | The liked-songs device ⇄ PC contract, and the TSV format it crosses as. |
+| [`BLUETOOTH_RECEIVER.md`](BLUETOOTH_RECEIVER.md) | The player as a Bluetooth receiver: how it works and what it needs. |
+| [`STYLES.md`](STYLES.md) | Adding a v0.4 design style (Rust). v0.5's themes are files: [`PLAN_v0.5.md`](PLAN_v0.5.md#themes-v2). |
+| [`TRACK_PREVIEWS.md`](TRACK_PREVIEWS.md) | Preview (Zappin): short samples of songs before choosing one. |
+| [`LOCALIZATION.md`](LOCALIZATION.md) | Translating Cinder: the workflow and the font check. |
 | [`RESEARCH_other_repos_backup_2026-10.md`](RESEARCH_other_repos_backup_2026-10.md) | **Other repos worth knowing, and a universal backup tool.** What the Walkman tuning guide, wbrt, the MediaTek flash tools and llusbdac offer Cinder (licences first), and a sketch of a cross-platform backup tool with a restore that checks the model and serial. README-level research; nothing was run on a device. |
 
 ## Reference — how the device actually behaves
@@ -51,30 +73,41 @@ The four documents that are always current live outside this directory:
 | [`adb_setup.md`](adb_setup.md) | adb on the dev channel — fast iteration and reverse-engineering access. |
 | [cinder-sony-analysis](https://github.com/superwilso/cinder-sony-analysis) | **Reverse-engineering without the player.** The Sony-derived material kept out of this repository: a scrubbed map of a running NW-A55 (services, sockets, kernel config, I2C, mixer), catalogues of the A50 and ZX100 firmware images (files, hashes, dependencies, every exported symbol), and the Clear Bass tables and decompilations. Regenerated with [`../tools/device_map/device_map.py`](../tools/device_map/device_map.py) and [`../tools/firmware_catalogue.py`](../tools/firmware_catalogue.py). |
 
-## Plans and specs not listed above
+## Built: how it was designed
 
 | Document | What it is |
 |---|---|
-| [`PLAN_walkman_one_parity.md`](PLAN_walkman_one_parity.md) | Feature parity with Walkman One, row by row, and what each gap costs. Its USB-DAC row ("recovered, not shipped") disagrees with `STATUS.md` and checklist 11.10 — see `AUDIT_2026-10-01.md` D3. |
-| [`VISION_four_builds.md`](VISION_four_builds.md) | **Draft for selection (2026-09-21).** Cinder as a full firmware replacement: four builds, what can go in each, and the decisions the owner has to make. Nothing in it is decided. |
-| [`SPEC_cinder_one.md`](SPEC_cinder_one.md) | **A proposal (2026-09-22), nothing built.** The concrete design behind `VISION_four_builds.md` §7's "Cinder One — yes or no?". |
 | [`SPEC_soundscapes.md`](SPEC_soundscapes.md) | Menu ▸ Soundscapes (2026-10-04): ten procedural ambient sounds, how each is made, where it plays (over library music through the mono shim, over USB-DAC and the radio, or on its own through the shell's player), the rule that music always gets the output back, and the tests. Device run: checklist §25. |
 | [`SPEC_queue_v2.md`](SPEC_queue_v2.md) | Up Next v2 as a context chain — the design (revised 2026-09-22 after two reviews) behind Up Next as one list and the queue extras. |
+| [`PLAN_pcm_visualiser.md`](PLAN_pcm_visualiser.md) | **The visualiser from the decoded audio.** PlayerService's PCM queue in `/dev/shm` is readable by cinder-home, so our own FFT can replace Sony's 12-band analyzer for library playback: the layout found, the safety rules (`pread`, never `mmap`), and the order. |
+| [`PLAN_sound_2026-09-29.md`](PLAN_sound_2026-09-29.md) | **Sound settings.** Which levers change the signal (region table, volume curve, headphone amp, Sony DSP, tone table) and which don't (Walkman One's signatures and tuning), what the live codec tables hold, and the order: linear-amp listening test, then the curve decision, then decoding the tone and device-gain tables. |
+| [`PLAN_sensme_sync.md`](PLAN_sensme_sync.md) | SensMe channels: where the analysis comes from, why tagging the copy on the player is the route, and the PC tool ([Flint](https://github.com/superwilso/flint)) that writes it. M0 device-proven; M1/M2 landed 2026-09-18. |
+| [`PLAN_bluetooth_stack.md`](PLAN_bluetooth_stack.md) | Reaching the Bluetooth stack below Sony's services. Rewritten 2026-08-19 from measurement — the earlier route was wrong. |
+| [`PLAN_walkman_one_parity.md`](PLAN_walkman_one_parity.md) | Feature parity with Walkman One, row by row, and what each gap costs. Its USB-DAC row ("recovered, not shipped") disagrees with `STATUS.md` and checklist 11.10 — see `AUDIT_2026-10-01.md` D3. |
+| [`PERF_PLAN_2026-08-20.md`](PERF_PLAN_2026-08-20.md) | The remaining list-render cost, against measured `render_bench` numbers rather than estimates. Its P2/P3/P6-half landed; **P4 and P5 are still open** — see `AUDIT_BATTERY_PERF_2026-09-05.md` §B5, which also argues they should be re-costed after the compiler-profile change rather than taken at these numbers. |
 
-## Subsystems
+## Superseded or done
+
+Kept because code comments and other documents cite their sections. Nothing in them is still to do except
+where their State line says so.
 
 | Document | What it is |
 |---|---|
-| [`PLAN_bluetooth_stack.md`](PLAN_bluetooth_stack.md) | Reaching the Bluetooth stack below Sony's services. Rewritten 2026-08-19 from measurement — the earlier route was wrong. |
-| [`SCREENSHOTS.md`](SCREENSHOTS.md) | Every screen in one gallery, rendered by `cinder-host`, plus the Windows installer. The README links here instead of carrying the tables. |
-| [`PALETTES.md`](PALETTES.md) | Writing a palette: the colour keys, the readability rules the player enforces, and previewing one on a PC. |
+| [`PLAN_big_view.md`](PLAN_big_view.md) | **Big view**, v0.4's default size since 0.4.5: what one switch does, page by page. |
+| [`PLAN_design_styles.md`](PLAN_design_styles.md) | **Design styles.** Nocturne and Terminal for Now Playing (built 2026-09-29), the pure layout both draw and tap read, the contract every style passes, and the order for the rest: the kit, the header, Lock and Menu, the Library. |
 | [`PLAN_skins.md`](PLAN_skins.md) | Swappable UIs: palettes (done), then skins behind one layout contract — the coupling measured, the design, and the order. |
-| [`BATTERY_BT.md`](BATTERY_BT.md) | Battery during Bluetooth playback: the measurement method first, then the finding. Written before any optimisation on purpose. |
-| [`PLAYLISTS.md`](PLAYLISTS.md) | Playlists made on the device (`.m3u8` under `/contents`, negative ids). |
-| [`TRACK_DATA.md`](TRACK_DATA.md) | Ratings, play counts and saved views: where each lives, and the two file formats (`cinder_stats.tsv`, `cinder_views.conf`). |
-| [`LIKES_SYNC.md`](LIKES_SYNC.md) | The liked-songs device ⇄ PC contract, and the TSV format it crosses as. |
-| [`PLAN_sensme_sync.md`](PLAN_sensme_sync.md) | SensMe channels: where the analysis comes from, why tagging the copy on the player is the route, and the PC tool ([Flint](https://github.com/superwilso/flint)) that writes it. M0 device-proven; M1/M2 landed 2026-09-18. |
-| [`PERF_PLAN_2026-08-20.md`](PERF_PLAN_2026-08-20.md) | The remaining list-render cost, against measured `render_bench` numbers rather than estimates. Its P2/P3/P6-half landed; **P4 and P5 are still open** — see `AUDIT_BATTERY_PERF_2026-09-05.md` §B5, which also argues they should be re-costed after the compiler-profile change rather than taken at these numbers. |
+| [`PLAN_now_playing_layouts.md`](PLAN_now_playing_layouts.md) | **Custom Now Playing screens, shared as files.** A bounded `.layout` format for Now Playing only (an exception to "skins only" that the owner has to accept), the checks the player applies, sharing through the community repo and Flint, and the order: Now Playing `LayoutMap` first. |
+| [`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) | **The redesign ledger.** Every screen in the 2026-09 design handoff (Cinder, Flint, the installer) and every promised feature the handoff does not draw — the goals, Walkman One parity, the community's requests — each with a state and a phase. What landed first, and where the build departs from the mock on purpose. |
+| [`SPEC_redesign_2026-09.md`](SPEC_redesign_2026-09.md) | The redesign's spec: the shared row / section / switch / chip anatomy, the tokens, and each screen's changes. `player/cinder-ui/src/kit.rs` is held to it. |
+| [`PLAN_2026-09-14.md`](PLAN_2026-09-14.md) | **The 2026-09-14 audit and forward plan** (its Part E order is superseded by `ROADMAP.md`). Every offline gate re-run against v0.3.4, what is open and in what order, the revised skins contract, and how the maintainer watch works. |
+| [`PLAN_community_2026-09-23.md`](PLAN_community_2026-09-23.md) | **What users reported and asked for** (GitHub #14/#16, the r/walkman thread): each bug with its root cause and state, the feature requests ranked, and the facts each reply needs. |
+
+## Proposals nobody has decided
+
+| Document | What it is |
+|---|---|
+| [`VISION_four_builds.md`](VISION_four_builds.md) | **Draft for selection (2026-09-21).** Cinder as a full firmware replacement: four builds, what can go in each, and the decisions the owner has to make. Nothing in it is decided. |
+| [`SPEC_cinder_one.md`](SPEC_cinder_one.md) | **A proposal (2026-09-22), nothing built.** The concrete design behind `VISION_four_builds.md` §7's "Cinder One — yes or no?". |
 
 ## Audits
 
@@ -84,8 +117,9 @@ ones where they overlap; the header of each says what it covers.
 | Audit | Scope | Standing |
 |---|---|---|
 | [`AUDIT_2026-11-11.md`](AUDIT_2026-11-11.md) | **Stability, the network code, and what the hardware still offers.** Every gate re-run, the player probed over adb and over its own Wi-Fi, 2.4 million damaged files and answers through every parser (as 32-bit ARM code too), the C++ decoders under sanitizers, thirteen findings (nine fixed the same day: the Storage page losing the SD card, an update with no battery check, a skin and a font that could stop the player), and sixteen ranked openings: ReplayGain, crossfeed and a parametric EQ at the existing sound hook, a media-server browser, USB sound out (the kernel already has it). | **Most recent full pass.** §5 is the findings and their state, §7 the suggested order. |
+| [`AUDIT_2026-10-18_sound_power.md`](AUDIT_2026-10-18_sound_power.md) | Every sound setting with its battery cost, as an inventory. | Starting inventory; figures cited by row. |
 | [`AUDIT_2026-10-05_ponytail.md`](AUDIT_2026-10-05_ponytail.md) | **What can be deleted or merged**, all four repositories. Done: 13 dead FFI exports, 18 dead UI items, 15 dead audio shims, five hand-rolled saves without fsync routed through `write_atomic`, a test that never ran, the self-test list that had drifted to 13/12/11 across CI/build.sh/pre-push, and 9 build outputs untracked. Proposed: `cinder-probe` out of the stable payload (48 % of it), the 4.7×-slower GPU path, `ldac-bridge`, `cinder-device`, Flint's duplicated sync pipeline and the cross-repo palette port. | **Most recent repository/simplification pass.** Part G is its ordered list. |
-| [`AUDIT_2026-10-01.md`](AUDIT_2026-10-01.md) | **Cinder and Flint together**: every offline gate in both repositories re-run, the 0.3.12–0.3.14 code read, Flint read end to end, and the contracts between the two checked by test (scrobble log, likes, palettes, playlists, the sync root). Two cross-repo defects: Flint's sync roots at the drive and sweeps `MUSIC/`, and Flint sent `#TZ/UNKNOWN` scrobble times unconverted. Feature proposals for both. | **Most recent.** Part H is the ordered next list. |
+| [`AUDIT_2026-10-01.md`](AUDIT_2026-10-01.md) | **Cinder and Flint together**: every offline gate in both repositories re-run, the 0.3.12–0.3.14 code read, Flint read end to end, and the contracts between the two checked by test (scrobble log, likes, palettes, playlists, the sync root). Two cross-repo defects: Flint's sync roots at the drive and sweeps `MUSIC/`, and Flint sent `#TZ/UNKNOWN` scrobble times unconverted. Feature proposals for both. | Most recent pass over both programs. Its next list is history. |
 | [`RESEARCH_bt_dsp_2026-09-30.md`](RESEARCH_bt_dsp_2026-09-30.md) | Does Sony's DSP reach the Bluetooth path (goal 7)? Static findings from `libSoundServiceFw.so` kept apart from what has been measured: the EQ and Tone Control have Bluetooth tables, four effects are gated by tables not yet decoded, nothing has been measured at a sink. Ends with the `isproc` test that settles it. | **Current.** Open until checklist 26.5 is run. |
 | [`AUDIT_2026-09-28_power_sound_w1.md`](AUDIT_2026-09-28_power_sound_w1.md) | Battery, performance and sound, measured on Walkman One. Screen-off kept the display pipeline scanning at 60 Hz; stage-1 early suspend is now on by default (idle and jack playback) and device-verified, including a cable pulled mid-suspend that had blocked deep idle. Also: the rescan loop after USB-MSC (13 rebuilds for no new music) and Play doing nothing after MSC. Sound: bit-perfect for CD audio; the owner's W1 tuning is not applied. | Most recent **power/sound** pass. Part D is its open list. |
 | [`AUDIT_2026-09-23.md`](AUDIT_2026-09-23.md) | The gates re-run, plus the Walkman One, boot-guard and install-mount work since 09-18. Five fixed: the boot guard's rescue (and two other `.appcfg` restores) wrote the file unreadable to uid 100; a `/data` sentinel left by live installs made the next update skip the cable pass (it was on the owner's player); the mount test was never in CI; the installer could not say why a player ignored an install; a misplaced doc comment. Recorded: v0.3.9, the Latest release, cannot start after a fresh install. | Part D is the ordered next list. |

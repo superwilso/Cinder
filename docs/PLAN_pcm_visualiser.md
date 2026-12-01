@@ -1,5 +1,7 @@
 # Plan — the visualiser from the decoded audio, not Sony's analyzer
 
+> **State (2026-12-01): Reference, built.** Its player run is [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §24; v0.5's visualiser starts from this code.
+
 *Written 2026-09-29, after a read-only look at the player while it played. Steps 2–4 and the
 Bands half of step 5 are built and host-tested the same day; the device run is
 [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §24.*

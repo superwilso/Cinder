@@ -1,5 +1,7 @@
 # Plan: hardware first
 
+> **State (2026-12-01): Live.** The plan for everything below the app (audio, Bluetooth, library index, boot). Order: [Next steps](#next-steps-2026-11-19-evening); its player tests are rows 51.x of [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md).
+
 Started 2026-11-18. The question: if the NW-A50's hardware is the only limit, what should Cinder
 stop depending on? This file is the plan and the research ledger. Each phase has its research gate
 (what must be known before code), what it removes, and how it is checked on a player.

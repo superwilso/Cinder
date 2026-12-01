@@ -1,5 +1,7 @@
 # Walkman One parity — the plan
 
+> **State (2026-12-01): Reference.** Cinder runs on Walkman One and its settings were carried over; what is left is [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §18 and step 8 (the external tunings), which waits for the decision in [`VISION_four_builds.md`](VISION_four_builds.md) §7.
+
 **Written 2026-09-21 against a live NW-A55 running Walkman One.** A plan, not a change.
 
 ## 0. The goal, as given
