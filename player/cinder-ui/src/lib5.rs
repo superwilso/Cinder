@@ -514,6 +514,15 @@ pub fn n_songs(n: usize) -> String {
 }
 
 /// How far the list can scroll.
+/// How much earlier rows end, to leave the right edge to the A–Z rail or scroll bar.
+fn inset(rows: usize, size: Size) -> i32 {
+    if crate::rail5::shown(rows, size) {
+        crate::rail5::INSET
+    } else {
+        0
+    }
+}
+
 pub fn max_scroll(size: Size, rows: usize) -> i32 {
     let g = geo(size);
     (rows as i32 * g.row_h - (g.ret_top() - g.list_top())).max(0)
@@ -534,7 +543,11 @@ pub fn hit(
     }
     if y >= g.list_top() {
         let i = (y - g.list_top() + st.scroll_px) / g.row_h;
-        let more = st.view == View::Songs && x >= W as i32 - crate::page5::MORE_W;
+        let end = W as i32 - inset(rows, size);
+        if x >= end {
+            return None; // the rail's: the app asks `rail5` first
+        }
+        let more = st.view == View::Songs && x >= end - crate::page5::MORE_W;
         let at = if more { LibHit::More } else { LibHit::Row };
         return (i >= 0 && (i as usize) < rows).then_some(at(i as usize));
     }
@@ -664,10 +677,10 @@ pub fn render(
             y + (g.row_h - g.cover) / 2,
             g.cover,
         );
-        let mut bx = W as i32 - SIDE;
+        let mut bx = W as i32 - SIDE - inset(rows.len(), size);
         let cy = y + g.row_h / 2;
         if st.view == View::Songs {
-            bx = W as i32 - crate::page5::MORE_W;
+            bx = W as i32 - inset(rows.len(), size) - crate::page5::MORE_W;
             crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
         }
         let mut w = (bx - tx) as f32;
@@ -764,6 +777,8 @@ pub fn render(
     }
     fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
 
+    let rail = crate::rail5::for_list(src, rows, st, size);
+    crate::rail5::draw(c, t, f, &rail, size, st.scroll_px);
     return_bar(c, t, f, src.thumbs, size, now);
 }
 

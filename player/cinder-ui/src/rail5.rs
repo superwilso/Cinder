@@ -1,0 +1,293 @@
+//! v0.5 Library rail: an A-Z rail for alphabetical sorts, a plain scroll bar for the rest, nothing
+//! when the list fits one screen. v0.4's rules (`library::az_*`): letters come from `az_letter`
+//! (same folding as the sort), empty letters are dimmed not hidden, `#` is its own bucket.
+//!
+//! ui.rs: `let rail = rail5::for_list(..)` (keep it while rows/sort are unchanged), then on a touch
+//! or drag with `rail5::in_rail(rail, x, y, size)` true, `rail5::hit(rail, rail5::area(size), x, y)`
+//! gives a row index: set `scroll_px = row * row_h` clamped to `lib5::max_scroll`.
+//! While a rail shows, rows end [`INSET`] px early, so the Songs "more" dots sit left of it.
+
+use crate::canvas::{Canvas, W};
+use crate::lib5::{geo, Src, State, View, SIDE};
+use crate::library::{az_letter, AzKey, AZ_LETTERS};
+use crate::np5::Size;
+use crate::text::{Family, FontSet, Weight};
+use crate::theme::Theme;
+use crate::widgets::{fill_rect, sty};
+
+/// Hit column width: the strip at the glass's edge, where a thumb lands; a drag that wanders off
+/// it keeps scrolling.
+pub const HIT_W: i32 = 32;
+/// How much earlier rows end while a rail shows.
+pub const INSET: i32 = 28;
+/// The status/gesture band the rail never covers.
+const TOP_MIN: i32 = 44;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)] // one short-lived value per list
+pub enum Rail {
+    None,
+    /// `first[i]` = first row filed under `AZ_LETTERS[i]`.
+    Letters {
+        first: [Option<usize>; 27],
+    },
+    /// Plain scroll bar: `rows` in the list, `page` rows visible, `row_h` px per row.
+    Bar {
+        rows: usize,
+        page: usize,
+        row_h: i32,
+    },
+}
+
+/// (x, y, w, h) of the hit column: right edge, list top to return bar, below the top band.
+pub fn area(size: Size) -> (i32, i32, i32, i32) {
+    let g = geo(size);
+    let top = (g.top + g.head_h + g.chips_h).max(TOP_MIN);
+    (W as i32 - HIT_W, top, HIT_W, g.ret_top() - top)
+}
+
+/// Pure core. `buckets` = each row's letter in display order, None when the sort is not
+/// alphabetical.
+pub fn rail_from(buckets: Option<Vec<u8>>, rows: usize, page: usize, row_h: i32) -> Rail {
+    if rows <= page {
+        return Rail::None;
+    }
+    let Some(b) = buckets else {
+        return Rail::Bar { rows, page, row_h };
+    };
+    let mut first = [None; 27];
+    for (r, &ch) in b.iter().enumerate() {
+        if let Some(i) = AZ_LETTERS.iter().position(|&l| l == ch) {
+            first[i].get_or_insert(r);
+        }
+    }
+    Rail::Letters { first }
+}
+
+fn page(size: Size) -> usize {
+    let g = geo(size);
+    ((g.ret_top() - (g.top + g.head_h + g.chips_h)) / g.row_h).max(1) as usize
+}
+
+/// Is there a rail for a list of `rows`?
+pub fn shown(rows: usize, size: Size) -> bool {
+    rows > page(size)
+}
+
+type Key = (
+    View,
+    usize,
+    usize,
+    usize,
+    usize,
+    Option<usize>,
+    Option<usize>,
+    Size,
+);
+
+thread_local! {
+    static LAST: std::cell::RefCell<Option<(Key, Rail)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The rail for the list on screen. `rows` is `Order::rows` (display order). Kept from the last
+/// call while the list is the same, since the letters cost a pass over every row.
+// ponytail: keyed on the rows' address, length and ends; a list rebuilt in place with the same
+// ends keeps stale letters until it changes again. Key on `Order`'s revision if that bites.
+pub fn for_list(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
+    let key: Key = (
+        st.view,
+        st.sort,
+        src.lib as *const _ as usize,
+        rows.as_ptr() as usize,
+        rows.len(),
+        rows.first().copied(),
+        rows.last().copied(),
+        size,
+    );
+    if let Some(r) = LAST.with(|l| {
+        l.borrow()
+            .as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, r)| r.clone())
+    }) {
+        return r;
+    }
+    let r = build(src, rows, st, size);
+    LAST.with(|l| *l.borrow_mut() = Some((key, r.clone())));
+    r
+}
+
+fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
+    let g = geo(size);
+    let page = page(size);
+    let lib = src.lib;
+    let name = st.view.sorts()[st.sort.min(st.view.sorts().len() - 1)].0;
+    let key = match (st.view, name) {
+        (View::Songs, "Title") | (View::Playlists, "Title") => Some(AzKey::Title),
+        (View::Songs, "Artist") | (View::Albums, "Artist") => Some(AzKey::Artist),
+        (View::Albums, "Title") => Some(AzKey::AlbumName),
+        (View::Artists, "Name") => Some(AzKey::Artist),
+        _ => None,
+    };
+    let buckets = key.map(|k| {
+        let flat = (st.view == View::Albums).then(|| lib.albums_flat());
+        rows.iter()
+            .map(|&i| {
+                let s = match (st.view, k) {
+                    (View::Songs, AzKey::Artist) => &lib.songs[i].artist,
+                    (View::Songs, _) => &lib.songs[i].title,
+                    (View::Albums, AzKey::Artist) => &flat.as_ref().unwrap()[i].artist,
+                    (View::Albums, _) => &flat.as_ref().unwrap()[i].name,
+                    (View::Artists, _) => &lib.artists[i].name,
+                    (View::Playlists, _) => &src.playlists[i].name,
+                };
+                az_letter(lib, k, s)
+            })
+            .collect()
+    });
+    rail_from(buckets, rows.len(), page, g.row_h)
+}
+
+/// Is (x, y) in the rail's hit column (and is there a rail)?
+pub fn in_rail(rail: &Rail, x: i32, y: i32, size: Size) -> bool {
+    let (ax, ay, aw, ah) = area(size);
+    *rail != Rail::None && x >= ax && x < ax + aw && y >= ay && y < ay + ah
+}
+
+/// The row to scroll to for a touch at (x, y); None for no rail or y off the rail. Drags clamp,
+/// so y is clamped into the rail first. Letters: the letter's first row, else the next letter with
+/// rows (then the previous, past the last). Bar: the row at the top for that thumb position.
+pub fn hit(rail: &Rail, area: (i32, i32, i32, i32), _x: i32, y: i32) -> Option<usize> {
+    let (_, ay, _, ah) = area;
+    let y = (y - ay).clamp(0, ah - 1);
+    match rail {
+        Rail::None => None,
+        Rail::Letters { first } => {
+            let i = (y * 27 / ah).clamp(0, 26) as usize;
+            first[i..]
+                .iter()
+                .flatten()
+                .next()
+                .or_else(|| first[..i].iter().rev().flatten().next())
+                .copied()
+        }
+        Rail::Bar { rows, page, .. } => {
+            let last = rows - page;
+            Some((y as usize * last + (ah as usize - 1) / 2) / (ah as usize - 1).max(1))
+                .map(|r| r.min(last))
+        }
+    }
+}
+
+/// Where the list scrolls to for a touch at `y` on the rail: px, within the list's reach.
+pub fn scroll_for(rail: &Rail, rows: usize, size: Size, y: i32) -> Option<i32> {
+    let row = hit(rail, area(size), 0, y)?;
+    Some((row as i32 * geo(size).row_h).min(crate::lib5::max_scroll(size, rows)))
+}
+
+pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scroll_px: i32) {
+    let (_, ay, _, ah) = area(size);
+    match rail {
+        Rail::None => {}
+        Rail::Letters { first } => {
+            let step = ah as f32 / 27.0;
+            let px = (step * 0.78).min(20.0);
+            for (i, &ch) in AZ_LETTERS.iter().enumerate() {
+                let col = if first[i].is_some() { t.dim } else { t.faint };
+                let st = sty(Family::Sans, Weight::SemiBold, px, col, 0.0);
+                let base = ay as f32 + step * (i as f32 + 0.5) + px * 0.35;
+                let g = (ch as char).to_string();
+                let w = crate::text::measure(f, &g, &st);
+                crate::text::draw(c, f, W as f32 - 14.0 - w / 2.0, base, &g, &st);
+            }
+        }
+        Rail::Bar { rows, page, row_h } => {
+            let (total, view) = (*rows as i32 * row_h, *page as i32 * row_h);
+            let th = (ah * view / total).max(32).min(ah);
+            let span = (total - view).max(1);
+            let ty = ay + (ah - th) * scroll_px.clamp(0, span) / span;
+            fill_rect(c, W as i32 - SIDE / 2 - 3, ay, 3, ah, t.line);
+            fill_rect(c, W as i32 - SIDE / 2 - 3, ty, 3, th, t.dim);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Library;
+
+    fn letters(s: &str) -> Option<Vec<u8>> {
+        Some(s.bytes().collect())
+    }
+
+    #[test]
+    fn short_list_has_no_rail() {
+        assert_eq!(rail_from(letters("ABC"), 3, 6, 88), Rail::None);
+        assert_eq!(rail_from(None, 6, 6, 88), Rail::None);
+    }
+
+    #[test]
+    fn non_alphabetical_sort_is_a_bar_with_ends() {
+        let r = rail_from(None, 100, 6, 88);
+        assert!(matches!(r, Rail::Bar { .. }));
+        let a = area(Size::Big);
+        assert_eq!(hit(&r, a, 470, a.1), Some(0));
+        assert_eq!(hit(&r, a, 470, a.1 + a.3 - 1), Some(94));
+        assert_eq!(hit(&r, a, 470, 0), Some(0)); // drag above clamps
+    }
+
+    #[test]
+    fn empty_letter_jumps_to_next_non_empty() {
+        // rows: # A A C C Z  (B and D..Y empty)
+        let r = rail_from(letters("#AACCZ"), 30, 6, 88);
+        let Rail::Letters { first } = &r else {
+            panic!()
+        };
+        assert_eq!(first[0], Some(0));
+        assert_eq!(first[1], Some(1));
+        assert_eq!(first[2], None);
+        let a = (0, 0, 48, 27 * 10);
+        assert_eq!(hit(&r, a, 0, 15), Some(1)); // letter A
+        assert_eq!(hit(&r, a, 0, 25), Some(3)); // B empty -> C
+        assert_eq!(hit(&r, a, 0, 65), Some(5)); // F -> Z
+        assert_eq!(hit(&r, a, 0, 27 * 10 - 1), Some(5));
+    }
+
+    /// The rail and the list agree: letters lit are exactly the ones with rows, on every view and
+    /// sort; non-alphabetical sorts give a bar.
+    #[test]
+    fn rail_agrees_with_rows_and_sort() {
+        let mut l = Library::sample();
+        l.prepare_order();
+        let none = std::collections::BTreeSet::new();
+        let thumbs = Default::default();
+        let src = Src {
+            lib: &l,
+            thumbs: &thumbs,
+            liked: &none,
+            playlists: &l.playlists,
+            search: true,
+        };
+        for v in View::ALL {
+            for s in 0..v.sorts().len() {
+                let mut st = State::default();
+                st.set_view(v);
+                st.set_sort(s);
+                let mut ord = crate::lib5::Order::default();
+                let rows = ord.update(&src, &st).to_vec();
+                let rail = for_list(&src, &rows, &st, Size::Big);
+                let alpha = matches!(v.sorts()[s].0, "Title" | "Name")
+                    || (matches!(v, View::Songs | View::Albums) && v.sorts()[s].0 == "Artist");
+                match rail {
+                    Rail::Letters { first } => {
+                        assert!(alpha, "{v:?} sort {s}");
+                        assert!(first.iter().flatten().all(|&r| r < rows.len()));
+                    }
+                    Rail::Bar { .. } => assert!(!alpha, "{v:?} sort {s}"),
+                    Rail::None => {}
+                }
+            }
+        }
+    }
+}

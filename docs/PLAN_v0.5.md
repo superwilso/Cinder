@@ -8,7 +8,7 @@
 |---|---|
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
-| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). Folders, smart playlists, grid and A–Z are left |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). Folders, smart playlists and grid are left |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
 | P6 Themes v2 | planned and drawn; T0 done |
@@ -175,6 +175,19 @@ how v0.5 answers them:
 - **Speed:** layouts are resolved once at load, not every frame.
 - **Taps landing in the wrong place:** drawing and taps read the same rectangles.
 
+Decided 2026-12-02 (the "Themes v2 · the full plan" board):
+
+| Question | Decision |
+|---|---|
+| A theme and size (`density`) | A suggestion only. The listener's Size wins; a theme that names a size shows "Made for Huge · Use Huge" in its trial bar, and one tap switches. It never switches by itself |
+| `base =` | Built-in themes only, one level deep |
+| `author`, `about`, `version` | Added in T3. The player shows author and about under the name; Flint compares `version` |
+| Editor home (T6) | GitHub Pages on cinder-themes, and the same page bundled in Flint for offline use |
+| Licence of shared themes | MIT, as the cinder-themes repo; stated on the submit form |
+| Speed check | In: Now Playing and Songs cost no more than Cinder's + 10 % in `render_bench` (T4 contract) |
+| Fuzzing | In: `proptest` over the parser (T3) and the slot resolver (T4); a theme can be refused, never crash |
+| Not taken | Text-size floors per role; reloading themes when USB storage mode ends |
+
 ## GPU and display hardware (researched 2026-11-25)
 **Verdict: no GPU rendering. Use the display hardware instead.**
 
@@ -238,7 +251,7 @@ Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5
 | FM, USB-DAC, BT receiver, line out | all |
 | Sound | noise cancelling, DAC EQ, volume curve, presets and compare, ReplayGain, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
 | Device | storage, battery detail, vital signs, clock, alarm, language, reset, boot to stock |
-| Library | Folders, A–Z rail and scrollbar, grid, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
+| Library | Folders, grid (List / Compact / Grid 1–5), the Edge bar setting, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -271,8 +284,10 @@ screen" and in the code:
 - Six or more sliders in a row stand side by side (the equalizer).
 - A sheet is as tall as its rows.
 - A page shorter than the screen grows its rows, tiles and buttons to fill it (each kind has a limit).
-- On Now Playing, the cover and the controls share the room. Huge keeps the whole cover with black
-  sides; Look ▸ Cover can crop it to the full width (By size, Crop, Whole).
+- On Now Playing, the cover and the controls share the room. The whole cover by default: 480 × 480
+  at Big, 328 with black sides at Huge; Look ▸ Cover ▸ Crop gives the controls more room (12-02).
+  No Lyrics button on the cover (owner 12-02: fewer things, no setting for it); Lyrics is in this
+  song's actions and can be a toolbar slot. A theme may bring the button back as a part (T2).
 The playable prototype has every page drawn this way; it is the plan the remaining screens follow.
 Decided with it: a swipe on the cover skips songs (it changes the visualiser's style while that
 shows); album and artist rows open their page; the Artists view has no "album artists only" filter
@@ -298,7 +313,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Menu screen (12 rows) | Places sheet: 6 tiles + a list | P2 | merge: every Menu row is a tile or a list row |
 | Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | P4 | keep; "Menu" becomes "Places" |
 | Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
-| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf | P2 | keep (owner 12-01) |
+| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf (not built: every screen moves down, so it comes with the layouts) | P2 | keep (owner 12-01) |
 | Tap the clock: Now Playing | same | P2 | keep |
 | Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | P2 | keep, grown (owner 12-01) |
 | Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
@@ -339,7 +354,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Genre filter screen | Filter sheet ▸ Genre | P3 | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | P3 | merge |
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | P3 | keep |
-| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Settings ▸ Library ▸ Edge bar: A–Z, Scroll bar, Off | P3 | keep, grown (owner 12-01) |
+| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`); the Edge bar setting (A–Z, Scroll bar, Off) is not | P3 | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | P3 | keep |
 | Album page, artist page (albums, every song, photo) | same | P3 | keep |
 | Search (opt-in) | Search in the Library header | P3 | keep, still opt-in |

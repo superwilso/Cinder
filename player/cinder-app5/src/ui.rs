@@ -54,6 +54,11 @@ pub const ACT_REPEAT: i32 = 23;
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
 const BTN_BACK: i32 = 5;
+
+/// No Lyrics button on Cinder's cover (owner 12-02: fewer things on screen, no setting for it).
+/// Lyrics stays in this song's actions and as a toolbar slot; a theme can bring the button back as
+/// a part (T2).
+const LYRICS_CHIP: bool = false;
 const BTN_VOLUP: i32 = 9;
 const BTN_VOLDOWN: i32 = 10;
 const BTN_POWER: i32 = 11;
@@ -144,7 +149,10 @@ pub struct Ui {
     pub sheet: Option<Sheet>,
     pub screen: Screen,
     /// Where Back goes, the last one first.
-    trail: Vec<(Screen, i32)>,
+    /// Where Back goes: each screen left, its scroll, and the sheet it was opened from.
+    trail: Vec<(Screen, i32, Option<Sheet>)>,
+    /// Where a drag on the A–Z rail or scroll bar began (y), while it lasts.
+    sbar: Option<i32>,
     /// The song the sheet is about.
     about: i64,
     page: Built,
@@ -240,6 +248,7 @@ impl Ui {
             sheet: None,
             screen: Screen::NowPlaying,
             trail: Vec::new(),
+            sbar: None,
             about: 0,
             page: Built::default(),
             page_scroll: 0,
@@ -336,7 +345,7 @@ impl Ui {
         let q = self.queue.lock().unwrap();
         self.drawn_rev = q.rev;
         (np.shuffle, np.repeat) = (q.shuffle, q.repeat);
-        np.lyrics = s.lyrics.is_some();
+        np.lyrics = LYRICS_CHIP && s.lyrics.is_some();
         np.liked = s.now_id.is_some_and(|id| s.liked.contains(&id));
         let now = lib5::Playing {
             id: s.now_id,
@@ -474,6 +483,14 @@ impl Ui {
             type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
+            if crate::settings::flag("np_night_next", false) {
+                let songs: Vec<(&str, &str)> = (q.next().iter())
+                    .filter_map(|id| s.song(*id))
+                    .take(3)
+                    .map(|r| (r.title.as_str(), r.artist.as_str()))
+                    .collect();
+                np5::render_next(c, t, f, v, &songs);
+            }
         }
         drop(q);
         // Every other screen's header has the clock and battery at its right end.
@@ -729,7 +746,14 @@ impl Ui {
         let from = std::mem::replace(&mut self.screen, to);
         match self.screen {
             Screen::NowPlaying => self.trail.clear(),
-            _ => self.trail.push((from, self.page_scroll)),
+            // Back reopens the sheet this was opened from (owner 12-01: Places ▸ Settings ▸ Back
+            // shows Places again); a question or a refusal is not reopened.
+            _ => {
+                let sheet = self
+                    .sheet
+                    .filter(|s| !matches!(s, Sheet::BtPrompt | Sheet::Refused(_)));
+                self.trail.push((from, self.page_scroll, sheet));
+            }
         }
         match &self.screen {
             Screen::UpNext | Screen::EditList(_) => self.up_scroll = 0,
@@ -741,9 +765,51 @@ impl Ui {
         (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
     }
 
+    /// The Library's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
+    /// on it decides only when `x` is given.
+    fn rail_to(&mut self, x: Option<i32>, y: i32) -> bool {
+        let s = self.snap.clone();
+        let src = lib5::Src {
+            lib: &s.library,
+            thumbs: &s.thumbs,
+            liked: &s.liked,
+            playlists: &s.playlists,
+            search: self.search_on,
+        };
+        let rows = self.order.update(&src, &self.lib);
+        let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
+        if x.is_some_and(|x| !cinder_ui::rail5::in_rail(&rail, x, y, self.size)) {
+            return false;
+        }
+        let to = cinder_ui::rail5::scroll_for(&rail, rows.len(), self.size, y);
+        if let Some(px) = to {
+            (self.lib.scroll_px, self.fling_v, self.dirty) = (px, 0.0, true);
+        }
+        to.is_some()
+    }
+
+    /// A touch that starts on the rail: it owns the drag (the shell's scrollbar gesture).
+    pub fn sbar_begin(&mut self, x: i32, y: i32) -> bool {
+        let here = self.screen == Screen::Library && self.sheet.is_none() && !self.locked;
+        let on = here && self.rail_to(Some(x), y);
+        self.sbar = on.then_some(y);
+        on
+    }
+
+    pub fn sbar_track(&mut self, dy: i32) {
+        if let Some(y) = self.sbar {
+            self.rail_to(None, y + dy);
+        }
+    }
+
+    pub fn sbar_release(&mut self) {
+        self.sbar = None;
+    }
+
     /// One screen back; Now Playing is the root.
     fn back(&mut self) {
-        (self.screen, self.page_scroll) = self.trail.pop().unwrap_or((Screen::NowPlaying, 0));
+        (self.screen, self.page_scroll, self.sheet) =
+            self.trail.pop().unwrap_or((Screen::NowPlaying, 0, None));
         if let Screen::Page(Kind::Info(id)) = self.screen {
             self.cmds.push(Cmd::Info(id));
         }
@@ -1152,8 +1218,9 @@ impl Ui {
                     self.go(Screen::Sound(crate::sound::Page::Main));
                 }
                 (Sheet::Places, SheetHit::Item(3)) => {
+                    let act = self.open_bt(crate::bt::Page::Main);
                     self.sheet = None;
-                    return self.open_bt(crate::bt::Page::Main);
+                    return act;
                 }
                 (Sheet::Places, SheetHit::Item(5)) => self.go(Screen::Settings(Group::All)),
                 _ => {}
@@ -1173,6 +1240,10 @@ impl Ui {
             return ACT_NONE;
         }
         if self.screen == Screen::Library {
+            if self.sbar_begin(x, y) {
+                self.sbar = None;
+                return ACT_NONE;
+            }
             let n = self.order.rows.len();
             return match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
                 Some(LibHit::View) => {
@@ -1262,7 +1333,22 @@ impl Ui {
             }
             _ => {}
         }
-        match np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).hit(x, y) {
+        let night_next = np5::next_rect(self.np()).filter(|_| {
+            crate::settings::flag("np_night_next", false) && !self.q().next().is_empty()
+        });
+        if let Some((rx, ry, rw, rh)) = night_next {
+            if (rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y) {
+                self.go(Screen::UpNext);
+                return ACT_NONE;
+            }
+        }
+        match np5::layout(
+            self.np(),
+            LYRICS_CHIP && self.snap.lyrics.is_some(),
+            self.tools.len(),
+        )
+        .hit(x, y)
+        {
             Some(Hit::PlayPause) => self.play_pause(),
             Some(Hit::Shuffle) => {
                 let on = {
@@ -1326,7 +1412,12 @@ impl Ui {
         if self.slide_begin(x, y) {
             return true;
         }
-        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let rail = np5::layout(
+            self.np(),
+            LYRICS_CHIP && self.snap.lyrics.is_some(),
+            self.tools.len(),
+        )
+        .rail;
         let on = self.screen == Screen::NowPlaying
             && !self.locked
             && self.sheet.is_none()
@@ -1343,7 +1434,12 @@ impl Ui {
             self.slide_to(x, y);
             return -1;
         }
-        let rail = np5::layout(self.np(), self.snap.lyrics.is_some(), self.tools.len()).rail;
+        let rail = np5::layout(
+            self.np(),
+            LYRICS_CHIP && self.snap.lyrics.is_some(),
+            self.tools.len(),
+        )
+        .rail;
         let at = rail.fraction(x);
         self.scrub = Some(at);
         self.dirty = true;

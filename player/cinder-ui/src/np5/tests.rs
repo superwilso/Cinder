@@ -46,7 +46,7 @@ fn every_control_has_a_target_at_least_56_px() {
 #[test]
 fn a_tap_on_each_drawn_control_answers_that_control() {
     for size in every() {
-        let g = geo(size.size);
+        let g = geo(size);
         let l = layout(size, false, 4);
         let ty = g.row_top + g.row_h / 2;
         let xs = button_cx(g);
@@ -168,7 +168,7 @@ fn night_is_a_small_dim_cover_with_the_song_beside_it() {
 #[test]
 fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
     for v in every() {
-        let g = geo(v.size);
+        let g = geo(v);
         let play = (g.row_top + g.row_h / 2 - g.buttons[2].0 / 2, g.buttons[2].0);
         let bands = [
             g.cover,
@@ -184,8 +184,26 @@ fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
             assert!((-2..=24).contains(&gap), "{v:?}: {gap} px between {w:?}");
         }
     }
-    assert!(shown(Size::Big, Cover::BySize).crop);
+    assert!(!shown(Size::Big, Cover::BySize).crop);
     assert!(!shown(Size::Huge, Cover::BySize).crop);
     assert!(shown(Size::Huge, Cover::Crop).crop);
     assert!(!shown(Size::Big, Cover::Whole).crop);
+}
+
+/// "Next songs at night" (owner 12-01): only beside the small cover, clear of every target, and
+/// tall enough for its rows.
+#[test]
+fn the_next_songs_sit_in_nights_empty_middle() {
+    for v in every() {
+        assert_eq!(next_rect(v), None, "{v:?}");
+        let small = Shown { small: true, ..v };
+        let (x, y, w, h) = next_rect(small).unwrap();
+        assert!(h >= 2 * 64, "{small:?}: {h} px");
+        let l = layout(small, true, 4);
+        for py in (y..y + h).step_by(4) {
+            for px in (x..x + w).step_by(8) {
+                assert_eq!(l.hit(px, py), None, "{small:?} ({px},{py})");
+            }
+        }
+    }
 }

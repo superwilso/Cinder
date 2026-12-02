@@ -217,25 +217,34 @@ impl Ui {
             self.say(cinder_ui::i18n::text("It is not in the library any more"));
             return ACT_NONE;
         }
-        self.sheet = None;
-        match p {
-            Place::Album(id, name) => self.go(Screen::Page(Kind::Album(id, name))),
-            Place::Artist(name) => self.go(Screen::Page(Kind::Artist(name))),
-            Place::Playlist(id, _) => self.go(Screen::Page(Kind::Playlist(id))),
+        // The Shelf closes after the page opens, so Back comes back to it.
+        let act = match p {
+            Place::Album(id, name) => self.go_none(Screen::Page(Kind::Album(id, name))),
+            Place::Artist(name) => self.go_none(Screen::Page(Kind::Artist(name))),
+            Place::Playlist(id, _) => self.go_none(Screen::Page(Kind::Playlist(id))),
             Place::View(v) => {
                 if self.lib.view != v {
                     self.set_view(v);
                 }
-                self.go(Screen::Library);
+                self.go_none(Screen::Library)
             }
-            Place::Search => self.open_search(),
-            Place::UpNext => self.go(Screen::UpNext),
-            Place::Lyrics => self.go(Screen::Lyrics),
-            Place::Bt => return self.open_bt(crate::bt::Page::Main),
-            Place::Settings(g) => self.go(Screen::Settings(g)),
-            Place::Sound(page) => self.go(Screen::Sound(page)),
-            Place::Moment(id, ms) => return self.play_moment(id, ms),
-        }
+            Place::Search => {
+                self.open_search();
+                ACT_NONE
+            }
+            Place::UpNext => self.go_none(Screen::UpNext),
+            Place::Lyrics => self.go_none(Screen::Lyrics),
+            Place::Bt => self.open_bt(crate::bt::Page::Main),
+            Place::Settings(g) => self.go_none(Screen::Settings(g)),
+            Place::Sound(page) => self.go_none(Screen::Sound(page)),
+            Place::Moment(id, ms) => self.play_moment(id, ms),
+        };
+        self.sheet = None;
+        act
+    }
+
+    fn go_none(&mut self, to: Screen) -> i32 {
+        self.go(to);
         ACT_NONE
     }
 

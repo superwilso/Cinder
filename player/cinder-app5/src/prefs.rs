@@ -131,18 +131,18 @@ fn lines(g: Group) -> &'static [Line] {
             ("Accent", "", Accent),
             (
                 "Cover",
-                "Crop fills the width. Whole keeps every edge, with black sides",
-                Choice(
-                    "v5_cover",
-                    &[("size", "By size"), ("crop", "Crop"), ("whole", "Whole")],
-                    0,
-                    0,
-                ),
+                "Whole shows all of it. Crop fills the width and gives the controls more room",
+                Choice("v5_cover", &[("whole", "Whole"), ("crop", "Crop")], 0, 0),
             ),
             (
                 "Big cover at night",
                 "Off: small, with the song beside it",
                 Flag("np_night_cover", false, 0),
+            ),
+            (
+                "Next songs at night",
+                "Off: the middle stays dark",
+                Flag("np_night_next", false, 0),
             ),
             (
                 "Volume readout",

@@ -30,7 +30,7 @@ pub enum Size {
 /// and bottom go; Whole keeps all of it, with the sides black.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Cover {
-    /// Big crops, Huge keeps the whole of it.
+    /// The whole cover at both sizes: at Big it is the screen's width, 480 × 480 (owner 12-01).
     #[default]
     BySize,
     Crop,
@@ -48,9 +48,8 @@ pub struct Shown {
 
 pub fn shown(size: Size, cover: Cover) -> Shown {
     let crop = match cover {
-        Cover::BySize => size == Size::Big,
+        Cover::BySize | Cover::Whole => false,
         Cover::Crop => true,
-        Cover::Whole => false,
     };
     Shown {
         size,
@@ -85,8 +84,31 @@ struct Geo {
     small: i32,
 }
 
-// The prototype's numbers (12-01): the controls take their share of the room, the cover the rest.
+// The prototype's numbers (12-01): the whole cover, 480 × 480, and the controls in what is left.
 const BIG: Geo = Geo {
+    top: 44,
+    cover: (44, 480),
+    title_top: 524,
+    title_px: 30.0,
+    title_lh: 36,
+    artist_px: 18.0,
+    heart: 60,
+    heart_icon: 34.0,
+    rail_band: (584, 612),
+    rail_h: 8,
+    thumb: 26,
+    times_px: 17.0,
+    times_base: 630,
+    row_top: 633,
+    row_h: 88,
+    buttons: [(64, 34.0), (88, 50.0), (88, 48.0), (88, 50.0), (64, 34.0)],
+    bar_top: 724,
+    bar_icon: 26.0,
+    small: 136,
+};
+
+// Look ▸ Cover ▸ Crop at Big: a 404 px band of the cover, so the controls get more room.
+const BIG_CROP: Geo = Geo {
     top: 44,
     cover: (44, 404),
     title_top: 458,
@@ -130,10 +152,11 @@ const HUGE: Geo = Geo {
     small: 160,
 };
 
-fn geo(s: Size) -> &'static Geo {
-    match s {
-        Size::Big => &BIG,
-        Size::Huge => &HUGE,
+fn geo(v: Shown) -> &'static Geo {
+    match (v.size, v.crop) {
+        (Size::Big, false) => &BIG,
+        (Size::Big, true) => &BIG_CROP,
+        (Size::Huge, _) => &HUGE,
     }
 }
 
@@ -241,9 +264,10 @@ fn button_cx(g: &Geo) -> [i32; 5] {
     out
 }
 
-/// Where the toolbar starts: what sits over it (a theme's trial bar) covers nothing else.
+/// Where the toolbar starts with the default cover: what sits over it (a theme's trial bar)
+/// covers nothing else.
 pub fn bar_top(size: Size) -> i32 {
-    geo(size).bar_top
+    geo(shown(size, Cover::BySize)).bar_top
 }
 
 /// The cover's width in px: what the app bakes or scales a cover to (square).
@@ -253,18 +277,18 @@ pub fn cover_edge(v: Shown) -> i32 {
 
 /// Where the cover is drawn: x, y, w, h.
 fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let g = geo(v.size);
+    let g = geo(v);
     let (y, h) = g.cover;
     if v.small {
         return (SIDE, y + 20, g.small, g.small);
     }
-    let w = if v.crop { W as i32 } else { h };
+    let w = if v.crop { W as i32 } else { h.min(W as i32) };
     ((W as i32 - w) / 2, y, w, h)
 }
 
 /// The lyrics button: on the cover's corner, or level with the heart where the cover is small.
 fn lyrics_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let g = geo(v.size);
+    let g = geo(v);
     if v.small {
         return (SIDE, g.title_top + (g.heart - 44) / 2, 96, 44);
     }
@@ -283,7 +307,7 @@ fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
 
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
-    let g = geo(v.size);
+    let g = geo(v);
     let (cy, ch) = g.cover;
     let rail = Rail {
         x0: SIDE,
@@ -359,7 +383,7 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
 
 /// Draw Now Playing below the status bar.
 pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, tools: &[Tool]) {
-    let g = geo(v.size);
+    let g = geo(v);
     fill_rect(c, 0, g.top, W as i32, crate::canvas::H as i32 - g.top, t.bg);
     let (cx, cy, cw, ch) = cover_rect(v);
     if np.title.is_empty() && np.artist.is_empty() {
@@ -509,6 +533,53 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     }
 }
 
+/// Night's middle with "Next songs at night" on: the band between the small cover and the title,
+/// which opens Up Next. Nothing at Day, or with the big cover.
+pub fn next_rect(v: Shown) -> Option<(i32, i32, i32, i32)> {
+    if !v.small {
+        return None;
+    }
+    let g = geo(v);
+    let top = g.cover.0 + 20 + g.small + 16;
+    Some((SIDE, top, W as i32 - 2 * SIDE, g.title_top - 8 - top))
+}
+
+/// The next songs (title, artist), dim, one under another: three at Big, two at Huge.
+pub fn render_next(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, songs: &[(&str, &str)]) {
+    let Some((x, y, w, h)) = next_rect(v) else {
+        return;
+    };
+    let n = match v.size {
+        Size::Big => 3,
+        Size::Huge => 2,
+    };
+    let px = 22.0;
+    let row = (h / n).min(88);
+    let tst = sty(Family::Sans, Weight::Regular, px, t.dim, 0.0);
+    let ast = sty(Family::Sans, Weight::Regular, px - 4.0, t.faint, 0.0);
+    for (i, (title, artist)) in songs.iter().take(n as usize).enumerate() {
+        let ry = y + i as i32 * row;
+        fill_rect(c, x, ry, w, 1, t.line);
+        let line = |s: &str, st| crate::widgets::fit(f, s, st, w as f32);
+        text::draw(
+            c,
+            f,
+            x as f32,
+            (ry + row / 2 - 2) as f32,
+            &line(title, &tst),
+            &tst,
+        );
+        text::draw(
+            c,
+            f,
+            x as f32,
+            (ry + row - 10) as f32,
+            &line(artist, &ast),
+            &ast,
+        );
+    }
+}
+
 /// The board's song, for previews and tests.
 pub fn sample() -> NowPlaying<'static> {
     NowPlaying {
@@ -536,7 +607,7 @@ pub fn sample() -> NowPlaying<'static> {
         viz_sig: None,
         page: 0,
         scrubbing: false,
-        lyrics: true,
+        lyrics: false, // Cinder draws no lyrics button (owner 12-02)
         skin: None,
         tape: None,
     }

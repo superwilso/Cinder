@@ -15,7 +15,7 @@ fn pending(u: &Ui) -> (Vec<String>, usize) {
 
 const BIG: np5::Shown = np5::Shown {
     size: Size::Big,
-    crop: true,
+    crop: false,
     small: false,
 };
 
@@ -679,10 +679,11 @@ fn the_words_follow_the_song() {
     };
     let mut u = test_ui();
     u.draw(&Arc::new(s.clone()));
-    let l = np5::layout(BIG, true, 4);
-    let (x, y) = l.at(Hit::Lyrics).unwrap().centre();
+    // No button on the cover (owner 12-02); this song's actions and the toolbar open the words.
+    let (x, y) = np5::layout(BIG, true, 4).at(Hit::Lyrics).unwrap().centre();
     u.tap(x, y);
-    assert_eq!(u.screen, Screen::Lyrics);
+    assert_eq!(u.screen, Screen::NowPlaying);
+    u.go(Screen::Lyrics);
     s.pos_ms = 40_500;
     u.draw(&Arc::new(s.clone()));
     assert_eq!(u.line, Some(40));
@@ -1142,4 +1143,57 @@ fn a_stop_mid_trial_starts_in_cinders_theme() {
         "v0.4's file untouched"
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Back is the step before (owner 12-01): a page opened from Places comes back to Places, and the
+/// sheet opens over the screen it was on; a second Back closes it.
+#[test]
+fn back_reopens_the_sheet_a_page_came_from() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    u.sheet = Some(Sheet::Places);
+    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 400, y) == SheetHit::Item(5));
+    u.tap(400, y.unwrap());
+    assert_eq!(
+        (u.screen.clone(), u.sheet),
+        (Screen::Settings(Group::All), None)
+    );
+    u.input(BTN_BACK);
+    assert_eq!(
+        (u.screen.clone(), u.sheet),
+        (Screen::NowPlaying, Some(Sheet::Places))
+    );
+    u.input(BTN_BACK);
+    assert_eq!((u.screen.clone(), u.sheet), (Screen::NowPlaying, None));
+}
+
+/// The A–Z rail (owner 12-01, as v0.4): a tap low on the rail goes to the end of the list, one at
+/// the top to the start, a drag from there follows the finger; a tap left of it is a row.
+#[test]
+fn the_rail_scrolls_the_library() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
+    lib.prepare_order();
+    let s = std::sync::Arc::new(Snapshot {
+        library: std::sync::Arc::new(lib),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    u.set_view(View::Songs);
+    draw(&mut u, &s);
+    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
+    let max = lib5::max_scroll(u.size, u.order.rows.len());
+    u.tap(ax + 10, ay + ah - 2);
+    assert!(u.lib.scroll_px > 0, "Z is further down");
+    u.tap(ax + 10, ay + 1);
+    assert_eq!(u.lib.scroll_px, 0, "# or A is the top");
+    assert!(u.sbar_begin(ax + 10, ay + 1));
+    u.sbar_track(ah);
+    assert!(u.lib.scroll_px > 0 && u.lib.scroll_px <= max);
+    u.sbar_release();
+    assert!(
+        !u.sbar_begin(ax - 40, ay + 1),
+        "left of the rail is the list's"
+    );
 }

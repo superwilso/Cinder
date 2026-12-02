@@ -62,6 +62,7 @@ pub mod playlist_pick;
 pub mod presets;
 pub mod profile;
 pub mod quick;
+pub mod rail5;
 pub mod receiver;
 pub mod retro_preview;
 pub mod scale;

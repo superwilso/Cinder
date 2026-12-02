@@ -299,7 +299,11 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
         (np5::Size::Big, "big", false),
         (np5::Size::Huge, "huge", true),
     ] {
-        for (small, kind) in [(true, "small"), (false, "full")] {
+        for (small, next, kind) in [
+            (true, false, "small"),
+            (true, true, "next"),
+            (false, false, "full"),
+        ] {
             let mut c = Canvas::new();
             c.fill(t.bg);
             cinder_ui::scale::set_big_bar(bar);
@@ -310,6 +314,14 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
                 ..np5::shown(size, np5::Cover::BySize)
             };
             np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
+            if next {
+                let songs = [
+                    ("Pictures", "Benjamin Francis Leftwich"),
+                    ("Shine", "Benjamin Francis Leftwich"),
+                    ("Butterfly Culture", "Benjamin Francis Leftwich"),
+                ];
+                np5::render_next(&mut c, t, f, v, &songs);
+            }
             save_png(&c, &format!("v5/{id}-night-np-{kind}-{tag}"));
         }
     }

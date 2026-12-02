@@ -717,6 +717,29 @@ pub extern "C" fn cinder_tap(x: libc::c_int, y: libc::c_int) -> libc::c_int {
     with_ui(|u| u.tap(x, y))
 }
 
+/// A drag that starts on the Library's A–Z rail or scroll bar scrolls by it. 1: it is the rail's.
+#[no_mangle]
+pub extern "C" fn cinder_sbar_begin(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    with_ui(|u| u.sbar_begin(x, y) as i32)
+}
+
+/// The rail drag moved `dy` px from where it began.
+#[no_mangle]
+pub extern "C" fn cinder_sbar_track(dy: libc::c_int) {
+    with_ui(|u| {
+        u.sbar_track(dy);
+        0
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_sbar_release() {
+    with_ui(|u| {
+        u.sbar_release();
+        0
+    });
+}
+
 /// A horizontal swipe (`dir` < 0 = leftward) starting at `(x, y)`.
 #[no_mangle]
 pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int) -> libc::c_int {
