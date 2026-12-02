@@ -8,6 +8,9 @@
 //! cargo run -p cinder-host -- --palette FILE.palette
 //!                                       check a palette the way the player will, then draw every
 //!                                       preview in it -> out/palette_<id>/
+//! cargo run -p cinder-host -- --theme-keys
+//!                                       every v0.5 size key a theme can set: key, Cinder's value,
+//!                                       the limits (tab-separated)
 //! cargo run -p cinder-host -- --v5      every Themes v2 folder in cinder-ui/themes: checked the way
 //!                                       the player will, its kit drawn -> out/v5/<id>[-night].png
 //! cargo run -p cinder-host -- --cut 120 every preview at that text size: list the text cut short
@@ -4697,6 +4700,13 @@ fn main() {
             write_golden(GOLDEN5, &got);
             println!("golden5.txt: recorded {} previews", got.len());
         }
+        Some("--theme-keys") => {
+            for k in cinder_ui::sizes::Sizes::keys() {
+                let f = k.field;
+                let kind = if f.whole { "whole" } else { "number" };
+                println!("{}\t{}\t{}\t{}\t{kind}", k.key, k.default, f.lo, f.hi);
+            }
+        }
         Some("--check5") => {
             let diff = compare(&read_golden(GOLDEN5), &v5::hashes());
             if !diff.is_empty() {
@@ -4719,7 +4729,7 @@ fn main() {
             }
         }
         Some(other) => {
-            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --audit | --cut PCT | --palette FILE | --v5]");
+            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --theme-keys | --audit | --cut PCT | --palette FILE | --v5]");
             std::process::exit(2);
         }
     }

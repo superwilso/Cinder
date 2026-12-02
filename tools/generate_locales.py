@@ -35,6 +35,22 @@ CALLS = [
 ]
 
 
+# Tables whose strings reach `text(...)` through a variable at draw time, so no call names them.
+# Per file: the row shapes whose literals are shown (keys and settings tokens are not matched).
+TABLES = {
+    "player/cinder-app5/src/prefs.rs": [
+        # ("Label", "Subtitle", What): a Settings row
+        re.compile(r"\(\s*" + STRING + r"\s*,\s*" + STRING + r"\s*,\s*(?:What::)?[A-Z]\w*"),
+        # ("token", "Word"): a choice option; only the word is shown
+        re.compile(r"(?<![\w!])\(\s*\"[^\"]*\"\s*,\s*" + STRING + r"\s*\)"),
+        # Group::X => "Title"
+        re.compile(r"Group::\w+\s*=>\s*" + STRING),
+        # Size::Big => "Big"
+        re.compile(r"Size::\w+\s*=>\s*" + STRING),
+    ],
+}
+
+
 def quote(value):
     return json.dumps(value, ensure_ascii=False)
 
@@ -95,6 +111,9 @@ def source_keys():
             for call in CALLS:
                 for m in call.finditer(text):
                     keys.add(unescape(m.groups()[-1]))
+            for table in TABLES.get(str(path.relative_to(ROOT)), []):
+                for m in table.finditer(text):
+                    keys.update(unescape(g) for g in m.groups() if g)
     return keys
 
 

@@ -257,3 +257,154 @@ fn the_folder_loads_what_is_good_and_names_what_is_not() {
     assert_eq!(builtins().len(), 4);
     assert_eq!(builtins()[0], DataLook::default());
 }
+
+#[test]
+fn the_size_author_and_version_keys_parse() {
+    let d = DataLook::parse(
+        "p",
+        "format = 2\nauthor = Ann\nabout = Ruled lines\nversion = 1.2\nsize.library.huge.row_h = 120\n",
+    )
+    .unwrap();
+    assert_eq!(d.author.as_deref(), Some("Ann"));
+    assert_eq!(d.about.as_deref(), Some("Ruled lines"));
+    assert_eq!(d.version.as_deref(), Some("1.2"));
+    assert_eq!(d.sizes.library[1].row_h, 120);
+    let all = DataLook::parse(
+        "p",
+        "format = 2\nversion = 1.x\nsize.library.huge.row_h = 2\nsize.np.big.top = 1\n",
+    )
+    .unwrap_err()
+    .join("\n");
+    for want in [
+        "line 2: `version` wants numbers and dots",
+        "line 3: `size.library.huge.row_h` wants a whole number from 56 to 200, got `2`",
+        "line 4: `size.np.big.top` names a table: now_playing | library | shelf",
+    ] {
+        assert!(all.contains(want), "missing {want:?} in:\n{all}");
+    }
+}
+
+/// Fuzzing (Themes v2 decision 12-02): random theme files, built from real keys, near-miss keys and
+/// hostile values. A theme can be refused, never crash, and one that loads keeps every size number
+/// within its limits. Seeded, so a failure repeats; no extra dependency.
+#[test]
+fn a_random_theme_is_refused_or_loaded_never_a_crash() {
+    let mut keys: Vec<String> = crate::sizes::Sizes::keys()
+        .into_iter()
+        .map(|k| k.key)
+        .collect();
+    keys.extend(
+        [
+            "name",
+            "format",
+            "author",
+            "about",
+            "version",
+            "palette",
+            "type.title",
+            "type.row",
+            "shape.radius",
+            "row",
+            "row.sel",
+            "chip",
+            "switch",
+            "play",
+            "rail",
+            "toolbar",
+            "return",
+            "day.bg",
+            "night.ink",
+            "size.",
+            "size.library",
+            "size.library.big",
+            "size..",
+            "layout.np",
+            "asset.x",
+            "",
+            "=",
+        ]
+        .map(String::from),
+    );
+    let values = [
+        "",
+        "0",
+        "-1",
+        "1",
+        "2.5",
+        "56",
+        "200",
+        "9999999999",
+        "NaN",
+        "inf",
+        "-inf",
+        "1e9",
+        "30 / 700",
+        "/",
+        "#000000",
+        "#zzzzzz",
+        "rule",
+        "pill",
+        "thin",
+        "slim",
+        "2",
+        "1.2.3",
+        "..",
+        "\u{0}",
+        "日本語",
+        "x = y = z",
+        " # ",
+        "ʼ",
+        "\u{202e}abc",
+    ];
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let mut loaded = 0;
+    for _ in 0..4000 {
+        let mut body = String::from("format = 2\n");
+        for _ in 0..next(8) {
+            let k = &keys[next(keys.len())];
+            let v = values[next(values.len())];
+            body.push_str(&format!("{k} = {v}\n"));
+        }
+        if let Ok(d) = DataLook::parse("fuzz", &body) {
+            loaded += 1;
+            let s = &d.sizes;
+            for k in crate::sizes::Sizes::keys() {
+                let rest = &k.key["size.".len()..];
+                let mut probe = s.clone();
+                // Re-setting the loaded value must pass its own limits.
+                let (t, r) = rest.split_once('.').unwrap();
+                let (size, field) = r.split_once('.').unwrap();
+                let got = match t {
+                    "now_playing" => {
+                        let i = ["big", "crop", "huge"]
+                            .iter()
+                            .position(|x| *x == size)
+                            .unwrap();
+                        crate::sizes::Table::get(&s.now_playing[i], field)
+                    }
+                    "library" => {
+                        crate::sizes::Table::get(&s.library[usize::from(size == "huge")], field)
+                    }
+                    _ => crate::sizes::Table::get(&s.shelf[usize::from(size == "huge")], field),
+                }
+                .unwrap();
+                assert!(
+                    (k.field.lo..=k.field.hi).contains(&got),
+                    "{} = {got}",
+                    k.key
+                );
+                probe.set(rest, &got.to_string()).unwrap();
+            }
+        }
+    }
+    assert!(
+        loaded > 100,
+        "only {loaded} of 4000 loaded: the generator is too hostile to test loads"
+    );
+}

@@ -75,6 +75,7 @@ pub mod sheet5;
 pub mod shelf;
 pub mod shelf5;
 pub mod shuffle;
+pub mod sizes;
 pub mod skin;
 pub mod skins;
 pub mod sound;

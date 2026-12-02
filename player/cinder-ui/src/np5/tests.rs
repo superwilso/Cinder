@@ -169,16 +169,19 @@ fn night_is_a_small_dim_cover_with_the_song_beside_it() {
 fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
     for v in every() {
         let g = geo(v);
-        let play = (g.row_top + g.row_h / 2 - g.buttons[2].0 / 2, g.buttons[2].0);
+        let play = (
+            g.row_top + g.row_h / 2 - g.buttons()[2].0 / 2,
+            g.buttons()[2].0,
+        );
         let bands = [
-            g.cover,
+            g.cover(),
             (g.title_top, g.heart),
-            (g.rail_band.0, g.rail_band.1 - g.rail_band.0),
+            (g.rail_band().0, g.rail_band().1 - g.rail_band().0),
             (g.times_base - g.times_px as i32, g.times_px as i32),
             play,
             (g.bar_top, crate::canvas::H as i32 - g.bar_top),
         ];
-        assert_eq!(g.cover.0, g.top);
+        assert_eq!(g.cover().0, g.top);
         for w in bands.windows(2) {
             let gap = w[1].0 - (w[0].0 + w[0].1);
             assert!((-2..=24).contains(&gap), "{v:?}: {gap} px between {w:?}");

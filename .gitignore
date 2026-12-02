@@ -29,7 +29,7 @@ analysis/G_player_ipc/*.c
 # === Replacement-player Rust workspace (player/) ===
 # Source, Cargo.lock, and the bundled OFL fonts ARE tracked. Build output and
 # the rendered screen previews are regenerable, so they're not.
-player/target/
+player/target*/
 player/out/
 # `cargo run -p cinder-host` writes out/ in whatever directory it runs from. Two such runs were
 # committed in August (432 PNGs, 32 MB of a UI that no longer exists); golden.txt catches pixel

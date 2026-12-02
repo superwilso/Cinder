@@ -1,0 +1,234 @@
+//! v0.5's size tables as data (`docs/PLAN_v0.5.md` Themes v2, T3). Each screen keeps its numbers
+//! for Big and Huge in a `Geo` struct next to its code; [`size_table!`] gives that struct the
+//! limits of every field, the parser a theme's keys go through, and the list of keys.
+//!
+//! A theme sets one number as `size.<table>.<size>.<field> = n`, for example
+//! `size.now_playing.huge.title_px = 40`. The listener's Size (Big or Huge) picks the column; a
+//! theme only changes the numbers in it. Whether the result still works on the screen (targets
+//! big enough, nothing overlapping) is the contract's job (T4); the limits here keep each number
+//! sane on its own.
+
+use crate::{lib5, np5, shelf5};
+
+/// One number in a table: whole pixels, or a text or icon size that may have a fraction.
+pub trait Num: Copy {
+    const WHOLE: bool;
+    fn read(s: &str) -> Option<Self>;
+    fn value(self) -> f32;
+}
+
+impl Num for i32 {
+    const WHOLE: bool = true;
+    fn read(s: &str) -> Option<i32> {
+        s.parse().ok()
+    }
+    fn value(self) -> f32 {
+        self as f32
+    }
+}
+
+impl Num for f32 {
+    const WHOLE: bool = false;
+    fn read(s: &str) -> Option<f32> {
+        s.parse::<f32>().ok().filter(|v| v.is_finite())
+    }
+    fn value(self) -> f32 {
+        self
+    }
+}
+
+/// A field of a table: its key and its limits, both ends allowed.
+#[derive(Clone, Copy, Debug)]
+pub struct Field {
+    pub key: &'static str,
+    pub whole: bool,
+    pub lo: f32,
+    pub hi: f32,
+}
+
+/// `v` as a `T` within `lo..=hi`, or what the key wants.
+pub fn read<T: Num>(v: &str, lo: f32, hi: f32) -> Result<T, String> {
+    match T::read(v) {
+        Some(x) if (lo..=hi).contains(&x.value()) => Ok(x),
+        _ => Err(format!(
+            "wants {} from {lo} to {hi}",
+            if T::WHOLE {
+                "a whole number"
+            } else {
+                "a number"
+            }
+        )),
+    }
+}
+
+/// A size table: its fields, and one of them set from a theme's text.
+pub trait Table: Copy {
+    const FIELDS: &'static [Field];
+    fn set(&mut self, field: &str, v: &str) -> Result<(), String>;
+    fn get(&self, field: &str) -> Option<f32>;
+}
+
+/// Declare a screen's size table: the struct, and for each field the limits a theme must stay
+/// within. The numbers themselves stay in the screen's `const BIG`/`HUGE`.
+macro_rules! size_table {
+    (
+        $(#[$m:meta])*
+        $vis:vis struct $geo:ident {
+            $( $(#[$fm:meta])* $f:ident : $ty:ident = $lo:literal ..= $hi:literal ),+ $(,)?
+        }
+    ) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        $vis struct $geo {
+            $( $(#[$fm])* pub(crate) $f: $ty ),+
+        }
+
+        impl $crate::sizes::Table for $geo {
+            const FIELDS: &'static [$crate::sizes::Field] = &[$(
+                $crate::sizes::Field {
+                    key: stringify!($f),
+                    whole: <$ty as $crate::sizes::Num>::WHOLE,
+                    lo: $lo as f32,
+                    hi: $hi as f32,
+                }
+            ),+];
+
+            fn set(&mut self, field: &str, v: &str) -> Result<(), String> {
+                match field {
+                    $( stringify!($f) => {
+                        self.$f = $crate::sizes::read::<$ty>(v, $lo as f32, $hi as f32)?;
+                        Ok(())
+                    } )+
+                    _ => Err(format!("has no field `{field}`")),
+                }
+            }
+
+            fn get(&self, field: &str) -> Option<f32> {
+                match field {
+                    $( stringify!($f) => Some(<$ty as $crate::sizes::Num>::value(self.$f)), )+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+pub(crate) use size_table;
+
+const NOW_PLAYING: [&str; 3] = ["big", "crop", "huge"];
+const BIG_HUGE: [&str; 2] = ["big", "huge"];
+
+/// Every size table, with the active theme's numbers in it. `Default` is Cinder's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sizes {
+    /// Now Playing at Big, Big with the cover cropped, and Huge.
+    pub(crate) now_playing: [np5::Geo; 3],
+    /// The Library, and the pages and search that share its header, rows and return bar.
+    pub(crate) library: [lib5::Geo; 2],
+    pub(crate) shelf: [shelf5::Geo; 2],
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Sizes {
+            now_playing: [np5::BIG, np5::BIG_CROP, np5::HUGE],
+            library: [lib5::BIG, lib5::HUGE],
+            shelf: [shelf5::BIG, shelf5::HUGE],
+        }
+    }
+}
+
+fn set_in<G: Table>(t: &mut [G], sizes: &[&str], rest: &str, v: &str) -> Result<(), String> {
+    let Some((size, field)) = rest.split_once('.') else {
+        return Err(format!("wants a size and a field: {}", sizes.join(" | ")));
+    };
+    let Some(i) = sizes.iter().position(|s| *s == size) else {
+        return Err(format!("names size `{size}`: {}", sizes.join(" | ")));
+    };
+    t[i].set(field, v).map_err(|e| format!("{e}, got `{v}`"))
+}
+
+fn list<G: Table>(out: &mut Vec<Key>, table: &'static str, t: &[G], sizes: &[&'static str]) {
+    for (g, size) in t.iter().zip(sizes) {
+        for f in G::FIELDS {
+            out.push(Key {
+                key: format!("size.{table}.{size}.{}", f.key),
+                default: g.get(f.key).unwrap_or_default(),
+                field: *f,
+            });
+        }
+    }
+}
+
+/// One theme key for a size, with Cinder's value: the list Flint and the editor check against.
+#[derive(Clone, Debug)]
+pub struct Key {
+    pub key: String,
+    pub default: f32,
+    pub field: Field,
+}
+
+impl Sizes {
+    /// `rest` is the key after `size.`: `<table>.<size>.<field>`.
+    pub fn set(&mut self, rest: &str, v: &str) -> Result<(), String> {
+        let (table, rest) = rest.split_once('.').unwrap_or((rest, ""));
+        match table {
+            "now_playing" => set_in(&mut self.now_playing, &NOW_PLAYING, rest, v),
+            "library" => set_in(&mut self.library, &BIG_HUGE, rest, v),
+            "shelf" => set_in(&mut self.shelf, &BIG_HUGE, rest, v),
+            _ => Err("names a table: now_playing | library | shelf".into()),
+        }
+    }
+
+    /// Every size key, in order, with Cinder's value and its limits.
+    pub fn keys() -> Vec<Key> {
+        let d = Sizes::default();
+        let mut out = Vec::new();
+        list(&mut out, "now_playing", &d.now_playing, &NOW_PLAYING);
+        list(&mut out, "library", &d.library, &BIG_HUGE);
+        list(&mut out, "shelf", &d.shelf, &BIG_HUGE);
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cinder_s_own_numbers_are_within_their_limits() {
+        for k in Sizes::keys() {
+            let f = k.field;
+            assert!(
+                (f.lo..=f.hi).contains(&k.default),
+                "{} = {} is outside {}..={}",
+                k.key,
+                k.default,
+                f.lo,
+                f.hi
+            );
+        }
+    }
+
+    #[test]
+    fn a_size_key_sets_one_number_in_one_column() {
+        let mut s = Sizes::default();
+        s.set("now_playing.huge.title_px", "40").unwrap();
+        assert_eq!(s.now_playing[2].title_px, 40.0);
+        assert_eq!(s.now_playing[0], np5::BIG);
+        s.set("library.big.row_h", "96").unwrap();
+        assert_eq!(s.library[0].row_h, 96);
+    }
+
+    #[test]
+    fn a_bad_size_key_says_what_it_wants() {
+        let mut s = Sizes::default();
+        let e = |s: &mut Sizes, k, v| s.set(k, v).unwrap_err();
+        assert!(e(&mut s, "nope.big.x", "1").contains("now_playing | library | shelf"));
+        assert!(e(&mut s, "library.small.row_h", "1").contains("big | huge"));
+        assert!(e(&mut s, "library.big.wat", "1").contains("no field `wat`"));
+        assert!(e(&mut s, "library.big.row_h", "9.5").contains("a whole number"));
+        assert!(e(&mut s, "library.big.row_h", "9999").contains("got `9999`"));
+        assert!(e(&mut s, "now_playing.big.title_px", "NaN").contains("a number"));
+        assert_eq!(s, Sizes::default());
+    }
+}

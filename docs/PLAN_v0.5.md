@@ -273,7 +273,7 @@ Rules for this work:
 |---|---|---|
 | T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
 | T2 | `parts5.rs`. **Built 12-02:** chip, button, chosen row, row line, switch, sheet (and its foot and title), seek bar, Play, toolbar and the return bar draw through `parts5.rs`, in the variant the theme names: row `plain`, chip `fill` and `underline`, every switch, and the new keys `rail = thin`, `toolbar = icons \| pill`, `return = slim` (the owner's picks from the parts board). Cinder's previews unchanged; two preview-only themes in `cinder-host` hold the picks in golden5. Left for later: chip `bracket`, row `card`/`mono`, other `row.sel` and `play` variants, the header and icons as parts | done |
-| T3 | Size tables as data | 1.5 days |
+| T3 | Size tables as data. **Built 12-02:** `sizes.rs`'s `size_table!` gives Now Playing's, the Library's (shared by pages and search) and the Shelf's tables their limits, parser and key list; a theme sets any number as `size.<table>.<size>.<field> = n` (`cinder-host --theme-keys` lists them); `author`, `about`, `version` parse and load. A seeded fuzz test stands in for `proptest` (no new dependency). Left: where the player shows author and about (canvas first); the other screens' constants join as each screen is redone | done |
 | 3, 4 | Short pages grow to fill; albums end with More by this artist | 1 day |
 | T4, T5 | Slots and the contract; the built-in themes | 5 days |
 | 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |

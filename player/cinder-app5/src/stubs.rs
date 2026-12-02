@@ -153,25 +153,6 @@ pub unsafe extern "C" fn cinder_dev_shuffle(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_dev_state(_a0: *mut libc::c_char, _a1: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_dev_play_album(
-    _a0: *const libc::c_char,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_dev_find(
-    _a0: *const libc::c_char,
-    _a1: *mut libc::c_char,
-    _a2: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_dev_radio(_a0: libc::c_int) -> libc::c_int {
     0
 }

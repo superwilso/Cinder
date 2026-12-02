@@ -23,7 +23,8 @@ pub fn hashes() -> Vec<(String, u64)> {
 }
 
 /// Preview-only themes, drawn after the folders: every v0.5 part variant the owner picked on the
-/// parts board (12-02), so the goldens hold them too. Not shipped.
+/// parts board (12-02), so the goldens hold them too; Picks Pill also sets two size keys (T3).
+/// Not shipped.
 const PREVIEW: [(&str, &str); 2] = [
     (
         "zz-picks",
@@ -33,7 +34,8 @@ const PREVIEW: [(&str, &str); 2] = [
     (
         "zz-picks-pill",
         "name = Picks Pill\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\n\
-         rail = thin\ntoolbar = pill\nreturn = slim\n",
+         rail = thin\ntoolbar = pill\nreturn = slim\n\
+         size.now_playing.big.title_px = 36\nsize.library.big.row_h = 104\n",
     ),
 ];
 

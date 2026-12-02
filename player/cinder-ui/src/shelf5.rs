@@ -27,33 +27,33 @@ pub const PIN_W: i32 = (W as i32 - 2 * SIDE - 2 * GAP) / 3;
 const EDIT_W: i32 = 92;
 const CROSS: i32 = 48;
 
-/// One size's numbers: a set-aside row, the most a pin is tall, and the two text sizes.
-struct Geo {
-    row: i32,
-    pin_h: i32,
-    name_px: f32,
-    sub_px: f32,
+crate::sizes::size_table! {
+    /// One size's numbers: a set-aside row, the most a pin is tall, and the two text sizes.
+    pub(crate) struct Geo {
+        row: i32 = 56..=200,
+        pin_h: i32 = 80..=300,
+        name_px: f32 = 14..=48,
+        sub_px: f32 = 12..=40,
+    }
 }
 
-const BIG: Geo = Geo {
+pub(crate) const BIG: Geo = Geo {
     row: 84,
     pin_h: 138,
     name_px: 24.0,
     sub_px: 18.0,
 };
 
-const HUGE: Geo = Geo {
+pub(crate) const HUGE: Geo = Geo {
     row: 96,
     pin_h: 150,
     name_px: 28.0,
     sub_px: 21.0,
 };
 
+/// The active theme's numbers at `size` (Cinder's unless it sets any).
 fn geo(size: Size) -> &'static Geo {
-    match size {
-        Size::Big => &BIG,
-        Size::Huge => &HUGE,
-    }
+    &crate::look::active().sizes.shelf[usize::from(size == Size::Huge)]
 }
 
 /// An Up Next set aside: the list's name, where it was, and its cover.

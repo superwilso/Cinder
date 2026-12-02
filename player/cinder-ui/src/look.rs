@@ -7,6 +7,9 @@
 //! # theme.conf: the palette file's `key = value` syntax
 //! name        = Ledger
 //! format      = 2
+//! author      = Ann Example   # shown under the name
+//! about       = Ruled lines, no colour
+//! version     = 1.2          # digits and dots; Flint offers a newer one
 //! palette     = paper        # or day.bg = #…, night.ink = #…: the palette keys, inline
 //! type.title  = 30 / 700     # px / weight
 //! type.row    = 19 / 600
@@ -21,6 +24,7 @@
 //! rail        = thin         # line | thin          (v0.5's seek bar)
 //! toolbar     = icons        # labels | icons | pill (v0.5's Now Playing toolbar)
 //! return      = slim         # mini | slim          (v0.5's return bar)
+//! size.now_playing.huge.title_px = 40   # any number in v0.5's size tables (`sizes`)
 //! ```
 //!
 //! Every key is optional and falls back to Cinder, so `themes/cinder/theme.conf` (all of Cinder's
@@ -42,6 +46,8 @@ pub const DIR_NAME: &str = "cinder_themes";
 pub const FILE_NAME: &str = "theme.conf";
 /// A theme file is under a kilobyte; anything past this is not one.
 pub const MAX_BYTES: u64 = 16 * 1024;
+/// The most characters an `about =` line holds.
+pub const MAX_ABOUT: usize = 120;
 /// The only format this build reads.
 pub const FORMAT: u32 = 2;
 
@@ -119,6 +125,11 @@ pub struct DataLook {
     pub rail: RailV,
     pub toolbar: ToolbarV,
     pub ret: ReturnV,
+    pub author: Option<String>,
+    pub about: Option<String>,
+    pub version: Option<String>,
+    /// v0.5's size tables with this theme's numbers in them.
+    pub sizes: crate::sizes::Sizes,
 }
 
 impl Default for DataLook {
@@ -141,6 +152,10 @@ impl Default for DataLook {
             rail: RailV::Line,
             toolbar: ToolbarV::Labels,
             ret: ReturnV::Mini,
+            author: None,
+            about: None,
+            version: None,
+            sizes: Default::default(),
         }
     }
 }
@@ -227,6 +242,36 @@ impl DataLook {
                     }
                 }
                 "format" => format = Some(v.to_string()),
+                "author" | "about" => {
+                    let most = if k == "author" {
+                        crate::palette::MAX_NAME
+                    } else {
+                        MAX_ABOUT
+                    };
+                    let len = v.chars().count();
+                    if len == 0 || len > most || v.chars().any(char::is_control) {
+                        errs.push(bad(&format!("1 to {most} characters")));
+                    } else if k == "author" {
+                        d.author = Some(v.to_string());
+                    } else {
+                        d.about = Some(v.to_string());
+                    }
+                }
+                "version" => {
+                    let ok = v.len() <= 16
+                        && v.split('.')
+                            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+                    if ok {
+                        d.version = Some(v.to_string());
+                    } else {
+                        errs.push(bad("numbers and dots: `1.2`"));
+                    }
+                }
+                _ if k.starts_with("size.") => {
+                    if let Err(e) = d.sizes.set(&k["size.".len()..], v) {
+                        errs.push(format!("line {n}: `{k}` {e}"));
+                    }
+                }
                 "palette" => d.palette = Some(v.to_string()),
                 "type.title" => match type_role(v, 18.0, 40.0) {
                     Some(r) => d.title = r,

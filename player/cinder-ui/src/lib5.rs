@@ -384,30 +384,32 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
     rows
 }
 
-/// One size's numbers, straight off its board.
-pub(crate) struct Geo {
-    pub(crate) top: i32,
-    pub(crate) head_h: i32,
-    pub(crate) head_px: f32,
-    pub(crate) caret: f32,
-    pub(crate) search: f32,
-    pub(crate) chips_h: i32,
-    pub(crate) chip_h: i32,
-    pub(crate) chip_px: f32,
-    pub(crate) chip_icon: f32,
-    pub(crate) row_h: i32,
-    pub(crate) cover: i32,
-    pub(crate) gap: i32,
-    pub(crate) title_px: f32,
-    pub(crate) sub_px: f32,
-    /// Title and second-line baselines below the row's top.
-    pub(crate) title_base: i32,
-    pub(crate) sub_base: i32,
-    pub(crate) ret_h: i32,
-    pub(crate) ret_cover: i32,
-    pub(crate) ret_title_px: f32,
-    pub(crate) ret_sub_px: f32,
-    pub(crate) play: i32,
+crate::sizes::size_table! {
+    /// One size's numbers, straight off its board, and how far a theme may move each (T3).
+    pub(crate) struct Geo {
+        top: i32 = 0..=120,
+        head_h: i32 = 44..=120,
+        head_px: f32 = 16..=56,
+        caret: f32 = 12..=40,
+        search: f32 = 16..=48,
+        chips_h: i32 = 56..=140,
+        chip_h: i32 = 44..=120,
+        chip_px: f32 = 12..=36,
+        chip_icon: f32 = 12..=40,
+        row_h: i32 = 56..=200,
+        cover: i32 = 0..=160,
+        gap: i32 = 0..=48,
+        title_px: f32 = 14..=48,
+        sub_px: f32 = 12..=40,
+        /// Title and second-line baselines below the row's top.
+        title_base: i32 = 0..=200,
+        sub_base: i32 = 0..=200,
+        ret_h: i32 = 56..=160,
+        ret_cover: i32 = 0..=140,
+        ret_title_px: f32 = 12..=40,
+        ret_sub_px: f32 = 12..=36,
+        play: i32 = 44..=140,
+    }
 }
 
 // The title shares the status bar's row (owner 12-01: use the whole screen; boards "Space"), so a
@@ -462,11 +464,9 @@ pub(crate) const HUGE: Geo = Geo {
     play: 64,
 };
 
+/// The active theme's numbers at size `s` (Cinder's unless it sets any).
 pub(crate) fn geo(s: Size) -> &'static Geo {
-    match s {
-        Size::Big => &BIG,
-        Size::Huge => &HUGE,
-    }
+    &crate::look::active().sizes.library[usize::from(s == Size::Huge)]
 }
 
 pub(crate) const SIDE: i32 = 24;

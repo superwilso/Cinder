@@ -12,6 +12,7 @@
 mod backend;
 mod bt;
 mod covers;
+mod dev;
 mod lists;
 mod looks;
 mod pages;

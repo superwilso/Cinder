@@ -58,105 +58,152 @@ pub fn shown(size: Size, cover: Cover) -> Shown {
     }
 }
 
-/// One size's numbers, straight off its board.
-struct Geo {
-    top: i32,
-    /// The cover's band: its top and height. [`cover_rect`] says how much of the width it takes.
-    cover: (i32, i32),
-    title_top: i32,
-    title_px: f32,
-    title_lh: i32,
-    artist_px: f32,
-    heart: i32,
-    heart_icon: f32,
-    rail_band: (i32, i32),
-    rail_h: i32,
-    thumb: i32,
-    times_px: f32,
-    times_base: i32,
-    row_top: i32,
-    row_h: i32,
+crate::sizes::size_table! {
+    /// One size's numbers, straight off its board, and how far a theme may move each (T3).
+    pub(crate) struct Geo {
+        top: i32 = 0..=120,
+        /// The cover's band: its top and height. [`cover_rect`] says how much of the width it takes.
+        cover_top: i32 = 0..=400,
+        cover_h: i32 = 120..=480,
+        title_top: i32 = 0..=780,
+        title_px: f32 = 16..=56,
+        title_lh: i32 = 16..=72,
+        artist_px: f32 = 12..=40,
+        heart: i32 = 44..=120,
+        heart_icon: f32 = 16..=72,
+        /// The seek bar's band, top and bottom: all of it takes a drag.
+        rail_top: i32 = 0..=780,
+        rail_bot: i32 = 0..=800,
+        rail_h: i32 = 2..=16,
+        thumb: i32 = 8..=48,
+        times_px: f32 = 12..=32,
+        times_base: i32 = 0..=800,
+        row_top: i32 = 0..=800,
+        row_h: i32 = 56..=200,
+        /// Shuffle and repeat, previous and next, and Play: (target, icon) in px.
+        side_w: i32 = 44..=160,
+        side_icon: f32 = 16..=96,
+        skip_w: i32 = 44..=160,
+        skip_icon: f32 = 16..=96,
+        play_w: i32 = 44..=200,
+        play_icon: f32 = 16..=120,
+        bar_top: i32 = 0..=800,
+        bar_icon: f32 = 16..=64,
+        /// Night's small cover.
+        small: i32 = 64..=320,
+    }
+}
+
+impl Geo {
+    fn cover(&self) -> (i32, i32) {
+        (self.cover_top, self.cover_h)
+    }
+    fn rail_band(&self) -> (i32, i32) {
+        (self.rail_top, self.rail_bot)
+    }
     /// shuffle, prev, play, next, repeat: (target, icon) in px.
-    buttons: [(i32, f32); 5],
-    bar_top: i32,
-    bar_icon: f32,
-    /// Night's small cover.
-    small: i32,
+    fn buttons(&self) -> [(i32, f32); 5] {
+        let (side, skip) = ((self.side_w, self.side_icon), (self.skip_w, self.skip_icon));
+        [side, skip, (self.play_w, self.play_icon), skip, side]
+    }
 }
 
 // The prototype's numbers (12-01): the whole cover, 480 × 480, and the controls in what is left.
-const BIG: Geo = Geo {
+pub(crate) const BIG: Geo = Geo {
     top: 44,
-    cover: (44, 480),
+    cover_top: 44,
+    cover_h: 480,
     title_top: 524,
     title_px: 30.0,
     title_lh: 36,
     artist_px: 18.0,
     heart: 60,
     heart_icon: 34.0,
-    rail_band: (584, 612),
+    rail_top: 584,
+    rail_bot: 612,
     rail_h: 8,
     thumb: 26,
     times_px: 17.0,
     times_base: 630,
     row_top: 633,
     row_h: 88,
-    buttons: [(64, 34.0), (88, 50.0), (88, 48.0), (88, 50.0), (64, 34.0)],
+    side_w: 64,
+    side_icon: 34.0,
+    skip_w: 88,
+    skip_icon: 50.0,
+    play_w: 88,
+    play_icon: 48.0,
     bar_top: 724,
     bar_icon: 26.0,
     small: 136,
 };
 
 // Look ▸ Cover ▸ Crop at Big: a 404 px band of the cover, so the controls get more room.
-const BIG_CROP: Geo = Geo {
+pub(crate) const BIG_CROP: Geo = Geo {
     top: 44,
-    cover: (44, 404),
+    cover_top: 44,
+    cover_h: 404,
     title_top: 458,
     title_px: 36.0,
     title_lh: 42,
     artist_px: 21.0,
     heart: 72,
     heart_icon: 40.0,
-    rail_band: (530, 574),
+    rail_top: 530,
+    rail_bot: 574,
     rail_h: 8,
     thumb: 28,
     times_px: 19.0,
     times_base: 592,
     row_top: 607,
     row_h: 100,
-    buttons: [(72, 38.0), (96, 56.0), (100, 54.0), (96, 56.0), (72, 38.0)],
+    side_w: 72,
+    side_icon: 38.0,
+    skip_w: 96,
+    skip_icon: 56.0,
+    play_w: 100,
+    play_icon: 54.0,
     bar_top: 716,
     bar_icon: 28.0,
     small: 136,
 };
 
-const HUGE: Geo = Geo {
+pub(crate) const HUGE: Geo = Geo {
     top: 44,
-    cover: (44, 328),
+    cover_top: 44,
+    cover_h: 328,
     title_top: 382,
     title_px: 42.0,
     title_lh: 48,
     artist_px: 25.0,
     heart: 70,
     heart_icon: 48.0,
-    rail_band: (464, 518),
+    rail_top: 464,
+    rail_bot: 518,
     rail_h: 10,
     thumb: 28,
     times_px: 23.0,
     times_base: 540,
     row_top: 559,
     row_h: 124,
-    buttons: [(70, 46.0), (98, 66.0), (124, 68.0), (98, 66.0), (70, 46.0)],
+    side_w: 70,
+    side_icon: 46.0,
+    skip_w: 98,
+    skip_icon: 66.0,
+    play_w: 124,
+    play_icon: 68.0,
     bar_top: 696,
     bar_icon: 34.0,
     small: 160,
 };
 
+/// The active theme's numbers for `v` (Cinder's unless it sets any).
 fn geo(v: Shown) -> &'static Geo {
+    let t = &crate::look::active().sizes.now_playing;
     match (v.size, v.crop) {
-        (Size::Big, false) => &BIG,
-        (Size::Big, true) => &BIG_CROP,
-        (Size::Huge, _) => &HUGE,
+        (Size::Big, false) => &t[0],
+        (Size::Big, true) => &t[1],
+        (Size::Huge, _) => &t[2],
     }
 }
 
@@ -253,11 +300,11 @@ impl Tool {
 
 /// The transport row's centres: the board's buttons, spread edge to edge 10 px in.
 fn button_cx(g: &Geo) -> [i32; 5] {
-    let total: i32 = g.buttons.iter().map(|b| b.0).sum();
+    let total: i32 = g.buttons().iter().map(|b| b.0).sum();
     let gap = (W as i32 - 20 - total) / 4;
     let mut x = 10;
     let mut out = [0; 5];
-    for (i, (w, _)) in g.buttons.iter().enumerate() {
+    for (i, (w, _)) in g.buttons().iter().enumerate() {
         out[i] = x + w / 2;
         x += w + gap;
     }
@@ -278,7 +325,7 @@ pub fn cover_edge(v: Shown) -> i32 {
 /// Where the cover is drawn: x, y, w, h.
 fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
     let g = geo(v);
-    let (y, h) = g.cover;
+    let (y, h) = g.cover();
     if v.small {
         return (SIDE, y + 20, g.small, g.small);
     }
@@ -308,14 +355,14 @@ fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
     let g = geo(v);
-    let (cy, ch) = g.cover;
+    let (cy, ch) = g.cover();
     let rail = Rail {
         x0: SIDE,
-        y: (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
+        y: (g.rail_band().0 + g.rail_band().1 - g.rail_h) / 2,
         w: W as i32 - 2 * SIDE,
         h: g.rail_h,
-        grab_top: g.rail_band.0,
-        grab_bot: g.rail_band.1,
+        grab_top: g.rail_band().0,
+        grab_bot: g.rail_band().1,
     };
     let mut l = Layout::new(rail, cy, cy + ch);
     if lyrics {
@@ -338,7 +385,7 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
         (0, cy + 8, W as i32, g.small + 24)
     } else {
         let y = cy + ch + 4;
-        (0, y, hx, g.rail_band.0 - y)
+        (0, y, hx, g.rail_band().0 - y)
     };
     l.push(Shape::Rect { x, y, w, h }, Hit::Info);
     // The transport row as one band: each control owns the width to the midpoints with its
@@ -391,7 +438,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
             c,
             f,
             240.0,
-            (g.cover.0 + g.cover.1 / 2) as f32,
+            (g.cover().0 + g.cover().1 / 2) as f32,
             crate::i18n::text("Nothing playing"),
             &sty(Family::Sans, Weight::Regular, g.artist_px + 4.0, t.dim, 0.0),
         );
@@ -450,7 +497,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
 
     // The rail, its thumb always shown: it is the thing to grab.
     let (ry, rw) = (
-        (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
+        (g.rail_band().0 + g.rail_band().1 - g.rail_h) / 2,
         W as i32 - 2 * SIDE,
     );
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
@@ -469,7 +516,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     // Transport.
     let xs = button_cx(g);
     let ty = (g.row_top + g.row_h / 2) as f32;
-    let [(_, si), (_, pi), (pw, playi), (_, ni), (_, ri)] = g.buttons;
+    let [(_, si), (_, pi), (pw, playi), (_, ni), (_, ri)] = g.buttons();
     icons::shuffle(
         c,
         xs[0] as f32,
@@ -502,7 +549,7 @@ pub fn next_rect(v: Shown) -> Option<(i32, i32, i32, i32)> {
         return None;
     }
     let g = geo(v);
-    let top = g.cover.0 + 20 + g.small + 16;
+    let top = g.cover().0 + 20 + g.small + 16;
     Some((SIDE, top, W as i32 - 2 * SIDE, g.title_top - 8 - top))
 }
 
