@@ -1525,6 +1525,11 @@ while : ; do
 
     case "$rc" in
         132|133|134|135|136|139|141|158|159) ;;    # a crash — fall through and respawn
+        # 126/127 = the shell could not START the file (truncated or half-copied binary, missing
+        # library, bad permissions; issue #62's black screen). Exiting here would hand appmgr a
+        # dead app and leave no Home app at all; a retry would fail the same way. Straight to stock.
+        126|127) log_sv "$HOME_BIN could not be started (rc=$rc) — handing this boot to the Sony player"
+                 run_stock "$@" ;;
         *) log_sv "cinder-home exited rc=$rc after ${ran}s (not a crash) — handing back to appmgr"
            exit "$rc" ;;
     esac

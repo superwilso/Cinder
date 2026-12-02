@@ -204,6 +204,16 @@ fn lines(g: Group) -> &'static [Line] {
                 Flag("ignore_the", false, 0),
             ),
             (
+                "Edge bar",
+                "Letters to jump by, a scroll bar, or nothing at the list’s right edge",
+                Choice(
+                    "v5_edge",
+                    &[("az", "A–Z"), ("bar", "Scroll bar"), ("off", "Off")],
+                    0,
+                    0,
+                ),
+            ),
+            (
                 "Rebuild the library",
                 "Reads every file again. About two minutes for 5,000 songs",
                 Do(ACT_RESCAN, true),
@@ -499,6 +509,16 @@ pub fn size() -> cinder_ui::np5::Size {
     match settings::get("v5_size").as_deref() {
         Some("huge") => cinder_ui::np5::Size::Huge,
         _ => cinder_ui::np5::Size::Big,
+    }
+}
+
+/// The Library's right edge: letters where the sort is by name (else a bar), a bar, or nothing.
+pub fn edge() -> cinder_ui::rail5::Edge {
+    use cinder_ui::rail5::Edge;
+    match settings::get("v5_edge").as_deref() {
+        Some("bar") => Edge::Bar,
+        Some("off") => Edge::Off,
+        _ => Edge::Letters,
     }
 }
 

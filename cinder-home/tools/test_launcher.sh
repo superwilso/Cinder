@@ -258,6 +258,13 @@ check "  ran once" "$(runs_of "$LAST_R")" 1
 scenario "binary vanishes mid-session -> stock"   stock  'stub_vanish $R'
 check "  ran once" "$(runs_of "$LAST_R")" 1
 
+# rc 126/127 = the binary could not even start (half-copied update, missing library). appmgr must
+# not be handed a dead app (black screen, issue #62): the launcher goes to stock, once, no respawn.
+scenario "rc 126 (cannot execute) -> stock"       stock  'stub_always $R 126 0'
+check "  ran once" "$(runs_of "$LAST_R")" 1
+scenario "rc 127 (not found) -> stock"            stock  'stub_always $R 127 0'
+check "  ran once" "$(runs_of "$LAST_R")" 1
+
 # ── STATIC: flags this device's toolbox does not accept ───────────────────────────────────────
 # The launcher runs at normal boot with the DEVICE's tools, and /bin/mv is toolbox. Toolbox mv
 # rejects `-f` outright — "failed on '-f'", rc 255, and it moves NOTHING (measured on device

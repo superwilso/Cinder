@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod bt_ui;
+mod layout_ui;
 mod prefs_ui;
 mod shelf_ui;
 mod sound_ui;
@@ -85,6 +86,8 @@ pub enum Sheet {
     Shelf,
     /// Why refused theme `i` did not load.
     Refused(u8),
+    /// The Library's List / Compact / Grid choice.
+    Layout,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -276,10 +279,15 @@ impl Ui {
             reorder_y: 0,
             sure: None,
             toast: None,
-            lib: lib5::State::default(),
-            views: View::ALL.map(|view| lib5::State {
-                view,
-                ..Default::default()
+            lib: {
+                let mut st = lib5::State::default();
+                st.set_view(View::ALL[0]);
+                st
+            },
+            views: View::ALL.map(|view| {
+                let mut st = lib5::State::default();
+                st.set_view(view);
+                st
             }),
             order: lib5::Order::default(),
             genre_scroll: 0,
@@ -407,12 +415,16 @@ impl Ui {
                 liked: &s.liked,
                 playlists: &s.playlists,
                 search: self.search_on,
+                grid: &s.grid,
             };
             let rows = self.order.update(&src, &self.lib);
             self.lib.scroll_px = self
                 .lib
                 .scroll_px
-                .clamp(0, lib5::max_scroll(self.size, rows.len()));
+                .clamp(0, lib5::max_scroll(self.size, &self.lib, rows.len()));
+            if let Some((albums, edge)) = lib5::grid_wants(&src, rows, &self.lib, self.size) {
+                self.cmds.push(Cmd::GridWant(albums, edge));
+            }
             lib5::render(c, t, f, &src, rows, &self.lib, self.size, &now);
         } else if self.screen == Screen::UpNext {
             let mut u = up_view(self.size, &q, self.up_scroll, self.up_drag, &self.left.1);
@@ -628,6 +640,7 @@ impl Ui {
                 let l = cinder_ui::set5::lay(f, t, self.size, &rows);
                 sheet5::rows(c, t, f, self.size, crate::prefs::title(g), &rows, &l);
             }
+            Some(Sheet::Layout) => layout_ui::draw_layout(c, t, f, self.size, &self.lib),
             Some(Sheet::Size) => {
                 let sel = (self.size == Size::Huge) as usize;
                 let text = cinder_ui::i18n::text;
@@ -775,13 +788,14 @@ impl Ui {
             liked: &s.liked,
             playlists: &s.playlists,
             search: self.search_on,
+            grid: &s.grid,
         };
         let rows = self.order.update(&src, &self.lib);
         let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
         if x.is_some_and(|x| !cinder_ui::rail5::in_rail(&rail, x, y, self.size)) {
             return false;
         }
-        let to = cinder_ui::rail5::scroll_for(&rail, rows.len(), self.size, y);
+        let to = cinder_ui::rail5::scroll_for(&rail, &self.lib, rows.len(), self.size, y);
         if let Some(px) = to {
             (self.lib.scroll_px, self.fling_v, self.dirty) = (px, 0.0, true);
         }
@@ -1032,7 +1046,7 @@ impl Ui {
             return;
         }
         if self.screen == Screen::Library && self.sheet.is_none() {
-            let max = lib5::max_scroll(self.size, self.order.rows.len());
+            let max = lib5::max_scroll(self.size, &self.lib, self.order.rows.len());
             self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
             self.dirty = true;
         }
@@ -1184,6 +1198,10 @@ impl Ui {
                     self.tap_size(y);
                     return ACT_NONE;
                 }
+                Sheet::Layout => {
+                    self.tap_layout(x, y);
+                    return ACT_NONE;
+                }
                 Sheet::Pick => {
                     self.tap_pick(y);
                     return ACT_NONE;
@@ -1292,6 +1310,10 @@ impl Ui {
                 Some(LibHit::Shuffle) => {
                     let ids = self.shuffled();
                     self.play(&ids, 0)
+                }
+                Some(LibHit::Layout) => {
+                    self.sheet = Some(Sheet::Layout);
+                    ACT_NONE
                 }
                 Some(LibHit::Search) if self.search_on => {
                     self.open_search();

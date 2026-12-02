@@ -321,6 +321,12 @@ fn print_upgrade_sent(action: Action) {
     println!("    * The screen shows the updater, then it reboots into {landing} by itself.");
     println!("    * It DROPS OFF USB while it works. That is expected — leave the cable in and");
     println!("      do not touch it until the player comes back on its own.");
+    if action == Action::Update {
+        println!("    * Keep the cable plugged in until Cinder is back on the screen, even though");
+        println!(
+            "      the player already runs Cinder: unplugging early can leave it without Cinder."
+        );
+    }
     recovery_note();
 }
 

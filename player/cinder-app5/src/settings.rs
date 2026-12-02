@@ -359,6 +359,68 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A file of junk changes nothing: every getter answers its default or a clamped value (#66).
+    #[test]
+    fn a_junk_file_leaves_the_defaults() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-junk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cinder_settings.conf");
+        std::fs::write(
+            &path,
+            "no equals\n=\nbrightness=zz\nbt_on=yes\nvolume=\nbalance100=zz\nscreen_off=99999999999\nalarm=1\nalarm_at=25:99\nv5_size=gigantic\n",
+        )
+        .unwrap();
+        load(path.to_str().unwrap());
+        assert_eq!(cinder_get_brightness(), 3);
+        assert_eq!(cinder_get_bt_on(), 1, "a bad switch keeps the default");
+        assert_eq!(cinder_get_volume(), 0);
+        assert_eq!(cinder_get_balance(), 50);
+        assert_eq!(cinder_get_screen_off_s(), 30);
+        assert_eq!(cinder_alarm_minutes(), -1);
+        assert_eq!(crate::prefs::size(), cinder_ui::np5::Size::Big);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `cinder_settings.example.conf` lists every key v0.5 reads (it is the v0.4 file's sibling:
+    /// the v0.4 keys are checked in cinder-ffi, the ones only v0.5 knows here).
+    #[test]
+    fn the_example_lists_the_keys_v5_reads() {
+        const EXAMPLE: &str =
+            include_str!("../../../cinder-home/deploy/cinder_settings.example.conf");
+        let listed: Vec<&str> = EXAMPLE
+            .lines()
+            .filter_map(|l| l.strip_prefix('#'))
+            .filter_map(|l| l.split_once('=').map(|(k, _)| k))
+            .collect();
+        let mut want: Vec<String> = Vec::new();
+        for src in [
+            include_str!("settings.rs"),
+            include_str!("prefs.rs"),
+            include_str!("shelf.rs"),
+            include_str!("ui/layout_ui.rs"),
+        ] {
+            for lit in src.split('"').skip(1).step_by(2) {
+                let key = !lit.is_empty()
+                    && lit.starts_with(|c: char| c.is_ascii_lowercase())
+                    && lit
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+                if key && lit.starts_with("v5_") && lit != "v5_" {
+                    want.push(lit.to_string());
+                }
+            }
+        }
+        let missing: Vec<&String> = want
+            .iter()
+            .filter(|k| !listed.contains(&k.as_str()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "cinder_settings.example.conf lacks: {missing:?}"
+        );
+    }
+
     #[test]
     fn a_line_is_replaced_once_and_the_rest_stays() {
         let body = "a=1\n# note\nb=2\na=3\n";

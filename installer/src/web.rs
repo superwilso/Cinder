@@ -466,6 +466,8 @@ fn stage_job(action: Action, comps: &[Comp], target: &Path, dry: bool) {
             "sent",
             if action.is_removal() {
                 "The player is restarting into its updater. It removes Cinder and starts Sony's player by itself, in about two minutes."
+            } else if action == Action::Update {
+                "The player is restarting into its updater. It updates Cinder and starts it by itself, in about two minutes. Keep the cable plugged in until Cinder is back on the screen: unplugging it early can leave the player without Cinder."
             } else {
                 "The player is restarting into its updater. It installs Cinder and starts it by itself, in about two minutes."
             },

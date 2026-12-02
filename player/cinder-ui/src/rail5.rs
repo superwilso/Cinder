@@ -8,7 +8,7 @@
 //! While a rail shows, rows end [`INSET`] px early, so the Songs "more" dots sit left of it.
 
 use crate::canvas::{Canvas, W};
-use crate::lib5::{geo, Src, State, View, SIDE};
+use crate::lib5::{geo, Line, Src, State, View, SIDE};
 use crate::library::{az_letter, AzKey, AZ_LETTERS};
 use crate::np5::Size;
 use crate::text::{Family, FontSet, Weight};
@@ -22,6 +22,29 @@ pub const HIT_W: i32 = 32;
 pub const INSET: i32 = 28;
 /// The status/gesture band the rail never covers.
 const TOP_MIN: i32 = 44;
+
+/// What the right edge shows (Settings ▸ Library ▸ Edge bar).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Edge {
+    /// A–Z where the sort is by name, else the bar.
+    #[default]
+    Letters,
+    Bar,
+    Off,
+}
+
+thread_local! {
+    static EDGE: std::cell::Cell<Edge> = const { std::cell::Cell::new(Edge::Letters) };
+}
+
+/// The app sets the setting here once it changes; the drawing thread reads it.
+pub fn set_edge(e: Edge) {
+    EDGE.with(|c| c.set(e));
+}
+
+fn edge() -> Edge {
+    EDGE.with(|c| c.get())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)] // one short-lived value per list
@@ -64,14 +87,9 @@ pub fn rail_from(buckets: Option<Vec<u8>>, rows: usize, page: usize, row_h: i32)
     Rail::Letters { first }
 }
 
-fn page(size: Size) -> usize {
-    let g = geo(size);
-    ((g.ret_top() - (g.top + g.head_h + g.chips_h)) / g.row_h).max(1) as usize
-}
-
-/// Is there a rail for a list of `rows`?
-pub fn shown(rows: usize, size: Size) -> bool {
-    rows > page(size)
+/// Is there a rail for a list of `rows` items? Only when its lines do not fit one screen.
+pub fn shown(rows: usize, size: Size, st: &State) -> bool {
+    edge() != Edge::Off && crate::lib5::lines(size, st, rows) > crate::lib5::page_lines(size, st)
 }
 
 type Key = (
@@ -83,6 +101,8 @@ type Key = (
     Option<usize>,
     Option<usize>,
     Size,
+    Line,
+    Edge,
 );
 
 thread_local! {
@@ -103,6 +123,8 @@ pub fn for_list(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
         rows.first().copied(),
         rows.last().copied(),
         size,
+        crate::lib5::line(size, st),
+        edge(),
     );
     if let Some(r) = LAST.with(|l| {
         l.borrow()
@@ -118,8 +140,14 @@ pub fn for_list(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
 }
 
 fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
-    let g = geo(size);
-    let page = page(size);
+    let l = crate::lib5::line(size, st);
+    let page = crate::lib5::page_lines(size, st);
+    let lines = crate::lib5::lines(size, st, rows.len());
+    match edge() {
+        Edge::Off => return Rail::None,
+        Edge::Bar => return rail_from(None, lines, page, l.h),
+        Edge::Letters => {}
+    }
     let lib = src.lib;
     let name = st.view.sorts()[st.sort.min(st.view.sorts().len() - 1)].0;
     let key = match (st.view, name) {
@@ -145,7 +173,7 @@ fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
             })
             .collect()
     });
-    rail_from(buckets, rows.len(), page, g.row_h)
+    rail_from(buckets, lines, page, l.h)
 }
 
 /// Is (x, y) in the rail's hit column (and is there a rail)?
@@ -179,10 +207,16 @@ pub fn hit(rail: &Rail, area: (i32, i32, i32, i32), _x: i32, y: i32) -> Option<u
     }
 }
 
-/// Where the list scrolls to for a touch at `y` on the rail: px, within the list's reach.
-pub fn scroll_for(rail: &Rail, rows: usize, size: Size, y: i32) -> Option<i32> {
-    let row = hit(rail, area(size), 0, y)?;
-    Some((row as i32 * geo(size).row_h).min(crate::lib5::max_scroll(size, rows)))
+/// Where the list scrolls to for a touch at `y` on the rail: px, within the list's reach. A letter
+/// gives an item, whose line goes to the top; the bar gives a line.
+pub fn scroll_for(rail: &Rail, st: &State, rows: usize, size: Size, y: i32) -> Option<i32> {
+    let l = crate::lib5::line(size, st);
+    let at = hit(rail, area(size), 0, y)?;
+    let line = match rail {
+        Rail::Letters { .. } => at / l.per,
+        _ => at,
+    };
+    Some((line as i32 * l.h).min(crate::lib5::max_scroll(size, st, rows)))
 }
 
 pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scroll_px: i32) {
@@ -254,6 +288,40 @@ mod tests {
         assert_eq!(hit(&r, a, 0, 27 * 10 - 1), Some(5));
     }
 
+    /// Settings ▸ Library ▸ Edge bar: Scroll bar never shows letters, Off shows nothing and gives
+    /// the rows their room back.
+    #[test]
+    fn the_edge_setting_is_obeyed() {
+        let mut l = Library::sample();
+        l.prepare_order();
+        let none = std::collections::BTreeSet::new();
+        let thumbs = Default::default();
+        let src = Src {
+            lib: &l,
+            thumbs: &thumbs,
+            liked: &none,
+            playlists: &l.playlists,
+            search: true,
+            grid: &thumbs,
+        };
+        let mut st = State::default();
+        st.set_view(View::Songs);
+        let rows: Vec<usize> = (0..200).map(|i| i % l.songs.len()).collect();
+        set_edge(Edge::Bar);
+        assert!(matches!(
+            for_list(&src, &rows, &st, Size::Big),
+            Rail::Bar { .. }
+        ));
+        set_edge(Edge::Off);
+        assert_eq!(for_list(&src, &rows, &st, Size::Big), Rail::None);
+        assert!(!shown(200, Size::Big, &st));
+        set_edge(Edge::Letters);
+        assert!(matches!(
+            for_list(&src, &rows, &st, Size::Big),
+            Rail::Letters { .. }
+        ));
+    }
+
     /// The rail and the list agree: letters lit are exactly the ones with rows, on every view and
     /// sort; non-alphabetical sorts give a bar.
     #[test]
@@ -268,6 +336,7 @@ mod tests {
             liked: &none,
             playlists: &l.playlists,
             search: true,
+            grid: &thumbs,
         };
         for v in View::ALL {
             for s in 0..v.sorts().len() {

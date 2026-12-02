@@ -247,6 +247,13 @@ const FILES: &[(&str, &str, &str, bool)] = &[
         "",
         true,
     ),
+    // Every setting Cinder saves, commented out: copy a line into cinder_settings.conf to change it.
+    (
+        "deploy/cinder_settings.example.conf",
+        "cinder_settings.example.conf",
+        "",
+        true,
+    ),
     // The .UPG the Sony updater actually runs. It MUST land on the player as NW_WM_FW.UPG —
     // that filename is what the device's own "update firmware" flow looks for. One per key: the
     // updater drops a package sealed for another model's key without a word, and Walkman One

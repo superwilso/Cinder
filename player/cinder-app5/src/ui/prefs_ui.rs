@@ -17,6 +17,8 @@ impl Ui {
         self.looks_seen = self.snap.looks.clone();
         self.size = prefs::size();
         self.np_cover = prefs::cover();
+        self.load_layouts();
+        cinder_ui::rail5::set_edge(prefs::edge());
         self.tools = prefs::tools();
         self.q().no_park = !settings::flag("v5_park", true);
         self.night = settings::night();

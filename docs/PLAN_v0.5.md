@@ -8,7 +8,7 @@
 |---|---|
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
-| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). Folders, smart playlists and grid are left |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Folders and smart playlists are left |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
 | P6 Themes v2 | planned and drawn; T0 done |
@@ -251,7 +251,7 @@ Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5
 | FM, USB-DAC, BT receiver, line out | all |
 | Sound | noise cancelling, DAC EQ, volume curve, presets and compare, ReplayGain, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
 | Device | storage, battery detail, vital signs, clock, alarm, language, reset, boot to stock |
-| Library | Folders, grid (List / Compact / Grid 1–5), the Edge bar setting, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
+| Library | Folders, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -313,7 +313,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Menu screen (12 rows) | Places sheet: 6 tiles + a list | P2 | merge: every Menu row is a tile or a list row |
 | Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | P4 | keep; "Menu" becomes "Places" |
 | Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
-| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf (not built: every screen moves down, so it comes with the layouts) | P2 | keep (owner 12-01) |
+| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf (not built: every screen's top moves, more than half a day; waits for its own turn) | P2 | keep (owner 12-01) |
 | Tap the clock: Now Playing | same | P2 | keep |
 | Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | P2 | keep, grown (owner 12-01) |
 | Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
@@ -349,12 +349,12 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 |---|---|---|---|
 | Tabs: Songs, Albums, Artists, Playlists | View picker in the header | P3 | keep |
 | Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | P3 | merge; the Folders tab switch is cut: the picker has room |
-| Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists | P3 | keep, grown (owner 12-01) |
+| Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | P3 | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | P3 | keep |
 | Genre filter screen | Filter sheet ▸ Genre | P3 | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | P3 | merge |
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | P3 | keep |
-| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`); the Edge bar setting (A–Z, Scroll bar, Off) is not | P3 | keep, grown (owner 12-01) |
+| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | P3 | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | P3 | keep |
 | Album page, artist page (albums, every song, photo) | same | P3 | keep |
 | Search (opt-in) | Search in the Library header | P3 | keep, still opt-in |

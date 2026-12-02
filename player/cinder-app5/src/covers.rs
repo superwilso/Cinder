@@ -116,6 +116,10 @@ pub fn thumbs(path: String, out: Sender<Cmd>, alive: Arc<std::sync::atomic::Atom
             return;
         };
         art_cache::set_live_keys(plan.sources.iter().map(|(_, _, k)| *k));
+        let keys = plan.sources.iter().map(|&(a, s, k)| (a, (s, k))).collect();
+        if out.send(Cmd::GridKeys(Arc::new(keys))).is_err() {
+            return;
+        }
         let share = |(id, img): (i64, Image)| (id, Arc::new(img));
         let have = plan.cached.into_iter().map(share).collect();
         if out.send(Cmd::Thumbs(have)).is_err() {
@@ -161,4 +165,78 @@ pub fn thumbs(path: String, out: Sender<Cmd>, alive: Arc<std::sync::atomic::Atom
     let _ = std::thread::Builder::new()
         .name("cinder-thumbs".into())
         .spawn(run);
+}
+
+/// Album id → (a song on it, its cover cache key): what the grid loader reads by.
+pub type GridKeys = std::collections::HashMap<i64, (i64, u64)>;
+
+/// What the grid shows now (and a page ahead), and the cell's edge.
+pub struct GridWant {
+    pub albums: Vec<(i64, i64, u64)>,
+    pub edge: i32,
+}
+
+/// The grid's covers at the cell's size: the cached 96 for every cell first (a file read), then,
+/// for cells bigger than that, the song's own picture decoded (~365 ms each). Only the newest want
+/// counts, and a newer one (a scroll) stops the decodes; nothing is sent twice at one edge.
+pub fn grid(path: String, out: Sender<Cmd>) -> Sender<GridWant> {
+    let (tx, rx) = channel::<GridWant>();
+    let run = move || {
+        lower_thread_priority();
+        let db = cinder_db::Db::open(&path).ok();
+        // Album → sent sharp (true) or from the 96 (false).
+        let mut sent: std::collections::HashMap<i64, bool> = Default::default();
+        let mut edge = 0;
+        let mut next = None;
+        loop {
+            let Some(mut w) = next.take().or_else(|| rx.recv().ok()) else {
+                return;
+            };
+            while let Ok(newer) = rx.try_recv() {
+                w = newer;
+            }
+            if w.edge != edge {
+                (edge, sent) = (w.edge, Default::default());
+            }
+            sent.retain(|a, _| w.albums.iter().any(|(b, _, _)| b == a));
+            let e = edge.max(1) as usize;
+            let mut fast = Vec::new();
+            for &(a, _, key) in &w.albums {
+                if sent.contains_key(&a) {
+                    continue;
+                }
+                if let Some(img) = art_cache::load_cover(key) {
+                    sent.insert(a, false);
+                    fast.push((a, Arc::new(img.scaled_to(e, e))));
+                }
+            }
+            if !fast.is_empty() && out.send(Cmd::Grid(edge, fast)).is_err() {
+                return;
+            }
+            let Some(db) = db.as_ref().filter(|_| edge > 96) else {
+                continue;
+            };
+            for &(a, song, _) in &w.albums {
+                if sent.get(&a) == Some(&true) {
+                    continue;
+                }
+                if let Ok(newer) = rx.try_recv() {
+                    next = Some(newer);
+                    break;
+                }
+                sent.insert(a, true);
+                let Some(img) = art_load::load(db, song) else {
+                    continue;
+                };
+                let img = Arc::new(img.center_square().scaled_to(e, e));
+                if out.send(Cmd::Grid(edge, vec![(a, img)])).is_err() {
+                    return;
+                }
+            }
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("cinder-grid".into())
+        .spawn(run);
+    tx
 }

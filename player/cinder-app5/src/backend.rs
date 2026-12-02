@@ -56,6 +56,12 @@ pub enum Cmd {
     Cover(Want, Arc<cinder_ui::art::Image>),
     /// Album thumbnails, some or all of them.
     Thumbs(Vec<(i64, Arc<cinder_ui::art::Image>)>),
+    /// Each album's song and cover key, for the grid.
+    GridKeys(Arc<crate::covers::GridKeys>),
+    /// The grid shows these albums (and a page ahead) at this cell edge.
+    GridWant(Vec<i64>, i32),
+    /// Grid covers made at this edge.
+    Grid(i32, Vec<(i64, Arc<cinder_ui::art::Image>)>),
     /// The shell is through its boot work: the covers may start (`cinder_art_cache_start`).
     StartCovers,
     /// Bring back what was playing: the two files' text.
@@ -187,6 +193,9 @@ pub struct Snapshot {
     pub info: Option<Arc<(i64, Facts)>>,
     pub playlists: Arc<Vec<cinder_ui::model::PlaylistRow>>,
     pub thumbs: Arc<cinder_ui::lib5::Thumbs>,
+    /// The grid's covers at its cell edge (`grid_edge`), only those it wants now.
+    pub grid: Arc<cinder_ui::lib5::Thumbs>,
+    pub grid_edge: i32,
     /// The big covers, by [`Slot::index`], and what each is of.
     pub covers: [Option<(Want, Arc<cinder_ui::art::Image>)>; crate::covers::SLOTS],
     /// What to tell the listener, numbered so each is said once.
@@ -312,6 +321,10 @@ struct Own {
     /// The playlist files are to be read again once the library being built is in.
     reread: bool,
     alive: Arc<AtomicBool>,
+    grid: Option<Sender<covers::GridWant>>,
+    grid_keys: Arc<covers::GridKeys>,
+    /// The albums the grid wants: covers for others are dropped.
+    grid_want: Vec<i64>,
 }
 
 impl Own {
@@ -328,6 +341,9 @@ impl Own {
             ready: false,
             reread: false,
             alive: Default::default(),
+            grid: None,
+            grid_keys: Default::default(),
+            grid_want: Vec::new(),
         }
     }
 
@@ -556,6 +572,40 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.covers[w.slot.index()] = Some((w, img));
         }
         Cmd::Thumbs(some) => Arc::make_mut(&mut s.thumbs).extend(some),
+        Cmd::GridKeys(k) => {
+            own.grid_keys = k;
+            return false;
+        }
+        Cmd::GridWant(albums, edge) => {
+            if (albums == own.grid_want && edge == s.grid_edge) || own.path.is_empty() {
+                return false;
+            }
+            let keys = &own.grid_keys;
+            let albums_k = albums
+                .iter()
+                .filter_map(|a| keys.get(a).map(|&(s, k)| (*a, s, k)))
+                .collect();
+            let tx = own
+                .grid
+                .get_or_insert_with(|| covers::grid(own.path.clone(), own.tx.clone()));
+            drop(tx.send(covers::GridWant {
+                albums: albums_k,
+                edge,
+            }));
+            own.grid_want = albums;
+            if edge != s.grid_edge {
+                (s.grid, s.grid_edge) = (Default::default(), edge);
+            } else {
+                Arc::make_mut(&mut s.grid).retain(|a, _| own.grid_want.contains(a));
+            }
+        }
+        Cmd::Grid(edge, some) => {
+            if edge != s.grid_edge {
+                return false;
+            }
+            let want = &own.grid_want;
+            Arc::make_mut(&mut s.grid).extend(some.into_iter().filter(|(a, _)| want.contains(a)));
+        }
         Cmd::StartCovers => {
             if !std::mem::replace(&mut own.ready, true) {
                 own.thumbs();
@@ -575,6 +625,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             // A reload decodes with the new store's ids: what was decoded stays until it is asked
             // for again.
             own.covers = Some(covers::start(own.path.clone(), own.tx.clone()));
+            (own.grid, own.grid_want) = (None, Vec::new());
+            s.grid = Default::default();
             for w in std::mem::take(&mut own.wants) {
                 own.want(w);
             }

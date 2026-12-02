@@ -5,6 +5,16 @@
 
 use super::*;
 
+/// A switch's value, for those that are ON by default: only `0` and `1` count, so a bad value
+/// leaves the default instead of turning the switch off.
+fn switch(v: &str) -> Option<bool> {
+    match v {
+        "0" => Some(false),
+        "1" => Some(true),
+        _ => None,
+    }
+}
+
 pub(crate) fn settings_body(r: &Render) -> String {
     let eq: Vec<String> = r.app.eq_bands().iter().map(|b| b.to_string()).collect();
     let mut body = format!(
@@ -484,8 +494,16 @@ pub extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
                     // Missing in older files means Auto. Malformed and out-of-range values also
                     // fall back to Auto rather than wrapping into a different receiver policy.
                     "rx_codec" => r.app.set_rx_codec_pref(v.parse::<u8>().unwrap_or(0)),
-                    "bt_enhanced" => r.app.set_bt_enhanced(v == "1"),
-                    "bt_idle_off" => r.app.set_bt_idle_off(v == "1"),
+                    "bt_enhanced" => {
+                        if let Some(on) = switch(v) {
+                            r.app.set_bt_enhanced(on);
+                        }
+                    }
+                    "bt_idle_off" => {
+                        if let Some(on) = switch(v) {
+                            r.app.set_bt_idle_off(on);
+                        }
+                    }
                     // The RADIO's own on/off. Everything else about Bluetooth persisted already —
                     // codec, LDAC quality, enhanced mode, volume — but not whether the radio was
                     // ON, so every boot came up with it off and nothing could connect until the
@@ -494,11 +512,18 @@ pub extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
                     // which matters because the in-app default is ON: without that distinction the
                     // shell would power the radio up for someone who deliberately keeps it off.
                     "bt_on" => {
-                        r.app.set_bt_on(v == "1");
-                        loaded |= 4;
+                        if let Some(on) = switch(v) {
+                            r.app.set_bt_on(on);
+                            loaded |= 4;
+                        }
                     }
                     "volume" => {
-                        if let Ok(n) = v.parse::<u8>() {
+                        // Above the top is a typo, not "as loud as possible": ignored.
+                        if let Some(n) = v
+                            .parse::<u8>()
+                            .ok()
+                            .filter(|n| *n <= cinder_ui::overlay::VOL_MAX)
+                        {
                             r.app.set_volume(n);
                             loaded |= 2; // bit1: a persisted volume level was restored
                         }
@@ -536,7 +561,11 @@ pub extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
                     // the UI's BELIEF about where the headphones are, and it can be stale until
                     // the rocker moves or the sink reports its real level.
                     "bt_volume127" => {
-                        if let Ok(n) = v.parse::<u8>() {
+                        if let Some(n) = v
+                            .parse::<u8>()
+                            .ok()
+                            .filter(|n| *n <= cinder_ui::overlay::BT_VOL_MAX)
+                        {
                             r.app.set_bt_volume(n);
                         }
                     }

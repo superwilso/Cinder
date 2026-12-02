@@ -1185,6 +1185,25 @@ sudo tools/flash.sh uninstall                # full uninstall (rung 4)
 
 ---
 
+## Editing settings off the player
+
+Everything on the Settings pages lives in one text file, `cinder_settings.conf`, at the top of the
+player's storage. The installer also puts two reference files beside it:
+
+- `cinder_settings.example.conf` lists every setting, one per line and commented out, with its
+  default and what it accepts, in the order of the Settings pages.
+- `cinder_advanced.conf.example` lists the rarely needed switches (power, own FLAC engine, and so on).
+
+To change settings from a computer: put the player in USB mode, open `cinder_settings.conf` in a
+plain text editor, add or edit a line copied from the example (without the `#`), save, and restart
+Cinder. For an advanced switch, copy `cinder_advanced.conf.example` to `cinder_advanced.conf` and
+remove the `#` in front of the lines you want.
+
+A line Cinder cannot use is ignored and that setting keeps its default, so a typo cannot stop it
+starting. Deleting `cinder_settings.conf` resets every setting. v0.4 rewrites the file when you
+change something on the player and drops comments, so keep notes in a copy of the example. A
+browser page for this, beside the theme editor, is planned.
+
 ## See also
 
 - [`README.md`](README.md) — project overview, why, repo layout

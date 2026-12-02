@@ -276,14 +276,14 @@ pub fn clean_leftovers(target: &Path, names: &[String]) -> Vec<(String, io::Resu
 /// binaries would silently reset the next update to catalogue defaults — turning "free up some
 /// space" into "quietly change the user's install".
 ///
-/// `cinder_advanced.conf.example` is left out too: it is the reference Help points to, not a
-/// staged binary.
+/// `cinder_advanced.conf.example` and `cinder_settings.example.conf` are left out too: they are
+/// references (Help points to the first), not staged binaries.
 pub fn payload_names() -> Vec<&'static str> {
     // Every channel's files: a cleanup after a developer install must find cinder-probe too.
     let mut names: Vec<&'static str> = Vec::new();
     for ch in crate::payload::CHANNELS {
         for (n, _, _) in ch.payload {
-            if *n != ADVANCED_EXAMPLE && !names.contains(n) {
+            if !EXAMPLES.contains(n) && !names.contains(n) {
                 names.push(n);
             }
         }
@@ -299,6 +299,7 @@ pub fn payload_names() -> Vec<&'static str> {
 /// Names earlier installers staged and this one does not: still dead weight on the user's drive.
 /// cinder-probe left the stable payload, and cinder-gpunode the project, on 2026-10-05.
 const ADVANCED_EXAMPLE: &str = "cinder_advanced.conf.example";
+const EXAMPLES: [&str; 2] = [ADVANCED_EXAMPLE, "cinder_settings.example.conf"];
 
 const RETIRED: &[&str] = &["cinder-probe", "cinder-gpunode"];
 
@@ -1200,7 +1201,13 @@ signature | CINDER_SIGNATURE | enum:stock,pv1 | stock | Sound signature
             .payload
             .iter()
             .any(|(n, owner, _)| *n == ADVANCED_EXAMPLE && owner.is_empty()));
-        assert!(!payload_names().contains(&ADVANCED_EXAMPLE));
+        for n in EXAMPLES {
+            assert!(!payload_names().contains(&n));
+            assert!(crate::payload::CHANNELS[0]
+                .payload
+                .iter()
+                .any(|(p, owner, _)| *p == n && owner.is_empty()));
+        }
     }
 
     /// A short write must be caught on the PC, not discovered by the player mid-flash.

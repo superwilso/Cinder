@@ -76,7 +76,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     u.drag(-50);
     assert_eq!(u.lib.scroll_px, 0, "stops at the top");
     u.drag(100_000);
-    let max = lib5::max_scroll(u.size, u.order.rows.len());
+    let max = lib5::max_scroll(u.size, &u.lib, u.order.rows.len());
     assert!(max > 0);
     assert_eq!(u.lib.scroll_px, max, "and at the bottom");
     u.fling(-3000);
@@ -1183,7 +1183,7 @@ fn the_rail_scrolls_the_library() {
     u.set_view(View::Songs);
     draw(&mut u, &s);
     let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
-    let max = lib5::max_scroll(u.size, u.order.rows.len());
+    let max = lib5::max_scroll(u.size, &u.lib, u.order.rows.len());
     u.tap(ax + 10, ay + ah - 2);
     assert!(u.lib.scroll_px > 0, "Z is further down");
     u.tap(ax + 10, ay + 1);

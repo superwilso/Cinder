@@ -112,15 +112,25 @@ fn draw(want: impl Fn(&str) -> bool) {
                 use cinder_ui::lib5::{self, Order, State, View};
                 let mut lib = cinder_ui::model::Library::sample();
                 lib.prepare_order();
-                for v in View::ALL {
+                // Each view as it opens, then the other layouts (`-{word}`).
+                let extra = [
+                    (View::Albums, "grid2"),
+                    (View::Albums, "grid5"),
+                    (View::Songs, "compact"),
+                    (View::Artists, "grid1"),
+                ];
+                let views = View::ALL.map(|v| (v, "")).into_iter().chain(extra);
+                for (v, word) in views {
                     let mut st = State::default();
                     st.set_view(v);
+                    st.set_layout_word(word);
                     let src = lib5::Src {
                         lib: &lib,
                         thumbs: &Default::default(),
                         liked: &Default::default(),
                         playlists: &lib.playlists,
                         search: true,
+                        grid: &Default::default(),
                     };
                     let rows = Order::default().update(&src, &st).to_vec();
                     let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
@@ -144,7 +154,11 @@ fn draw(want: impl Fn(&str) -> bool) {
                     let tag = if bar { "huge" } else { "big" };
                     save_png(
                         &c,
-                        &format!("v5/{id}-lib-{}-{tag}", format!("{v:?}").to_lowercase()),
+                        &format!(
+                            "v5/{id}-lib-{}{}{word}-{tag}",
+                            format!("{v:?}").to_lowercase(),
+                            if word.is_empty() { "" } else { "-" }
+                        ),
                     );
                 }
             }
@@ -897,9 +911,15 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         c.buf.copy_from_slice(&np_c.buf);
         c
     };
+    let pick = |w: &[&str], at| Kind::Pick(w.iter().map(|s| s.to_string()).collect(), at);
+    let layout = [
+        row("Layout", pick(&["List", "Compact", "Grid"], 2)),
+        row("Across", pick(&["1", "2", "3", "4", "5"], 2)),
+    ];
     for (name, title, rows) in [
         ("quick", "Quick panel", &quick[..]),
         ("power-menu", "Power", &power[..]),
+        ("lib-layout", "Show as", &layout[..]),
     ] {
         let mut c = copy();
         let l = set5::lay(f, t, size, rows);

@@ -3110,3 +3110,54 @@ fn review_zappin_length_switch_updates_future_plans_and_session() {
     assert_eq!(r.zappin_candidates[0].plan.length_ms, Some(15_000));
     assert!(r.zappin_resume_hold);
 }
+
+/// A settings file full of junk (words where numbers go, negatives, huge numbers, empty values, a
+/// line with no `=`) must neither stop the load nor change what the defaults would give: every
+/// value Cinder cannot use is ignored and that setting keeps its default (#66).
+#[test]
+fn a_bad_settings_file_leaves_the_defaults() {
+    run_child(
+        "tests::a_bad_settings_file_leaves_the_defaults_child",
+        "CINDER_SETTINGS_BAD_CHILD",
+    );
+}
+
+#[test]
+fn a_bad_settings_file_leaves_the_defaults_child() {
+    if std::env::var_os("CINDER_SETTINGS_BAD_CHILD").is_none() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("cinder_settings_bad_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cinder_settings.conf");
+    let path_c = std::ffi::CString::new(path.to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(cinder_render_init(), 0);
+    let defaults = settings_body(cell().lock().unwrap().as_ref().unwrap());
+    let keys: Vec<&str> = defaults
+        .lines()
+        .filter_map(|l| l.split_once('=').map(|(k, _)| k))
+        .collect();
+    // Not a bad value: the first load always puts Big view on when the file does not say.
+    // Free text (kept as typed: a palette that is not loaded keeps the choice).
+    const BY_DESIGN: &[&str] = &["big_view", "onboarding", "palette", "wifi_drive_code"];
+    for junk in ["zz", "", "99999999999999999999", "\u{1}\u{ff}"] {
+        let mut text = String::from("no equals sign here\n=\n");
+        for k in &keys {
+            text.push_str(&format!("{k}={junk}\n"));
+        }
+        std::fs::write(&path, text).unwrap();
+        cinder_render_shutdown();
+        assert_eq!(cinder_render_init(), 0);
+        cinder_settings_load(path_c.as_ptr());
+        let got = settings_body(cell().lock().unwrap().as_ref().unwrap());
+        let moved: Vec<String> = defaults
+            .lines()
+            .zip(got.lines())
+            .filter(|(d, g)| d != g && !BY_DESIGN.iter().any(|k| d.starts_with(&format!("{k}="))))
+            .map(|(d, g)| format!("{d} -> {g}"))
+            .collect();
+        assert!(moved.is_empty(), "junk {junk:?} changed: {moved:?}");
+    }
+    cinder_render_shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}

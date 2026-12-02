@@ -21,6 +21,8 @@ mod media;
 mod net;
 mod remote;
 mod renderer;
+#[cfg(test)]
+mod settings_example;
 mod settings_io;
 mod spectrum;
 mod tape_load;
