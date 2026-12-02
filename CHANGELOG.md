@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-11-25
+
 ### Fixed
 
 - **Skipping past the last song starts the list's first one.** After playback had been opened in the
@@ -41,28 +43,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - `cinder-bootimg` stops when it is out of memory, and what it writes is on the disk before it says so.
 - `probe` and the player shim keep their hex dumps inside their buffers, and an FM recording's
   permissions are set before it takes its final name.
-
-### Security
-
-- The CI jobs run with read-only repository permissions, and so do the release's build jobs. The
-  actions other people publish are pinned to a commit in the release and edge workflows.
-
-### Added
-
-- Every third-party licence text, in `THIRD_PARTY_LICENSES.txt` in `cinder-extras.zip`.
-- CI checks v0.5's app against `cinder.h` and boots it in the harness, builds the payload on pull
-  requests that touch any of its sources, and reports the tests' coverage.
-
-### Changed
-
-- Releases 0.1 to 0.3 are in [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
-- The Bluetooth and NFC code is out of `main.cpp`, in five files (`bt_radio.h`, `bt_volume.h`,
-  `bt_link.h`, `bt_nfc.h`, `bt_connect.h`).
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **Updating from a Mac reaches the player** (#62). The player answers the update command at once but
   acts on it 200 ms later, and only on the last USB event it saw. The Mac installer let go of the
   USB connection straight after the answer, macOS reset it, and that reset could replace the update
@@ -105,6 +85,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Changed
 
+- Releases 0.1 to 0.3 are in [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
+- The Bluetooth and NFC code is out of `main.cpp`, in five files (`bt_radio.h`, `bt_volume.h`,
+  `bt_link.h`, `bt_nfc.h`, `bt_connect.h`).
 - **Scrobbles name the main artist, and guests go in the title.** A song credited "Ezra Collective,
   Olivia Dean" or "Eminem feat. Royce da 5′9″" was logged under that whole credit, which Last.fm
   treats as an artist of its own. The log now takes the main artist from the file's own tags: the
@@ -120,9 +103,17 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Added
 
+- Every third-party licence text, in `THIRD_PARTY_LICENSES.txt` in `cinder-extras.zip`.
+- CI checks v0.5's app against `cinder.h` and boots it in the harness, builds the payload on pull
+  requests that touch any of its sources, and reports the tests' coverage.
 - **Big cover in Nocturne** (#63). Settings ▸ Now Playing ▸ **Big cover** draws Nocturne's cover
   full width under the status bar, where the Cinder style puts it, instead of the inset one. The
   codec line moves to the status bar, which already shows it. Off by default.
+
+### Security
+
+- The CI jobs run with read-only repository permissions, and so do the release's build jobs. The
+  actions other people publish are pinned to a commit in the release and edge workflows.
 
 ## [0.4.4] — 2026-11-24
 
