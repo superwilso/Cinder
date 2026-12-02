@@ -300,7 +300,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
 | Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere, with Places and the Shelf | P2 | keep (owner 12-01) |
 | Tap the clock: Now Playing | same | P2 | keep |
-| Swipe in from the left edge: back | same | P2 | keep |
+| Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | P2 | keep, grown (owner 12-01) |
 | Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
 | Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, on by default in v0.5 (owner 11-30); the switch stays |
 | One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | P2 | keep |
@@ -348,7 +348,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Rating, liked, delete (opt-in) | Song info page | P3 | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | P4 | keep |
 | SensMe (opt-in) | Places list, if on | P5 | keep |
-| Audiobooks (opt-in) | Places list, if on | P5 | keep |
+| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | P5 | keep, grown (owner 12-01) |
 | Preview (opt-in) | Places list, if on | P5 | keep |
 
 ### Up Next
@@ -372,9 +372,9 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | P5 | keep |
 | Bluetooth debug log | Advanced | P5 | Advanced |
 | BT Receiver | Bluetooth ▸ Receiver | P5 | keep |
-| FM radio (scan, presets, record if installed) | Places list | P5 | keep |
-| USB-DAC (low latency, to Bluetooth) | Places list | P5 | keep |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi | P5 | keep |
+| FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | P5 | keep (owner 12-01) |
+| USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | P5 | keep (owner 12-01) |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | P5 | keep, grown (owner 12-01) |
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | P5 | keep |
 | Settings ▸ Wi-Fi row | none | P4 | cut: the Places tile is one tap closer |
 
