@@ -211,7 +211,7 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], list: &[&s
         let (x, ly) = li_at(i, h);
         let s = fit(f, crate::i18n::text(name), &lst, (TILE_W - 24) as f32);
         text::draw(c, f, (x + 12) as f32, (ly + h / 2 + 7) as f32, &s, &lst);
-        fill_rect(c, x, ly + h - 1, TILE_W, 1, t.line);
+        crate::parts5::row_rule(c, t, x, ly + h - 1, TILE_W);
     }
 }
 
@@ -304,7 +304,7 @@ pub fn sort(
             (W as i32 - SIDE * 2 - 42) as f32,
         );
         text::draw(c, f, (SIDE + 42) as f32, (cy + 8) as f32, &s, &word);
-        hline(c, y + OPT_H - 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + OPT_H - 1, W as i32);
         y += OPT_H;
     }
     for (i, d) in dir.iter().flatten().enumerate() {
@@ -387,7 +387,7 @@ pub fn filter(c: &mut Canvas, t: &Theme, f: &FontSet, title: &str, rows: &[Switc
                 t.dim,
             ),
         }
-        hline(c, y + FILT_H - 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + FILT_H - 1, W as i32);
         y += FILT_H;
     }
 }
@@ -459,7 +459,7 @@ pub fn genres(
                 &num,
             );
         }
-        hline(c, y + OPT_H - 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + OPT_H - 1, W as i32);
     }
     // The header and the Done bar sit over rows that scrolled under them.
     fill_rect(c, 0, top + 20, W as i32, HEAD, t.panel);

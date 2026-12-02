@@ -652,7 +652,7 @@ pub fn draw_rows(
             }
             _ => {}
         }
-        fill_rect(c, 0, y + at.h - 1, W as i32, 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + at.h - 1, W as i32);
     }
 }
 

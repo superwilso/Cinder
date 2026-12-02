@@ -365,7 +365,7 @@ pub fn render<'a>(
         let s = u.now.and_then(row);
         song(c, t, f, thumbs, u, s, (y, SIDE, SIDE + 36), (true, false));
         lib5::playing_bars(c, t, W as i32 - SIDE - 9, y + h / 2);
-        fill_rect(c, 0, y + h - 1, W as i32, 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
     }
     let (a, b) = u.next_span();
     if u.list.is_none() {
@@ -423,7 +423,7 @@ pub fn render<'a>(
             }
             let s = row(u.hist[u.hist.len() - 1 - k]);
             song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (false, true));
-            fill_rect(c, 0, y + h - 1, W as i32, 1, t.line);
+            crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
         }
     }
     if let Some(d) = u.drag {
@@ -480,7 +480,7 @@ fn next_row(
     song(c, t, f, thumbs, u, s, (y, GRIP_W, CROSS_W), (false, false));
     let cx = (W as i32 - CROSS_W / 2) as f32;
     icons::close(c, cx, mid, 20.0, t.dim);
-    fill_rect(c, 0, y + h - 1, W as i32, 1, t.line);
+    crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
 }
 
 #[cfg(test)]

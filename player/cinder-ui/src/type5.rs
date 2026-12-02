@@ -244,7 +244,7 @@ pub fn search(
         text::draw(c, f, x, base, &fit(f, name, &st, room), &st);
         let base = (y + g.sub_base) as f32;
         text::draw(c, f, x, base, &fit(f, &sub, &sub_st, room), &sub_st);
-        fill_rect(c, 0, y + g.row_h - 1, W as i32, 1, t.line);
+        crate::parts5::row_rule(c, t, 0, y + g.row_h - 1, W as i32);
     }
     if rows.is_empty() {
         let s = if w.text.trim().is_empty() {

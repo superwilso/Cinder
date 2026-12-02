@@ -48,6 +48,24 @@ fn every_problem_is_reported_with_its_line() {
 }
 
 #[test]
+fn the_v5_part_keys_parse() {
+    let d = DataLook::parse(
+        "p",
+        "format = 2\nrail = thin\ntoolbar = pill\nreturn = slim\n",
+    )
+    .unwrap();
+    assert_eq!(
+        (d.rail, d.toolbar, d.ret),
+        (RailV::Thin, ToolbarV::Pill, ReturnV::Slim)
+    );
+    let e = DataLook::parse("p", "format = 2\ntoolbar = tabs\n").unwrap_err();
+    assert!(
+        e[0].contains("`toolbar` wants labels | icons | pill"),
+        "{e:?}"
+    );
+}
+
+#[test]
 fn a_theme_without_format_2_is_refused() {
     assert!(DataLook::parse("a", "name = A\n").unwrap_err()[0].contains("format = 2"));
     assert!(DataLook::parse("a", "format = 3\n").unwrap_err()[0].contains("format 2"));

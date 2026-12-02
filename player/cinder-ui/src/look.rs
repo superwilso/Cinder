@@ -18,6 +18,9 @@
 //! chip        = fill         # outline | fill | underline | bracket
 //! switch      = pill         # square | pill | check
 //! play        = ring         # disc | ring | square | text
+//! rail        = thin         # line | thin          (v0.5's seek bar)
+//! toolbar     = icons        # labels | icons | pill (v0.5's Now Playing toolbar)
+//! return      = slim         # mini | slim          (v0.5's return bar)
 //! ```
 //!
 //! Every key is optional and falls back to Cinder, so `themes/cinder/theme.conf` (all of Cinder's
@@ -81,6 +84,18 @@ variants!(
     /// Now Playing's play button (drawn from P2).
     PlayV { Disc = "disc", Ring = "ring", Square = "square", Text = "text" }
 );
+variants!(
+    /// v0.5's seek bar: `line` an 8 px rail and a round thumb, `thin` a 3 px rail and an upright mark.
+    RailV { Line = "line", Thin = "thin" }
+);
+variants!(
+    /// v0.5's Now Playing toolbar: icons over words, icons alone, or words in a round bar.
+    ToolbarV { Labels = "labels", Icons = "icons", Pill = "pill" }
+);
+variants!(
+    /// v0.5's return bar: cover, title and artist, or a slimmer bar with the title alone.
+    ReturnV { Mini = "mini", Slim = "slim" }
+);
 
 /// A loaded theme. `Default` is Cinder.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +116,9 @@ pub struct DataLook {
     pub chip: ChipV,
     pub switch: SwitchV,
     pub play: PlayV,
+    pub rail: RailV,
+    pub toolbar: ToolbarV,
+    pub ret: ReturnV,
 }
 
 impl Default for DataLook {
@@ -120,6 +138,9 @@ impl Default for DataLook {
             chip: ChipV::Outline,
             switch: SwitchV::Square,
             play: PlayV::Disc,
+            rail: RailV::Line,
+            toolbar: ToolbarV::Labels,
+            ret: ReturnV::Mini,
         }
     }
 }
@@ -231,6 +252,9 @@ impl DataLook {
                 "chip" => pick!(d.chip, ChipV),
                 "switch" => pick!(d.switch, SwitchV),
                 "play" => pick!(d.play, PlayV),
+                "rail" => pick!(d.rail, RailV),
+                "toolbar" => pick!(d.toolbar, ToolbarV),
+                "return" => pick!(d.ret, ReturnV),
                 _ if k.starts_with("day.") || k.starts_with("night.") => {
                     colours.push_str(line);
                     colours.push('\n');

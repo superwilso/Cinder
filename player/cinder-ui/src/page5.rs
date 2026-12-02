@@ -344,7 +344,7 @@ fn item<'a>(
     y: i32,
     h: i32,
 ) {
-    let line = |c: &mut Canvas| fill_rect(c, 0, y + h - 1, W as i32, 1, t.line);
+    let line = |c: &mut Canvas| crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
     let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
     match it {
         Item::Sec(words) => {
@@ -422,7 +422,7 @@ fn item<'a>(
                 let name = crate::i18n::text(name);
                 text::draw(c, f, x0 as f32, base as f32, name, &nst);
                 right(c, f, (x0 + w0) as f32, base as f32, value, &st);
-                fill_rect(c, x0, y + h - 1, w0, 1, t.line);
+                crate::parts5::row_rule(c, t, x0, y + h - 1, w0);
                 return;
             }
             let name = fit(

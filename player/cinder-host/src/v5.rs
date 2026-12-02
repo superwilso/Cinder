@@ -18,9 +18,24 @@ pub fn hashes() -> Vec<(String, u64)> {
     std::env::remove_var("CINDER_FONT_DIR");
     cinder_ui::text::set_scale_pct(100);
     *HASHES.lock().unwrap() = Some(Vec::new());
-    draw(|id| id == "cinder");
+    draw(|id| id == "cinder" || PREVIEW.iter().any(|(p, _)| *p == id));
     HASHES.lock().unwrap().take().unwrap_or_default()
 }
+
+/// Preview-only themes, drawn after the folders: every v0.5 part variant the owner picked on the
+/// parts board (12-02), so the goldens hold them too. Not shipped.
+const PREVIEW: [(&str, &str); 2] = [
+    (
+        "zz-picks",
+        "name = Picks\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\nrail = thin\n\
+         toolbar = icons\nreturn = slim\n",
+    ),
+    (
+        "zz-picks-pill",
+        "name = Picks Pill\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\n\
+         rail = thin\ntoolbar = pill\nreturn = slim\n",
+    ),
+];
 
 /// The hashes being taken; None: the previews are written as PNGs.
 static HASHES: std::sync::Mutex<Option<Vec<(String, u64)>>> = std::sync::Mutex::new(None);
@@ -44,11 +59,15 @@ fn draw(want: impl Fn(&str) -> bool) {
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .collect();
     ids.sort();
+    ids.extend(PREVIEW.iter().map(|(id, _)| id.to_string()));
     ids.retain(|id| want(id));
     let mut bad = 0;
     for id in ids {
-        let body = std::fs::read_to_string(format!("{root}/themes/{id}/{}", look::FILE_NAME))
-            .unwrap_or_default();
+        let body = match PREVIEW.iter().find(|(p, _)| *p == id) {
+            Some((_, body)) => body.to_string(),
+            None => std::fs::read_to_string(format!("{root}/themes/{id}/{}", look::FILE_NAME))
+                .unwrap_or_default(),
+        };
         let d = match DataLook::parse(&id, &body) {
             Ok(d) => d,
             Err(p) => {

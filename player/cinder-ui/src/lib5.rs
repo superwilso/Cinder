@@ -978,7 +978,7 @@ pub fn render(
                 let sb = (y + g.sub_base) as f32;
                 text::draw(c, f, tx as f32, sb, &fit(f, &it.sub, &sub_st, w), &sub_st);
             }
-            fill_rect(c, 0, y + l.h - 1, W as i32, 1, t.line);
+            crate::parts5::row_rule(c, t, 0, y + l.h - 1, W as i32);
         }
     }
     if rows.is_empty() {

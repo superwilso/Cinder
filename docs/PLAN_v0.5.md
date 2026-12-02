@@ -228,7 +228,7 @@ Rules for this work:
 | # | What | Rough size |
 |---|---|---|
 | T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
-| T2 | `parts5.rs`. **First slice 12-02:** chip, button, chosen row, switch, sheet (and its foot and title), seek bar, Play and the return bar draw through `parts5.rs`, every preview unchanged. Left: the variants, picked from the canvas boards, and the theme key that chooses them | 1 day left |
+| T2 | `parts5.rs`. **Built 12-02:** chip, button, chosen row, row line, switch, sheet (and its foot and title), seek bar, Play, toolbar and the return bar draw through `parts5.rs`, in the variant the theme names: row `plain`, chip `fill` and `underline`, every switch, and the new keys `rail = thin`, `toolbar = icons \| pill`, `return = slim` (the owner's picks from the parts board). Cinder's previews unchanged; two preview-only themes in `cinder-host` hold the picks in golden5. Left for later: chip `bracket`, row `card`/`mono`, other `row.sel` and `play` variants, the header and icons as parts | done |
 | T3 | Size tables as data | 1.5 days |
 | 3, 4 | Short pages grow to fill; albums end with More by this artist | 1 day |
 | T4, T5 | Slots and the contract; the built-in themes | 5 days |

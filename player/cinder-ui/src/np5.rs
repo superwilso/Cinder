@@ -15,7 +15,7 @@ use crate::icons;
 use crate::now_playing::{Hit, Layout, NowPlaying, Rail, Shape};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{fill_rect, hline, right, stroke_rect, sty};
+use crate::widgets::{fill_rect, right, stroke_rect, sty};
 
 /// Big is the default and is meant at v0.4's 130 % text (owner 11-30: "130 % is the new 100");
 /// Huge is for anyone who wants it bigger still, or needs it. (Compact is v0.4's screen.)
@@ -228,7 +228,7 @@ impl Tool {
         Tool::ALL.iter().copied().find(|t| t.token() == s.trim())
     }
 
-    fn icon(
+    pub(crate) fn icon(
         self,
         c: &mut Canvas,
         cx: f32,
@@ -491,38 +491,8 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         fill_rect(c, xs[4] - 1, ty as i32 - 1, 3, 3, t.acc);
     }
 
-    // The labelled toolbar: equal slots, a hairline between them.
-    let n = tools.len().clamp(2, 5);
-    hline(c, g.bar_top, t.line);
-    let h = crate::canvas::H as i32 - g.bar_top;
-    let lst = sty(
-        Family::Sans,
-        Weight::SemiBold,
-        if v.size == Size::Huge { 20.0 } else { 18.0 },
-        t.ink,
-        0.0,
-    );
-    let icon_cy = g.bar_top + h / 2 - (g.bar_icon as i32 / 2) + 2;
-    for (i, tool) in tools.iter().take(n).enumerate() {
-        let (x0, x1) = (
-            i as i32 * W as i32 / n as i32,
-            (i as i32 + 1) * W as i32 / n as i32,
-        );
-        if i > 0 {
-            fill_rect(c, x0, g.bar_top + 1, 1, h - 1, t.line);
-        }
-        let mx = (x0 + x1) as f32 / 2.0;
-        tool.icon(c, mx, icon_cy as f32, g.bar_icon, t.dim);
-        let label = crate::widgets::fit(f, tool.label(), &lst, (x1 - x0 - 8) as f32);
-        crate::widgets::center(
-            c,
-            f,
-            mx,
-            (icon_cy + g.bar_icon as i32 / 2 + 6 + lst.size as i32) as f32,
-            &label,
-            &lst,
-        );
-    }
+    // The toolbar: equal slots.
+    crate::parts5::toolbar(c, t, f, tools, g.bar_top, g.bar_icon, v.size);
 }
 
 /// Night's middle with "Next songs at night" on: the band between the small cover and the title,
