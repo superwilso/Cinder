@@ -162,9 +162,9 @@ it can be pasted in an issue). A key left out is Cinder's.
 | T3 | one macro per size table: defaults, limits, parser and key list |
 | T4 | slots and the contract; `cinder-host --check-theme` |
 | T5 | the built-in themes |
-| T6 | the editor |
-| T7 | cinder-themes and Flint |
-| T8 | assets |
+| T6 | the editor ([the themes site](#the-themes-site-t6t8)) |
+| T7 | cinder-themes and Flint (the same) |
+| T8 | assets (the same) |
 
 The short pages that grow and "More by this artist" come after T3, and the remaining screens after T5,
 so each is built on parts and tables once.
@@ -187,6 +187,50 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | Speed check | In: Now Playing and Songs cost no more than Cinder's + 10 % in `render_bench` (T4 contract) |
 | Fuzzing | In: `proptest` over the parser (T3) and the slot resolver (T4); a theme can be refused, never crash |
 | Not taken | Text-size floors per role; reloading themes when USB storage mode ends |
+
+### The themes site (T6–T8)
+Planned 2026-12-02. [cinder-themes](https://github.com/superwilso/cinder-themes) becomes a site on GitHub
+Pages for themes and palettes: a gallery, an editor, and a way to submit. Cinder's own README and docs stay
+on GitHub. The pages go on the design canvas for the owner's comments before they are built.
+
+Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There is no web framework.
+
+| Page | What it shows |
+|---|---|
+| Gallery (home) | Every theme and palette: name, author, Now Playing and Songs previews, a day/night switch, "Made for Huge". Filters: themes or palettes, light or dark |
+| A theme's page | Six screens at Big and Huge, by day and by night; its `theme.conf`; Download (the folder as a zip); Install with Flint; its licence (MIT) |
+| Editor | Cinder's own drawing code as WebAssembly. The keys as controls on the left, from the generated key list; a live 480×800 screen on the right; the contract's verdicts as you edit; Export the folder, or Submit it |
+| Submit | The issue form: one `theme.conf` pasted in, as palettes are now. A theme with assets comes as a pull request |
+
+**One check, the same pixels:**
+- On every push, CI runs `cinder-host --check-theme` (T4), built from a pinned Cinder tag. It checks each
+  theme and renders its preview PNGs. Palettes keep the flint-core checker.
+- `actions/deploy-pages` publishes the generated site.
+- The editor is `cinder-ui` built for `wasm32-unknown-unknown`. Its only dependencies are embedded-graphics
+  and fontdue, and its fonts are bundled. A small `cinder-wasm` crate in Cinder exports one call: draw this
+  screen, at this size, by day or night, with this `theme.conf`, giving RGBA pixels and the verdicts.
+
+**Order (10 days):**
+1. The site's skeleton and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
+2. The editor. 4 days.
+3. Flint's Shared themes (as Shared palettes: `themes/index.txt`, installed to
+   `/contents/cinder_themes/<id>/`), and the editor bundled in Flint for offline use. 2 days.
+4. Assets: a background, a cover frame, one font; 2 MB in all; pull requests only. 2 days.
+
+**Needs first:**
+- T3: the size keys, and `author`, `about`, `version`.
+- T4: `--check-theme` and the contract.
+- T5: the built-in themes, to fill the gallery.
+
+**Licence:**
+- The repo, its themes and its checker are MIT.
+- The editor's WebAssembly is Cinder's code under PolyForm Noncommercial. The site serves it as Cinder's,
+  with that licence's notice and a link to the source.
+- CI that fetches Cinder to check a theme distributes nothing.
+
+**Not in it:**
+- Cinder's own front page and docs.
+- Accounts, ratings, comments.
 
 ## GPU and display hardware (researched 2026-11-25)
 **Verdict: no GPU rendering. Use the display hardware instead.**

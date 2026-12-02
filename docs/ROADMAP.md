@@ -38,6 +38,8 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
 
 ## Later
 
+- **The themes site** ([`PLAN_v0.5.md`](PLAN_v0.5.md), "The themes site"): cinder-themes on GitHub Pages, with a
+  gallery of themes and palettes, an editor that draws with Cinder's own code, and a submit form.
 - **Settings from a computer** (#66): a page beside v0.5's theme editor, opened by Flint or a browser. A value
   Cinder cannot use is ignored and its default kept.
 - **Flint 0.3** ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
