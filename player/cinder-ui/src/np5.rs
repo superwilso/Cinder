@@ -15,7 +15,7 @@ use crate::icons;
 use crate::now_playing::{Hit, Layout, NowPlaying, Rail, Shape};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{disc, fill_rect, hline, right, stroke_rect, sty};
+use crate::widgets::{fill_rect, hline, right, stroke_rect, sty};
 
 /// Big is the default and is meant at v0.4's 130 % text (owner 11-30: "130 % is the new 100");
 /// Huge is for anyone who wants it bigger still, or needs it. (Compact is v0.4's screen.)
@@ -453,11 +453,8 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         (g.rail_band.0 + g.rail_band.1 - g.rail_h) / 2,
         W as i32 - 2 * SIDE,
     );
-    fill_rect(c, SIDE, ry, rw, g.rail_h, t.line);
-    let fw = (rw as f32 * np.progress.clamp(0.0, 1.0)) as i32;
-    fill_rect(c, SIDE, ry, fw, g.rail_h, t.acc);
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
-    disc(c, SIDE + fw, ry + g.rail_h / 2, thumb as u32, t.acc);
+    crate::parts5::seek_bar(c, t, SIDE, ry, rw, g.rail_h, np.progress, thumb);
     let ts = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
     text::draw(c, f, SIDE as f32, g.times_base as f32, np.elapsed, &ts);
     right(
@@ -481,12 +478,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         if np.shuffle { t.acc } else { t.dim },
     );
     icons::prev(c, xs[1] as f32, ty, pi, t.ink);
-    disc(c, xs[2], ty as i32, pw as u32, t.acc);
-    if np.playing {
-        icons::pause(c, xs[2] as f32, ty, playi, t.acc_ink);
-    } else {
-        icons::play(c, xs[2] as f32, ty, playi, t.acc_ink);
-    }
+    crate::parts5::play(c, t, xs[2], ty, pw, playi, np.playing);
     icons::next(c, xs[3] as f32, ty, ni, t.ink);
     icons::repeat(
         c,

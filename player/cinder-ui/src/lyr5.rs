@@ -136,7 +136,7 @@ pub fn render(
     }
     lib5::header(c, t, f, size, crate::i18n::text("Lyrics"));
     fill_rect(c, 0, tp - 1, W as i32, 1, t.line);
-    lib5::return_bar(c, t, f, thumbs, size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, size, now);
 }
 
 #[cfg(test)]

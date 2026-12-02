@@ -10,7 +10,7 @@ use crate::model::SongRow;
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, disc, fill_rect, fit, right, stroke_rect, sty};
+use crate::widgets::{center, disc, fill_rect, fit, right, sty};
 
 const SEC_H: i32 = 48;
 const CHIP_H: i32 = 56;
@@ -310,11 +310,8 @@ pub fn render<'a>(
     }
     for (chip, &(x, y, w)) in p.chips.iter().zip(&l.chips) {
         let y = sy(y);
-        if chip.main {
-            fill_rect(c, x, y, w, CHIP_H, t.acc);
-        } else {
-            stroke_rect(c, x, y, w, CHIP_H, t.ctrl(), 1);
-        }
+        let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
+        crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
         let st = chip_st(t, g, chip.main);
         let base = (y + CHIP_H / 2) as f32 + g.chip_px * 0.35;
         center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
@@ -330,7 +327,7 @@ pub fn render<'a>(
     }
 
     lib5::header(c, t, f, p.size, p.head);
-    lib5::return_bar(c, t, f, thumbs, p.size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, p.size, now);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -359,7 +356,7 @@ fn item<'a>(
             let s = row(*id);
             let on = now.id == Some(*id);
             if on {
-                fill_rect(c, 0, y, W as i32, h, t.row_sel);
+                crate::parts5::chosen_row(c, t, 0, y, W as i32, h);
             }
             let mid = y + h / 2;
             dots(c, W as i32 - MORE_W / 2, mid, t.dim);

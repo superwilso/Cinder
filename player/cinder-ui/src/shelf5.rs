@@ -200,8 +200,8 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
     head(c, t, f, y0 + 4, text("Shelf"));
     if !empty(s) {
         let (bx, by) = (W as i32 - SIDE - EDIT_W, y0 + 2);
-        stroke_rect(c, bx, by, EDIT_W, 52, t.ctrl(), 1);
-        let st = sty(Family::Sans, Weight::SemiBold, sub_px, t.ink, 0.0);
+        let ink = crate::parts5::button(c, t, bx, by, EDIT_W, 52, false);
+        let st = sty(Family::Sans, Weight::SemiBold, sub_px, ink, 0.0);
         let word = text(if s.edit { "Done" } else { "Edit" });
         let word = fit(f, word, &st, (EDIT_W - 12) as f32);
         center(c, f, (bx + EDIT_W / 2) as f32, (by + 33) as f32, &word, &st);

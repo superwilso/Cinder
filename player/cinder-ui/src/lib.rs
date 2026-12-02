@@ -56,6 +56,7 @@ pub mod page5;
 pub mod pairing;
 pub mod palette;
 pub mod palette_list;
+pub mod parts5;
 pub mod playlist_cover;
 pub mod playlist_edit;
 pub mod playlist_pick;

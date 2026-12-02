@@ -938,7 +938,7 @@ pub fn render(
             }
             let it = item(i);
             if it.on {
-                fill_rect(c, 0, y, W as i32, l.h, t.row_sel);
+                crate::parts5::chosen_row(c, t, 0, y, W as i32, l.h);
             }
             if !compact {
                 let cy = y + (l.h - g.cover) / 2;
@@ -1009,12 +1009,12 @@ pub fn render(
     let cy = g.chips_top();
     if src.search {
         let x = W as i32 - SIDE - g.chip_h;
-        crate::widgets::stroke_rect(c, x, cy, g.chip_h, g.chip_h, t.ctrl(), 1);
+        crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
         let (mx, my) = (x + g.chip_h / 2, cy + g.chip_h / 2);
         icons::search(c, mx as f32, my as f32, g.search, t.dim);
     }
     let x = squares_x(g);
-    crate::widgets::stroke_rect(c, x, cy, g.chip_h, g.chip_h, t.ctrl(), 1);
+    crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
     layout_icon(c, t, st.layout, x + g.chip_h / 2, cy + g.chip_h / 2);
     let base = (cy + g.chip_h / 2) as f32 + g.chip_px * 0.35;
     for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, st)
@@ -1023,7 +1023,7 @@ pub fn render(
         .enumerate()
     {
         if i == 0 {
-            fill_rect(c, x, cy, w, g.chip_h, t.acc);
+            let ink = crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::On);
             let alone = w == g.chip_h;
             let ix = if alone {
                 (x + w / 2) as f32
@@ -1031,13 +1031,13 @@ pub fn render(
                 (x + 16) as f32 + g.chip_icon / 2.0
             };
             let iy = (cy + g.chip_h / 2) as f32;
-            icons::shuffle(c, ix, iy, g.chip_icon, t.acc_ink);
+            icons::shuffle(c, ix, iy, g.chip_icon, ink);
             if !alone {
-                let st0 = sty(Family::Sans, Weight::Bold, g.chip_px, t.acc_ink, 0.0);
+                let st0 = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
                 text::draw(c, f, (x + 16) as f32 + g.chip_icon + 8.0, base, wd, &st0);
             }
         } else {
-            crate::widgets::stroke_rect(c, x, cy, w, g.chip_h, t.ctrl(), 1);
+            crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::Off);
             text::draw(c, f, (x + 16) as f32, base, wd, &word);
             let cx = (x + 16) as f32 + text::measure(f, wd, &word) + 8.0;
             // Beside Search the captions can have no room: the words alone, then.
@@ -1050,7 +1050,7 @@ pub fn render(
 
     let rail = crate::rail5::for_list(src, rows, st, size);
     crate::rail5::draw(c, t, f, &rail, size, st.scroll_px);
-    return_bar(c, t, f, src.thumbs, size, now);
+    crate::parts5::return_bar(c, t, f, src.thumbs, size, now);
 }
 
 /// The layout square's picture: four squares for a grid, four lines for Compact, covers with lines
@@ -1166,55 +1166,6 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
 /// The clock, where a tap goes to Now Playing.
 pub fn clock_hit(size: Size, x: i32, y: i32) -> bool {
     y < page_top(size) && x >= W as i32 - clock_w(size)
-}
-
-/// The bar along the bottom of every screen but Now Playing: the song, the way back to it, and
-/// Play/Pause.
-pub fn return_bar(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    thumbs: &Thumbs,
-    size: Size,
-    now: &Playing,
-) {
-    let g = geo(size);
-    // Up chevron, the cover, the song and its artist, and Play/Pause.
-    let rt = g.ret_top();
-    fill_rect(c, 0, rt, W as i32, g.ret_h, t.panel);
-    fill_rect(c, 0, rt, W as i32, 1, t.line);
-    let rmid = rt + g.ret_h / 2;
-    let chev = g.ret_cover as f32 * 0.42;
-    icons::chevron_up(c, 16.0 + chev / 2.0, rmid as f32, chev, t.acc);
-    let cvx = 16 + chev as i32 + 12;
-    let cvy = rmid - g.ret_cover / 2;
-    cover(c, t, thumbs, now.album, now.art, cvx, cvy, g.ret_cover);
-    let rx = (cvx + g.ret_cover + 12) as f32;
-    let rw = (W as i32 - g.ret_h - 12) as f32 - rx;
-    let title = if now.title.is_empty() {
-        crate::i18n::text("Nothing playing")
-    } else {
-        now.title
-    };
-    let rts = sty(Family::Sans, Weight::SemiBold, g.ret_title_px, t.ink, 0.0);
-    text::draw(c, f, rx, (rmid - 4) as f32, &fit(f, title, &rts, rw), &rts);
-    let rss = sty(Family::Sans, Weight::Regular, g.ret_sub_px, t.dim, 0.0);
-    text::draw(
-        c,
-        f,
-        rx,
-        (rmid + 20) as f32,
-        &fit(f, now.artist, &rss, rw),
-        &rss,
-    );
-    let px = W as i32 - g.ret_h + (g.ret_h - g.play) / 2;
-    fill_rect(c, px, rmid - g.play / 2, g.play, g.play, t.acc);
-    let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.4);
-    if now.playing {
-        icons::pause(c, pcx, rmid as f32, ic, t.acc_ink);
-    } else {
-        icons::play(c, pcx + 2.0, rmid as f32, ic, t.acc_ink);
-    }
 }
 
 /// The return bar's top; below it a tap is [`return_hit`]'s.

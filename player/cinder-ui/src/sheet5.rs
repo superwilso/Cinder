@@ -7,6 +7,7 @@
 
 use crate::canvas::{Canvas, H, W};
 use crate::kit::{self, Row};
+use crate::parts5::Chip;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
@@ -33,26 +34,7 @@ fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
 
 /// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
 pub(crate) fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
-    // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
-    c.veil(0, top, t.bg, 200);
-    fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
-    hline(c, top, t.ctrl());
-    fill_rect(c, W as i32 / 2 - 24, top + 8, 48, 4, t.ctrl());
-    close_bar(c, t, f, close);
-    top + 20
-}
-
-fn close_bar(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
-    fill_rect(c, 0, CLOSE_TOP, W as i32, H as i32 - CLOSE_TOP, t.panel);
-    hline(c, CLOSE_TOP, t.line);
-    center(
-        c,
-        f,
-        W as f32 / 2.0,
-        (CLOSE_TOP + 39) as f32,
-        crate::i18n::text(close),
-        &sty(Family::Sans, Weight::Bold, crate::scale::ROW, t.ink, 0.0),
-    );
+    crate::parts5::sheet(c, t, f, top, close)
 }
 
 fn common_hit(top: i32, y: i32) -> Option<SheetHit> {
@@ -279,9 +261,7 @@ const SEG_H: i32 = 56;
 const FILT_H: i32 = 80;
 
 pub(crate) fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
-    let st = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
-    let s = fit(f, title, &st, (W as i32 - 2 * SIDE) as f32);
-    text::draw(c, f, SIDE as f32, (y + 32) as f32, &s, &st);
+    crate::parts5::sheet_title(c, t, f, y, title);
 }
 
 /// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
@@ -309,7 +289,7 @@ pub fn sort(
     let mut y = y0 + HEAD;
     for (i, o) in opts.iter().enumerate() {
         if i == sel {
-            fill_rect(c, 0, y, W as i32, OPT_H, t.row_sel);
+            crate::parts5::chosen_row(c, t, 0, y, W as i32, OPT_H);
         }
         let (cx, cy) = (SIDE + 13, y + OPT_H / 2);
         crate::widgets::disc(c, cx, cy, 26, if i == sel { t.acc } else { t.ctrl() });
@@ -330,13 +310,9 @@ pub fn sort(
     for (i, d) in dir.iter().flatten().enumerate() {
         let (x, w) = seg_at(i);
         let on = (i == 1) == desc;
-        let st = if on {
-            fill_rect(c, x, y + 16, w, SEG_H, t.acc);
-            sty(Family::Sans, Weight::SemiBold, 19.0, t.acc_ink, 0.0)
-        } else {
-            stroke_rect(c, x, y + 16, w, SEG_H, t.ctrl(), 1);
-            sty(Family::Sans, Weight::SemiBold, 19.0, t.ink, 0.0)
-        };
+        let state = if on { Chip::On } else { Chip::Off };
+        let ink = crate::parts5::chip(c, t, x, y + 16, w, SEG_H, state);
+        let st = sty(Family::Sans, Weight::SemiBold, 19.0, ink, 0.0);
         let s = fit(f, crate::i18n::text(d), &st, (w - 16) as f32);
         center(
             c,
@@ -464,7 +440,7 @@ pub fn genres(
             break;
         }
         if i == sel {
-            fill_rect(c, 0, y, W as i32, OPT_H, t.row_sel);
+            crate::parts5::chosen_row(c, t, 0, y, W as i32, OPT_H);
         }
         let st = if i == sel {
             sty(Family::Sans, Weight::SemiBold, 23.0, t.acc, 0.0)
@@ -488,7 +464,7 @@ pub fn genres(
     // The header and the Done bar sit over rows that scrolled under them.
     fill_rect(c, 0, top + 20, W as i32, HEAD, t.panel);
     head(c, t, f, y0, title);
-    close_bar(c, t, f, "Done");
+    crate::parts5::sheet_foot(c, t, f, "Done");
 }
 
 pub fn genre_hit(n: usize, scroll: i32, y: i32) -> SheetHit {

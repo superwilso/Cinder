@@ -228,7 +228,7 @@ Rules for this work:
 | # | What | Rough size |
 |---|---|---|
 | T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
-| T2 | `parts5.rs` | 1.5 days |
+| T2 | `parts5.rs`. **First slice 12-02:** chip, button, chosen row, switch, sheet (and its foot and title), seek bar, Play and the return bar draw through `parts5.rs`, every preview unchanged. Left: the variants, picked from the canvas boards, and the theme key that chooses them | 1 day left |
 | T3 | Size tables as data | 1.5 days |
 | 3, 4 | Short pages grow to fill; albums end with More by this artist | 1 day |
 | T4, T5 | Slots and the contract; the built-in themes | 5 days |

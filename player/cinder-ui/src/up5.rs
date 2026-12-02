@@ -11,9 +11,10 @@ use crate::icons;
 use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::model::SongRow;
 use crate::np5::Size;
+use crate::parts5::Chip;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{fill_rect, fit, right, stroke_rect, sty};
+use crate::widgets::{fill_rect, fit, right, sty};
 
 const SEC_H: i32 = 48;
 const CHIP_H: i32 = 56;
@@ -360,7 +361,7 @@ pub fn render<'a>(
     if u.now.is_some() {
         head(c, t, f, sy(0), crate::i18n::text("NOW PLAYING"), "");
         let y = sy(SEC_H);
-        fill_rect(c, 0, y, W as i32, h, t.row_sel);
+        crate::parts5::chosen_row(c, t, 0, y, W as i32, h);
         let s = u.now.and_then(row);
         song(c, t, f, thumbs, u, s, (y, SIDE, SIDE + 36), (true, false));
         lib5::playing_bars(c, t, W as i32 - SIDE - 9, y + h / 2);
@@ -450,18 +451,18 @@ pub fn render<'a>(
         }
     }
     for ((x, w), (word, hit, live)) in chip_rects(f, t, u).into_iter().zip(chips(u)) {
-        let (edge, ink) = match (hit == UpHit::Clear && u.sure, live) {
-            (true, _) => (t.acc, t.acc),
-            (_, true) => (t.ctrl(), t.ink),
-            _ => (t.line, t.faint),
+        let state = match (hit == UpHit::Clear && u.sure, live) {
+            (true, _) => Chip::Asking,
+            (_, true) => Chip::Off,
+            _ => Chip::Idle,
         };
-        stroke_rect(c, x, cy, w, CHIP_H, edge, 1);
+        let ink = crate::parts5::chip(c, t, x, cy, w, CHIP_H, state);
         let st = sty(Family::Sans, Weight::SemiBold, g.chip_px, ink, 0.0);
         let base = (cy + CHIP_H / 2) as f32 + g.chip_px * 0.35;
         crate::widgets::center(c, f, (x + w / 2) as f32, base, &word, &st);
     }
     fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
-    lib5::return_bar(c, t, f, thumbs, u.size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, u.size, now);
 }
 
 fn next_row(

@@ -150,7 +150,9 @@ python3 tools/generate_locales.py --status de
 ```
 
 The list holds every string a locale file already has a key for, plus the strings the code passes
-straight to a translation call. An English string you see on the player but not in the list
+straight to a translation call, in v0.4 (`cinder-ui`, `cinder-ffi`) and v0.5 (`cinder-app5`) alike.
+v0.5's Settings rows are a table in `cinder-app5/src/prefs.rs`, so most of them are not in the list
+yet. An English string you see on the player but not in the list
 reaches the screen through a table or a constant. Add it to your file by hand, with the English
 exactly as it appears, and it will be picked up.
 

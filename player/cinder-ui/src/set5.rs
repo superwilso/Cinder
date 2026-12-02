@@ -482,7 +482,7 @@ pub fn render(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
     draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.ret_top()));
     lib5::header(c, t, f, size, title);
-    lib5::return_bar(c, t, f, thumbs, size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, size, now);
 }
 
 /// The rows in the window `(tp, rt)`.
@@ -577,7 +577,7 @@ pub fn draw_rows(
         }
         let mid = y + at.h / 2;
         match &r.kind {
-            Kind::Toggle(on) => crate::kit::switch(
+            Kind::Toggle(on) => crate::parts5::switch(
                 c,
                 t,
                 rx - crate::kit::SWITCH_W,
@@ -596,11 +596,8 @@ pub fn draw_rows(
             Kind::Pick(words, sel) => {
                 for (k, (word, &(x, oy, w))) in words.iter().zip(&at.opts).enumerate() {
                     let on = k == *sel;
-                    if on {
-                        fill_rect(c, x, y + oy, w, CHIP_H, t.acc);
-                    } else {
-                        stroke_rect(c, x, y + oy, w, CHIP_H, t.ctrl(), 1);
-                    }
+                    let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][on as usize];
+                    crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, state);
                     let st = chip_st(t, &s, on);
                     let base = (y + oy + CHIP_H / 2) as f32 + st.size * 0.35;
                     center(c, f, (x + w / 2) as f32, base, word, &st);

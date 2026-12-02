@@ -290,8 +290,8 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, lef
         &st,
     );
     let by = mid - BUTTON_H / 2;
-    stroke_rect(c, bx, by, bw, BUTTON_H, t.ctrl(), 1);
-    let st = sty(Family::Sans, Weight::SemiBold, bp, t.ink, 0.0);
+    let ink = crate::parts5::button(c, t, bx, by, bw, BUTTON_H, false);
+    let st = sty(Family::Sans, Weight::SemiBold, bp, ink, 0.0);
     let base = (by + BUTTON_H / 2) as f32 + bp * 0.35;
     center(
         c,
@@ -301,8 +301,8 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, lef
         crate::i18n::text("Go back"),
         &st,
     );
-    fill_rect(c, kx, by, kw, BUTTON_H, t.acc);
-    let st = sty(Family::Sans, Weight::Bold, bp, t.acc_ink, 0.0);
+    let ink = crate::parts5::button(c, t, kx, by, kw, BUTTON_H, true);
+    let st = sty(Family::Sans, Weight::Bold, bp, ink, 0.0);
     center(
         c,
         f,

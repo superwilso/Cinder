@@ -225,7 +225,7 @@ pub fn search(
         };
         let on = matches!(*hit, Hit::Song(i) if now.id == Some(lib.songs[i].object_id));
         if on {
-            fill_rect(c, 0, y, W as i32, g.row_h, t.row_sel);
+            crate::parts5::chosen_row(c, t, 0, y, W as i32, g.row_h);
         }
         let cy = y + (g.row_h - g.cover) / 2;
         lib5::cover(c, t, thumbs, album, art, SIDE, cy, g.cover);
@@ -260,7 +260,7 @@ pub fn search(
     if w.keys {
         keys(c, t, f, w);
     } else {
-        lib5::return_bar(c, t, f, thumbs, size, now);
+        crate::parts5::return_bar(c, t, f, thumbs, size, now);
     }
 }
 

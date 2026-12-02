@@ -20,12 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "player/cinder-ui/locales"
 CATALOG = ROOT / "player/cinder-ui/src/i18n_catalog.rs"
 COMPONENTS = ROOT / "cinder-home/deploy/components.conf"
-SOURCES = [ROOT / "player/cinder-ui/src", ROOT / "player/cinder-ffi/src"]
+SOURCES = [ROOT / "player/cinder-ui/src", ROOT / "player/cinder-ffi/src", ROOT / "player/cinder-app5/src"]
 PLACEHOLDER = re.compile(r"(?<!\{)\{[^{}]*\}(?!\})")
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # The calls whose first literal is a catalog key; text_with_key's key is its SECOND literal.
 CALLS = [
     re.compile(r"i18n::text\(\s*" + STRING),
+    # `text("…")` where a file aliases it (`use crate::i18n::text`, `let text = cinder_ui::i18n::text`).
+    re.compile(r"(?<![\w:.])text\(\s*" + STRING),
     re.compile(r"ui_format!\(\s*" + STRING),
     re.compile(r"notify_format\(\s*" + STRING),
     re.compile(r"format_template\(\s*" + STRING),
