@@ -65,6 +65,22 @@ fn the_v5_part_keys_parse() {
     );
 }
 
+/// Now Playing's switches (Adjust, owner 12-03): a theme's own, each word named when wrong, and
+/// `night.` still the palette's.
+#[test]
+fn the_now_playing_switches_parse() {
+    let d = DataLook::parse(
+        "p",
+        "format = 2\nnp.cover = crop\nhud = full\nnp.night_next = on\nnight.bg = #000000\n",
+    )
+    .unwrap();
+    assert_eq!(d.np, [true, false, false, false, false, false, true]);
+    assert_eq!(d.colours.unwrap().night.bg, 0);
+    assert!(DataLook::default().np[4], "Cinder’s readout is Minimal");
+    let e = DataLook::parse("p", "format = 2\nnp.tint = yes\n").unwrap_err();
+    assert!(e[0].contains("`np.tint` wants off | on"), "{e:?}");
+}
+
 #[test]
 fn a_theme_without_format_2_is_refused() {
     assert!(DataLook::parse("a", "name = A\n").unwrap_err()[0].contains("format = 2"));
@@ -314,6 +330,9 @@ fn a_random_theme_is_refused_or_loaded_never_a_crash() {
             "return",
             "day.bg",
             "night.ink",
+            "np.cover",
+            "np.night_cover",
+            "hud",
             "size.",
             "size.library",
             "size.library.big",
@@ -343,6 +362,8 @@ fn a_random_theme_is_refused_or_loaded_never_a_crash() {
         "#000000",
         "#zzzzzz",
         "rule",
+        "crop",
+        "on",
         "pill",
         "thin",
         "slim",

@@ -1106,7 +1106,10 @@ fn night_has_a_theme_of_its_own() {
     assert_eq!(cinder_ui::look::active().id, "paper-soft");
     // The day's page still names and marks the day's theme.
     assert_eq!(crate::prefs::day_theme_id(), "cinder");
-    let _ = crate::settings::set("np_night_cover", "1");
+    // Adjust is per theme: Cinder's change does nothing to Night's Paper Soft.
+    let _ = crate::settings::set("v5_adj.cinder.np.night_cover", "1");
+    assert!(u.np().small);
+    let _ = crate::settings::set("v5_adj.paper-soft.np.night_cover", "1");
     assert!(!u.np().small, "Big cover at night");
     crate::settings::remember("night_now", "0");
     draw(&mut u, &s);
@@ -1196,4 +1199,57 @@ fn the_rail_scrolls_the_library() {
         !u.sbar_begin(ax - 40, ay + 1),
         "left of the rail is the list's"
     );
+}
+
+/// Look ▸ Theme ▸ Adjust (owner 12-03): the chosen tile tapped again opens it, as does its row;
+/// Crop there changes Now Playing for that theme alone.
+#[test]
+fn the_chosen_theme_tapped_again_adjusts_it() {
+    use cinder_ui::set5::SetHit;
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    u.go(Screen::Settings(Group::Themes));
+    draw(&mut u, &s);
+    let find = |u: &Ui, g, want| {
+        (44..760)
+            .flat_map(|y| (4..480).step_by(4).map(move |x| (x, y)))
+            .find(|&(x, y)| u.set_hit(g, x, y) == Some(want))
+            .unwrap_or_else(|| panic!("{want:?} is nowhere"))
+    };
+    let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, 0));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert_eq!(
+        u.screen,
+        Screen::Settings(Group::Adjust),
+        "Cinder is in use"
+    );
+    assert!(u.trial.is_none(), "nothing on trial");
+    assert!(!u.np().crop);
+    let (_, acts) = u.set_rows(Group::Adjust);
+    let cover = acts
+        .iter()
+        .position(|w| *w == crate::prefs::What::Adjust(Some(crate::adjust::Key::Cover), false))
+        .unwrap();
+    let (x, y) = find(&u, Group::Adjust, SetHit::Opt(cover, 1));
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert!(u.np().crop, "Crop, for Cinder");
+    assert_eq!(
+        crate::settings::get("v5_adj.cinder.np.cover").as_deref(),
+        Some("1")
+    );
+    // The row under the tiles opens the same page.
+    u.go(Screen::Settings(Group::Themes));
+    draw(&mut u, &s);
+    let (_, acts) = u.set_rows(Group::Themes);
+    let row = acts
+        .iter()
+        .position(|w| *w == crate::prefs::What::Open(Group::Adjust))
+        .unwrap();
+    let (x, y) = find(&u, Group::Themes, SetHit::Row(row));
+    u.tap(x, y);
+    assert_eq!(u.screen, Screen::Settings(Group::Adjust));
 }

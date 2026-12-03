@@ -595,7 +595,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let nav = |v: &str| Kind::Nav(v.to_string());
     let groups = [
         row("Size", "Text, rows and buttons", nav("Big")),
-        row("Look", "Brightness, theme and accent", nav("")),
+        row("Look", "Brightness, theme, colours", nav("")),
         row("Playback", "Volume limit, DSD", nav("")),
         row("Library", "Sorting, rebuild the library", nav("")),
         row(
@@ -610,13 +610,12 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ),
         row("System", "Restart, power off, about", nav("")),
     ];
-    let cols = cinder_ui::theme::Accent::ALL.map(|a| a.swatch(false));
     let look = [
         row("Brightness", "", Kind::Steps(5, 3)),
         row("Theme", "Layout, type and shapes", nav("Cinder")),
         row(
             "Colours",
-            "The theme’s own, or any palette",
+            "The theme’s own, or any palette, and the accent",
             nav("Theme’s own"),
         ),
         row(
@@ -629,11 +628,53 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Changes with Night, and back",
             nav("Same"),
         ),
-        row("Accent", "", Kind::Colours(cols.into(), 0)),
+        row(
+            "Top bar",
+            "Clock, battery, Places and the Shelf above every screen",
+            Kind::Toggle(false),
+        ),
         row(
             "Night starts",
             "For Auto",
             words(&["20:00", "21:00", "22:00", "23:00"], 2),
+        ),
+    ];
+    // Look ▸ Theme ▸ Adjust (owner 12-03): Cinder with Crop and Track number changed.
+    let adjust = [
+        row(
+            "Cinder: what you change here is kept for this theme",
+            "",
+            Kind::Note,
+        ),
+        row("NOW PLAYING", "", Kind::Sec),
+        row("Cover", "Cinder’s own: Whole", words(&["Whole", "Crop"], 1)),
+        row("Track number", "Cinder’s own: off", Kind::Toggle(true)),
+        row(
+            "Cover tint",
+            "The background takes the cover’s colour",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Lyrics line",
+            "The line being sung, over the cover",
+            Kind::Toggle(false),
+        ),
+        row("Volume readout", "", words(&["Full", "Minimal"], 1)),
+        row("AT NIGHT", "", Kind::Sec),
+        row(
+            "Big cover at night",
+            "Off: small, with the song beside it",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Next songs at night",
+            "Off: the middle stays dark",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Back to Cinder’s own",
+            "Clears what you changed here",
+            Kind::Act(false),
         ),
     ];
     let power = [
@@ -726,6 +767,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("bluetooth", "Bluetooth", &bt[..]),
         ("bt-quality", "Sound quality", &quality[..]),
         ("look", "Look", &look[..]),
+        ("adjust", "Adjust", &adjust[..]),
         ("power", "Power and device", &power[..]),
     ] {
         let mut c = Canvas::new();
@@ -808,6 +850,11 @@ fn themes(
             "Theme",
             vec![
                 row("", "", Kind::Themes(minis, 0)),
+                row(
+                    "Adjust",
+                    "Now Playing’s switches for this theme",
+                    Kind::Nav("Cinder".into()),
+                ),
                 note("Copy theme folders to cinder_themes on the player: each holds a theme.conf."),
             ],
         ),
@@ -816,6 +863,16 @@ fn themes(
             "Colours",
             vec![
                 row("", "", Kind::Swatches(tiles, 0)),
+                row(
+                    "Accent",
+                    "For palettes that leave it to you",
+                    Kind::Colours(
+                        cinder_ui::theme::Accent::ALL
+                            .map(|a| a.swatch(false))
+                            .into(),
+                        0,
+                    ),
+                ),
                 row(
                     "Not loaded",
                     "day.faint on day.bg: contrast 1.9, needs 3.0",

@@ -16,13 +16,20 @@ impl Ui {
         self.prefs_rev = Some(rev);
         self.looks_seen = self.snap.looks.clone();
         self.size = prefs::size();
-        self.np_cover = prefs::cover();
         self.load_layouts();
         cinder_ui::rail5::set_edge(prefs::edge());
         self.tools = prefs::tools();
         self.q().no_park = !settings::flag("v5_park", true);
         self.night = settings::night();
         self.restyle();
+        // After restyle: the cover is the theme in force's (Adjust).
+        self.np_cover = prefs::cover();
+        // Once the theme in force has loaded: the switches set before Adjust carry to it.
+        let look = prefs::chosen(&self.snap).look;
+        if look.id == prefs::theme_id() {
+            let saves = crate::adjust::carry(&look);
+            self.cmds.extend(saves.into_iter().map(Cmd::Save));
+        }
         let the = settings::flag("ignore_the", false);
         if self.the != the {
             self.the = the;
@@ -77,7 +84,12 @@ impl Ui {
                 // The folders may have changed over USB since: read them again on the way in.
                 if matches!(
                     to,
-                    Group::Look | Group::Themes | Group::ThemesNight | Group::Colours
+                    Group::Look
+                        | Group::Themes
+                        | Group::ThemesNight
+                        | Group::Colours
+                        | Group::Adjust
+                        | Group::AdjustNight
                 ) {
                     self.cmds.extend(settings::dir().map(Cmd::Looks));
                 }
@@ -91,7 +103,16 @@ impl Ui {
                 let night = acts[i] == What::NightTile;
                 let k = k - usize::from(night);
                 let n = self.snap.looks.themes.len();
+                let kept = match night {
+                    true => prefs::night_theme_id(),
+                    false => Some(prefs::day_theme_id()),
+                };
+                let id = self.snap.looks.themes.get(k).map(|t| t.id.as_str());
                 match k.checked_sub(n) {
+                    // The chosen one, tapped again: its Adjust page.
+                    None if id.is_some() && id == kept.as_deref() => self.go(Screen::Settings(
+                        [Group::Adjust, Group::AdjustNight][usize::from(night)],
+                    )),
                     None => self.try_theme(k, night),
                     Some(i) => self.sheet = Some(Sheet::Refused(i.min(255) as u8)),
                 }
@@ -109,7 +130,7 @@ impl Ui {
             }
             what => {
                 (self.asking, self.sure) = (None, None);
-                let (saves, act) = prefs::choose(what, k);
+                let (saves, act) = prefs::choose(what, k, &self.snap);
                 self.cmds.extend(saves.into_iter().map(Cmd::Save));
                 return act;
             }
@@ -180,7 +201,7 @@ impl Ui {
             Some(Some(SetHit::Opt(i, k))) => (i, k),
             Some(_) => return ACT_NONE,
         };
-        let (saves, act) = prefs::choose(acts[i], k);
+        let (saves, act) = prefs::choose(acts[i], k, &self.snap);
         self.cmds.extend(saves.into_iter().map(Cmd::Save));
         if acts[i] == What::UseCinder {
             self.trial = None;

@@ -25,6 +25,7 @@
 //! toolbar     = icons        # labels | icons | pill (v0.5's Now Playing toolbar)
 //! return      = slim         # mini | slim          (v0.5's return bar)
 //! size.now_playing.huge.title_px = 40   # any number in v0.5's size tables (`sizes`)
+//! np.cover    = crop         # whole | crop: the theme's own; a listener may change these (`NP_KEYS`)
 //! ```
 //!
 //! Every key is optional and falls back to Cinder, so `themes/cinder/theme.conf` (all of Cinder's
@@ -103,6 +104,21 @@ variants!(
     ReturnV { Mini = "mini", Slim = "slim" }
 );
 
+/// Now Playing's switches: a theme sets its own, and a listener may change each one for that
+/// theme (Look ▸ Theme ▸ Adjust, owner 12-03). The key, its words for off and on, and Cinder's
+/// own. Not `night.…`: that is the palette's night colours.
+// ponytail: every theme offers all seven while Now Playing's geometry is shared (np5); a key to
+// take one away comes with the layout slots (T4), when a theme can place its own cover.
+pub const NP_KEYS: [(&str, [&str; 2], bool); 7] = [
+    ("np.cover", ["whole", "crop"], false),
+    ("np.count", ["off", "on"], false),
+    ("np.tint", ["off", "on"], false),
+    ("np.lyrics", ["off", "on"], false),
+    ("hud", ["full", "minimal"], true),
+    ("np.night_cover", ["small", "big"], false),
+    ("np.night_next", ["off", "on"], false),
+];
+
 /// A loaded theme. `Default` is Cinder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DataLook {
@@ -130,6 +146,8 @@ pub struct DataLook {
     pub version: Option<String>,
     /// v0.5's size tables with this theme's numbers in them.
     pub sizes: crate::sizes::Sizes,
+    /// Its own value of each of `NP_KEYS`, in that order: true is the second word.
+    pub np: [bool; 7],
 }
 
 impl Default for DataLook {
@@ -156,6 +174,7 @@ impl Default for DataLook {
             about: None,
             version: None,
             sizes: Default::default(),
+            np: NP_KEYS.map(|k| k.2),
         }
     }
 }
@@ -300,6 +319,14 @@ impl DataLook {
                 "rail" => pick!(d.rail, RailV),
                 "toolbar" => pick!(d.toolbar, ToolbarV),
                 "return" => pick!(d.ret, ReturnV),
+                _ if NP_KEYS.iter().any(|e| e.0 == k) => {
+                    let i = NP_KEYS.iter().position(|e| e.0 == k).unwrap_or(0);
+                    let words = NP_KEYS[i].1;
+                    match words.iter().position(|w| *w == v) {
+                        Some(j) => d.np[i] = j == 1,
+                        None => errs.push(bad(&words.join(" | "))),
+                    }
+                }
                 _ if k.starts_with("day.") || k.starts_with("night.") => {
                     colours.push_str(line);
                     colours.push('\n');

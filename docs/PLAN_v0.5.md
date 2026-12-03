@@ -74,8 +74,8 @@ is the starting point for its v0.5 screen.
 into another, or moved to Advanced. Only what survives is built.
 
 **Night keeps a choice (owner 2026-11-25).** Night shows a small, dark cover by default, or the
-full cover in the night colours with the cover dimmed (*Big cover at night*, v0.4.5's switch,
-same settings key `np_night_cover`). Both are built (12-01), and every cover is drawn at a third of its
+full cover in the night colours with the cover dimmed (*Big cover at night*, v0.4.5's switch;
+since 12-03 a theme's own `np.night_cover`, changed per theme in Adjust). Both are built (12-01), and every cover is drawn at a third of its
 light in Night. The middle of the small-cover layout is blank, or the visualiser where it is on;
 *Next songs at night* (off) puts the next three there. *Theme at night* (`v5_theme_night`, owner 12-01) comes on with Night and goes with it.
 
@@ -141,7 +141,16 @@ it can be pasted in an issue). A key left out is Cinder's.
   palette on it. A palette chosen in v0.4 carries over.
 - **Size is the listener's** (Big or Huge), never the theme's.
 - **What a theme cannot change:** the order and rows of Settings pages, the status bar, the gestures,
-  the volume readout, and anything that asks before doing it. No scripting.
+  and anything that asks before doing it. It picks the volume readout's style but cannot hide it.
+  No scripting.
+- **Adjust (owner 12-03, the "Look, shorter" board):** seven Now Playing switches are a theme's
+  own values (`np.cover`, `np.count`, `np.tint`, `np.lyrics`, `hud`, `np.night_cover`,
+  `np.night_next`), and a listener changes them per theme in Look ▸ Theme ▸ Adjust: its row under
+  the tiles, or the chosen tile tapped again. Look keeps Brightness, Theme, Colours, Day or night,
+  Theme at night, Top bar and the night times; Accent moved to Colours. Every theme offers all
+  seven while Now Playing's geometry is shared; a way to take one away comes with the slots (T4).
+  Cinder's own readout is Minimal. Track number, Cover tint and the Lyrics line show and save now
+  and draw before v0.5 ships.
 - **The contract.** Checked when a theme loads; one failure and it is refused whole, with every reason:
   every required control is present; targets are 56 px or more (the lyrics chip 44) and do not overlap;
   the seek band is 44 px or more and clear; nothing to tap in the top 44 px; hostile strings fit at both
@@ -187,6 +196,7 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | Speed check | In: Now Playing and Songs cost no more than Cinder's + 10 % in `render_bench` (T4 contract) |
 | Fuzzing | In: `proptest` over the parser (T3) and the slot resolver (T4); a theme can be refused, never crash |
 | Not taken | Text-size floors per role; reloading themes when USB storage mode ends |
+| Now Playing's switches (12-03) | Theme keys with the theme's own value; the listener's change is kept per theme in Adjust. Built 12-03 |
 
 ### The themes site (T6–T8)
 Planned 2026-12-02. [cinder-themes](https://github.com/superwilso/cinder-themes) becomes a site on GitHub
@@ -329,7 +339,7 @@ screen" and in the code:
 - A sheet is as tall as its rows.
 - A page shorter than the screen grows its rows, tiles and buttons to fill it (each kind has a limit).
 - On Now Playing, the cover and the controls share the room. The whole cover by default: 480 × 480
-  at Big, 328 with black sides at Huge; Look ▸ Cover ▸ Crop gives the controls more room (12-02).
+  at Big, 328 with black sides at Huge; Crop (Look ▸ Theme ▸ Adjust, 12-03) gives the controls more room.
   No Lyrics button on the cover (owner 12-02: fewer things, no setting for it); Lyrics is in this
   song's actions and can be a toolbar slot. A theme may bring the button back as a part (T2).
 The playable prototype has every page drawn this way; it is the plan the remaining screens follow.
@@ -368,7 +378,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Help & controls | Places list ▸ Help | P5 | keep |
 | USB storage mode (modal) | same | P5 | keep |
 | Keyboard (search, rename, Wi-Fi password) | same | P5 | keep |
-| Volume HUD (Full, Minimal) | same; style under Look | P5 | keep |
+| Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | P5 | keep |
 | Side keys, Power, Hold | shell, unchanged | P2 | keep |
 
 ### Now Playing
@@ -377,10 +387,10 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Transport, drag-to-seek, shuffle, repeat, like | Now Playing | P2 | keep |
 | Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | P5 | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
 | Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | P2 | merge |
-| Track number "3 / 12" (opt-in) | Look ▸ Now Playing | P4 | keep |
-| Cover tint (opt-in) | Look ▸ Now Playing | P4 | keep |
-| Lyrics on Now Playing (opt-in) | Look ▸ Now Playing; also in the song sheet | P4 | keep |
-| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Cover: Whole (default) or Crop; Big cover at night its own switch | P4 | keep (owner 12-01) |
+| Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come) | P4 | keep |
+| Cover tint (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come) | P4 | keep |
+| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come); also in the song sheet | P4 | keep |
+| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | P4 | keep (owner 12-01) |
 | Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
 | Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | P6 | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
@@ -441,7 +451,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Phase | Decision |
 |---|---|---|---|
 | Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | P4 | merge: one choice sets text, rows, bar and icons |
-| Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes under Colours) | P4 | keep |
+| Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | P4 | keep |
 | Brightness | Look's first row, and the quick panel | P4 | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | P4 | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback | P4 | keep |

@@ -27,6 +27,9 @@ pub enum Group {
     Themes,
     ThemesNight,
     Colours,
+    /// Look ▸ Theme ▸ Adjust, for the day's theme or Night's (`adjust.rs`).
+    Adjust,
+    AdjustNight,
 }
 
 /// What a row does.
@@ -64,6 +67,8 @@ pub enum What {
     ColourTile,
     /// Power's menu: back to Cinder's theme.
     UseCinder,
+    /// An Adjust row: a switch, or (None) back to the theme's own; on Night's theme when `true`.
+    Adjust(Option<crate::adjust::Key>, bool),
 }
 
 use What::*;
@@ -96,7 +101,7 @@ fn lines(g: Group) -> &'static [Line] {
     match g {
         Group::All => &[
             ("Size", "Text, rows and buttons", Size),
-            ("Look", "Brightness, theme and accent", Open(Group::Look)),
+            ("Look", "Brightness, theme, colours", Open(Group::Look)),
             ("Playback", "Volume limit, DSD", Open(Group::Playback)),
             (
                 "Library",
@@ -120,7 +125,7 @@ fn lines(g: Group) -> &'static [Line] {
             ("Theme", "Layout, type and shapes", Open(Group::Themes)),
             (
                 "Colours",
-                "The theme’s own, or any palette",
+                "The theme’s own, or any palette, and the accent",
                 Open(Group::Colours),
             ),
             ("Day or night", "Auto turns Night on by the clock", Theme),
@@ -129,36 +134,10 @@ fn lines(g: Group) -> &'static [Line] {
                 "Changes with Night, and back",
                 Open(Group::ThemesNight),
             ),
-            ("Accent", "", Accent),
-            (
-                "Cover",
-                "Whole shows all of it. Crop fills the width and gives the controls more room",
-                Choice("v5_cover", &[("whole", "Whole"), ("crop", "Crop")], 0, 0),
-            ),
-            (
-                "Big cover at night",
-                "Off: small, with the song beside it",
-                Flag("np_night_cover", false, 0),
-            ),
-            (
-                "Next songs at night",
-                "Off: the middle stays dark",
-                Flag("np_night_next", false, 0),
-            ),
             (
                 "Top bar",
                 "Clock, battery, Places and the Shelf above every screen",
                 Flag("v5_top_bar", false, 0),
-            ),
-            (
-                "Volume readout",
-                "",
-                Choice(
-                    "volume_hud",
-                    &[("full", "Full"), ("minimal", "Minimal")],
-                    0,
-                    0,
-                ),
             ),
             (
                 "Night starts",
@@ -329,7 +308,12 @@ fn lines(g: Group) -> &'static [Line] {
             ("Restart", "", Do(ACT_RESTART, false)),
         ],
         Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
-        Group::Device | Group::Themes | Group::ThemesNight | Group::Colours => &[],
+        Group::Device
+        | Group::Themes
+        | Group::ThemesNight
+        | Group::Colours
+        | Group::Adjust
+        | Group::AdjustNight => &[],
     }
 }
 
@@ -349,6 +333,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Themes => "Theme",
         Group::ThemesNight => "Theme at night",
         Group::Colours => "Colours",
+        Group::Adjust | Group::AdjustNight => "Adjust",
     })
 }
 
@@ -436,6 +421,18 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         }));
         out.push(row("", String::new(), Kind::Themes(minis, sel)));
         acts.push(if nights { NightTile } else { ThemeTile });
+        // Or tap the chosen tile again.
+        let name = adjusted(s, nights).name;
+        out.push(row(
+            "Adjust",
+            text("Now Playing’s switches for this theme").to_string(),
+            Kind::Nav(name),
+        ));
+        acts.push(Open(if nights {
+            Group::AdjustNight
+        } else {
+            Group::Adjust
+        }));
         out.push(row(
             "Copy theme folders to cinder_themes on the player: each holds a theme.conf.",
             String::new(),
@@ -470,6 +467,18 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         };
         out.push(row("", String::new(), Kind::Swatches(tiles, sel)));
         acts.push(ColourTile);
+        // The colours bring an accent of their own: there is nothing to pick.
+        if chosen(s).tokens.accent.is_none() {
+            out.push(row(
+                "Accent",
+                text("For palettes that leave it to you").to_string(),
+                Kind::Colours(
+                    Accent::ALL.map(|a| a.swatch(settings::night())).into(),
+                    accent().index(),
+                ),
+            ));
+            acts.push(What::Accent);
+        }
         for s in &l.skipped {
             let (file, why) = s.split_once(": ").unwrap_or((s, ""));
             out.push(row(
@@ -534,13 +543,23 @@ pub fn edge() -> cinder_ui::rail5::Edge {
     }
 }
 
+/// The theme cover for the theme in force (`adjust.rs`).
 pub fn cover() -> cinder_ui::np5::Cover {
     use cinder_ui::np5::Cover;
-    match settings::get("v5_cover").as_deref() {
-        Some("crop") => Cover::Crop,
-        Some("whole") => Cover::Whole,
-        _ => Cover::BySize,
+    if crate::adjust::on(crate::adjust::Key::Cover) {
+        Cover::Crop
+    } else {
+        Cover::Whole
     }
+}
+
+/// The theme Adjust changes: the day's, or Night's (the day's where Night has none of its own).
+pub fn adjusted(s: &Snapshot, night: bool) -> cinder_ui::look::DataLook {
+    let id = match night {
+        true => night_theme_id().unwrap_or_else(day_theme_id),
+        false => day_theme_id(),
+    };
+    s.looks.theme(&id).cloned().unwrap_or_default()
 }
 
 pub fn accent() -> Accent {
@@ -586,6 +605,19 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
     if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
         return looks_rows(g, s);
     }
+    if matches!(g, Group::Adjust | Group::AdjustNight) {
+        let night = g == Group::AdjustNight;
+        return crate::adjust::rows(&adjusted(s, night))
+            .into_iter()
+            .map(|(r, k)| {
+                let what = match r.kind {
+                    Kind::Sec | Kind::Note => Sec,
+                    _ => What::Adjust(k, night),
+                };
+                (r, what)
+            })
+            .unzip();
+    }
     let chosen = chosen(s);
     let mut out = Vec::new();
     let mut acts = Vec::new();
@@ -627,7 +659,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             What::Accent if chosen.tokens.accent.is_some() => continue,
             UseCinder if chosen.look.id == cinder_ui::palette::BUILTIN_ID => continue,
             UseCinder => Kind::Act(false),
-            ThemeTile | NightTile | ColourTile => continue,
+            ThemeTile | NightTile | ColourTile | What::Adjust(..) => continue,
             What::Accent => Kind::Colours(
                 cinder_ui::theme::Accent::ALL
                     .map(|a| a.swatch(settings::night()))
@@ -673,7 +705,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
 }
 
 /// Option `k` of a row was tapped, or the row itself. The files to write, and the shell's action.
-pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
+pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) {
     let save = |key: &str, v: &str| settings::set(key, v).into_iter().collect::<Vec<_>>();
     match what {
         // The device keeps this one itself (the shell's action writes it).
@@ -749,6 +781,7 @@ pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
             (save_tools(&now).into_iter().collect(), 0)
         }
         Do(act, _) => (vec![], act),
+        What::Adjust(key, night) => (crate::adjust::choose(&adjusted(s, night), key, k), 0),
         UseCinder => {
             let mut saves = save("v5_theme", "cinder");
             saves.extend(save("v5_theme_night", ""));
@@ -763,7 +796,9 @@ pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
 mod tests {
     use super::*;
 
-    const ALL: [Group; 14] = [
+    const ALL: [Group; 16] = [
+        Group::Adjust,
+        Group::AdjustNight,
         Group::Themes,
         Group::ThemesNight,
         Group::Colours,
@@ -789,6 +824,10 @@ mod tests {
         for g in ALL {
             let (rows, acts) = rows(g, &s, None);
             assert_eq!(rows.len(), acts.len());
+            // A row there hides another (Next songs at night): adjust.rs tests its own.
+            if matches!(g, Group::Adjust | Group::AdjustNight) {
+                continue;
+            }
             for (i, what) in acts.iter().enumerate() {
                 let n = match &rows[i].kind {
                     Kind::Pick(o, _) => o.len(),
@@ -797,7 +836,7 @@ mod tests {
                     _ => 0,
                 };
                 for k in 0..n {
-                    choose(*what, k);
+                    choose(*what, k, &s);
                     let (now, _) = super::rows(g, &s, None);
                     let got = match &now[i].kind {
                         Kind::Pick(_, sel) | Kind::Colours(_, sel) => *sel,
@@ -812,7 +851,7 @@ mod tests {
                     assert_eq!(got, want, "{g:?} {}", rows[i].label);
                 }
                 if let Kind::Toggle(was) = rows[i].kind {
-                    choose(*what, 0);
+                    choose(*what, 0, &s);
                     let (now, _) = super::rows(g, &s, None);
                     assert_eq!(now[i].kind, Kind::Toggle(!was), "{}", rows[i].label);
                 }
@@ -825,11 +864,12 @@ mod tests {
     fn the_toolbar_never_holds_a_button_twice() {
         let _turn = settings::fresh();
         assert_eq!(tools(), Tool::DEFAULT);
-        choose(What::Tool(0), 1);
+        let s = Snapshot::default();
+        choose(What::Tool(0), 1, &s);
         assert_eq!(tools()[..2], [Tool::UpNext, Tool::Library]);
-        choose(Tools, 3);
+        choose(Tools, 3, &s);
         assert_eq!(tools().len(), 5);
-        choose(Tools, 0);
+        choose(Tools, 0, &s);
         assert_eq!(tools().len(), 2);
         let _ = settings::set("v5_toolbar", "junk,library");
         assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");

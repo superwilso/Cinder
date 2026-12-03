@@ -9,6 +9,7 @@
 //! Exports land here one by one as screens are built. Until then the shell harness stubs the rest
 //! (`cinder-home/harness/gen_stubs.py --no-ffi=`).
 
+mod adjust;
 mod backend;
 mod bt;
 mod covers;

@@ -498,7 +498,7 @@ impl Ui {
             type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
-            if crate::settings::flag("np_night_next", false) {
+            if crate::adjust::on(crate::adjust::Key::NightNext) {
                 let songs: Vec<(&str, &str)> = (q.next().iter())
                     .filter_map(|id| s.song(*id))
                     .take(3)
@@ -683,9 +683,10 @@ impl Ui {
         }
         if self.vol_at.is_some() {
             let (level, bt) = (crate::volume::shown(), crate::volume::on_bt());
-            match crate::settings::get("volume_hud").as_deref() {
-                Some("minimal") => cinder_ui::overlay::volume_minimal(c, t, level),
-                _ => cinder_ui::overlay::volume_trimmed(c, t, f, level, 0, bt),
+            if crate::adjust::on(crate::adjust::Key::Hud) {
+                cinder_ui::overlay::volume_minimal(c, t, level)
+            } else {
+                cinder_ui::overlay::volume_trimmed(c, t, f, level, 0, bt)
             }
         }
         if let Some((words, _)) = &self.toast {
@@ -703,7 +704,7 @@ impl Ui {
 
     /// How Now Playing is laid out.
     fn np(&self) -> np5::Shown {
-        let small = self.theme.night && !crate::settings::flag("np_night_cover", false);
+        let small = self.theme.night && !crate::adjust::on(crate::adjust::Key::NightCover);
         np5::Shown {
             small,
             ..np5::shown(self.size, self.np_cover)
@@ -1378,7 +1379,7 @@ impl Ui {
             _ => {}
         }
         let night_next = np5::next_rect(self.np()).filter(|_| {
-            crate::settings::flag("np_night_next", false) && !self.q().next().is_empty()
+            crate::adjust::on(crate::adjust::Key::NightNext) && !self.q().next().is_empty()
         });
         if let Some((rx, ry, rw, rh)) = night_next {
             if (rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y) {
