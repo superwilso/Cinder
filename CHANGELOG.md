@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-11-25
+
 ### Fixed
 
 - **Updates take on Walkman One versions other than 3.02 (#62).** When the installer cannot ask
@@ -24,11 +26,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   Sony's updater dropped it without a word. Cinder now logs the firmware at every start, from the
   same marker the player-side install reads, and the installer falls back to that install's answer
   for older logs. *Device-unverified.*
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **Skipping past the last song starts the list's first one.** After playback had been opened in the
   middle of a list, ▷ on the last song could go back to that middle song, not the first.
   *Device-verified.*
