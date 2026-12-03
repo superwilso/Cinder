@@ -29,6 +29,8 @@ pub struct Chip {
 pub enum Item {
     /// A heading over the rows that follow.
     Sec(&'static str),
+    /// A heading that is already words (an artist's or genre's name in it).
+    Head(String),
     /// A song by id: its number in the album (no cover, no artist then), or cover and artist.
     Song(i64, Option<u32>),
     /// An album: id, name, what is under it.
@@ -178,7 +180,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     let mut half = false;
     for it in p.items {
         let h = match it {
-            Item::Sec(_) => SEC_H,
+            Item::Sec(_) | Item::Head(_) => SEC_H,
             Item::Song(_, Some(_)) => track_h(p.size),
             Item::Song(..) | Item::Album(..) => g.row_h,
             Item::Field(n, v) => {
@@ -202,6 +204,9 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         items.push((0, y, W as i32, h));
         y += h;
     }
+    let body = lib5::ret_top(p.size) - top(p.size);
+    let grown = grow(p, g, &mut items, body - (y + 16));
+    y += grown;
     Laid {
         title,
         lh,
@@ -211,6 +216,40 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         items,
         h: y + 16,
     }
+}
+
+/// A page shorter than the screen shares its spare height evenly among its song and album rows,
+/// each growing at most to `row_max` (the row's own height plus what `row_max` adds to `row_h`).
+/// Returns the height added.
+fn grow(p: &Page, g: &lib5::Geo, items: &mut [(i32, i32, i32, i32)], spare: i32) -> i32 {
+    let room = (g.row_max - g.row_h).max(0);
+    let mut idx: Vec<usize> = (0..items.len())
+        .filter(|&i| matches!(p.items[i], Item::Song(..) | Item::Album(..)))
+        .collect();
+    if spare <= 0 || room == 0 || idx.is_empty() {
+        return 0;
+    }
+    let mut add = vec![0; items.len()];
+    let mut left = spare;
+    // Water-fill: rows are alike, so one pass at the even share, then the remainder in turn.
+    let each = (left / idx.len() as i32).min(room);
+    for &i in &idx {
+        add[i] = each;
+        left -= each;
+    }
+    idx.retain(|&i| add[i] < room);
+    for &i in idx.iter().cycle().take(left.max(0) as usize) {
+        if add[i] < room {
+            add[i] += 1;
+        }
+    }
+    let mut shift = 0;
+    for (it, a) in items.iter_mut().zip(&add) {
+        it.1 += shift;
+        it.3 += a;
+        shift += a;
+    }
+    shift
 }
 
 impl Laid {
@@ -345,11 +384,17 @@ fn item<'a>(
     h: i32,
 ) {
     let line = |c: &mut Canvas| crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
+    // A grown row keeps its text in the middle.
+    let d = (h - g.row_h).max(0) / 2;
     let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
     match it {
-        Item::Sec(words) => {
+        Item::Sec(_) | Item::Head(_) => {
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
-            let s = crate::i18n::text(words);
+            let s = match it {
+                Item::Sec(words) => crate::i18n::text(words),
+                Item::Head(s) => s,
+                _ => unreachable!(),
+            };
             text::draw(c, f, SIDE as f32, (y + 33) as f32, s, &st);
         }
         Item::Song(id, num) => {
@@ -393,10 +438,10 @@ fn item<'a>(
                 );
                 let x = g.text_x() as f32;
                 let w = rx as f32 - x;
-                let base = (y + g.title_base) as f32;
+                let base = (y + d + g.title_base) as f32;
                 text::draw(c, f, x, base, &fit(f, name, &st, w), &st);
                 let artist = s.map_or("", |s| &s.artist);
-                let base = (y + g.sub_base) as f32;
+                let base = (y + d + g.sub_base) as f32;
                 text::draw(c, f, x, base, &fit(f, artist, &sub_st, w), &sub_st);
             }
             line(c);
@@ -407,9 +452,9 @@ fn item<'a>(
             let x = g.text_x() as f32;
             let w = (W as i32 - SIDE) as f32 - x;
             let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
-            let base = (y + g.title_base) as f32;
+            let base = (y + d + g.title_base) as f32;
             text::draw(c, f, x, base, &fit(f, name, &st, w), &st);
-            let base = (y + g.sub_base) as f32;
+            let base = (y + d + g.sub_base) as f32;
             text::draw(c, f, x, base, &fit(f, sub, &sub_st, w), &sub_st);
             line(c);
         }
@@ -501,6 +546,79 @@ mod tests {
             assert_eq!(hit(&p, &l, 470, y), Some(PageHit::More(last - 1)));
             assert_eq!(hit(&p, &l, 470, 795), Some(PageHit::PlayPause));
             assert_eq!(hit(&p, &l, 100, 795), Some(PageHit::Return));
+        }
+    }
+
+    /// A page shorter than the screen grows its rows to fill it, none past `row_max`, and a tap
+    /// lands on the row as drawn; a page that already fills the screen keeps its heights.
+    #[test]
+    fn a_short_page_fills_the_body() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        for size in [Size::Big, Size::Huge] {
+            let g = lib5::geo(size);
+            let body = lib5::ret_top(size) - top(size);
+            let page = |items: &[Item]| {
+                let p = Page {
+                    size,
+                    head: "Album",
+                    title: "T",
+                    sub: "",
+                    links: false,
+                    cover: None,
+                    album: 0,
+                    art: "x",
+                    stars: None,
+                    chips: &[],
+                    items,
+                    scroll: 0,
+                };
+                let l = lay(&f, &t, &p);
+                (p.items.to_vec(), l)
+            };
+            let few: Vec<Item> = (0..3)
+                .map(|i| Item::Album(i, "A".into(), "2020".into()))
+                .collect();
+            let (items, l) = page(&few);
+            assert!(
+                l.items.iter().all(|r| r.3 <= g.row_max),
+                "none past row_max"
+            );
+            assert!(l.items.iter().all(|r| r.3 > g.row_h), "all grew");
+            let p = Page {
+                size,
+                head: "",
+                title: "T",
+                sub: "",
+                links: false,
+                cover: None,
+                album: 0,
+                art: "x",
+                stars: None,
+                chips: &[],
+                items: &items,
+                scroll: 0,
+            };
+            let last = l.items[2];
+            let y = top(size) + last.1 + last.3 - 4;
+            assert_eq!(hit(&p, &l, 240, y), Some(PageHit::Item(2)));
+            // Enough rows to fill the body leave nothing to share out.
+            let many: Vec<Item> = (0..12)
+                .map(|i| Item::Album(i, "A".into(), "2020".into()))
+                .collect();
+            let (_, l) = page(&many);
+            assert!(l.items.iter().all(|r| r.3 == g.row_h));
+            // Few enough that every row hits its cap: the rows end short of the body.
+            let (_, l) = page(&few[..1]);
+            assert_eq!(l.items[0].3, g.row_max);
+            assert!(l.h < body);
+            // In between, the body is filled exactly.
+            let some: Vec<Item> = (0..4)
+                .map(|i| Item::Album(i, "A".into(), "2020".into()))
+                .collect();
+            let (_, l) = page(&some);
+            let (a, b) = (l.items[0], l.items[3]);
+            assert!(b.1 + b.3 + 16 == l.h && l.h <= body && a.3 <= g.row_max);
         }
     }
 }

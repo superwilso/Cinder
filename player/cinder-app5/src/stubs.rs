@@ -122,10 +122,6 @@ pub unsafe extern "C" fn cinder_hold(_a0: libc::c_int, _a1: libc::c_int) -> libc
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_hold_play_next(_a0: libc::c_int) {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_version() -> *const libc::c_char {
-    std::ptr::null_mut()
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_art_cache_defer() {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_brightness_wake() -> libc::c_int {
@@ -142,14 +138,6 @@ pub unsafe extern "C" fn cinder_mem_report(
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_index_scan() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_dev_set_repeat(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_dev_shuffle(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -266,51 +254,7 @@ pub unsafe extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_battery_detail(
-    _a0: libc::c_int,
-    _a1: *const libc::c_char,
-    _a2: *const libc::c_char,
-    _a3: libc::c_int,
-    _a4: libc::c_int,
-    _a5: libc::c_int,
-    _a6: *const libc::c_char,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_device_temps(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-    _a2: libc::c_int,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_device_cpu(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-    _a2: libc::c_int,
-    _a3: libc::c_int,
-    _a4: *const libc::c_char,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_device_storage(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-    _a2: libc::c_int,
-    _a3: libc::c_int,
-    _a4: libc::c_int,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_device_system(_a0: libc::c_int, _a1: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_device_wants_detail() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_toast_key(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_storage(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_rescan_refused() {}
 #[no_mangle]
@@ -411,12 +355,6 @@ pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_clock_epoch(_a0: libc::c_longlong) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_clock_epoch() -> libc::c_longlong {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_viz_wants_analyzer() -> libc::c_int {
     0

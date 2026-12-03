@@ -670,6 +670,10 @@ fn album_key(album_artist: &str, artist: &str, album: &str) -> i64 {
 /// years, genres and SensMe keys, all by id) with the index's tags; files the index no longer has
 /// left out; files only the index has added after them, by title. `mtpdb` is
 /// [`crate::Db::tracks`]'s list (empty when MTPDB is unreadable).
+///
+/// A drive the index holds no file from was never scanned (an SD card put in after the scan), so
+/// MTPDB's rows there stay as they are: read as deleted, they left every song on the card out of
+/// the Library while its albums still listed them (player, 2026-12-02: 141 of 5069 songs).
 pub fn tracks(c: &Connection, mtpdb: Vec<crate::Track>) -> rusqlite::Result<Vec<crate::Track>> {
     struct Row {
         id: i64,
@@ -711,10 +715,14 @@ pub fn tracks(c: &Connection, mtpdb: Vec<crate::Track>) -> rusqlite::Result<Vec<
             t.duration_raw = Some(g.dur_ms);
         }
     };
+    let drive = |p: &str| p.split('/').nth(1).unwrap_or("").to_string();
+    let scanned: HashSet<String> = rows.keys().map(|p| drive(p)).collect();
     let mut out = Vec::with_capacity(rows.len());
     for mut t in mtpdb {
         if let Some(r) = rows.remove(&t.filename) {
             apply(&mut t, &r.tags);
+            out.push(t);
+        } else if !scanned.contains(&drive(&t.filename)) {
             out.push(t);
         }
     }
@@ -1054,17 +1062,28 @@ mod tests {
         };
         let gone = crate::Track {
             object_id: 9,
-            filename: "/nowhere.flac".into(),
+            filename: dir.join("gone.flac").to_string_lossy().into_owned(),
             ..Default::default()
         };
-        let list = tracks(&c, vec![known, gone]).unwrap();
-        assert_eq!(list.len(), 2, "the file that is gone is left out");
+        // A drive the index never scanned: MTPDB's row stays, untouched.
+        let card = crate::Track {
+            object_id: 10,
+            filename: "/never_scanned/MUSIC/x.flac".into(),
+            title: "on the card".into(),
+            ..Default::default()
+        };
+        let list = tracks(&c, vec![known, gone, card]).unwrap();
+        assert_eq!(list.len(), 3, "the file that is gone is left out");
         assert_eq!(
             (list[0].object_id, list[0].title.as_str(), list[0].album_id),
             (500, "One", Some(7))
         );
-        assert_eq!((list[1].object_id, list[1].title.as_str()), (501, "Two"));
-        assert!(list[1].album_id.unwrap() > 1 << 40);
+        assert_eq!(
+            (list[1].object_id, list[1].title.as_str()),
+            (10, "on the card")
+        );
+        assert_eq!((list[2].object_id, list[2].title.as_str()), (501, "Two"));
+        assert!(list[2].album_id.unwrap() > 1 << 40);
 
         std::fs::remove_file(&b).unwrap();
         let r = scan(&c, &[root], &ids).unwrap();

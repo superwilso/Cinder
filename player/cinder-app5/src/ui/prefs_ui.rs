@@ -170,7 +170,7 @@ impl Ui {
 
     pub(super) fn tap_rows(&mut self, sheet: Sheet, x: i32, y: i32) -> i32 {
         let (rows, acts) = prefs::rows(group_of(sheet), &self.snap, None);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = set5::lay_tight(&self.fonts, &self.theme, self.size, &rows);
         let (i, k) = match sheet5::rows_hit(&rows, &l, x, y) {
             None => {
                 self.sheet = None;

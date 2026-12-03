@@ -19,6 +19,7 @@ pub mod chrome;
 pub mod clockset;
 pub mod collate;
 pub mod confirm;
+pub mod contract;
 pub mod dac_eq;
 pub mod data;
 pub mod device;

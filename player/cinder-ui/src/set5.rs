@@ -107,6 +107,8 @@ struct Laid1 {
     /// Each option's height, and the most it grows to fill the page (tiles).
     opt_h: i32,
     grow_to: i32,
+    /// The most a plain row grows to when the page is short (0 = it keeps its height).
+    max_h: i32,
     /// A band of an equalizer: its column (x, w).
     col: Option<(i32, i32)>,
 }
@@ -188,7 +190,18 @@ fn value_st(t: &Theme, s: &Style) -> TextStyle {
     sty(Family::Sans, Weight::SemiBold, s.sub, t.acc, 0.0)
 }
 
+/// A page of rows: shorter than the screen, its plain rows grow to fill it.
 pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
+    lay_in(f, t, size, rows, true)
+}
+
+/// The rows at their own heights, for a sheet that is as tall as they are.
+pub fn lay_tight(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
+    lay_in(f, t, size, rows, false)
+}
+
+fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid {
+    let s_max = lib5::geo(size).set_row_max;
     let s = style(size);
     let wide = (W as i32 - 2 * SIDE) as f32;
     let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
@@ -211,6 +224,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                     opts: vec![],
                     opt_h: CHIP_H,
                     grow_to: 0,
+                    max_h: 0,
                     col: Some((BAND_X + k * w, w)),
                 });
             }
@@ -228,6 +242,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 opts: vec![],
                 opt_h: CHIP_H,
                 grow_to: 0,
+                max_h: 0,
                 col: None,
             });
             y += 52;
@@ -254,6 +269,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 opts,
                 opt_h: th,
                 grow_to: grid_max(&r.kind),
+                max_h: 0,
                 col: None,
             });
             y += h;
@@ -270,6 +286,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 opts: vec![],
                 opt_h: CHIP_H,
                 grow_to: 0,
+                max_h: 0,
                 col: None,
             });
             y += h;
@@ -322,6 +339,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         if let Some(last) = opts.last() {
             h = last.1 + CHIP_H + PAD;
         }
+        let opts_none = opts.is_empty();
         out.push(Laid1 {
             y,
             h,
@@ -330,11 +348,16 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             opts,
             opt_h: CHIP_H,
             grow_to: 0,
+            max_h: if opts_none { s_max } else { 0 },
             col: None,
         });
         y += h;
     }
-    grow(&mut out, &mut y, lib5::ret_top(size) - top(size) - 16);
+    let room = lib5::ret_top(size) - top(size) - 16;
+    grow(&mut out, &mut y, room);
+    if fill {
+        grow_rows(&mut out, &mut y, room);
+    }
     Laid {
         rows: out,
         h: y + 16,
@@ -365,6 +388,34 @@ fn grow(rows: &mut [Laid1], y: &mut i32, room: i32) {
         later.y += dh * lines;
     }
     *y += dh * lines;
+}
+
+/// Plain rows (no options) share the spare height evenly, each growing at most to its `max_h`;
+/// their words stay centred. Rows below move down with them.
+fn grow_rows(rows: &mut [Laid1], y: &mut i32, room: i32) {
+    let mut left = room - *y;
+    let mut add = vec![0; rows.len()];
+    loop {
+        let open: Vec<usize> = (0..rows.len())
+            .filter(|&i| rows[i].max_h > rows[i].h + add[i])
+            .collect();
+        if left <= 0 || open.is_empty() {
+            break;
+        }
+        let share = (left / open.len() as i32).max(1);
+        for i in open {
+            let a = share.min(rows[i].max_h - rows[i].h - add[i]).min(left);
+            add[i] += a;
+            left -= a;
+        }
+    }
+    let mut shift = 0;
+    for (r, a) in rows.iter_mut().zip(&add) {
+        r.y += shift;
+        r.h += a;
+        shift += a;
+    }
+    *y += shift;
 }
 
 fn grid_max(k: &Kind) -> i32 {
@@ -733,6 +784,35 @@ mod tests {
                 assert_eq!((at(y(0)), at(y(1)), at(y(2))), (20, 0, -20));
                 assert_eq!(hit(size, &bands, &l, 0, x + w / 2, y(1)), None);
             }
+        }
+    }
+
+    /// A short Settings page shares its spare height among its rows, each up to `set_row_max`;
+    /// a sheet's tight layout keeps their own heights.
+    #[test]
+    fn a_short_page_fills_the_body() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let nav = |l: &str| Row {
+            label: l.into(),
+            sub: String::new(),
+            kind: Kind::Nav(String::new()),
+        };
+        let rows: Vec<Row> = (0..6).map(|i| nav(&format!("Row {i}"))).collect();
+        for size in [Size::Big, Size::Huge] {
+            let g = lib5::geo(size);
+            let body = lib5::ret_top(size) - top(size);
+            let l = lay(&f, &t, size, &rows);
+            assert!(l.rows.iter().all(|r| r.h <= g.set_row_max));
+            assert_eq!(l.h, body, "six rows fill the body");
+            let tight = lay_tight(&f, &t, size, &rows);
+            assert!(tight.h < l.h && tight.rows[0].h == style(size).min);
+            for (i, r) in l.rows.iter().enumerate() {
+                let y = top(size) + r.y + r.h - 3;
+                assert_eq!(hit(size, &rows, &l, 0, 240, y), Some(SetHit::Row(i)));
+            }
+            let two = lay(&f, &t, size, &rows[..2]);
+            assert!(two.rows.iter().all(|r| r.h == g.set_row_max));
         }
     }
 }

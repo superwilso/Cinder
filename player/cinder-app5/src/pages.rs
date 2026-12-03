@@ -161,6 +161,7 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
         };
         b.items.push(Item::Song(t.object_id, Some(n)));
     }
+    more(s, a, &mut b.items);
     // The page says its year and length at the top, not under the last song.
     b.head = n_songs(a.track_list.len());
     if !matches!(a.year.trim(), "" | "0") {
@@ -171,6 +172,57 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
         b.head = format!("{}, {time}", b.head);
     }
     b
+}
+
+/// Most albums listed under each "More" heading.
+const MORE_MAX: usize = 6;
+
+/// "More by this artist" (year under each) and "More <genre>" (the artist under each), after the
+/// songs; a section with no albums is left out.
+fn more(s: &Snapshot, a: &AlbumRow, items: &mut Vec<Item>) {
+    let same = |o: &AlbumRow| o.album_id == a.album_id && o.name == a.name;
+    let all = s.library.albums_flat();
+    let by: Vec<&AlbumRow> = all
+        .iter()
+        .copied()
+        .filter(|o| o.artist == a.artist && !same(o))
+        .take(MORE_MAX)
+        .collect();
+    if !by.is_empty() {
+        let head = cinder_ui::ui_format!("MORE BY {artist}", artist = a.artist.to_uppercase());
+        items.push(Item::Head(head));
+        for o in by {
+            let year = match o.year.trim() {
+                "" | "0" => n_songs(o.track_list.len()),
+                y => y.to_string(),
+            };
+            items.push(Item::Album(o.album_id, o.name.clone(), year));
+        }
+    }
+    let genre = a.track_list.first().map_or(0, |t| t.genre_id);
+    let Some(g) = s
+        .library
+        .genres
+        .iter()
+        .find(|g| g.id == genre && genre != 0)
+    else {
+        return;
+    };
+    let like: Vec<&AlbumRow> = all
+        .iter()
+        .copied()
+        .filter(|o| {
+            o.artist != a.artist && o.track_list.first().is_some_and(|t| t.genre_id == genre)
+        })
+        .take(MORE_MAX)
+        .collect();
+    if !like.is_empty() {
+        let head = cinder_ui::ui_format!("MORE {genre}", genre = g.name.to_uppercase());
+        items.push(Item::Head(head));
+        for o in like {
+            items.push(Item::Album(o.album_id, o.name.clone(), o.artist.clone()));
+        }
+    }
 }
 
 const DISCS: [&str; 10] = [
@@ -376,5 +428,89 @@ mod tests {
         b.update(&Kind::Album(a.album_id, a.art.clone()), &s);
         assert_eq!(b.songs.len(), a.track_list.len());
         assert_eq!(date(1_793_000_000), "26 Oct 2026");
+    }
+
+    /// An album page ends with the artist's other albums, then others of its genre; a section
+    /// with nothing in it is left out.
+    #[test]
+    fn an_album_page_ends_with_more() {
+        let mut s = snap();
+        let heads = |b: &Built| -> Vec<String> {
+            b.items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Head(h) => Some(h.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut lib = (*s.library).clone();
+        for g in &mut lib.album_groups {
+            for a in &mut g.albums {
+                for t in &mut a.track_list {
+                    t.genre_id = 0;
+                }
+            }
+        }
+        s.library = Arc::new(lib);
+        let all = s.library.albums_flat();
+        let by = all
+            .iter()
+            .find(|a| all.iter().filter(|o| o.artist == a.artist).count() > 1)
+            .map(|a| (*a).clone());
+        let a = by.expect("the sample has an artist with two albums");
+        let mut b = Built::default();
+        b.update(&Kind::Album(a.album_id, a.name.clone()), &s);
+        let want = format!("MORE BY {}", a.artist.to_uppercase());
+        assert_eq!(heads(&b), [want]);
+        let others = b
+            .items
+            .iter()
+            .filter(|i| matches!(i, Item::Album(..)))
+            .count();
+        let n = s
+            .library
+            .albums_flat()
+            .iter()
+            .filter(|o| o.artist == a.artist)
+            .count();
+        assert_eq!(others, (n - 1).min(MORE_MAX));
+        // One album of its genre by another artist adds a second section naming that artist.
+        let mut lib = (*s.library).clone();
+        lib.genres = vec![cinder_ui::model::GenreRow {
+            id: 7,
+            name: "Jazz".into(),
+            tracks: 2,
+        }];
+        let mut tagged = 0;
+        for g in &mut lib.album_groups {
+            for o in &mut g.albums {
+                if (o.artist == a.artist && o.name == a.name)
+                    || (o.artist != a.artist && tagged == 0)
+                {
+                    tagged += (o.artist != a.artist) as i32;
+                    for t in &mut o.track_list {
+                        t.genre_id = 7;
+                    }
+                }
+            }
+        }
+        s.library = Arc::new(lib);
+        b.update(&Kind::Album(a.album_id, a.name.clone()), &s);
+        assert_eq!(heads(&b)[1], "MORE JAZZ");
+        let Some(Item::Album(_, _, who)) = b.items.last() else {
+            panic!("an album row last");
+        };
+        assert_ne!(*who, a.artist);
+        // A lone album with no genre has neither section.
+        let mut lib = (*s.library).clone();
+        lib.album_groups
+            .retain(|g| g.albums.iter().any(|o| o.name == a.name));
+        for g in &mut lib.album_groups {
+            g.albums.retain(|o| o.name == a.name);
+        }
+        s.library = Arc::new(lib);
+        b.update(&Kind::Album(a.album_id, a.name.clone()), &s);
+        assert!(heads(&b).is_empty());
     }
 }

@@ -13,6 +13,7 @@ mod backend;
 mod bt;
 mod covers;
 mod dev;
+mod device;
 mod lists;
 mod looks;
 mod pages;
@@ -820,6 +821,19 @@ mod tests {
         cinder_set_battery(i32::from(latest().battery) ^ 1);
         wait_for(|s| s.version > v);
         assert_eq!(latest().version, v + 1, "the repeat published nothing");
+    }
+
+    /// The shell reads the sensors only while Settings ▸ System ▸ Device is the screen.
+    #[test]
+    fn the_shell_reads_sensors_only_on_the_device_page() {
+        use prefs::Group;
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let old = ui().lock().unwrap().take();
+        *ui().lock().unwrap() = Some(Ui::new(None, queue_cell().clone()));
+        assert_eq!(device::cinder_device_wants_detail(), 0);
+        ui().lock().unwrap().as_mut().unwrap().screen = ui::Screen::Settings(Group::Device);
+        assert_eq!(device::cinder_device_wants_detail(), 1);
+        *ui().lock().unwrap() = old;
     }
 
     /// The boot's own call. It once held Up Next's lock twice in one statement and never returned

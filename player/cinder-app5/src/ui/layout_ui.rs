@@ -32,14 +32,14 @@ pub(super) fn layout_rows(st: &lib5::State) -> Vec<Row> {
 
 pub(super) fn draw_layout(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, st: &lib5::State) {
     let rows = layout_rows(st);
-    let l = set5::lay(f, t, size, &rows);
+    let l = set5::lay_tight(f, t, size, &rows);
     sheet5::rows(c, t, f, size, cinder_ui::i18n::text("Show as"), &rows, &l);
 }
 
 impl Ui {
     pub(super) fn tap_layout(&mut self, x: i32, y: i32) {
         let rows = layout_rows(&self.lib);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = set5::lay_tight(&self.fonts, &self.theme, self.size, &rows);
         match sheet5::rows_hit(&rows, &l, x, y) {
             None => self.sheet = None,
             Some(Some(SetHit::Opt(0, k))) => self.lib.layout = LAYOUTS[k.min(2)],

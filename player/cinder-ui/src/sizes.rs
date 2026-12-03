@@ -124,7 +124,18 @@ pub struct Sizes {
     pub(crate) now_playing: [np5::Geo; 3],
     /// The Library, and the pages and search that share its header, rows and return bar.
     pub(crate) library: [lib5::Geo; 2],
+    /// `library` with Look ▸ Top bar on: the status bar above, the header 6 px shorter under it.
+    /// Kept in step by [`Sizes::set`], so a theme's numbers carry over.
+    pub(crate) library_bar: [lib5::Geo; 2],
     pub(crate) shelf: [shelf5::Geo; 2],
+}
+
+fn with_bar(g: lib5::Geo) -> lib5::Geo {
+    lib5::Geo {
+        top: g.top + crate::chrome::STATUS_H,
+        head_h: g.head_h - 6,
+        ..g
+    }
 }
 
 impl Default for Sizes {
@@ -132,6 +143,7 @@ impl Default for Sizes {
         Sizes {
             now_playing: [np5::BIG, np5::BIG_CROP, np5::HUGE],
             library: [lib5::BIG, lib5::HUGE],
+            library_bar: [with_bar(lib5::BIG), with_bar(lib5::HUGE)],
             shelf: [shelf5::BIG, shelf5::HUGE],
         }
     }
@@ -173,7 +185,11 @@ impl Sizes {
         let (table, rest) = rest.split_once('.').unwrap_or((rest, ""));
         match table {
             "now_playing" => set_in(&mut self.now_playing, &NOW_PLAYING, rest, v),
-            "library" => set_in(&mut self.library, &BIG_HUGE, rest, v),
+            "library" => {
+                set_in(&mut self.library, &BIG_HUGE, rest, v)?;
+                self.library_bar = self.library.map(with_bar);
+                Ok(())
+            }
             "shelf" => set_in(&mut self.shelf, &BIG_HUGE, rest, v),
             _ => Err("names a table: now_playing | library | shelf".into()),
         }
@@ -217,6 +233,17 @@ mod tests {
         assert_eq!(s.now_playing[0], np5::BIG);
         s.set("library.big.row_h", "96").unwrap();
         assert_eq!(s.library[0].row_h, 96);
+    }
+
+    #[test]
+    fn the_top_bar_table_follows_the_library_s() {
+        let mut s = Sizes::default();
+        let bar = crate::chrome::STATUS_H;
+        assert_eq!(s.library_bar[0].top, lib5::BIG.top + bar);
+        assert_eq!(s.library_bar[1].head_h, lib5::HUGE.head_h - 6);
+        s.set("library.huge.head_h", "80").unwrap();
+        assert_eq!(s.library_bar[1].head_h, 74);
+        assert_eq!(s.library_bar[1].row_h, s.library[1].row_h);
     }
 
     #[test]

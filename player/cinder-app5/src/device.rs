@@ -1,0 +1,276 @@
+//! What the shell reports about the hardware (`cinder_set_battery_detail`, `…_device_*`,
+//! `cinder_set_storage`) and the clock it keeps, shown on Settings ▸ System ▸ Device. A lock and
+//! a copy, so the shell's push never waits on the UI; formatting is v0.4's (`cinder_ui::device`).
+
+use cinder_ui::device as d;
+use cinder_ui::i18n::text;
+use cinder_ui::set5::{Kind, Row};
+use std::ffi::c_char;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Mutex;
+
+/// Cinder v0.5's version, for About and `cinder_version`.
+pub const VERSION: &str = "0.5.0-dev";
+
+struct Data {
+    pct: u8,
+    status: String,
+    health: String,
+    mv: i32,
+    chg: (i32, i32),
+    raw: String,
+    temps: (i32, i32, i32),
+    cpu: (i32, i32, i32, i32),
+    gov: String,
+    mem: (i32, i32),
+    music: (i32, i32),
+    data_free: i32,
+    uptime: i32,
+    kernel: String,
+    storage: String,
+}
+
+static DATA: Mutex<Data> = Mutex::new(Data {
+    pct: 0,
+    status: String::new(),
+    health: String::new(),
+    mv: d::UNKNOWN,
+    chg: (-1, -1),
+    raw: String::new(),
+    temps: (d::UNKNOWN, d::UNKNOWN, d::UNKNOWN),
+    cpu: (d::UNKNOWN, d::UNKNOWN, 0, 0),
+    gov: String::new(),
+    mem: (0, 0),
+    music: (0, 0),
+    data_free: d::UNKNOWN,
+    uptime: d::UNKNOWN,
+    kernel: String::new(),
+    storage: String::new(),
+});
+static CLOCK: AtomicI64 = AtomicI64::new(0);
+
+fn data() -> std::sync::MutexGuard<'static, Data> {
+    DATA.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Settings ▸ System ▸ Device, as v0.4's Device screen lists it (the battery-care switch is on
+/// Power and device).
+pub fn rows() -> Vec<Row> {
+    let v = data();
+    let sec = |l: &str| Row {
+        label: text(l).into(),
+        sub: String::new(),
+        kind: Kind::Sec,
+    };
+    let info = |l: &str, val: String| Row {
+        label: text(l).into(),
+        sub: String::new(),
+        kind: Kind::Info(val),
+    };
+    let helper = !v.raw.is_empty() || v.chg.0 >= 0;
+    let charger = if helper {
+        info("Charger", d::charger_label(v.chg.0, v.chg.1))
+    } else {
+        Row {
+            sub: text("Reinstall with the battery component on").into(),
+            ..info("Needs the battery helper", String::new())
+        }
+    };
+    vec![
+        sec("BATTERY"),
+        info("Battery", d::percent_label(v.pct)),
+        info("Status", d::text_or_dash(&v.status, true)),
+        info("Voltage", d::volts_label(v.mv)),
+        info("Health", d::text_or_dash(&v.health, true)),
+        sec("CHARGER"),
+        charger,
+        sec("TEMPERATURE"),
+        info("CPU", d::temp_label(v.temps.0)),
+        info("Power IC", d::temp_label(v.temps.1)),
+        info("Analog block", d::temp_label(v.temps.2)),
+        sec("PROCESSOR"),
+        info("Clock", d::clock_label(v.cpu.0)),
+        info("Maximum", d::clock_label(v.cpu.1)),
+        info("Cores online", d::cores_label(v.cpu.2, v.cpu.3)),
+        info("Governor", d::text_or_dash(&v.gov, true)),
+        sec("MEMORY"),
+        info("RAM", d::mem_label(v.mem.0, v.mem.1)),
+        info(
+            "Free",
+            if v.mem.1 <= 0 {
+                "—".into()
+            } else {
+                format!("{} MB", v.mem.1 / 1024)
+            },
+        ),
+        sec("STORAGE"),
+        info("Storage", d::text_or_dash(&v.storage, false)),
+        info("Music", d::size_pair(v.music.0, v.music.1)),
+        info("Music free", d::mb_label(v.music.1)),
+        info("App data free", d::mb_label(v.data_free)),
+        sec("SYSTEM"),
+        info("Uptime", d::uptime_label(v.uptime)),
+        info("Kernel", d::text_or_dash(&v.kernel, false)),
+        info("Firmware", format!("CINDER {VERSION}")),
+    ]
+}
+
+/// The Device page is the screen: the shell reads the sensors only then.
+#[no_mangle]
+pub extern "C" fn cinder_device_wants_detail() -> libc::c_int {
+    use crate::{prefs::Group, ui::Screen};
+    let g = crate::ui().lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()
+        .is_some_and(|u| u.screen == Screen::Settings(Group::Device)) as libc::c_int
+}
+
+/// # Safety
+/// `status`, `health` and `raw` are NULL or C strings.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_set_battery_detail(
+    pct: libc::c_int,
+    status: *const c_char,
+    health: *const c_char,
+    mv: libc::c_int,
+    chg_state: libc::c_int,
+    chg_fault: libc::c_int,
+    raw: *const c_char,
+) {
+    let mut v = data();
+    v.pct = pct.clamp(0, 100) as u8;
+    v.status = crate::cstr(status);
+    v.health = crate::cstr(health);
+    (v.mv, v.chg, v.raw) = (mv, (chg_state, chg_fault), crate::cstr(raw));
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_device_temps(cpu: libc::c_int, pmic: libc::c_int, abb: libc::c_int) {
+    data().temps = (cpu, pmic, abb);
+}
+
+/// # Safety
+/// `gov` is NULL or a C string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_set_device_cpu(
+    khz: libc::c_int,
+    max_khz: libc::c_int,
+    online: libc::c_int,
+    total: libc::c_int,
+    gov: *const c_char,
+) {
+    let mut v = data();
+    v.cpu = (khz, max_khz, online, total);
+    v.gov = crate::cstr(gov);
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_device_storage(
+    mem_total_kb: libc::c_int,
+    mem_avail_kb: libc::c_int,
+    music_total_mb: libc::c_int,
+    music_free_mb: libc::c_int,
+    data_free_mb: libc::c_int,
+) {
+    let mut v = data();
+    v.mem = (mem_total_kb, mem_avail_kb);
+    v.music = (music_total_mb, music_free_mb);
+    v.data_free = data_free_mb;
+}
+
+/// # Safety
+/// `kernel` is NULL or a C string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_set_device_system(uptime_s: libc::c_int, kernel: *const c_char) {
+    let mut v = data();
+    v.uptime = uptime_s;
+    v.kernel = crate::cstr(kernel);
+}
+
+/// The music mount's usage label ("12.4 / 58 GB").
+///
+/// # Safety
+/// `label` is NULL or a C string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_set_storage(label: *const c_char) {
+    data().storage = crate::cstr(label);
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_set_clock_epoch(epoch: i64) {
+    CLOCK.store(epoch, Ordering::SeqCst);
+}
+
+/// The epoch the clock editor would write: the pushed time to the minute, inside the range the
+/// setuid helper accepts (v0.4's editor, which v0.5 does not have yet, gives the same).
+#[no_mangle]
+pub extern "C" fn cinder_get_clock_epoch() -> i64 {
+    use cinder_ui::clockset::{epoch_from_fields, fields_from_epoch};
+    epoch_from_fields(&fields_from_epoch(CLOCK.load(Ordering::SeqCst)))
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_version() -> *const c_char {
+    concat!("0.5.0-dev", "\0").as_ptr().cast()
+}
+
+/// Tests share the one set of readings.
+#[cfg(test)]
+pub static TURN: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+
+    fn val(rows: &[Row], label: &str) -> String {
+        match &rows.iter().find(|r| r.label == label).unwrap().kind {
+            Kind::Info(v) => v.clone(),
+            k => panic!("{k:?}"),
+        }
+    }
+
+    #[test]
+    fn battery_detail_reaches_the_page() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (s, h, r) = (c"Charging", c"Good", c"10 AC 78");
+        unsafe { cinder_set_battery_detail(83, s.as_ptr(), h.as_ptr(), 4091, 1, 0, r.as_ptr()) };
+        let rows = rows();
+        assert_eq!(val(&rows, "Battery"), "83%");
+        assert_eq!(val(&rows, "Status"), "CHARGING");
+        assert_eq!(val(&rows, "Voltage"), "4.091 V");
+        assert_eq!(val(&rows, "Health"), "GOOD");
+        assert_eq!(val(&rows, "Charger"), "CHARGING");
+    }
+
+    #[test]
+    fn temps_cpu_storage_and_system_reach_the_page() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        cinder_set_device_temps(34400, 39365, 34400);
+        unsafe { cinder_set_device_cpu(1_300_000, 1_300_000, 1, 2, c"hotplug".as_ptr()) };
+        cinder_set_device_storage(467_512, 159_772, 56_320, 1_024, 13);
+        unsafe { cinder_set_device_system(711, c"3.10.26".as_ptr()) };
+        unsafe { cinder_set_storage(c"12.4 / 58 GB".as_ptr()) };
+        let rows = rows();
+        assert_eq!(val(&rows, "CPU"), "34.4 °C");
+        assert_eq!(val(&rows, "Power IC"), "39.4 °C");
+        assert_eq!(val(&rows, "Clock"), "1300 MHz");
+        assert_eq!(val(&rows, "Cores online"), "1 OF 2");
+        assert_eq!(val(&rows, "Governor"), "HOTPLUG");
+        assert_eq!(val(&rows, "RAM"), "300 / 456 MB");
+        assert_eq!(val(&rows, "Music"), "54.0 GB / 55.0 GB");
+        assert_eq!(val(&rows, "Music free"), "1024 MB");
+        assert_eq!(val(&rows, "App data free"), "13 MB");
+        assert_eq!(val(&rows, "Uptime"), "11m");
+        assert_eq!(val(&rows, "Kernel"), "3.10.26");
+        assert_eq!(val(&rows, "Storage"), "12.4 / 58 GB");
+    }
+
+    #[test]
+    fn the_clock_round_trips_to_the_minute_and_the_version_is_cinders() {
+        let e = 1_700_000_040 + 42;
+        cinder_set_clock_epoch(e);
+        assert_eq!(cinder_get_clock_epoch(), e - 42);
+        let v = unsafe { CStr::from_ptr(cinder_version()) };
+        assert_eq!(v.to_str().unwrap(), VERSION);
+    }
+}

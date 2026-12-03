@@ -4,7 +4,7 @@
 use crate::backend::Snapshot;
 use crate::queue::Queue;
 use crate::shelf::Place;
-use crate::ui::{ACT_NONE, ACT_PLAY_INDEX};
+use crate::ui::{ACT_NONE, ACT_PLAY_INDEX, ACT_REPEAT};
 use std::ffi::c_char;
 
 /// One line of what is playing.
@@ -58,6 +58,28 @@ fn play_album(s: &Snapshot, q: &mut Queue, what: &str, track: i32) -> i32 {
     } else {
         ACT_NONE
     }
+}
+
+/// `cmd repeat N`: press the repeat button until the mode is `mode` (0 off, 1 one, 2 all, 3 album).
+/// The shell's action when it changed, else none.
+fn set_repeat(q: &mut Queue, mode: i32) -> i32 {
+    let want = mode.clamp(0, crate::queue::REPEAT_ALBUM as i32) as u8;
+    if q.repeat == want {
+        return ACT_NONE;
+    }
+    while q.repeat != want {
+        q.cycle_repeat();
+    }
+    ACT_REPEAT
+}
+
+/// `cmd shuffle 0|1`: press the Shuffle button unless it is already `on`. -1 when it was.
+fn shuffle(q: &mut Queue, on: bool) -> i32 {
+    if q.shuffle == on {
+        return -1;
+    }
+    q.toggle_shuffle();
+    ACT_NONE
 }
 
 /// Copy `text` into the shell's buffer, cut to fit; its length, -1 for no buffer.
@@ -116,6 +138,16 @@ pub unsafe extern "C" fn cinder_dev_play_album(
         &crate::cstr(what),
         track,
     )
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_dev_set_repeat(mode: libc::c_int) -> libc::c_int {
+    set_repeat(&mut crate::queue(), mode)
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_dev_shuffle(on: libc::c_int) -> libc::c_int {
+    shuffle(&mut crate::queue(), on != 0)
 }
 
 #[cfg(test)]
@@ -192,5 +224,28 @@ mod tests {
         );
         assert_eq!(q.now(), Some(a.track_list[1].object_id));
         assert_eq!(play_album(&s, &mut q, "no such album \u{1}", 0), ACT_NONE);
+    }
+
+    #[test]
+    fn repeat_steps_to_the_mode_and_says_when_it_moved() {
+        let mut q = Queue::default();
+        assert_eq!(set_repeat(&mut q, 0), ACT_NONE);
+        assert_eq!(set_repeat(&mut q, 1), ACT_REPEAT);
+        assert_eq!(q.repeat, 1);
+        assert_eq!(set_repeat(&mut q, 1), ACT_NONE);
+        assert_eq!(set_repeat(&mut q, 3), ACT_REPEAT);
+        assert_eq!(q.repeat, crate::queue::REPEAT_ALBUM);
+        assert_eq!(set_repeat(&mut q, 99), ACT_NONE, "clamped to album");
+    }
+
+    #[test]
+    fn shuffle_presses_the_button_only_when_it_must() {
+        let mut q = Queue::default();
+        assert_eq!(shuffle(&mut q, false), -1);
+        assert_eq!(shuffle(&mut q, true), ACT_NONE);
+        assert!(q.shuffle);
+        assert_eq!(shuffle(&mut q, true), -1);
+        assert_eq!(shuffle(&mut q, false), ACT_NONE);
+        assert!(!q.shuffle);
     }
 }

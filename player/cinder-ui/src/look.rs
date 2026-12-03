@@ -331,6 +331,8 @@ impl DataLook {
                 Err(e) => errs.extend(e.into_iter().map(|e| format!("colours: {e}"))),
             }
         }
+        // The contract (T4): the numbers must still make a usable player.
+        errs.extend(crate::contract::check(&d.sizes));
         if errs.is_empty() {
             Ok(d)
         } else {

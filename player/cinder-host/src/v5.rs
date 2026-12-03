@@ -25,7 +25,7 @@ pub fn hashes() -> Vec<(String, u64)> {
 /// Preview-only themes, drawn after the folders: every v0.5 part variant the owner picked on the
 /// parts board (12-02), so the goldens hold them too; Picks Pill also sets two size keys (T3).
 /// Not shipped.
-const PREVIEW: [(&str, &str); 2] = [
+const PREVIEW: [(&str, &str); 3] = [
     (
         "zz-picks",
         "name = Picks\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\nrail = thin\n\
@@ -37,6 +37,8 @@ const PREVIEW: [(&str, &str); 2] = [
          rail = thin\ntoolbar = pill\nreturn = slim\n\
          size.now_playing.big.title_px = 36\nsize.library.big.row_h = 104\n",
     ),
+    // Cinder's own look with Look ▸ Top bar on (12-02 night).
+    ("zz-topbar", "name = Top bar\nformat = 2\n"),
 ];
 
 /// The hashes being taken; None: the previews are written as PNGs.
@@ -95,6 +97,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             _ => cinder_ui::theme::CINDER,
         };
         look::set_active(d);
+        cinder_ui::lib5::set_top_bar(id == "zz-topbar");
         for (size, name, bar) in [
             (np5::Size::Big, "np-big", false),
             (np5::Size::Huge, "np-huge", true),
@@ -322,6 +325,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             }
         }
     }
+    cinder_ui::lib5::set_top_bar(false);
     if bad > 0 {
         std::process::exit(1);
     }
@@ -362,8 +366,16 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
     }
 }
 
-/// What the app draws at the right end of every header.
+/// What the app draws at the right end of every header, or, under Look ▸ Top bar, above it.
 fn stat(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
+    if cinder_ui::lib5::top_bar() {
+        use cinder_ui::chrome::{status_bar, STATUS_H};
+        cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
+        cinder_ui::scale::set_big_bar(size == np5::Size::Huge);
+        status_bar(c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::scale::set_big_bar(false);
+        return;
+    }
     let s = cinder_ui::lib5::Status {
         clock: np.clock,
         battery: np.battery,
@@ -857,7 +869,7 @@ fn themes(
         ]
         .map(note)
         .into();
-        let l = set5::lay(f, t, size, &rows);
+        let l = set5::lay_tight(f, t, size, &rows);
         cinder_ui::sheet5::rows(&mut c, t, f, size, "Neon Grid did not load", &rows, &l);
         save_png(&c, &format!("v5/{id}-refused"));
     }
@@ -943,7 +955,7 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("lib-layout", "Show as", &layout[..]),
     ] {
         let mut c = copy();
-        let l = set5::lay(f, t, size, rows);
+        let l = set5::lay_tight(f, t, size, rows);
         sheet5::rows(&mut c, t, f, size, title, rows, &l);
         save_png(&c, &format!("v5/{id}-{name}-{tag}"));
     }
@@ -978,4 +990,55 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let mut c = copy();
     cinder_ui::overlay::volume_trimmed(&mut c, t, f, 64, 0, false);
     save_png(&c, &format!("v5/{id}-volume-{tag}"));
+}
+
+/// `--check-theme`'s speed budget: ms a frame of Now Playing and the Songs list, at Big and
+/// Huge, with `d` in use and its colours. The best of five rounds: the one the host disturbed
+/// least.
+pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
+    use cinder_ui::lib5::{self, Order, State, View};
+    let f = FontSet::load();
+    let tokens = d.colours.unwrap_or(cinder_ui::theme::CINDER);
+    cinder_ui::look::set_active(d);
+    let mut t = tokens.theme(false, cinder_ui::theme::Accent::Amber);
+    t.style = cinder_ui::style::Style::Data;
+    let np = np5::sample();
+    let mut lib = cinder_ui::model::Library::sample();
+    lib.prepare_order();
+    let mut st = State::default();
+    st.set_view(View::Songs);
+    let src = lib5::Src {
+        lib: &lib,
+        thumbs: &Default::default(),
+        liked: &Default::default(),
+        playlists: &lib.playlists,
+        search: true,
+        grid: &Default::default(),
+    };
+    let rows = Order::default().update(&src, &st).to_vec();
+    let first = &lib.songs[rows[0]];
+    let now = lib5::Playing {
+        id: Some(first.object_id),
+        title: &first.title,
+        artist: np.artist,
+        art: "kind",
+        album: 0,
+        playing: true,
+    };
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t0 = std::time::Instant::now();
+        for size in [np5::Size::Big, np5::Size::Huge] {
+            for _ in 0..4 {
+                let mut c = Canvas::new();
+                c.fill(t.bg);
+                let v = np5::shown(size, np5::Cover::BySize);
+                np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
+                lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
+            }
+        }
+        best = best.min(t0.elapsed().as_secs_f64() * 1000.0 / 8.0);
+    }
+    cinder_ui::look::set_active(cinder_ui::look::DataLook::default());
+    best
 }

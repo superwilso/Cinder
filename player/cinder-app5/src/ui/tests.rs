@@ -739,7 +739,7 @@ fn the_side_keys_hold_power_and_the_panel() {
     draw(&mut u, &s);
     let tap = |u: &mut Ui, g, want| {
         let (rows, _) = crate::prefs::rows(g, &u.snap, None);
-        let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+        let l = cinder_ui::set5::lay_tight(&u.fonts, &u.theme, u.size, &rows);
         let at = (44..730)
             .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
             .find(|&(x, y)| sheet5::rows_hit(&rows, &l, x, y) == Some(Some(want)))
@@ -1054,7 +1054,7 @@ fn a_theme_is_tried_then_kept_or_given_back() {
     u.sheet = Some(Sheet::Power);
     draw(&mut u, &s);
     let (rows, _) = crate::prefs::rows(Group::Power2, &s, None);
-    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    let l = cinder_ui::set5::lay_tight(&u.fonts, &u.theme, u.size, &rows);
     let y = (0..800)
         .find(|&y| cinder_ui::sheet5::rows_hit(&rows, &l, 240, y) == Some(Some(SetHit::Row(0))))
         .unwrap();

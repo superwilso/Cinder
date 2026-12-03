@@ -8,6 +8,9 @@
 //! cargo run -p cinder-host -- --palette FILE.palette
 //!                                       check a palette the way the player will, then draw every
 //!                                       preview in it -> out/palette_<id>/
+//! cargo run -p cinder-host -- --check-theme FOLDER
+//!                                       check a Themes v2 folder the way the player will (its keys
+//!                                       and the contract); every reason, exit 1 when refused
 //! cargo run -p cinder-host -- --theme-keys
 //!                                       every v0.5 size key a theme can set: key, Cinder's value,
 //!                                       the limits (tab-separated)
@@ -4700,6 +4703,45 @@ fn main() {
             write_golden(GOLDEN5, &got);
             println!("golden5.txt: recorded {} previews", got.len());
         }
+        Some("--check-theme") => {
+            let Some(dir) = std::env::args().nth(2) else {
+                eprintln!("--check-theme FOLDER: a theme folder holding theme.conf");
+                std::process::exit(2);
+            };
+            let dir = std::path::Path::new(&dir);
+            let id = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let file = dir.join(cinder_ui::look::FILE_NAME);
+            let body = std::fs::read_to_string(&file).unwrap_or_else(|e| {
+                eprintln!("{}: {e}", file.display());
+                std::process::exit(2);
+            });
+            match cinder_ui::look::DataLook::parse(id, &body) {
+                Ok(d) => {
+                    println!("{id}: loads ({})", d.name);
+                    // The speed budget: within 10 % of Cinder's own frame. Cinder is timed on
+                    // both sides of the theme and the faster kept, so a slow start is not the
+                    // theme's fault.
+                    let name = d.name.clone();
+                    let ours = v5::frame_ms(Default::default());
+                    let theirs = v5::frame_ms(d);
+                    let ours = ours.min(v5::frame_ms(Default::default()));
+                    let over = (theirs / ours - 1.0) * 100.0;
+                    println!(
+                        "{id}: a frame takes {theirs:.2} ms, Cinder's {ours:.2} ms ({over:+.0} %)"
+                    );
+                    if over > 10.0 {
+                        eprintln!(
+                            "{id}: refused\n  {name} draws more than 10 % slower than Cinder"
+                        );
+                        std::process::exit(1);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{id}: refused\n  {}", e.join("\n  "));
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("--theme-keys") => {
             for k in cinder_ui::sizes::Sizes::keys() {
                 let f = k.field;
@@ -4729,7 +4771,7 @@ fn main() {
             }
         }
         Some(other) => {
-            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --theme-keys | --audit | --cut PCT | --palette FILE | --v5]");
+            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --check-theme FOLDER | --theme-keys | --audit | --cut PCT | --palette FILE | --v5]");
             std::process::exit(2);
         }
     }

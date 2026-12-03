@@ -19,6 +19,7 @@ pub enum Group {
     Power,
     System,
     About,
+    Device,
     /// The pull-down panel, and the menu a long Power press opens.
     Quick,
     Power2,
@@ -143,6 +144,11 @@ fn lines(g: Group) -> &'static [Line] {
                 "Next songs at night",
                 "Off: the middle stays dark",
                 Flag("np_night_next", false, 0),
+            ),
+            (
+                "Top bar",
+                "Clock, battery, Places and the Shelf above every screen",
+                Flag("v5_top_bar", false, 0),
             ),
             (
                 "Volume readout",
@@ -304,6 +310,11 @@ fn lines(g: Group) -> &'static [Line] {
                 "Restarts into Sony’s player once",
                 Do(ACT_BOOT_STOCK, true),
             ),
+            (
+                "Device",
+                "Battery, temperatures, storage",
+                Open(Group::Device),
+            ),
             ("About", "", Open(Group::About)),
         ],
         Group::Quick => &[
@@ -318,7 +329,7 @@ fn lines(g: Group) -> &'static [Line] {
             ("Restart", "", Do(ACT_RESTART, false)),
         ],
         Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
-        Group::Themes | Group::ThemesNight | Group::Colours => &[],
+        Group::Device | Group::Themes | Group::ThemesNight | Group::Colours => &[],
     }
 }
 
@@ -332,6 +343,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Power => "Power and device",
         Group::System => "System",
         Group::About => "About",
+        Group::Device => "Device",
         Group::Quick => "Quick panel",
         Group::Power2 => "Power",
         Group::Themes => "Theme",
@@ -566,6 +578,11 @@ fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
 
 /// The rows of a page, and what each does. `asking` is the row that was tapped once.
 pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
+    if g == Group::Device {
+        let r = crate::device::rows();
+        let acts = vec![Sec; r.len()];
+        return (r, acts);
+    }
     if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
         return looks_rows(g, s);
     }
@@ -629,7 +646,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => continue,
             },
             Do(..) => Kind::Act(asking == Some(out.len())),
-            Version => Kind::Info("0.5.0-dev".into()),
+            Version => Kind::Info(crate::device::VERSION.into()),
             Songs => Kind::Info(s.library.songs.len().to_string()),
         };
         let mut sub = text(sub).to_string();
@@ -746,7 +763,7 @@ pub fn choose(what: What, k: usize) -> (Vec<settings::Save>, i32) {
 mod tests {
     use super::*;
 
-    const ALL: [Group; 13] = [
+    const ALL: [Group; 14] = [
         Group::Themes,
         Group::ThemesNight,
         Group::Colours,
@@ -760,6 +777,7 @@ mod tests {
         Group::Power,
         Group::System,
         Group::About,
+        Group::Device,
     ];
 
     /// Every row of every page draws, and choosing option 0 of each then reading it back shows it.

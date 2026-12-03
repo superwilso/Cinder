@@ -408,7 +408,11 @@ crate::sizes::size_table! {
         ret_cover: i32 = 0..=140,
         ret_title_px: f32 = 12..=40,
         ret_sub_px: f32 = 12..=36,
-        play: i32 = 44..=140,
+        play: i32= 44..=140,
+        /// The most a page's row grows when the page is shorter than the screen (album, artist
+        /// and playlist rows; Settings rows).
+        row_max: i32 = 56..=240,
+        set_row_max: i32 = 56..=240,
     }
 }
 
@@ -437,6 +441,8 @@ pub(crate) const BIG: Geo = Geo {
     ret_title_px: 22.0,
     ret_sub_px: 18.0,
     play: 56,
+    row_max: 120,
+    set_row_max: 120,
 };
 
 // Huge = 150 %, for more or for easier reading (board "Huge at 150 % · Library").
@@ -462,11 +468,33 @@ pub(crate) const HUGE: Geo = Geo {
     ret_title_px: 25.0,
     ret_sub_px: 20.0,
     play: 64,
+    row_max: 136,
+    set_row_max: 136,
 };
 
-/// The active theme's numbers at size `s` (Cinder's unless it sets any).
+/// The active theme's numbers at size `s` (Cinder's unless it sets any), moved down under the
+/// status bar while Look ▸ Top bar is on.
 pub(crate) fn geo(s: Size) -> &'static Geo {
-    &crate::look::active().sizes.library[usize::from(s == Size::Huge)]
+    let t = &crate::look::active().sizes;
+    let t = if top_bar() {
+        &t.library_bar
+    } else {
+        &t.library
+    };
+    &t[usize::from(s == Size::Huge)]
+}
+
+static TOP_BAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Look ▸ Top bar: the status bar (clock, badge, Places, the Shelf, battery) above every screen
+/// but the lock screen, and each page's header under it without the clock. Set by the app.
+pub fn set_top_bar(on: bool) {
+    TOP_BAR.store(on, std::sync::atomic::Ordering::Relaxed);
+    crate::chrome::set_bare_bar(!on);
+}
+
+pub fn top_bar() -> bool {
+    TOP_BAR.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub(crate) const SIDE: i32 = 24;
@@ -1078,8 +1106,11 @@ fn layout_icon(c: &mut Canvas, t: &Theme, l: Layout, cx: i32, cy: i32) {
     }
 }
 
-/// The room the clock and battery keep at the header's right end.
+/// The room the clock and battery keep at the header's right end (none under the top bar).
 pub fn clock_w(size: Size) -> i32 {
+    if top_bar() {
+        return 16;
+    }
     match size {
         Size::Big => 140,
         Size::Huge => 152,
@@ -1165,7 +1196,7 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
 
 /// The clock, where a tap goes to Now Playing.
 pub fn clock_hit(size: Size, x: i32, y: i32) -> bool {
-    y < page_top(size) && x >= W as i32 - clock_w(size)
+    !top_bar() && y < page_top(size) && x >= W as i32 - clock_w(size)
 }
 
 /// The return bar's top; below it a tap is [`return_hit`]'s.

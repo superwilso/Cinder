@@ -68,7 +68,7 @@ impl Ui {
             return ACT_NONE;
         };
         let (rows, acts) = bt::prompt_rows(&p);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = set5::lay_tight(&self.fonts, &self.theme, self.size, &rows);
         match sheet5::rows_hit(&rows, &l, x, y) {
             Some(Some(SetHit::Row(i))) => bt::choose(acts[i], 0).1,
             // Closing it is a no: the other device is waiting for an answer.

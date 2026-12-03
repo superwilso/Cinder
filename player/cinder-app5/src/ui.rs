@@ -9,6 +9,7 @@ use crate::prefs::Group;
 use crate::queue::Queue;
 use crate::sleep::Sleep;
 use cinder_core::display::Sink;
+use cinder_ui::chrome::STATUS_H;
 use cinder_ui::kit::Row;
 use cinder_ui::lib5::{self, LibHit, View};
 use cinder_ui::lyr5::{self, LyrHit};
@@ -236,7 +237,7 @@ pub struct Ui {
 
 impl Ui {
     pub fn new(sink: Option<Sink>, queue: Arc<Mutex<Queue>>) -> Ui {
-        cinder_ui::chrome::set_bare_bar(true);
+        lib5::set_top_bar(false);
         Ui {
             sink,
             canvas: Canvas::new(),
@@ -372,6 +373,8 @@ impl Ui {
         if let Some((at, done, left)) = &scrub {
             (np.progress, np.elapsed, np.remaining) = (*at, done, left);
         }
+        // Look ▸ Top bar: every screen but the lock screen moves down under the status bar.
+        lib5::set_top_bar(crate::settings::flag("v5_top_bar", false) && !self.locked);
         let (c, t, f) = (&mut self.canvas, &self.theme, &self.fonts);
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
@@ -505,9 +508,13 @@ impl Ui {
             }
         }
         drop(q);
-        // Every other screen's header has the clock and battery at its right end.
+        // Every other screen's header has the clock and battery at its right end, or, under
+        // Look ▸ Top bar, the status bar above it.
         let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
-        if !self.locked && !typing && self.screen != Screen::NowPlaying {
+        if lib5::top_bar() && self.screen != Screen::NowPlaying {
+            cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
+            cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+        } else if !self.locked && !typing && self.screen != Screen::NowPlaying {
             let st = lib5::Status {
                 clock: np.clock,
                 battery: np.battery,
@@ -610,7 +617,7 @@ impl Ui {
             Some(Sheet::BtPrompt) => {
                 if let Some(p) = crate::bt::prompt() {
                     let (rows, _) = crate::bt::prompt_rows(&p);
-                    let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                    let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
                     let title = crate::bt::prompt_title(&p);
                     sheet5::rows(c, t, f, self.size, title, &rows, &l);
                 }
@@ -631,13 +638,13 @@ impl Ui {
             }
             Some(Sheet::Refused(i)) => {
                 let (title, rows) = Self::refused_rows(s, i as usize);
-                let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
                 sheet5::rows(c, t, f, self.size, &title, &rows, &l);
             }
             Some(sheet @ (Sheet::Quick | Sheet::Power)) => {
                 let g = group_of(sheet);
                 let (rows, _) = crate::prefs::rows(g, s, None);
-                let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
                 sheet5::rows(c, t, f, self.size, crate::prefs::title(g), &rows, &l);
             }
             Some(Sheet::Layout) => layout_ui::draw_layout(c, t, f, self.size, &self.lib),
@@ -1248,6 +1255,21 @@ impl Ui {
                 if acts(&self.snap, self.about).get(i) == Some(&Act::Sleep));
             if hit != SheetHit::Panel && !sleep && self.sheet == Some(sheet) {
                 self.sheet = None;
+            }
+            return ACT_NONE;
+        }
+        // Look ▸ Top bar: the clock goes to Now Playing, the ☰ opens Places, the bookmark the Shelf.
+        if lib5::top_bar() && y < STATUS_H {
+            use cinder_ui::chrome::{status_hit, StatusTap};
+            match status_hit(x, y) {
+                Some(StatusTap::NowPlaying) if self.screen != Screen::NowPlaying => {
+                    self.go(Screen::NowPlaying)
+                }
+                Some(StatusTap::Menu) => self.sheet = Some(Sheet::Places),
+                Some(StatusTap::Shelf) => {
+                    self.open_shelf();
+                }
+                _ => {}
             }
             return ACT_NONE;
         }

@@ -11779,6 +11779,10 @@ static void sd_watch_tick(long long now) {
                 std::snprintf(m, sizeof m, "playlists: re-read with the card mounted -> %d", n);
                 clog_(m);
             }
+            // The index too: the boot scan runs before the card is mounted (line 124 against 147 of
+            // the 2026-12-02 log), so the card's songs never reached it. Not before the library
+            // opens: the scan takes MTPDB's ids by path, and without them every song gets a new id.
+            if (g_db_ready && adv_on("own_index")) cinder_index_scan();
         }
         last = state;
         unmounted_since = now;

@@ -324,7 +324,10 @@ pub fn cover_edge(v: Shown) -> i32 {
 
 /// Where the cover is drawn: x, y, w, h.
 fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let g = geo(v);
+    cover_rect_of(geo(v), v)
+}
+
+fn cover_rect_of(g: &Geo, v: Shown) -> (i32, i32, i32, i32) {
     let (y, h) = g.cover();
     if v.small {
         return (SIDE, y + 20, g.small, g.small);
@@ -335,11 +338,14 @@ fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
 
 /// The lyrics button: on the cover's corner, or level with the heart where the cover is small.
 fn lyrics_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let g = geo(v);
+    lyrics_rect_of(geo(v), v)
+}
+
+fn lyrics_rect_of(g: &Geo, v: Shown) -> (i32, i32, i32, i32) {
     if v.small {
         return (SIDE, g.title_top + (g.heart - 44) / 2, 96, 44);
     }
-    let (cx, cy, _, _) = cover_rect(v);
+    let (cx, cy, _, _) = cover_rect_of(g, v);
     (cx + 12, cy + 12, 96, 44)
 }
 
@@ -354,7 +360,11 @@ fn heart_rect(g: &Geo) -> (i32, i32, i32, i32) {
 
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
-    let g = geo(v);
+    layout_of(geo(v), v, lyrics, tools)
+}
+
+/// [`layout`] with `g`'s numbers: how the contract lays out a theme before it is in use.
+pub(crate) fn layout_of(g: &Geo, v: Shown, lyrics: bool, tools: usize) -> Layout {
     let (cy, ch) = g.cover();
     let rail = Rail {
         x0: SIDE,
@@ -366,7 +376,7 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
     };
     let mut l = Layout::new(rail, cy, cy + ch);
     if lyrics {
-        let (x, y, w, h) = lyrics_rect(v);
+        let (x, y, w, h) = lyrics_rect_of(g, v);
         l.push(Shape::Rect { x, y, w, h }, Hit::Lyrics);
     }
     let (hx, hy, hw, hh) = heart_rect(g);

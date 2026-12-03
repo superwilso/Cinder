@@ -25,7 +25,14 @@ REAL_FFI="${CINDER_HARNESS_REAL_FFI:-}"
 # does not export yet keeps its recording stub, so it can grow one function at a time.
 FFI_CRATE=cinder-ffi
 [ "${CINDER_HARNESS_APP:-}" = 5 ] && FFI_CRATE=cinder-app5
-FFI_A="player/target/debug/lib${FFI_CRATE//-/_}.a"
+# Cargo builds into CARGO_TARGET_DIR when it is set (a relative one from player/, where cargo runs):
+# link that build, not an older one.
+case "${CARGO_TARGET_DIR:-}" in
+    "") TARGET=player/target ;;
+    /*) TARGET="$CARGO_TARGET_DIR" ;;
+    *) TARGET="player/$CARGO_TARGET_DIR" ;;
+esac
+FFI_A="$TARGET/debug/lib${FFI_CRATE//-/_}.a"
 OUT="${CINDER_HARNESS_OUT:-$([ -n "$REAL_FFI" ] && echo ".harness-real${CINDER_HARNESS_APP:-}" || echo .harness)}"
 mkdir -p "$OUT" || exit 1
 
