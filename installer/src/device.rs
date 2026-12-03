@@ -52,10 +52,13 @@ const W1_BOOT_LOG: &str = "boot_log.txt";
 /// How recent that block must be to say Walkman One is what starts now. The folder is user data
 /// and survives a revert to stock, so its presence alone says only "ran it once".
 const W1_FRESH: Duration = Duration::from_secs(7 * 24 * 3600);
-/// cinder-home logs one of these at every boot, from the same check (main.cpp): the first only on
-/// Walkman One's sound library, the second on every firmware.
+/// cinder-home logs one of these at every boot (main.cpp), from the marker the player-side install
+/// reads: `/system/etc/.mod`, the tree Walkman One re-applies at every boot.
+const HOME_FW_W1: &str = "firmware: Walkman One";
+const HOME_FW_STOCK: &str = "firmware: stock";
+/// Older builds logged only this, and only on Walkman One 3.02's sound library (it is matched by
+/// size), so its absence says nothing: other Walkman One versions read as stock (issue #62).
 const HOME_W1_LINE: &str = "sound: Walkman One sound library";
-const HOME_LIB_LINE: &str = "sound: Clear Bass";
 
 /// Does this player take the package sealed with Walkman One's key? The player's own answer, its
 /// KAS read over USB ([`crate::stage::read_kas`]), when this system and these rights can ask for
@@ -102,26 +105,45 @@ pub fn package_line(root: &Path) -> String {
     )
 }
 
-/// Walkman One read from the drive alone: it wrote its boot log within [`W1_FRESH`], and Cinder's
-/// own last boot, if it logged one, did not find Sony's stock sound library. A boot log dated in
-/// the future (a clock set ahead) counts as recent.
+/// Walkman One read from the drive alone: it wrote its boot log within [`W1_FRESH`], and the
+/// player's own last word on its firmware, if there is one, is not "stock": Cinder's last boot,
+/// else the last player-side install. A boot log dated in the future (a clock set ahead) counts as
+/// recent.
 pub fn w1_from_files(root: &Path) -> bool {
     let fresh = fs::metadata(root.join(W1_DIR).join(W1_BOOT_LOG))
         .and_then(|m| m.modified())
         .is_ok_and(|t| t.elapsed().map_or(true, |age| age < W1_FRESH));
-    let home = fs::read(root.join(HOME_LOG)).unwrap_or_default();
-    fresh && last_boot_on_w1(&String::from_utf8_lossy(&home)) != Some(false)
+    let read =
+        |name| String::from_utf8_lossy(&fs::read(root.join(name)).unwrap_or_default()).into_owned();
+    fresh
+        && last_boot_on_w1(&read(HOME_LOG))
+            .or_else(|| last_install_on_w1(&read(LOG_NAME)))
+            .unwrap_or(true)
 }
 
-/// What Cinder's last boot found: `Some(true)` Walkman One's sound library, `Some(false)` stock's,
-/// `None` when no boot got as far as checking.
+/// What Cinder's last boot found: `Some(true)` Walkman One, `Some(false)` stock, `None` when no
+/// boot logged an answer.
 fn last_boot_on_w1(text: &str) -> Option<bool> {
     let last = text
         .rsplit("main: start")
         .next()
         .filter(|_| text.contains("main: start"))?;
-    last.contains(HOME_LIB_LINE)
-        .then(|| last.contains(HOME_W1_LINE))
+    if last.contains(HOME_FW_W1) || last.contains(HOME_W1_LINE) {
+        Some(true)
+    } else if last.contains(HOME_FW_STOCK) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The last player-side install's `firmware: stock|walkmanone` line (install_cinderhome.sh).
+fn last_install_on_w1(text: &str) -> Option<bool> {
+    text.lines().rev().find_map(|l| match l.trim() {
+        "firmware: walkmanone" => Some(true),
+        "firmware: stock" => Some(false),
+        _ => None,
+    })
 }
 
 /// Why the LAST boot handed over to Sony's player, if it did.
@@ -571,18 +593,47 @@ mod tests {
         let st = read_installed(&tmp, &[]);
         assert_eq!(st.advisory().as_deref(), Some(W1_NOTE));
 
-        // Cinder's last boot: the W1 library, the stock one, and one that never got that far.
-        let w1 = format!("{START}\n{HOME_W1_LINE} (no VPT)\n{HOME_LIB_LINE} available\n");
-        let stock = format!("{START}\n{HOME_LIB_LINE} not available\n");
+        // Cinder's last boot: Walkman One, stock, and one that never got that far.
+        let w1 = format!("{START}\n{HOME_FW_W1} (/system/etc/.mod)\nsound: Clear Bass available\n");
+        let stock = format!("{START}\n{HOME_FW_STOCK}\nsound: Clear Bass not available\n");
+        let old_302 = format!("{START}\n{HOME_W1_LINE} (no VPT)\nsound: Clear Bass available\n");
         for (log, want) in [
             (w1.clone(), true),
             (format!("{w1}{stock}"), false),
             (format!("{stock}{w1}"), true),
+            (format!("{stock}{old_302}"), true),
             (format!("{w1}{START}\n"), true),
         ] {
             fs::write(tmp.join(HOME_LOG), log).unwrap();
             assert_eq!(w1_from_files(&tmp), want);
         }
+        // Issue #62: an older build on Walkman One other than 3.02 logs neither line, so the
+        // player-side install's answer decides.
+        fs::write(
+            tmp.join(HOME_LOG),
+            format!("{START}\nsound: Clear Bass available\n"),
+        )
+        .unwrap();
+        assert!(
+            w1_from_files(&tmp),
+            "no answer anywhere: the fresh boot log stands"
+        );
+        let install = |fw: &str| {
+            format!("== cinder-home installer\nfirmware: {fw}\nfirmware: Walkman One detected (/system/etc/.mod)\n")
+        };
+        fs::write(tmp.join(LOG_NAME), install("walkmanone")).unwrap();
+        assert!(w1_from_files(&tmp));
+        fs::write(
+            tmp.join(LOG_NAME),
+            format!(
+                "{}{}",
+                install("walkmanone"),
+                "== cinder-home installer\nfirmware: stock\n"
+            ),
+        )
+        .unwrap();
+        assert!(!w1_from_files(&tmp), "the last install found stock");
+        fs::remove_file(tmp.join(LOG_NAME)).unwrap();
         // The reason the last boot went to stock still comes first.
         fs::write(tmp.join(HOME_LOG), format!("{w1}{CABLE}\n")).unwrap();
         assert!(read_installed(&tmp, &[])

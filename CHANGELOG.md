@@ -16,6 +16,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updates take on Walkman One versions other than 3.02 (#62).** When the installer cannot ask
+  the player for its key (macOS, or no administrator rights), it reads the drive instead. It took
+  Cinder's log as saying "stock" on any Walkman One but 3.02, staged the stock-keyed package, and
+  Sony's updater dropped it without a word. Cinder now logs the firmware at every start, from the
+  same marker the player-side install reads, and the installer falls back to that install's answer
+  for older logs. *Device-unverified.*
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed
