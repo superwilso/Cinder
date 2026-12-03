@@ -197,11 +197,12 @@ fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
 /// tall enough for its rows.
 #[test]
 fn the_next_songs_sit_in_nights_empty_middle() {
-    for v in every() {
-        assert_eq!(next_rect(v), None, "{v:?}");
+    for (v, line) in every().into_iter().flat_map(|v| [(v, false), (v, true)]) {
+        assert_eq!(next_rect(v, line), None, "{v:?}");
         let small = Shown { small: true, ..v };
-        let (x, y, w, h) = next_rect(small).unwrap();
-        assert!(h >= 2 * 64, "{small:?}: {h} px");
+        let (x, y, w, h) = next_rect(small, line).unwrap();
+        let rows = if line { 1 } else { 2 };
+        assert!(h >= rows * 64, "{small:?} line={line}: {h} px");
         let l = layout(small, true, 4);
         for py in (y..y + h).step_by(4) {
             for px in (x..x + w).step_by(8) {
@@ -209,4 +210,50 @@ fn the_next_songs_sit_in_nights_empty_middle() {
             }
         }
     }
+}
+
+/// Adjust's Lyrics line (owner 12-03): across the cover's foot, inside the cover; beside Night's
+/// small cover, under the cover and above the next songs. Never on a target.
+#[test]
+fn the_lyric_line_sits_on_the_cover_or_nights_middle() {
+    for v in every() {
+        for v in [v, Shown { small: true, ..v }] {
+            let (x, y, w, h) = line_rect(v);
+            let (cx, cy, cw, ch) = cover_rect(v);
+            if v.small {
+                assert!(y > cy + ch, "{v:?}: under the small cover");
+                let (_, ny, _, _) = next_rect(v, true).unwrap();
+                assert!(y + h <= ny, "{v:?}: above the next songs");
+            } else {
+                assert!(
+                    x >= cx && x + w <= cx + cw && y >= cy && y + h == cy + ch,
+                    "{v:?}"
+                );
+            }
+            let l = layout(v, false, 4);
+            for py in (y..y + h).step_by(4) {
+                for px in (x..x + w).step_by(8) {
+                    assert_eq!(l.hit(px, py), None, "{v:?} ({px},{py})");
+                }
+            }
+        }
+    }
+}
+
+/// A marker line ("♬", from a real .lrc) or a blank one draws no band; words do.
+#[test]
+fn the_lyric_line_skips_markers() {
+    let f = FontSet::load();
+    let t = Theme::day();
+    let v = shown(Size::Big, Cover::BySize);
+    let drawn = |line: &str| {
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        let before = c.to_rgb_bytes();
+        render_line(&mut c, &t, &f, v, line);
+        c.to_rgb_bytes() != before
+    };
+    assert!(!drawn("♬"));
+    assert!(!drawn("  "));
+    assert!(drawn("Relax yourself, girl"));
 }

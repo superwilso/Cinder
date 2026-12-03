@@ -149,8 +149,8 @@ it can be pasted in an issue). A key left out is Cinder's.
   the tiles, or the chosen tile tapped again. Look keeps Brightness, Theme, Colours, Day or night,
   Theme at night, Top bar and the night times; Accent moved to Colours. Every theme offers all
   seven while Now Playing's geometry is shared; a way to take one away comes with the slots (T4).
-  Cinder's own readout is Minimal. Track number, Cover tint and the Lyrics line show and save now
-  and draw before v0.5 ships.
+  Cinder's own readout is Minimal. Track number sits between the times, Cover tint colours Now
+  Playing only, and the Lyrics line runs across the cover's foot (12-03).
 - **The contract.** Checked when a theme loads; one failure and it is refused whole, with every reason:
   every required control is present; targets are 56 px or more (the lyrics chip 44) and do not overlap;
   the seek band is 44 px or more and clear; nothing to tap in the top 44 px; hostile strings fit at both
@@ -387,9 +387,9 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Transport, drag-to-seek, shuffle, repeat, like | Now Playing | P2 | keep |
 | Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | P5 | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
 | Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | P2 | merge |
-| Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come) | P4 | keep |
-| Cover tint (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come) | P4 | keep |
-| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust (the switch built 12-03; drawing still to come); also in the song sheet | P4 | keep |
+| Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust; drawn between the times (12-03) | P4 | keep |
+| Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | P4 | keep |
+| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | P4 | keep |
 | Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | P4 | keep (owner 12-01) |
 | Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
 | Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |

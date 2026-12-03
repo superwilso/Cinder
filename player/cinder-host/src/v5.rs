@@ -322,6 +322,8 @@ fn draw(want: impl Fn(&str) -> bool) {
             );
             if night {
                 night_np(&id, &t, &f);
+            } else {
+                np_extras(&id, &t, &f);
             }
         }
     }
@@ -338,10 +340,11 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
         (np5::Size::Big, "big", false),
         (np5::Size::Huge, "huge", true),
     ] {
-        for (small, next, kind) in [
-            (true, false, "small"),
-            (true, true, "next"),
-            (false, false, "full"),
+        for (small, next, line, kind) in [
+            (true, false, false, "small"),
+            (true, true, false, "next"),
+            (true, true, true, "lyrics"),
+            (false, false, false, "full"),
         ] {
             let mut c = Canvas::new();
             c.fill(t.bg);
@@ -353,15 +356,43 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
                 ..np5::shown(size, np5::Cover::BySize)
             };
             np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
+            if line {
+                np5::render_line(&mut c, t, f, v, "Atlas hands, atlas hands");
+            }
             if next {
                 let songs = [
                     ("Pictures", "Benjamin Francis Leftwich"),
                     ("Shine", "Benjamin Francis Leftwich"),
                     ("Butterfly Culture", "Benjamin Francis Leftwich"),
                 ];
-                np5::render_next(&mut c, t, f, v, &songs);
+                np5::render_next(&mut c, t, f, v, line, &songs);
             }
             save_png(&c, &format!("v5/{id}-night-np-{kind}-{tag}"));
+        }
+    }
+}
+
+/// Adjust’s Now Playing extras all on (owner 12-03): Cover tint (the accent stands in for a cover), Track number,
+/// and the Lyrics line, whole and cropped.
+fn np_extras(id: &str, t: &Theme, f: &FontSet) {
+    let np = np5::sample();
+    let t = &t.tinted(t.acc);
+    for (size, tag, bar) in [
+        (np5::Size::Big, "big", false),
+        (np5::Size::Huge, "huge", true),
+    ] {
+        for cover in [np5::Cover::BySize, np5::Cover::Crop] {
+            let mut c = Canvas::new();
+            c.fill(t.bg);
+            cinder_ui::scale::set_big_bar(bar);
+            cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+            cinder_ui::scale::set_big_bar(false);
+            let v = np5::shown(size, cover);
+            np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
+            np5::render_count(&mut c, t, f, v, 3, 12);
+            np5::render_line(&mut c, t, f, v, "Atlas hands, atlas hands");
+            let crop = if v.crop { "-crop" } else { "" };
+            save_png(&c, &format!("v5/{id}-np-extras-{tag}{crop}"));
         }
     }
 }

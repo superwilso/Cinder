@@ -35,7 +35,7 @@ impl Key {
                 "Whole shows all of it. Crop fills the width and gives the controls more room",
                 Some(["Whole", "Crop"]),
             ),
-            Count => ("Track number", "“3 / 12” under the title", None),
+            Count => ("Track number", "“3 / 12” between the times", None),
             Tint => (
                 "Cover tint",
                 "The background takes the cover’s colour",
@@ -74,6 +74,19 @@ pub fn on_for(t: &DataLook, k: Key) -> bool {
 /// `k` for the theme in force.
 pub fn on(k: Key) -> bool {
     on_for(look::active(), k)
+}
+
+/// The Lyrics line for the song playing: Some (the line being sung, "" between lines) while the
+/// switch is on and the song has synced lyrics, so Night's next songs stay put for the song.
+pub fn sung(s: &crate::backend::Snapshot) -> Option<&str> {
+    let l = s
+        .lyrics
+        .as_deref()
+        .filter(|l| on(Lyrics) && l.is_synced())?;
+    Some(
+        l.current(s.now_ms())
+            .map_or("", |i| l.lines[i].text.as_str()),
+    )
 }
 
 /// Set `k` for `t`. The theme's own value is kept as no change, so the theme's maker can change it.
@@ -250,6 +263,38 @@ mod tests {
         // Choosing the theme's own value again is no change.
         choose(&b, Some(Cover), 1);
         assert_eq!(changed("big-art", Cover), None);
+    }
+
+    /// The Lyrics line: only with the switch on and synced lyrics; "" before the first line.
+    #[test]
+    fn the_lyrics_line_needs_the_switch_and_synced_words() {
+        use cinder_ui::lyrics::{Line, Lyrics as Words};
+        let _turn = settings::fresh();
+        let line = |at_ms, text: &str| Line {
+            at_ms,
+            text: text.into(),
+        };
+        let mut s = crate::backend::Snapshot {
+            lyrics: Some(std::sync::Arc::new(Words {
+                lines: vec![line(Some(1_000), "First"), line(Some(5_000), "Second")],
+            })),
+            pos_ms: 6_000,
+            ..Default::default()
+        };
+        let c = DataLook::default();
+        assert_eq!(sung(&s), None, "off");
+        choose(&c, Some(Lyrics), 0);
+        assert_eq!(sung(&s), Some("Second"));
+        s.pos_ms = 0;
+        assert_eq!(
+            sung(&s),
+            Some(""),
+            "kept for the song: Night's rows stay put"
+        );
+        s.lyrics = Some(std::sync::Arc::new(Words {
+            lines: vec![line(None, "Plain")],
+        }));
+        assert_eq!(sung(&s), None, "plain lyrics have no line being sung");
     }
 
     /// Next songs at night needs the small cover.

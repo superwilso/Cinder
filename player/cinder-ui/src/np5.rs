@@ -553,25 +553,42 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
 }
 
 /// Night's middle with "Next songs at night" on: the band between the small cover and the title,
-/// which opens Up Next. Nothing at Day, or with the big cover.
-pub fn next_rect(v: Shown) -> Option<(i32, i32, i32, i32)> {
+/// which opens Up Next; under the lyric line when that is shown (`line`). Nothing at Day, or with
+/// the big cover.
+pub fn next_rect(v: Shown, line: bool) -> Option<(i32, i32, i32, i32)> {
     if !v.small {
         return None;
     }
     let g = geo(v);
-    let top = g.cover().0 + 20 + g.small + 16;
+    let top = match line {
+        true => {
+            let (_, y, _, h) = extras::line_rect_of(g, v);
+            y + h + 8
+        }
+        false => g.cover().0 + 20 + g.small + 16,
+    };
     Some((SIDE, top, W as i32 - 2 * SIDE, g.title_top - 8 - top))
 }
 
 /// The next songs (title, artist), dim, one under another: three at Big, two at Huge.
-pub fn render_next(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, songs: &[(&str, &str)]) {
-    let Some((x, y, w, h)) = next_rect(v) else {
+pub fn render_next(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    v: Shown,
+    line: bool,
+    songs: &[(&str, &str)],
+) {
+    let Some((x, y, w, h)) = next_rect(v, line) else {
         return;
     };
+    // As many as fit at 64 px each: one at Huge under the lyric line.
     let n = match v.size {
         Size::Big => 3,
         Size::Huge => 2,
-    };
+    }
+    .min(h / 64)
+    .max(1);
     let px = 22.0;
     let row = (h / n).min(88);
     let tst = sty(Family::Sans, Weight::Regular, px, t.dim, 0.0);
@@ -631,6 +648,9 @@ pub fn sample() -> NowPlaying<'static> {
         tape: None,
     }
 }
+
+mod extras;
+pub use extras::{line_rect, render_count, render_line};
 
 #[cfg(test)]
 mod tests;

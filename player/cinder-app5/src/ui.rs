@@ -1,6 +1,7 @@
 //! The UI half of v0.5: screen state, drawing and taps. Runs only on the shell's render/input
 //! thread and reads the backend's latest snapshot; nothing here waits for the backend.
 
+use crate::adjust::{on, sung, Key};
 use crate::backend::{Cmd, LoadState, Snapshot};
 use crate::covers::{Slot, Want, SLOTS};
 use crate::lists::Edit;
@@ -375,7 +376,18 @@ impl Ui {
         }
         // Look ▸ Top bar: every screen but the lock screen moves down under the status bar.
         lib5::set_top_bar(crate::settings::flag("v5_top_bar", false) && !self.locked);
-        let (c, t, f) = (&mut self.canvas, &self.theme, &self.fonts);
+        // Adjust ▸ Cover tint: Now Playing only, status bar included, so the rest of the player keeps
+        // its palette (v0.4's rule).
+        let np_here = self.screen == Screen::NowPlaying && !self.locked;
+        let tint = real
+            .and_then(|r| r.1.tint())
+            .filter(|_| np_here && on(Key::Tint));
+        let tinted = tint.map(|col| self.theme.tinted(col));
+        let (c, t, f) = (
+            &mut self.canvas,
+            tinted.as_ref().unwrap_or(&self.theme),
+            &self.fonts,
+        );
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
         // The ring turns while the library builds; seconds mod 8, as v0.4's `busy_phase`.
@@ -498,13 +510,20 @@ impl Ui {
             type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
-            if crate::adjust::on(crate::adjust::Key::NightNext) {
+            if on(Key::Count) {
+                np5::render_count(c, t, f, v, q.idx + 1, q.list.len());
+            }
+            let line = sung(s);
+            if let Some(words) = line {
+                np5::render_line(c, t, f, v, words);
+            }
+            if on(Key::NightNext) {
                 let songs: Vec<(&str, &str)> = (q.next().iter())
                     .filter_map(|id| s.song(*id))
                     .take(3)
                     .map(|r| (r.title.as_str(), r.artist.as_str()))
                     .collect();
-                np5::render_next(c, t, f, v, &songs);
+                np5::render_next(c, t, f, v, line.is_some(), &songs);
             }
         }
         drop(q);
@@ -1116,11 +1135,13 @@ impl Ui {
         if self.toast.is_none() && self.sure.is_none() && timed {
             self.dirty = true;
         }
-        // The line being sung moved on.
-        if self.screen == Screen::Lyrics {
+        // The line being sung moved on: on Lyrics, and on Now Playing's Lyrics line.
+        let sung = self.screen == Screen::NowPlaying && crate::adjust::sung(&self.snap).is_some();
+        if self.screen == Screen::Lyrics || sung {
             let l = self.snap.lyrics.as_ref();
             let line = l.and_then(|l| l.current(self.snap.now_ms()));
             self.dirty |= line != self.line;
+            self.line = line;
         }
         if self.fling_v == 0.0 {
             // A row held at the list's edge scrolls it on, so every frame draws.
@@ -1378,7 +1399,8 @@ impl Ui {
             }
             _ => {}
         }
-        let night_next = np5::next_rect(self.np()).filter(|_| {
+        let line = crate::adjust::sung(&self.snap).is_some();
+        let night_next = np5::next_rect(self.np(), line).filter(|_| {
             crate::adjust::on(crate::adjust::Key::NightNext) && !self.q().next().is_empty()
         });
         if let Some((rx, ry, rw, rh)) = night_next {
