@@ -1254,3 +1254,13 @@ times are from power-on.
 which may not be readable that early, so the first frame could show the default theme and volume
 for a moment. Either find what Sony's library waits for, or paint a plain frame early and the real
 interface once it can.
+
+## 52 — 2026-12-04 — Survey this player (read-only)
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 52.1 | The survey leaves the player as it was (A55, then Walkman One) | `cinder-installer --survey`, wait for the player to restart, run it again. Before and after, `sha256sum` the files in `/system/vendor/sony/{bin,lib}` and `ls /data/cinder` over adb | Identical hashes. The player boots to the Home it had. `cinder-survey.tar` and `cinder-survey.txt` on the drive | Any difference: stop, do not run it on another model. Send `cinder-survey.txt` and `exec.txt` |
+| 52.2 | The archive agrees with the live map | Compare `facts.txt` with `tools/device_map/device_map.py` on the same player: SoC, model, libraries, kernel | Same values | Note which fact differs; the updater sees a different ramdisk |
+| 52.3 | Nothing personal got through | Read `cinder-survey-summary.txt`; `strings cinder-survey.tar \| grep -iE 'serial|[0-9a-f]{2}(:[0-9a-f]{2}){5}'` | No serial, MAC or network name | Do not publish; report which file |
+| 52.4 | The first other model: an NW-A36 on Walkman One (#68) | Their run; they attach the two files | A fit report; `cpu_hardware` settles MT8590 or MT8127 | An updater that drops the package (the key differs): the player boots as it was; send `cinder-survey.txt` |
+

@@ -282,6 +282,10 @@ const FILES: &[(&str, &str, &str, bool)] = &[
 // asset the whole time, and the one program the user actually runs could not reach it.
 const UNINSTALL_UPG: &str = "dist/{ch}/cinder_home_uninstall.upg";
 const UNINSTALL_UPG_W1: &str = "dist/{ch}/cinder_home_uninstall.nw-wm1a.upg";
+// The read-only survey package ("Survey this player"). Not required: a build without it still
+// installs, and the installer says the survey is missing when it is asked for one.
+const SURVEY_UPG: &str = "dist/{ch}/cinder_survey.upg";
+const SURVEY_UPG_W1: &str = "dist/{ch}/cinder_survey.nw-wm1a.upg";
 
 fn main() {
     embed_manifest();
@@ -382,6 +386,8 @@ fn main() {
         };
         let uninstall = upg(UNINSTALL_UPG, true, &mut missing);
         let uninstall_w1 = upg(UNINSTALL_UPG_W1, false, &mut missing);
+        let survey = upg(SURVEY_UPG, false, &mut missing);
+        let survey_w1 = upg(SURVEY_UPG_W1, false, &mut missing);
         // Stable is always embedded, complete or not, so an incomplete build still starts and
         // says what is missing. The developer build is offered only when ALL of it is there:
         // half a channel is not a choice anyone should be shown.
@@ -401,7 +407,7 @@ fn main() {
             ));
         }
         tables.push_str(&format!(
-            "    Channel {{\n        name: {channel:?},\n        payload: &[\n{}        ],\n        uninstall_upg: {uninstall},\n        uninstall_upg_w1: {uninstall_w1},\n        missing: &[{}],\n    }},\n",
+            "    Channel {{\n        name: {channel:?},\n        payload: &[\n{}        ],\n        uninstall_upg: {uninstall},\n        uninstall_upg_w1: {uninstall_w1},\n        survey_upg: {survey},\n        survey_upg_w1: {survey_w1},\n        missing: &[{}],\n    }},\n",
             entries.concat(),
             missing.iter().map(|m| format!("{m:?}")).collect::<Vec<_>>().join(", ")
         ));

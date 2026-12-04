@@ -55,7 +55,7 @@ it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STA
 | Model | Firmware| Status |
 |---|---|---|
 |NW-A50| Stock, Walkman One and Wampy| **Supported.** Cinder will install over the top of any combination of the three. Specific tested version are 1.02 stock and 3.02 W1. See ([Walkman One](#walkman-one)) for any quirks.
-|A40, A30, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** Untested and should be blocked by the installer by default, If you have any of the players and are open to testing please see ([Help Wanted](#Help-Wanted)).
+|A40, A30, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** Untested. The installer does **not** block them yet: a player running Walkman One answers with the same key whatever its model, so the key cannot tell an A36 from an A55 (#68). Please do not install on one; run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#Help-Wanted)).
 
 A [device report](../../issues/new/choose) for a row marked "should work" or "not tried" helps,
 whether it works or not.

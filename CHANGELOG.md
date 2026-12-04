@@ -16,6 +16,18 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Added
+
+- **Survey this player** (`cinder-installer --survey`), for a model Cinder does not run on yet
+  (#68). It stages a read-only package, sealed for the player's key, that reads the player's
+  firmware files in Sony's updater and writes one archive to the drive; the second run reads it,
+  checks it for MAC addresses and serial numbers, prints a "does Cinder fit?" report (SoC, key,
+  libraries, kernel, boot partition) and saves it to attach to an issue. `--survey-full` also copies
+  Sony's audio, Bluetooth and USB libraries, only when the maintainer asks. It sees `/system`, not
+  the running player: sound output, FM and Wi-Fi still need `tools/device_map/device_map.py` over
+  adb. Host-tested (`cinder-home/tools/test_survey.sh`, `cargo test`); *device-unverified*, and
+  without a button in the installer's page yet.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

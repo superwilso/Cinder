@@ -174,6 +174,11 @@ fn ago(t: SystemTime) -> String {
 /// Write the report where the user will find it: the Desktop on Windows, the current folder
 /// elsewhere (where the command was typed).
 pub fn save(text: &str) -> io::Result<PathBuf> {
+    save_file(NAME, text.as_bytes())
+}
+
+/// Write `bytes` as `name` on the Desktop (Windows) or the current folder.
+pub fn save_file(name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     let dir = std::env::var_os("USERPROFILE")
         .filter(|_| cfg!(windows))
         .map(PathBuf::from)
@@ -186,8 +191,8 @@ pub fn save(text: &str) -> io::Result<PathBuf> {
             }
         })
         .map_or_else(std::env::current_dir, Ok)?;
-    let path = dir.join(NAME);
-    fs::write(&path, text)?;
+    let path = dir.join(name);
+    fs::write(&path, bytes)?;
     Ok(path)
 }
 
