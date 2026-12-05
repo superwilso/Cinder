@@ -252,7 +252,7 @@ function paintPlayer() {
 
 function paintSteps() {
   const order = ["connect", "choose", "options", "review", "work"];
-  const map = {connect: "connect", home: "choose", fix: "choose", remove: "review", options: "options", review: "review", work: "work"};
+  const map = {survey: "choose", connect: "connect", home: "choose", fix: "choose", remove: "review", options: "options", review: "review", work: "work"};
   const now = order.indexOf(map[view] || "connect");
   for (const li of document.querySelectorAll("#steps li")) {
     const i = order.indexOf(li.dataset.s);
@@ -272,7 +272,7 @@ function go(v) {
 function render() {
   paintSteps(); paintPlayer();
   const v = $("#view");
-  v.replaceChildren(...({connect, home, options: optionsView, review, work, fix, remove}[view] || connect)());
+  v.replaceChildren(...({connect, home, options: optionsView, review, work, fix, remove, survey}[view] || connect)());
 }
 
 function connect() {
@@ -299,6 +299,9 @@ function connect() {
   } else {
     out.push(el("div", {class: "looking", role: "status"}, el("span", {class: "dot"}), "Looking for the player…"));
   }
+  out.push(el("h2", {}, "A different Walkman?"),
+    el("p", {}, "NW-A30, A40, ZX300 or WM1: Cinder does not run on it yet, but you can help it get there. ",
+      el("button", {class: "back", type: "button", style: "margin:0;color:var(--acc)", onclick: () => go("survey")}, "Survey your player →")));
   return out;
 }
 
@@ -357,6 +360,7 @@ function home() {
   }
   cards.push(card("Fix a problem", "Cinder will not start, or you want Sony's player back for a while, or something went wrong and you want to report it.", () => go("fix")));
   if (i.present) cards.push(card("Remove Cinder", "Put Sony's own player back. Your music and playlists stay.", () => go("remove")));
+  cards.push(card("Not an NW-A50? Survey this player", "For a model Cinder does not run on yet. It reads the player, installs nothing, and makes one file to attach to an issue.", () => go("survey")));
   return [el("h1", {}, "Your Walkman is connected"), statusCard(), el("h2", {}, "What would you like to do?"), el("div", {class: "choices"}, cards)];
 }
 
@@ -591,6 +595,95 @@ function remove() {
       el("button", {class: "btn quiet", type: "button", onclick: () => go("home")}, "Keep Cinder"))];
 }
 
+// ── survey ───────────────────────────────────────────────────────────────────────────────────
+let adbState = null, surveyFull = false, surveySent = false, mapped = false;
+
+function survey() {
+  const i = info(), busy = S && S.busy;
+  const saved = S && S.saved;
+  const phase = (state, title, ...body) => el("div", {class: "phase " + state},
+    el("span", {class: "m", "aria-hidden": "true"}), el("div", {}, el("b", {}, title), ...body));
+  const button = (label, body, quiet, off) => el("div", {class: "row", style: "margin:10px 0 6px"},
+    el("button", {class: "btn" + (quiet ? " quiet" : ""), type: "button", disabled: busy || off, onclick: () => surveyRun(body)}, label));
+  const waiting = surveySent && !saved && !(i && i.survey === "done");
+
+  const first = saved
+    ? phase("done", "1. Read the player's firmware", el("p", {class: "dim"}, "Done."))
+    : phase("now", "1. Read the player's firmware",
+        el("p", {class: "dim"}, waiting
+          ? "The player is restarting. It reads itself, then starts as it was. This page carries on when its drive is back (set it to USB storage if it asks)."
+          : "The player restarts into Sony's updater, reads its own system files and starts again as it was. Nothing is installed. About two minutes: leave the cable in."),
+        i ? null : el("p", {class: "need"}, "Connect the player in USB storage mode."),
+        i && i.survey === "failed" ? el("p", {class: "need"}, "The last survey did not finish. Run it again.") : null,
+        i && i.survey === "done" ? button("Save the result", "collect") : button(waiting ? "Start it again" : "Start the survey", surveyFull ? "survey full" : "survey", waiting, !i),
+        el("details", {}, el("summary", {}, "Copy Sony's libraries too"),
+          el("label", {class: "opt", style: "border:0"},
+            el("input", {type: "checkbox", checked: surveyFull, onchange: e => { surveyFull = e.target.checked; }}),
+            el("span", {}, "Only if the maintainer asked. These are Sony's files, and a GitHub issue is public."))));
+
+  const adbText = {
+    ready: "adb sees your player. This reads what only the running player shows: sound devices, services, FM, Wi-Fi, the charger. About ten minutes; it changes nothing.",
+    nodevice: "adb is installed but sees no player. Walkman One turns adb on by itself; plug the player in and wait a moment. On Sony's own firmware, skip this step.",
+    missing: "Needs adb. Download “SDK Platform-Tools” from Google, unzip it next to this installer, and this step switches on. Without it, skip this step."
+  }[adbState] || "Looking for adb…";
+  const second = phase(mapped ? "done" : saved ? "now" : "", "2. Map the running player (optional)",
+    el("p", {class: "dim"}, adbText),
+    adbState === "missing" ? el("p", {}, el("a", {href: "https://developer.android.com/tools/releases/platform-tools", target: "_blank", rel: "noopener"}, "Get Platform-Tools")) : null,
+    button(mapped ? "Map it again" : "Map the running player", "livemap", true, adbState !== "ready"));
+
+  const third = phase(saved ? "now" : "", "3. Send the file",
+    saved ? el("div", {},
+      el("p", {}, "Saved as ", el("code", {}, S.saved)),
+      el("p", {class: "dim"}, "Open cinder-survey-summary.txt inside the zip and look it over. Then drag the zip into a new issue and say which player and firmware you have."),
+      el("p", {}, el("a", {href: "https://github.com/superwilso/Cinder/issues/new/choose", target: "_blank", rel: "noopener"}, "Open a new issue on GitHub")))
+      : el("p", {class: "dim"}, "One zip, with no music and nothing that names you or your player."));
+
+  const r = S ? S.result : "";
+  return [
+    el("button", {class: "back", type: "button", onclick: () => go(info() ? "home" : "connect")}, "← Back"),
+    el("h1", {}, "Survey this player"),
+    el("p", {class: "lead"}, "For a Walkman that Cinder does not run on yet. Back it up first if you can (wbrt)."),
+    busy ? el("div", {class: "banner", role: "status"}, "Working… do not unplug the player.") :
+      r === "failed" || r === "staged" ? el("div", {class: "banner " + (r === "failed" ? "bad" : "warn"), role: "alert", style: "white-space:pre-wrap"}, S.result_msg) :
+      r === "ok" ? el("div", {class: "banner good", role: "status"}, S.result_msg) : null,
+    first, second, third,
+    S && S.report ? el("details", {open: true}, el("summary", {}, "Does Cinder fit this player?"), el("pre", {class: "log"}, S.report)) : null,
+    logLines.length ? el("details", {}, el("summary", {}, "Details"), el("pre", {class: "log"}, logLines.join("\n"))) : null].filter(Boolean);
+}
+
+let mapRunning = false;
+async function surveyRun(body) {
+  logLines = []; logSeen = 0;
+  mapRunning = body === "livemap";
+  if (body.startsWith("survey")) surveySent = false;
+  try { await api("/run", body); } catch (e) { alert("Could not start: " + e.message); return; }
+  job = body;
+  await poll(); render();
+}
+
+let adbAsked = 0, surveySeen = "", collectedOnce = false;
+async function surveyPoll() {
+  if (S.result === "sent" && job && job.startsWith("survey")) surveySent = true;
+  if (mapRunning && !S.busy) { mapRunning = false; mapped = mapped || S.result === "ok" && !S.dry; }
+  if (!S.busy && Date.now() - adbAsked > 5000) {
+    adbAsked = Date.now();
+    try { adbState = (await api("/adb")).adb; } catch (e) {}
+  }
+  // The player is back with a result: read it without being asked, once.
+  if (!S.busy && surveySent && info() && info().survey === "done" && !collectedOnce) {
+    collectedOnce = true; await surveyRun("collect"); return;
+  }
+  const now = [S.busy, S.result, S.saved, adbState, JSON.stringify(S.info), logLines.length].join("|");
+  if (now !== surveySeen) {
+    surveySeen = now;
+    // Redrawing must not fold what the person opened.
+    const open = [...document.querySelectorAll("#view details")].map(d => d.open), y = window.scrollY;
+    render();
+    [...document.querySelectorAll("#view details")].forEach((d, n) => { if (n < open.length) d.open = open[n]; });
+    window.scrollTo(0, y);
+  }
+}
+
 // ── polling ──────────────────────────────────────────────────────────────────────────────────
 async function poll() {
   let s;
@@ -610,6 +703,7 @@ async function poll() {
   if (!nb.hidden) nb.replaceChildren(el("b", {}, "A newer installer is out: " + s.release.tag + ". "),
     el("a", {href: s.release.url, target: "_blank", rel: "noopener"}, "Download it"), " and use that one instead.");
   $("#foot").textContent = s.release.state === "current" ? "This is the latest installer." : s.release.state === "failed" ? "Could not check for a newer installer (no internet?). Installing does not need it." : "";
+  if (view === "survey") { paintPlayer(); await surveyPoll(); return true; }
   if (view === "work" && had && !s.player) sawGone = true;
   if (s.result === "sent" && !sentAt) sentAt = Date.now();
   // Move on by itself only where nothing the person is doing would be lost.
@@ -637,7 +731,7 @@ render();
   if (want === "options" || want === "review") {
     await begin(info() && info().present ? "update" : "install");
     if (want === "review") go("review");
-  } else if (["fix", "remove", "connect"].includes(want)) go(want);
+  } else if (["fix", "remove", "connect", "survey"].includes(want)) go(want);
 })();
 </script>
 </body>

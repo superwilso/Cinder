@@ -240,7 +240,7 @@ pub fn write_payload(
 /// the failure surfaces on the player rather than on the PC where it could still be fixed. The
 /// read-back costs a few hundred milliseconds over a whole install and turns that into an error
 /// message before anything is triggered.
-fn write_verified(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_verified(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::write(path, bytes)?;
     let back = fs::read(path)?;
     if back.len() != bytes.len() || back != bytes {

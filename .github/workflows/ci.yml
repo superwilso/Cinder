@@ -315,6 +315,11 @@ jobs:
       - name: Install mount lifecycle
         run: bash cinder-home/tools/test_install_mounts.sh
 
+      # The read-only survey the installer's "Survey this player" runs in the updater: it must
+      # change nothing, scrub identifiers, and write the facts the fit report reads.
+      - name: Player survey
+        run: bash cinder-home/tools/test_survey.sh
+
       # Out of Wampy's folder: Cinder's files leave /system/vendor/unknown321, Wampy's
       # stay, and the .appcfg backup can never be one that names Cinder's own launcher.
       - name: Install migration and the .appcfg backup

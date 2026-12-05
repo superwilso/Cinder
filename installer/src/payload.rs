@@ -18,6 +18,9 @@ pub struct Channel {
     pub payload: &'static [(&'static str, &'static str, &'static [u8])],
     pub uninstall_upg: Option<&'static [u8]>,
     pub uninstall_upg_w1: Option<&'static [u8]>,
+    /// The read-only survey package, per key (stage::survey_upg).
+    pub survey_upg: Option<&'static [u8]>,
+    pub survey_upg_w1: Option<&'static [u8]>,
     pub missing: &'static [&'static str],
 }
 

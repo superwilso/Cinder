@@ -11,6 +11,7 @@
 // exactly which files are absent and exits non-zero. That keeps `cargo build` and `cargo check`
 // working in a fresh clone or in CI before cinder-home/build.sh has ever run — the alternative
 // (include_bytes! on a missing path) fails with a compiler error that says nothing useful.
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -282,8 +283,63 @@ const FILES: &[(&str, &str, &str, bool)] = &[
 // asset the whole time, and the one program the user actually runs could not reach it.
 const UNINSTALL_UPG: &str = "dist/{ch}/cinder_home_uninstall.upg";
 const UNINSTALL_UPG_W1: &str = "dist/{ch}/cinder_home_uninstall.nw-wm1a.upg";
+// The read-only survey package ("Survey this player"). Not required: a build without it still
+// installs, and the installer says the survey is missing when it is asked for one.
+const SURVEY_UPG: &str = "dist/{ch}/cinder_survey.upg";
+const SURVEY_UPG_W1: &str = "dist/{ch}/cinder_survey.nw-wm1a.upg";
+
+/// The sysfs/procfs paths Cinder's code names, for the survey's live map: the same list
+/// tools/map_player.sh greps out of the same folders, plus tools/device_map/paths.txt.
+fn map_paths() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = BTreeSet::new();
+    let mut dirs: Vec<_> = [
+        "cinder-home/src",
+        "cinder-audio/src",
+        "cinder-aac/src",
+        "player/cinder-ffi/src",
+        "player/cinder-ui/src",
+    ]
+    .iter()
+    .map(|d| repo.join(d))
+    .collect();
+    while let Some(dir) = dirs.pop() {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for p in entries.flatten().map(|e| e.path()) {
+            if p.is_dir() {
+                dirs.push(p);
+                continue;
+            }
+            let text = String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).into_owned();
+            for piece in text.split('"').skip(1) {
+                if !(piece.starts_with("/sys/") || piece.starts_with("/proc/")) {
+                    continue;
+                }
+                let end = piece
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || "_./%@:+-".contains(c)))
+                    .unwrap_or(piece.len());
+                let path = piece[..end].replace("%d", "*").replace("%s", "*");
+                found.insert(path.trim_end_matches(['/', ':']).to_string());
+            }
+        }
+    }
+    let fixed = repo.join("tools/device_map/paths.txt");
+    println!("cargo:rerun-if-changed={}", fixed.display());
+    let mut list: String = found.iter().map(|p| format!("{p}\n")).collect();
+    list.push_str(&std::fs::read_to_string(fixed).expect("tools/device_map/paths.txt"));
+    let out = std::env::var("OUT_DIR").unwrap();
+    std::fs::write(
+        Path::new(&out).join("map_paths.txt"),
+        list.replace('\r', ""),
+    )
+    .unwrap();
+}
 
 fn main() {
+    map_paths();
     embed_manifest();
     // The channel the installer starts on. Both channels are embedded when both are built (the
     // person installing picks one: the `channel` entry in components.conf); this only says which
@@ -382,6 +438,8 @@ fn main() {
         };
         let uninstall = upg(UNINSTALL_UPG, true, &mut missing);
         let uninstall_w1 = upg(UNINSTALL_UPG_W1, false, &mut missing);
+        let survey = upg(SURVEY_UPG, false, &mut missing);
+        let survey_w1 = upg(SURVEY_UPG_W1, false, &mut missing);
         // Stable is always embedded, complete or not, so an incomplete build still starts and
         // says what is missing. The developer build is offered only when ALL of it is there:
         // half a channel is not a choice anyone should be shown.
@@ -401,7 +459,7 @@ fn main() {
             ));
         }
         tables.push_str(&format!(
-            "    Channel {{\n        name: {channel:?},\n        payload: &[\n{}        ],\n        uninstall_upg: {uninstall},\n        uninstall_upg_w1: {uninstall_w1},\n        missing: &[{}],\n    }},\n",
+            "    Channel {{\n        name: {channel:?},\n        payload: &[\n{}        ],\n        uninstall_upg: {uninstall},\n        uninstall_upg_w1: {uninstall_w1},\n        survey_upg: {survey},\n        survey_upg_w1: {survey_w1},\n        missing: &[{}],\n    }},\n",
             entries.concat(),
             missing.iter().map(|m| format!("{m:?}")).collect::<Vec<_>>().join(", ")
         ));

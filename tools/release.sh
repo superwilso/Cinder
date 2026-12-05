@@ -391,6 +391,8 @@ PAYLOAD_FILES=(
     cinder-home/dist/stable/cinder_home_uninstall.upg
     cinder-home/dist/stable/cinder_home_install.nw-wm1a.upg
     cinder-home/dist/stable/cinder_home_uninstall.nw-wm1a.upg
+    cinder-home/dist/stable/cinder_survey.upg
+    cinder-home/dist/stable/cinder_survey.nw-wm1a.upg
 )
 # The developer payload: the same files under dist/dev, plus the probe, which only it has.
 STABLE_COUNT=${#PAYLOAD_FILES[@]}

@@ -82,11 +82,14 @@ pack() {  # pack <payload.sh> <out.upg>
     echo "  packed $(basename "$out")  ($(stat -c%s "$out") bytes, round-trip OK)"
 }
 
-echo "[pack_upg] building install/uninstall .UPG ($MODEL)…"
+echo "[pack_upg] building install/uninstall/survey .UPG ($MODEL)…"
 SUFFIX=""
 [ "$MODEL" = nw-a50 ] || SUFFIX=".$MODEL"
 pack "$CH/deploy/install_cinderhome.sh"   "$DIST/cinder_home_install$SUFFIX.upg"
 pack "$CH/deploy/uninstall_cinderhome.sh" "$DIST/cinder_home_uninstall$SUFFIX.upg"
+# The read-only survey the installer's "Survey this player" stages (deploy/survey.sh). It changes
+# nothing on the player; it is sealed per key like the others so the updater accepts it.
+pack "$CH/deploy/survey.sh"              "$DIST/cinder_survey$SUFFIX.upg"
 
 # The CHANNEL binaries are staged by `build.sh <channel>` into this same dist/<channel>/ dir, so we
 # do NOT copy from cinder-home/cinder-home here (that's whatever was built LAST — would mismatch the

@@ -1254,3 +1254,13 @@ times are from power-on.
 which may not be readable that early, so the first frame could show the default theme and volume
 for a moment. Either find what Sony's library waits for, or paint a plain frame early and the real
 interface once it can.
+
+## 52 — 2026-12-04 — Survey this player (read-only)
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 52.1 | The survey leaves the player as it was | **Done 12-05 on the A55 (stock + Cinder)**: package pushed over adb, `nvpflag fup`; `/system/vendor/{sony,cinder}` hashes identical, Cinder booted, `cable_escape_off` kept. Walkman One still to do | Identical hashes | Any difference: stop. Send `cinder-survey.txt` and `exec.txt` |
+| 52.2 | Windows: the page starts and collects | Run the installer as administrator, **Survey your player** > **Start the survey** | The player restarts by itself; the page saves `cinder-survey.zip` when the drive is back | Copy the page's Details |
+| 52.3 | Nothing personal got through | Read `cinder-survey-summary.txt` in the zip; search the unzipped files for the serial and a MAC | None | Do not publish; report which file |
+| 52.4 | The first other model: an NW-A36 on Walkman One (#68) | Their run; they attach the zip | A fit report; `cpu_hardware` settles MT8590 or MT8127 | An updater that drops the package (the key differs): the player boots as it was; send `cinder-survey.txt` |
+

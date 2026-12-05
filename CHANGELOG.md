@@ -16,6 +16,17 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Added
+
+- **Survey this player**, in the installer's page and as `cinder-installer --survey`, for a model
+  Cinder does not run on yet (#68). A read-only package reads the player's firmware files in Sony's
+  updater; with adb, a second step maps the running player (processes, sockets, sound devices,
+  sysfs). Both are checked for serial numbers and addresses and saved as one `cinder-survey.zip` to
+  attach to an issue, with a "does Cinder fit?" report. A key Cinder has no package for is refused
+  and shown. `--survey-full` (a tick box) also copies Sony's audio, Bluetooth and USB libraries, only
+  when the maintainer asks. The updater survey is *device-verified* on an NW-A55 on stock firmware;
+  no other model yet.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

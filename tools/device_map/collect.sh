@@ -35,7 +35,7 @@ for p in version cpuinfo meminfo cmdline filesystems devices misc interrupts iom
     [ -r /proc/$p ] && $BB cat /proc/$p > $O/system/proc_$p.txt 2>&1
 done
 $BB sysctl -a > $O/kernel/sysctl.txt 2>/dev/null
-[ -r /proc/config.gz ] && $BB cat /proc/config.gz > $O/kernel/config.gz
+[ -r /proc/config.gz ] && $BB zcat /proc/config.gz > $O/kernel/config.txt
 $BB ls -1 /proc | $BB grep -v '^[0-9]*$' > $O/system/proc_entries.txt
 [ -r /system/build.prop ] && $BB cat /system/build.prop > $O/system/build.prop
 [ -r /default.prop ] && $BB cat /default.prop > $O/system/default.prop

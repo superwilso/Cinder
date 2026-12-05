@@ -27,6 +27,7 @@ mod bot;
 mod catalogue;
 mod console;
 mod device;
+mod livemap;
 mod llusbdac;
 mod payload;
 mod recover;
@@ -34,6 +35,7 @@ mod release;
 mod report;
 mod sony_tables;
 mod stage;
+mod survey;
 mod web;
 
 pub use payload::CATALOGUE;
@@ -69,6 +71,11 @@ fn help() {
     println!("  --check          ask GitHub whether a newer release exists, then exit");
     println!("  --clean          delete the staged payload files left in the player's root");
     println!("  --report         save cinder-report.txt (the player's logs) to attach to an issue");
+    println!(
+        "  --survey         read-only survey of the player for a model Cinder does not run on yet;"
+    );
+    println!("                   run it, wait for the player to restart, run it again to collect");
+    println!("  --survey-full    the same, also copying Sony's audio/Bluetooth/USB libraries (only if asked)");
     println!("  --dry-run        walk the whole flow, write nothing, flash nothing");
     println!("  -y, --yes        no questions: take the saved or default answers and go");
     println!("  --console        use the text interface instead of the page in your browser");
@@ -150,6 +157,8 @@ fn main() {
     let mut force_gui = false;
     let mut clean = false;
     let mut report = false;
+    let mut survey = false;
+    let mut survey_full = false;
     let mut dry = false;
 
     for a in &args {
@@ -158,6 +167,11 @@ fn main() {
             "--console" | "--text" => force_console = true,
             "--clean" => clean = true,
             "--report" => report = true,
+            "--survey" => survey = true,
+            "--survey-full" => {
+                survey = true;
+                survey_full = true;
+            }
             "--dry-run" | "--dry" => dry = true,
             "--gui" => force_gui = true,
             "--install" => action = Some(Action::Install),
@@ -189,6 +203,7 @@ fn main() {
             && !assume_yes
             && !clean
             && !report
+            && !survey
             && action.is_none()
             && explicit.is_none());
 
@@ -246,6 +261,9 @@ fn main() {
     }
     if report {
         std::process::exit(report::cli(&target));
+    }
+    if survey {
+        std::process::exit(survey::cli(&target, survey_full, dry));
     }
 
     // With no explicit action, do what the player's state implies: update what is there, install

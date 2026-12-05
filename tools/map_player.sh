@@ -39,51 +39,15 @@ mapfile -t named < <(grep -rhoE '"/(sys|proc)/[A-Za-z0-9_./%@:+-]+' \
     | tr -d '"' | sed 's/%[ds]/*/g; s:/$::' | sort -u)
 
 # Whole directories worth having beyond the named files: one level of files each.
-dirs=(
-    /sys/class/power_supply/*/ /sys/class/android_usb/android0/ /sys/class/switch/*/
-    /sys/class/thermal/thermal_zone*/ /sys/devices/system/cpu/cpu*/cpufreq/ /sys/power/
-    /sys/devices/platform/mt_usb/ /sys/devices/platform/mt_usb/musb-hdrc.0/
-    /sys/devices/platform/icx_pm_helper/ /sys/class/leds/lcd-backlight/ /sys/class/backlight/*/
-    /sys/module/mt_sleep/parameters/ /sys/module/icx_pm_helper/parameters/
-)
-procs=(/proc/cpuinfo /proc/meminfo /proc/version /proc/mounts /proc/uptime /proc/loadavg
-       /proc/partitions /proc/cmdline /proc/modules /proc/interrupts /proc/stat)
+mapfile -t extra < "$here/tools/device_map/paths.txt"
 
-# Runs ON the player. Prints "path<TAB>base64" per readable file, "SKIP<TAB>path<TAB>why" per refusal.
-device_script='
-BB=/xbin/busybox; [ -x $BB ] || BB=/system/xbin/busybox
-bad() {
-    case "$1" in
-        /proc/regmon*) echo "a read needs a write to target first";;
-        /proc/icx_audio*) echo "a partial read wedges the codec";;
-        /sys/power/wait_for_fb*) echo "blocks; the app'"'"'s suspend handshake";;
-        */duty|/dev/*|/sys/kernel/debug*) echo "not data, or harmful";;
-        /proc/self*|/proc/\**|/proc/[0-9]*) echo "per-process";;
-        *) return 1;;
-    esac
-}
-one() {
-    [ -f "$1" ] || return 0
-    if why=$(bad "$1"); then printf "SKIP\t%s\t%s\n" "$1" "$why"; return 0; fi
-    v=$($BB timeout -t 2 $BB head -c 65536 "$1" 2>/dev/null | $BB base64 | $BB tr -d "\n") || true
-    printf "%s\t%s\n" "$1" "$v"
-}
-while read -r p; do
-    case "$p" in
-        */) for f in $p*; do one "$f"; done;;
-        *) for f in $p; do
-               if [ -d "$f" ]; then for g in "$f"/*; do one "$g"; done; else one "$f"; fi
-           done;;
-    esac
-done < /tmp/cinder_map.paths
-'
 # The script and its list go to /tmp (RAM, and on every model; the A55's /data/local/tmp may not be) and are removed at
 # the end: this adbd has no exec-out stdin, and a command line this long is refused.
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-printf '%s\n' "$device_script" > "$tmp/cinder_map.sh"
-printf '%s\n' "${named[@]}" "${dirs[@]}" "${procs[@]}" > "$tmp/cinder_map.paths"
+cp "$here/tools/device_map/read_values.sh" "$tmp/cinder_map.sh"
+printf '%s\n' "${named[@]}" "${extra[@]}" > "$tmp/cinder_map.paths"
 adb push "$tmp/cinder_map.sh" "$tmp/cinder_map.paths" /tmp/ >/dev/null
-echo "map_player: reading $(( ${#named[@]} + ${#dirs[@]} + ${#procs[@]} )) paths…"
+echo "map_player: reading $(( ${#named[@]} + ${#extra[@]} )) paths…"
 n=0; s=0
 : > "$out/skipped.txt"
 while IFS=$'\t' read -r a b c; do

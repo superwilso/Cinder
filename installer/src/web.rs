@@ -259,7 +259,10 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
                 Ok(j) => j,
                 Err(e) => return reply(&mut s, "400 Bad Request", "text/plain", &e),
             };
-            let Some(target) = current_player() else {
+            // The live map goes over adb, so it needs no drive.
+            let drive =
+                current_player().or_else(|| matches!(job.0, Job::LiveMap).then(PathBuf::new));
+            let Some(target) = drive else {
                 return reply(
                     &mut s,
                     "409 Conflict",
@@ -273,6 +276,15 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
             *RESULT.lock().unwrap() = (String::new(), String::new());
             std::thread::spawn(move || run_job(job, &target));
             reply(&mut s, "202 Accepted", "text/plain", "")
+        }
+        // Asked only by the survey screen: it starts adb, too dear for every poll.
+        ("GET", "/adb") => {
+            let state = match crate::livemap::find_adb() {
+                None => "missing",
+                Some(a) if crate::livemap::connected(&a) => "ready",
+                Some(_) => "nodevice",
+            };
+            reply(&mut s, "200 OK", json, &format!("{{\"adb\":\"{state}\"}}"))
         }
         ("POST", "/quit") => {
             let _ = reply(&mut s, "200 OK", "text/plain", "");
@@ -289,7 +301,18 @@ enum Job {
     Fix(Fix),
     Clean,
     Report,
+    /// Stage the read-only survey; `true` also copies Sony's libraries.
+    Survey(bool),
+    /// Read what the survey left on the drive and save the zip.
+    Collect,
+    /// Add the running player's map over adb to the zip.
+    LiveMap,
 }
+
+/// What the survey has gathered since the installer started: the files in the zip, the fit
+/// report, and where the zip went.
+static SURVEY: std::sync::Mutex<(crate::survey::Files, String, String)> =
+    std::sync::Mutex::new((Vec::new(), String::new(), String::new()));
 
 /// First line: the job (`install`, `update`, `uninstall`, `fix stock-once`…, `clean`, `report`).
 /// For install and update, then one `VAR=value` per option; anything the catalogue does not know
@@ -326,6 +349,10 @@ fn parse_job(body: &str, tell: bool) -> Result<(Job, Vec<Comp>), String> {
         "uninstall" => Job::Stage(Action::Uninstall, Vec::new()),
         "clean" => Job::Clean,
         "report" => Job::Report,
+        "survey" => Job::Survey(false),
+        "survey full" => Job::Survey(true),
+        "collect" => Job::Collect,
+        "livemap" => Job::LiveMap,
         other => match other.strip_prefix("fix ").and_then(Fix::from_word) {
             Some(f) => Job::Fix(f),
             None => return Err("not a job".into()),
@@ -437,6 +464,80 @@ fn run_job((job, _): (Job, Vec<Comp>), target: &Path) {
             }
         }
         Job::Stage(action, comps) => stage_job(action, &comps, target, dry),
+        Job::Survey(full) => survey_job(full, target, dry),
+        Job::Collect => {
+            let crate::survey::State::Done(archive) = crate::survey::state(target) else {
+                return finish(
+                    "failed",
+                    "There is no finished survey on the player's drive.",
+                );
+            };
+            match crate::survey::collect(target, &archive) {
+                Ok((text, files, path)) => {
+                    let path = path.display().to_string();
+                    *SURVEY.lock().unwrap() = (files, text, path);
+                    finish("ok", "The firmware survey is saved.");
+                }
+                Err(e) => finish("failed", &e),
+            }
+        }
+        Job::LiveMap => {
+            if dry {
+                return finish("ok", "Practice mode: the player was not read.");
+            }
+            let Some(adb) = crate::livemap::find_adb() else {
+                return finish("failed", "adb was not found.");
+            };
+            let map = match crate::livemap::run(&adb, |m| say(m)) {
+                Ok(m) => m,
+                Err(e) => return finish("failed", &format!("The live map was not added: {e}")),
+            };
+            let mut s = SURVEY.lock().unwrap();
+            // A second run replaces the first map.
+            s.0.retain(|(p, _)| !p.starts_with("live/"));
+            s.0.extend(map);
+            match crate::survey::save(&s.0) {
+                Ok(p) => {
+                    s.2 = p.display().to_string();
+                    finish("ok", "The live map is saved.");
+                }
+                Err(e) => finish("failed", &e),
+            }
+        }
+    }
+}
+
+fn survey_job(full: bool, target: &Path, dry: bool) {
+    let (w1, why) = device::walkman_one_why(target);
+    say(format!("Copying the survey to the player ({why})…"));
+    if let Err(e) = crate::survey::stage_survey(target, w1, full, dry, |name, n| {
+        say(format!("  {name}  {} KB", n.div_ceil(1024)));
+    }) {
+        return finish("failed", &format!("The survey was not started: {e}"));
+    }
+    if dry {
+        return finish(
+            "ok",
+            "Practice mode: nothing was written and the player was not touched.",
+        );
+    }
+    say("Asking the player to restart into its updater…");
+    match stage::trigger_fw_upgrade(target, |m| say(format!("  {m}"))) {
+        Ok(()) => finish(
+            "sent",
+            "The player is restarting to read itself. Leave the cable in.",
+        ),
+        Err(e) => {
+            say(format!("  reason: {e}"));
+            finish(
+                "staged",
+                if cfg!(windows) {
+                    "The player was not told to restart. Close the installer, right-click it, choose \u{201c}Run as administrator\u{201d} and start the survey again."
+                } else {
+                    "The player was not told to restart. Start the installer with sudo and start the survey again."
+                },
+            )
+        }
     }
 }
 
@@ -546,9 +647,14 @@ fn state_json(since: usize) -> String {
         let (rv, rc) = st.running.clone().map_or((None, None), |(v, c)| (Some(v), Some(c)));
         let vs = rv.as_deref().map_or("unknown", |v| compare_to_this(v));
         format!(
-            "{{\"present\":{},\"last\":{},\"when\":{},\"channel\":{},\"staged_version\":{},\
+            "{{\"survey\":{},\"present\":{},\"last\":{},\"when\":{},\"channel\":{},\"staged_version\":{},\
              \"running_version\":{},\"running_channel\":{},\"running_vs_this\":{},\"walkman_one\":{},\"advisory\":{},\
              \"leftovers\":{},\"off\":{},\"once\":{},\"clear_pending\":{},\"latched\":{},\"w1_picks\":[{}]}}",
+            esc(match crate::survey::state(p) {
+                crate::survey::State::NotRun => "notrun",
+                crate::survey::State::Failed(_) => "failed",
+                crate::survey::State::Done(_) => "done",
+            }),
             st.present(),
             esc(last),
             opt(&st.when),
@@ -577,6 +683,13 @@ fn state_json(since: usize) -> String {
             },
         )
     });
+    let (report, saved) = {
+        // `try_lock`: a running live map holds it while it saves.
+        SURVEY.try_lock().map_or_else(
+            |_| (String::new(), String::new()),
+            |s| (s.1.clone(), s.2.clone()),
+        )
+    };
     let log = LOG.lock().unwrap();
     let lines: Vec<String> = log.iter().skip(since).map(|l| esc(l)).collect();
     let (rk, rm) = RESULT.lock().unwrap().clone();
@@ -584,7 +697,7 @@ fn state_json(since: usize) -> String {
     format!(
         "{{\"version\":{},\"carries\":{},\"channels\":{},\"os\":{},\"dry\":{},\"busy\":{},\"result\":{},\"result_msg\":{},\
          \"log_total\":{},\"log\":[{}],\"release\":{{\"state\":{},\"tag\":{},\"url\":{}}},\
-         \"players\":[{}],\"player\":{},\"info\":{}}}",
+         \"players\":[{}],\"player\":{},\"info\":{},\"report\":{},\"saved\":{}}}",
         esc(crate::VERSION),
         esc(PLAYER_VERSION),
         esc(&crate::channels()),
@@ -601,6 +714,8 @@ fn state_json(since: usize) -> String {
         players.iter().map(|p| esc(&p.display().to_string())).collect::<Vec<_>>().join(","),
         cur.map_or("null".into(), |p| esc(&p.display().to_string())),
         info,
+        esc(&report),
+        esc(&saved),
     )
 }
 
@@ -740,6 +855,12 @@ mod tests {
         assert!(parse_job_t("install\nNOT_A_VAR=1").is_err());
         assert!(parse_job_t("rm -rf /").is_err());
         assert!(parse_job_t("fix nonsense").is_err());
+        assert!(matches!(parse_job_t("survey"), Ok((Job::Survey(false), _))));
+        assert!(matches!(
+            parse_job_t("survey full"),
+            Ok((Job::Survey(true), _))
+        ));
+        assert!(matches!(parse_job_t("livemap"), Ok((Job::LiveMap, _))));
         assert!(matches!(
             parse_job_t("fix try-again"),
             Ok((Job::Fix(Fix::TryAgain), _))

@@ -27,7 +27,6 @@ The output is meant to be PUBLISHED, so before anything is written:
 Read SUMMARY.md and skim the rest before committing anyway: a scrubber only knows what it was told.
 """
 import argparse
-import gzip
 import io
 import os
 import re
@@ -241,11 +240,6 @@ def main():
     print("reading the values Cinder uses (about ten minutes: one small read per file) …", flush=True)
     subprocess.run(["bash", os.path.join(HERE, "..", "map_player.sh"), "--public",
                     os.path.join(src, "player-map")], check=True)
-    cfg = os.path.join(src, "kernel", "config.gz")
-    if os.path.exists(cfg):
-        with gzip.open(cfg) as g, open(os.path.join(src, "kernel", "config.txt"), "wb") as o:
-            o.write(g.read())
-        os.remove(cfg)
     for dirpath, _, files in os.walk(src):
         for f in files:
             p = os.path.join(dirpath, f)

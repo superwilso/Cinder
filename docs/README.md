@@ -5,6 +5,8 @@ one to open and, just as importantly, which ones are **history rather than curre
 were accurate on the day they were written and have been overtaken since. Where that is true it says
 so on the row.
 
+A tester with a model Cinder does not run on yet starts at [`MAP_YOUR_PLAYER.md`](MAP_YOUR_PLAYER.md).
+
 The four documents that are always current live outside this directory:
 
 | | |
