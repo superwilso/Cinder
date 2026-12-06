@@ -202,6 +202,8 @@ pub struct Ui {
     order: lib5::Order,
     /// How far the genre picker is scrolled, px.
     genre_scroll: i32,
+    /// How far the Places sheet is scrolled, px; opening it resets this.
+    places_scroll: i32,
     /// Momentum after a drag, px/s; [`Ui::tick`] spends it.
     fling_v: f32,
     last_tick: Option<std::time::Instant>,
@@ -293,6 +295,7 @@ impl Ui {
             }),
             order: lib5::Order::default(),
             genre_scroll: 0,
+            places_scroll: 0,
             fling_v: 0.0,
             last_tick: None,
             snap: Default::default(),
@@ -364,6 +367,8 @@ impl Ui {
             art: &s.art,
             album: now_album,
             playing: s.playing,
+            elapsed: &s.elapsed,
+            progress: s.progress,
         };
         let scrub = self.scrub.map(|at| {
             let ms = (at * s.total_ms as f32) as i64;
@@ -422,7 +427,17 @@ impl Ui {
                 cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)),
             };
             let z = self.size;
-            cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &song);
+            let date = {
+                // Local time, as the status bar's clock is.
+                let mut now: libc::time_t = 0;
+                let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+                unsafe {
+                    libc::time(&mut now);
+                    libc::localtime_r(&now, &mut tm);
+                }
+                cinder_ui::lock5::date(tm.tm_wday as usize, tm.tm_mday, tm.tm_mon as usize)
+            };
+            cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &date, &song);
         } else if self.screen == Screen::Library {
             let src = lib5::Src {
                 lib: &s.library,
@@ -567,7 +582,7 @@ impl Ui {
                         icon: Some(icon),
                     })
                     .collect();
-                sheet5::places(c, t, f, &tiles, &LIST)
+                sheet5::places(c, t, f, self.size, &tiles, &LIST, self.places_scroll)
             }
             Some(Sheet::Views) => {
                 let names = View::ALL.map(|v| v.name());
@@ -710,7 +725,8 @@ impl Ui {
         }
         if let Some((words, _)) = &self.toast {
             let mut bot = match self.screen {
-                Screen::NowPlaying => lib5::ret_top(self.size) + 8,
+                // No bar here: the toast keeps to where a bottom bar would start.
+                Screen::NowPlaying => cinder_ui::canvas::H as i32 - lib5::ret_h(self.size) + 8,
                 _ => lib5::ret_top(self.size),
             };
             if self.trial.is_some() {
@@ -845,6 +861,11 @@ impl Ui {
 
     pub fn sbar_release(&mut self) {
         self.sbar = None;
+    }
+
+    /// Open Places from the top.
+    fn open_places(&mut self) {
+        (self.sheet, self.places_scroll) = (Some(Sheet::Places), 0);
     }
 
     /// One screen back; Now Playing is the root.
@@ -1020,6 +1041,12 @@ impl Ui {
         if self.locked {
             return;
         }
+        if self.sheet == Some(Sheet::Places) {
+            let max = sheet5::places_max_scroll(self.size, TILES.len() + LIST.len());
+            self.places_scroll = (self.places_scroll + dy).clamp(0, max);
+            self.dirty = true;
+            return;
+        }
         if self.sheet == Some(Sheet::Genre) {
             let max = sheet5::genre_max_scroll(genre_items(&self.snap.library).len());
             self.genre_scroll = (self.genre_scroll + dy).clamp(0, max);
@@ -1179,7 +1206,9 @@ impl Ui {
         if let Some(sheet) = self.sheet {
             let hit = match sheet {
                 Sheet::Actions => sheet5::song_actions_hit(acts(&self.snap, self.about).len(), y),
-                Sheet::Places => sheet5::places_hit(TILES.len(), LIST.len(), x, y),
+                Sheet::Places => {
+                    sheet5::places_hit(self.size, TILES.len(), LIST.len(), self.places_scroll, x, y)
+                }
                 Sheet::Views => sheet5::sort_hit(View::ALL.len(), false, x, y),
                 Sheet::Sort => {
                     let avail = self.lib.view.sorts_for(&self.snap.library);
@@ -1287,7 +1316,7 @@ impl Ui {
                 Some(StatusTap::NowPlaying) if self.screen != Screen::NowPlaying => {
                     self.go(Screen::NowPlaying)
                 }
-                Some(StatusTap::Menu) => self.sheet = Some(Sheet::Places),
+                Some(StatusTap::Menu) => self.open_places(),
                 Some(StatusTap::Shelf) => {
                     self.open_shelf();
                 }
@@ -1451,7 +1480,7 @@ impl Ui {
             }
             Some(Hit::Toolbar(i)) => {
                 match self.tools.get(i as usize) {
-                    Some(Tool::Places) => self.sheet = Some(Sheet::Places),
+                    Some(Tool::Places) => self.open_places(),
                     Some(Tool::Library) => self.go(Screen::Library),
                     Some(Tool::UpNext) => self.go(Screen::UpNext),
                     Some(Tool::Settings) => self.go(Screen::Settings(Group::All)),

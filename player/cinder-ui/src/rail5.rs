@@ -65,8 +65,8 @@ pub enum Rail {
 /// (x, y, w, h) of the hit column: right edge, list top to return bar, below the top band.
 pub fn area(size: Size) -> (i32, i32, i32, i32) {
     let g = geo(size);
-    let top = (g.top + g.head_h + g.chips_h).max(TOP_MIN);
-    (W as i32 - HIT_W, top, HIT_W, g.ret_top() - top)
+    let top = (g.top + g.head_h + g.chips_h + g.gap()).max(TOP_MIN);
+    (W as i32 - HIT_W, top, HIT_W, g.foot() - top)
 }
 
 /// Pure core. `buckets` = each row's letter in display order, None when the sort is not

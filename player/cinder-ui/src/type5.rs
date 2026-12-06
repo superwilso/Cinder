@@ -43,7 +43,7 @@ pub const DY: i32 = 60;
 
 fn list_top(size: Size) -> i32 {
     let g = lib5::geo(size);
-    g.top + g.head_h + 8
+    g.top + g.head_h + 8 + g.gap()
 }
 
 fn list_bottom(size: Size, keys: bool) -> i32 {
@@ -91,7 +91,7 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
     if w.keys && y >= KEYS {
         return keyboard::hit(w.page, x, y - DY).map(TypeHit::Key);
     }
-    if !w.keys && y >= g.ret_top() {
+    if !w.keys && lib5::on_bar(size, list_top(size), y) {
         return Some(match lib5::return_hit(size, x) {
             LibHit::PlayPause => TypeHit::PlayPause,
             _ => TypeHit::Return,
@@ -106,7 +106,7 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
     }
     let i = ((y - list_top(size) + scroll) / g.row_h) as usize;
     match rows.get(i)? {
-        Hit::Song(_) if x >= W as i32 - crate::page5::MORE_W => Some(TypeHit::More(i)),
+        Hit::Song(_) if crate::rows5::more_hit(size, 0, x) => Some(TypeHit::More(i)),
         _ => Some(TypeHit::Row(i)),
     }
 }
@@ -196,55 +196,54 @@ pub fn search(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
     let (lt, bot) = (list_top(size), list_bottom(size, w.keys));
     let flat = lib.albums_flat();
-    let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
     let first = (scroll / g.row_h).max(0) as usize;
     for (k, hit) in rows.iter().enumerate().skip(first) {
         let y = lt + k as i32 * g.row_h - scroll;
         if y >= bot {
             break;
         }
-        let (name, sub, album, art, opens): (&str, String, i64, &str, bool) = match *hit {
+        let (name, sub, album, art, opens): (&str, Option<String>, i64, &str, bool) = match *hit {
             Hit::Artist(i) => {
                 let a = &lib.artists[i];
                 let id = a.album_ids.first().copied().unwrap_or(0);
                 let art = a.arts.first().map_or("", |s| s);
                 let sub = crate::i18n::text("Artist").to_string();
-                (&a.name, sub, id, art, true)
+                (&a.name, Some(sub), id, art, true)
             }
             Hit::Album(i) => {
                 let a = flat[i];
                 let sub = crate::ui_format!("Album by {}", a.artist);
-                (&a.name, sub, a.album_id, &a.art, true)
+                (&a.name, Some(sub), a.album_id, &a.art, true)
             }
             Hit::Song(i) => {
                 let s = &lib.songs[i];
-                (&s.title, s.artist.clone(), s.album_id, &s.art, false)
+                let sub = crate::rows5::second(size, &s.artist, &s.art, s.year);
+                (&s.title, sub, s.album_id, &s.art, false)
             }
             // ponytail: audiobooks join with their screen (P5); `results` finds none.
             Hit::Book(_) => continue,
         };
-        let on = matches!(*hit, Hit::Song(i) if now.id == Some(lib.songs[i].object_id));
-        if on {
-            crate::parts5::chosen_row(c, t, 0, y, W as i32, g.row_h);
-        }
-        let cy = y + (g.row_h - g.cover) / 2;
-        lib5::cover(c, t, thumbs, album, art, SIDE, cy, g.cover);
-        let rx = W as i32 - crate::page5::MORE_W;
-        let mid = y + g.row_h / 2;
-        if opens {
-            icons::chevron(c, (rx + 30) as f32, mid as f32, 20.0, t.dim);
-        } else {
-            crate::page5::dots(c, rx + 30, mid, t.dim);
-        }
-        let x = g.text_x() as f32;
-        let room = rx as f32 - x;
-        let ink = if on { t.acc } else { t.ink };
-        let st = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
-        let base = (y + g.title_base) as f32;
-        text::draw(c, f, x, base, &fit(f, name, &st, room), &st);
-        let base = (y + g.sub_base) as f32;
-        text::draw(c, f, x, base, &fit(f, &sub, &sub_st, room), &sub_st);
-        crate::parts5::row_rule(c, t, 0, y + g.row_h - 1, W as i32);
+        let r = crate::rows5::Row {
+            y,
+            h: g.row_h,
+            x: (SIDE, 0),
+            title: name,
+            second: sub.as_deref(),
+            time: "",
+            album,
+            art,
+            num: None,
+            end: if opens {
+                crate::rows5::End::Chevron
+            } else {
+                crate::rows5::End::Dots
+            },
+            on: matches!(*hit, Hit::Song(i) if now.id == Some(lib.songs[i].object_id)),
+            past: false,
+            bars: false,
+            gap: 12,
+        };
+        crate::rows5::song_row(c, t, f, thumbs, size, &r);
     }
     if rows.is_empty() {
         let s = if w.text.trim().is_empty() {
@@ -256,11 +255,11 @@ pub fn search(
         center(c, f, 240.0, (lt + 70) as f32, &s, &st);
     }
     field(c, t, f, size, w, crate::i18n::text("Search"));
-    fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
+    fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
     if w.keys {
         keys(c, t, f, w);
     } else {
-        crate::parts5::return_bar(c, t, f, thumbs, size, now);
+        crate::parts5::return_bar(c, t, f, thumbs, size, lt, now);
     }
 }
 

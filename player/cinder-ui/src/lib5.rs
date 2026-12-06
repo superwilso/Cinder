@@ -405,6 +405,8 @@ crate::sizes::size_table! {
         title_base: i32 = 0..=200,
         sub_base: i32 = 0..=200,
         ret_h: i32 = 56..=160,
+        /// 0: the return bar at the foot; 1: right under each screen's header.
+        ret_edge: i32 = 0..=1,
         ret_cover: i32 = 0..=140,
         ret_title_px: f32 = 12..=40,
         ret_sub_px: f32 = 12..=36,
@@ -437,6 +439,7 @@ pub(crate) const BIG: Geo = Geo {
     title_base: 40,
     sub_base: 67,
     ret_h: 72,
+    ret_edge: 0,
     ret_cover: 56,
     ret_title_px: 22.0,
     ret_sub_px: 18.0,
@@ -464,6 +467,7 @@ pub(crate) const HUGE: Geo = Geo {
     title_base: 47,
     sub_base: 77,
     ret_h: 84,
+    ret_edge: 0,
     ret_cover: 62,
     ret_title_px: 25.0,
     ret_sub_px: 20.0,
@@ -503,11 +507,29 @@ impl Geo {
     fn chips_top(&self) -> i32 {
         self.top + self.head_h
     }
-    fn list_top(&self) -> i32 {
-        self.chips_top() + self.chips_h
+    /// Where the list starts: under the chips, and under the return bar when that sits there.
+    pub(crate) fn list_top(&self) -> i32 {
+        self.chips_top() + self.chips_h + self.gap()
     }
-    pub(crate) fn ret_top(&self) -> i32 {
-        H as i32 - self.ret_h
+    /// What the return bar takes off the top of a list.
+    pub(crate) fn gap(&self) -> i32 {
+        if self.ret_edge == 1 {
+            self.ret_h
+        } else {
+            0
+        }
+    }
+    /// Where a list ends: the foot of the screen, or the return bar's top.
+    pub(crate) fn foot(&self) -> i32 {
+        H as i32 - self.ret_h + self.gap()
+    }
+    /// The return bar's top, for a screen whose list starts at `list` (below the bar if it is up top).
+    pub(crate) fn bar_y(&self, list: i32) -> i32 {
+        if self.ret_edge == 1 {
+            list - self.ret_h
+        } else {
+            H as i32 - self.ret_h
+        }
     }
     pub(crate) fn text_x(&self) -> i32 {
         SIDE + self.cover + self.gap
@@ -692,14 +714,14 @@ pub fn lines(size: Size, st: &State, rows: usize) -> usize {
 /// How many lines show between the chips and the return bar.
 pub fn page_lines(size: Size, st: &State) -> usize {
     let g = geo(size);
-    ((g.ret_top() - g.list_top()) / line(size, st).h).max(1) as usize
+    ((g.foot() - g.list_top()) / line(size, st).h).max(1) as usize
 }
 
 /// How far the list can scroll.
 pub fn max_scroll(size: Size, st: &State, rows: usize) -> i32 {
     let g = geo(size);
     let l = line(size, st);
-    (lines(size, st, rows) as i32 * l.h - (g.ret_top() - g.list_top())).max(0)
+    (lines(size, st, rows) as i32 * l.h - (g.foot() - g.list_top())).max(0)
 }
 
 pub fn hit(
@@ -712,7 +734,7 @@ pub fn hit(
     y: i32,
 ) -> Option<LibHit> {
     let g = geo(size);
-    if y >= g.ret_top() {
+    if on_bar(size, g.list_top(), y) {
         return Some(return_hit(size, x));
     }
     if y >= g.list_top() {
@@ -732,8 +754,12 @@ pub fn hit(
         } else {
             li as usize
         };
-        let more =
-            st.view == View::Songs && st.layout != Layout::Grid && x >= end - crate::page5::MORE_W;
+        let more = match st.layout {
+            _ if st.view != View::Songs => false,
+            Layout::Grid => false,
+            Layout::Compact => x >= end - crate::page5::MORE_W,
+            _ => crate::rows5::more_hit(size, inset(rows, size, st), x),
+        };
         let at = if more { LibHit::More } else { LibHit::Row };
         return (i < rows).then_some(at(i));
     }
@@ -762,6 +788,9 @@ pub struct Playing<'a> {
     pub art: &'a str,
     pub album: i64,
     pub playing: bool,
+    /// The song's elapsed time as shown ("1:47") and how far through it is, 0 to 1.
+    pub elapsed: &'a str,
+    pub progress: f32,
 }
 
 /// A row's cover: the shell's 48 px thumbnail scaled once to `size` (kept by `art`), else the
@@ -870,7 +899,7 @@ fn grid<'a>(
     item: &dyn Fn(usize) -> Item<'a>,
 ) {
     let g = geo(size);
-    let (lt, rt) = (g.list_top(), g.ret_top());
+    let (lt, rt) = (g.list_top(), g.foot());
     let l = line(size, st);
     let k = cells(size, st.across);
     for (n, &i) in rows.iter().enumerate().skip(first) {
@@ -910,7 +939,7 @@ pub fn render(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
 
     // The list first, so the header and the bars cover a row scrolled under them.
-    let (lt, rt) = (g.list_top(), g.ret_top());
+    let (lt, rt) = (g.list_top(), g.foot());
     let l = line(size, st);
     let first = (st.scroll_px / l.h).max(0) as usize * l.per;
     let flat = (st.view == View::Albums).then(|| lib.albums_flat());
@@ -963,6 +992,28 @@ pub fn render(
             let y = lt + k as i32 * l.h - st.scroll_px;
             if y >= rt {
                 break;
+            }
+            if st.view == View::Songs && !compact {
+                let s = &lib.songs[i];
+                let sec = crate::rows5::second(size, &s.artist, &s.art, s.year);
+                let r = crate::rows5::Row {
+                    y,
+                    h: l.h,
+                    x: (SIDE, inset(rows.len(), size, st)),
+                    title: &s.title,
+                    second: sec.as_deref(),
+                    time: &s.dur,
+                    album: s.album_id,
+                    art: &s.art,
+                    num: None,
+                    end: crate::rows5::End::Dots,
+                    on: now.id == Some(s.object_id),
+                    past: false,
+                    bars: true,
+                    gap: 14,
+                };
+                crate::rows5::song_row(c, t, f, src.thumbs, size, &r);
+                continue;
             }
             let it = item(i);
             if it.on {
@@ -1074,11 +1125,11 @@ pub fn render(
             }
         }
     }
-    fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
+    fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
 
     let rail = crate::rail5::for_list(src, rows, st, size);
     crate::rail5::draw(c, t, f, &rail, size, st.scroll_px);
-    crate::parts5::return_bar(c, t, f, src.thumbs, size, now);
+    crate::parts5::return_bar(c, t, f, src.thumbs, size, g.list_top(), now);
 }
 
 /// The layout square's picture: four squares for a grid, four lines for Compact, covers with lines
@@ -1199,13 +1250,26 @@ pub fn clock_hit(size: Size, x: i32, y: i32) -> bool {
     !top_bar() && y < page_top(size) && x >= W as i32 - clock_w(size)
 }
 
-/// The return bar's top; below it a tap is [`return_hit`]'s.
+/// Where a list ends: the foot of the screen, or the return bar's top when the bar is at the foot.
 pub fn ret_top(size: Size) -> i32 {
-    geo(size).ret_top()
+    geo(size).foot()
 }
 
+/// The return bar's height, wherever it sits.
+pub fn ret_h(size: Size) -> i32 {
+    geo(size).ret_h
+}
+
+/// Whether a tap at `y` is on the return bar, for a screen whose list starts at `list`; then
+/// [`return_hit`] says where.
+pub fn on_bar(size: Size, list: i32, y: i32) -> bool {
+    let g = geo(size);
+    (g.bar_y(list)..g.bar_y(list) + g.ret_h).contains(&y)
+}
+
+/// A tap on the return bar: Play where the theme put it, else the bar's own, which opens Now Playing.
 pub fn return_hit(size: Size, x: i32) -> LibHit {
-    if x >= W as i32 - geo(size).ret_h {
+    if crate::parts5::ret::play_hit(size, x) {
         LibHit::PlayPause
     } else {
         LibHit::Return
@@ -1417,7 +1481,7 @@ mod tests {
     fn scroll_stops_at_the_last_row() {
         let g = geo(Size::Big);
         assert_eq!(max_scroll(Size::Big, &State::default(), 3), 0);
-        let room = g.ret_top() - g.list_top();
+        let room = g.foot() - g.list_top();
         assert_eq!(
             max_scroll(Size::Big, &State::default(), 100),
             100 * g.row_h - room

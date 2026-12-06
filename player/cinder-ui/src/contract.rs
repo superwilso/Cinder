@@ -23,6 +23,11 @@ use crate::canvas::{H, W};
 use crate::sizes::{Sizes, Table};
 use crate::{lib5, np5, shelf5};
 
+mod lock;
+mod places;
+mod ret;
+mod rows;
+
 /// The smallest target a theme may leave.
 pub const TARGET: i32 = 56;
 /// The smallest seek band and way back.
@@ -96,6 +101,10 @@ pub fn check(s: &Sizes) -> Vec<String> {
         shelf(&mut c, &s.shelf[i], &d.shelf[i]);
         errs.append(&mut c.errs);
     }
+    lock::check(s, &mut errs);
+    ret::check(s, &mut errs);
+    rows::check(s, &mut errs);
+    places::check(s, &mut errs);
     errs
 }
 
@@ -338,6 +347,38 @@ mod tests {
         assert_eq!(
             np5::tools_of(&s),
             Some(vec![Tool::Sound, Tool::Places, Tool::Lyrics])
+        );
+    }
+
+    #[test]
+    fn the_return_bar_keeps_the_contract_or_is_told_why() {
+        let board = [
+            ("big.return", "h60 at bottom"),
+            ("big.return.cover", "none"),
+            ("big.return.play", "left"),
+            ("big.return.up", "none"),
+            ("big.return.lines", "title, time"),
+            ("big.return.progress", "top"),
+        ];
+        assert_eq!(check(&laid_out(&board).unwrap()), Vec::<String>::new());
+        let top = laid_out(&[("huge.return", "h72 at top")]).unwrap();
+        assert_eq!(check(&top), Vec::<String>::new());
+        let e = laid_out(&[("big.return", "h50")]).unwrap_err();
+        assert!(e.contains("ret_h"), "{e}");
+        let e = laid_out(&[("big.return.lines", "title, title")]).unwrap_err();
+        assert!(e.contains("twice"), "{e}");
+        let e = check(&laid_out(&[("big.return.lines", "title, artist, time")]).unwrap());
+        assert!(e.is_empty(), "72 high holds three lines");
+        let e = check(
+            &laid_out(&[
+                ("big.return", "h56"),
+                ("big.return.lines", "title, artist, time"),
+            ])
+            .unwrap(),
+        );
+        assert!(
+            e.join("").contains("`layout.big.return`: three lines"),
+            "{e:?}"
         );
     }
 

@@ -130,6 +130,11 @@ pub struct Sizes {
     /// Kept in step by [`Sizes::set`], so a theme's numbers carry over.
     pub(crate) library_bar: [lib5::Geo; 2],
     pub(crate) shelf: [shelf5::Geo; 2],
+    /// The other screens' layout slots, at Big and Huge (`layout.<size>.<screen>.<part>`).
+    pub(crate) lock: [crate::lock5::Slots; 2],
+    pub(crate) ret: [crate::parts5::RetSlots; 2],
+    pub(crate) rows: [crate::rows5::RowSlots; 2],
+    pub(crate) places: [crate::sheet5::Grid; 2],
 }
 
 fn with_bar(g: lib5::Geo) -> lib5::Geo {
@@ -148,6 +153,10 @@ impl Default for Sizes {
             library: [lib5::BIG, lib5::HUGE],
             library_bar: [with_bar(lib5::BIG), with_bar(lib5::HUGE)],
             shelf: [shelf5::BIG, shelf5::HUGE],
+            lock: Default::default(),
+            ret: Default::default(),
+            rows: Default::default(),
+            places: Default::default(),
         }
     }
 }
@@ -198,8 +207,9 @@ impl Sizes {
         }
     }
 
-    /// `rest` is the key after `layout.`: `<size>.<slot>`, Now Playing's for now. `Ok(false)` is a
-    /// key for a screen that has no slots yet.
+    /// `rest` is the key after `layout.`: `<size>.<slot>` for Now Playing, `<size>.<screen>.<part>`
+    /// for the lock, the return bar (`return` alone is its height and edge), song rows and
+    /// Places. `Ok(false)` is a key for a screen that has no slots yet.
     pub fn set_layout(&mut self, rest: &str, v: &str) -> Result<bool, String> {
         let Some((size, slot)) = rest.split_once('.') else {
             return Ok(false);
@@ -207,7 +217,27 @@ impl Sizes {
         let Some(i) = NOW_PLAYING.iter().position(|s| *s == size) else {
             return Ok(false);
         };
-        np5::slots::set(&mut self.now_playing[i], &mut self.np_slots[i], slot, v).map(|_| true)
+        let (screen, part) = slot.split_once('.').unwrap_or((slot, ""));
+        if !matches!(screen, "lock" | "return" | "row" | "places") {
+            return np5::slots::set(&mut self.now_playing[i], &mut self.np_slots[i], slot, v)
+                .map(|_| true);
+        }
+        let Some(i) = BIG_HUGE.iter().position(|s| *s == size) else {
+            return Err(format!("names size `{size}`: {}", BIG_HUGE.join(" | ")));
+        };
+        match screen {
+            "lock" => crate::lock5::slots::set(&mut self.lock[i], part, v)?,
+            "return" => {
+                crate::parts5::ret::set(&mut self.library[i], &mut self.ret[i], part, v)?;
+                self.library_bar = self.library.map(with_bar);
+            }
+            "row" => {
+                crate::rows5::set(&mut self.library[i], &mut self.rows[i], part, v)?;
+                self.library_bar = self.library.map(with_bar);
+            }
+            _ => crate::sheet5::grid::set(&mut self.places[i], part, v)?,
+        }
+        Ok(true)
     }
 
     /// Every size key, in order, with Cinder's value and its limits.

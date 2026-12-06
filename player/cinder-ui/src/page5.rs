@@ -15,7 +15,7 @@ use crate::widgets::{center, disc, fill_rect, fit, right, sty};
 const SEC_H: i32 = 48;
 const CHIP_H: i32 = 56;
 /// The "…" at a song row's right end.
-pub const MORE_W: i32 = 60;
+pub const MORE_W: i32 = crate::rows5::MORE_W;
 const STAR: i32 = 44;
 
 /// A button under the cover. The first is filled when `main`.
@@ -133,7 +133,7 @@ fn lines(f: &FontSet, s: &str, st: &text::TextStyle, w: f32, n: usize) -> Vec<St
 
 pub fn top(size: Size) -> i32 {
     let g = lib5::geo(size);
-    g.top + g.head_h
+    g.top + g.head_h + g.gap()
 }
 
 pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
@@ -264,8 +264,8 @@ fn chip_st(t: &Theme, g: &lib5::Geo, main: bool) -> text::TextStyle {
 }
 
 pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
-    let (tp, rt) = (top(p.size), lib5::ret_top(p.size));
-    if y >= rt {
+    let tp = top(p.size);
+    if lib5::on_bar(p.size, top(p.size), y) {
         return Some(match lib5::return_hit(p.size, x) {
             LibHit::PlayPause => PageHit::PlayPause,
             _ => PageHit::Return,
@@ -297,7 +297,7 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         .iter()
         .position(|&(l, t, w, h)| (l..l + w).contains(&x) && (t..t + h).contains(&cy))?;
     match p.items[i] {
-        Item::Song(..) if x >= W as i32 - MORE_W => Some(PageHit::More(i)),
+        Item::Song(..) if crate::rows5::more_hit(p.size, 0, x) => Some(PageHit::More(i)),
         Item::Song(..) | Item::Album(..) => Some(PageHit::Item(i)),
         _ => None,
     }
@@ -322,7 +322,7 @@ pub fn render<'a>(
 ) {
     let g = lib5::geo(p.size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    let (tp, rt) = (top(p.size), g.ret_top());
+    let (tp, rt) = (top(p.size), g.foot());
     let sy = |y: i32| tp + y - p.scroll;
     let hero = hero(p.size);
     if p.scroll < hero {
@@ -361,12 +361,12 @@ pub fn render<'a>(
             break;
         }
         if y + h > tp {
-            item(c, t, f, thumbs, row, g, now, it, (x, w), y, h);
+            item(c, t, f, thumbs, row, g, p.size, now, it, (x, w), y, h);
         }
     }
 
     lib5::header(c, t, f, p.size, p.head);
-    crate::parts5::return_bar(c, t, f, thumbs, p.size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, p.size, tp, now);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -377,6 +377,7 @@ fn item<'a>(
     thumbs: &Thumbs,
     row: &dyn Fn(i64) -> Option<&'a SongRow>,
     g: &lib5::Geo,
+    size: Size,
     now: &Playing,
     it: &Item,
     (x0, w0): (i32, i32),
@@ -399,52 +400,25 @@ fn item<'a>(
         }
         Item::Song(id, num) => {
             let s = row(*id);
-            let on = now.id == Some(*id);
-            if on {
-                crate::parts5::chosen_row(c, t, 0, y, W as i32, h);
-            }
-            let mid = y + h / 2;
-            dots(c, W as i32 - MORE_W / 2, mid, t.dim);
-            let mut rx = W as i32 - MORE_W;
-            let dst = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.06);
-            if on {
-                lib5::playing_bars(c, t, rx - 9, mid);
-                rx -= 18 + 12;
-            } else if let Some(d) = s.map(|s| s.dur.as_str()).filter(|d| !d.is_empty()) {
-                right(c, f, rx as f32, (mid + 5) as f32, d, &dst);
-                rx -= text::measure(f, d, &dst).ceil() as i32 + 12;
-            }
-            let ink = if on { t.acc } else { t.ink };
-            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
             let name = s.map_or(crate::i18n::text("Not in the library"), |s| &s.title);
-            if let Some(n) = num {
-                let nst = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.0);
-                let n = n.to_string();
-                text::draw(c, f, SIDE as f32, (mid + 6) as f32, &n, &nst);
-                let x = (SIDE + 40) as f32;
-                let base = mid as f32 + g.title_px * 0.35;
-                text::draw(c, f, x, base, &fit(f, name, &st, rx as f32 - x), &st);
-            } else {
-                let (album, art) = s.map_or((0, ""), |s| (s.album_id, &s.art));
-                lib5::cover(
-                    c,
-                    t,
-                    thumbs,
-                    album,
-                    art,
-                    SIDE,
-                    y + (h - g.cover) / 2,
-                    g.cover,
-                );
-                let x = g.text_x() as f32;
-                let w = rx as f32 - x;
-                let base = (y + d + g.title_base) as f32;
-                text::draw(c, f, x, base, &fit(f, name, &st, w), &st);
-                let artist = s.map_or("", |s| &s.artist);
-                let base = (y + d + g.sub_base) as f32;
-                text::draw(c, f, x, base, &fit(f, artist, &sub_st, w), &sub_st);
-            }
-            line(c);
+            let sec = s.and_then(|s| crate::rows5::second(size, &s.artist, &s.art, s.year));
+            let r = crate::rows5::Row {
+                y,
+                h,
+                x: (SIDE, 0),
+                title: name,
+                second: sec.as_deref().or_else(|| s.is_none().then_some("")),
+                time: s.map_or("", |s| &s.dur),
+                album: s.map_or(0, |s| s.album_id),
+                art: s.map_or("", |s| &s.art),
+                num: *num,
+                end: crate::rows5::End::Dots,
+                on: now.id == Some(*id),
+                past: false,
+                bars: true,
+                gap: 12,
+            };
+            crate::rows5::song_row(c, t, f, thumbs, size, &r);
         }
         Item::Album(id, name, sub) => {
             let cy = y + (h - g.cover) / 2;

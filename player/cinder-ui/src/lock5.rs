@@ -5,9 +5,13 @@ use crate::art::Image;
 use crate::canvas::{Canvas, H, W};
 use crate::lib5::{self, Thumbs};
 use crate::np5::Size;
-use crate::text::{Family, FontSet, Weight};
+use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, sty};
+
+pub(crate) mod slots;
+pub use slots::Slots;
+use slots::{Align, Placed};
 
 const EDGE: i32 = W as i32;
 
@@ -20,6 +24,70 @@ pub struct Song<'a> {
     pub cover: Option<(i64, &'a Image)>,
 }
 
+/// Today as "Saturday 6 December", in the player's language. `wday` counts from Sunday, `mon`
+/// from January.
+pub fn date(wday: usize, mday: i32, mon: usize) -> String {
+    use crate::i18n::text;
+    let day = [
+        text("Sunday"),
+        text("Monday"),
+        text("Tuesday"),
+        text("Wednesday"),
+        text("Thursday"),
+        text("Friday"),
+        text("Saturday"),
+    ];
+    let month = [
+        text("January"),
+        text("February"),
+        text("March"),
+        text("April"),
+        text("May"),
+        text("June"),
+        text("July"),
+        text("August"),
+        text("September"),
+        text("October"),
+        text("November"),
+        text("December"),
+    ];
+    crate::ui_format!("{} {} {}", day[wday % 7], mday, month[mon % 12])
+}
+
+/// `words` in `st`, fitted to `p.w` and set about its anchor.
+fn put(c: &mut Canvas, f: &FontSet, p: &Placed, words: &str, st: &TextStyle) {
+    let words = fit(f, words, st, p.w as f32);
+    let m = text::measure(f, &words, st);
+    let x = match p.align {
+        Align::Left => p.x as f32,
+        Align::Center => p.x as f32 - m / 2.0,
+        Align::Right => p.x as f32 - m,
+    };
+    text::draw(c, f, x, p.y as f32, &words, st);
+}
+
+/// The cover at `x,y`, `w` × `h`: a square as the library draws it, or the middle `h` rows of a
+/// `w` square for a band.
+fn band(c: &mut Canvas, t: &Theme, thumbs: &Thumbs, s: &Song, (x, y, w, h): (i32, i32, i32, i32)) {
+    let op = t.art_op();
+    let img = s
+        .cover
+        .map(|(_, i)| i)
+        .or_else(|| thumbs.get(&s.album).map(|a| &**a));
+    match (s.cover, img) {
+        (Some((id, img)), _) if w == h => crate::art::scaled_cached(c, t, x, y, id, img, w, op),
+        (None, _) if w == h => lib5::cover(c, t, thumbs, s.album, s.art, x, y, w),
+        (_, Some(img)) if img.w == img.h => {
+            // ponytail: scaled each frame it is drawn; the lock redraws about once a minute.
+            let sq = img.scaled_to(w as usize, w as usize);
+            let skip = ((w - h) / 2) as usize;
+            crate::art::draw_image_rows(c, t, x, y, &sq, op, skip..skip + h as usize);
+        }
+        _ => crate::art::block_cached(c, t, x, y, w, h, s.art, op),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     c: &mut Canvas,
     t: &Theme,
@@ -27,29 +95,57 @@ pub fn render(
     thumbs: &Thumbs,
     size: Size,
     clock: &str,
+    date: &str,
     s: &Song,
 ) {
     let g = lib5::geo(size);
     let top = crate::chrome::STATUS_H;
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.bg);
-    let w = (W - 48) as f32;
-    let st = sty(Family::Mono, Weight::Light, 100.0, t.ink, -0.02);
-    center(c, f, 240.0, 142.0, clock, &st);
-    let (x, y) = (0, 172);
-    if s.title.is_empty() {
-        // Nothing playing: the time alone.
-    } else {
-        match s.cover {
-            Some((id, img)) => crate::art::scaled_cached(c, t, x, y, id, img, EDGE, t.art_op()),
-            None => lib5::cover(c, t, thumbs, s.album, s.art, x, y, EDGE),
+    let l = slots::layout(slots::slots(size), g.title_px, g.sub_px);
+    let px = |p: &Placed| p.size;
+    if let Some(p) = &l.time {
+        put(
+            c,
+            f,
+            p,
+            clock,
+            &sty(Family::Mono, Weight::Light, px(p), t.ink, -0.02),
+        );
+    }
+    if let Some(p) = &l.date {
+        put(
+            c,
+            f,
+            p,
+            date,
+            &sty(Family::Sans, Weight::Regular, px(p), t.dim, 0.0),
+        );
+    }
+    // Nothing playing: the time, the date and the hint alone.
+    if !s.title.is_empty() {
+        if let Some((x, y, w, h)) = l.cover {
+            band(c, t, thumbs, s, (x, y, w, h));
         }
-        let st = sty(Family::Sans, Weight::Bold, g.title_px + 2.0, t.ink, 0.0);
-        let base = (y + EDGE + 42) as f32;
-        center(c, f, 240.0, base, &fit(f, s.title, &st, w), &st);
-        let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-        center(c, f, 240.0, base + 32.0, &fit(f, s.artist, &st, w), &st);
+        if let Some(p) = &l.title {
+            put(
+                c,
+                f,
+                p,
+                s.title,
+                &sty(Family::Sans, Weight::Bold, px(p), t.ink, 0.0),
+            );
+        }
+        if let Some(p) = &l.artist {
+            put(
+                c,
+                f,
+                p,
+                s.artist,
+                &sty(Family::Sans, Weight::Regular, px(p), t.dim, 0.0),
+            );
+        }
     }
     let st = sty(Family::Sans, Weight::Regular, 17.0, t.faint, 0.0);
     let words = crate::i18n::text("Locked. Slide Hold to unlock");
-    center(c, f, 240.0, 784.0, words, &st);
+    center(c, f, l.hint.0 as f32, l.hint.1 as f32, words, &st);
 }

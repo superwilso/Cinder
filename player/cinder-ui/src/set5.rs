@@ -126,7 +126,7 @@ impl Laid {
 
 pub fn top(size: Size) -> i32 {
     let g = lib5::geo(size);
-    g.top + g.head_h
+    g.top + g.head_h + g.gap()
 }
 
 /// Each line of boxes spread to `end`, its slack shared out. One box alone on a line keeps its size.
@@ -437,7 +437,7 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
 }
 
 pub fn hit(size: Size, rows: &[Row], l: &Laid, scroll: i32, x: i32, y: i32) -> Option<SetHit> {
-    if y >= lib5::ret_top(size) {
+    if lib5::on_bar(size, top(size), y) {
         return Some(match lib5::return_hit(size, x) {
             LibHit::PlayPause => SetHit::PlayPause,
             _ => SetHit::Return,
@@ -531,9 +531,9 @@ pub fn render(
 ) {
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.ret_top()));
+    draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.foot()));
     lib5::header(c, t, f, size, title);
-    crate::parts5::return_bar(c, t, f, thumbs, size, now);
+    crate::parts5::return_bar(c, t, f, thumbs, size, top(size), now);
 }
 
 /// The rows in the window `(tp, rt)`.

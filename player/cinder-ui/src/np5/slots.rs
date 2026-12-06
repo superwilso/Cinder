@@ -25,7 +25,7 @@
 
 use super::Geo;
 use crate::canvas::{H, W};
-use crate::sizes::Table;
+use crate::slots::{at, put, width, within};
 
 /// Which corner of the cover the lyrics chip sits on, or none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -70,41 +70,6 @@ pub struct Slots {
     pub(crate) swap_ends: bool,
     /// The toolbar the theme suggests, until the listener picks one.
     pub(crate) tools: [Option<super::Tool>; 5],
-}
-
-/// `x,y` as two whole numbers.
-fn pair(s: &str) -> Option<(i32, i32)> {
-    let (a, b) = s.split_once(',')?;
-    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
-}
-
-fn within(v: i32, lo: i32, hi: i32, what: &str) -> Result<i32, String> {
-    if (lo..=hi).contains(&v) {
-        Ok(v)
-    } else {
-        Err(format!("{what} {v} is outside {lo} to {hi}"))
-    }
-}
-
-/// `x,y` on the panel.
-fn at(s: Option<&str>, want: &str) -> Result<(i32, i32), String> {
-    let (x, y) = s.and_then(pair).ok_or_else(|| format!("wants {want}"))?;
-    Ok((within(x, 0, W as i32, "x")?, within(y, 0, H as i32, "y")?))
-}
-
-/// `w368`: a width that keeps `x + w` on the panel.
-fn width(s: Option<&str>, x: i32, want: &str) -> Result<i32, String> {
-    let w = s
-        .and_then(|s| s.strip_prefix('w'))
-        .and_then(|n| n.parse().ok())
-        .ok_or_else(|| format!("wants {want}"))?;
-    within(w, 44, W as i32 - x, "width")
-}
-
-/// One number into the size table, through its limits.
-fn put(g: &mut Geo, field: &str, v: impl ToString) -> Result<(), String> {
-    g.set(field, &v.to_string())
-        .map_err(|e| format!("moves `{field}` out of range: {e}"))
 }
 
 /// Set slot `slot` from its line `v`. Every word is checked; nothing is set from a bad line.

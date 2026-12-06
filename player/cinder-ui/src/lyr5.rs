@@ -21,7 +21,7 @@ pub enum LyrHit {
 
 pub fn top(size: Size) -> i32 {
     let g = lib5::geo(size);
-    g.top + g.head_h
+    g.top + g.head_h + g.gap()
 }
 
 fn px(size: Size) -> f32 {
@@ -74,7 +74,7 @@ impl Laid {
 }
 
 pub fn hit(size: Size, l: Option<&Laid>, scroll: i32, x: i32, y: i32) -> Option<LyrHit> {
-    if y >= lib5::ret_top(size) {
+    if lib5::on_bar(size, top(size), y) {
         return Some(match lib5::return_hit(size, x) {
             LibHit::PlayPause => LyrHit::PlayPause,
             _ => LyrHit::Return,
@@ -102,7 +102,7 @@ pub fn render(
 ) {
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    let (tp, rt) = (top(size), g.ret_top());
+    let (tp, rt) = (top(size), g.foot());
     let lh = (px(size) * 1.3) as i32;
     match l {
         Some(l) => {
@@ -135,8 +135,8 @@ pub fn render(
         }
     }
     lib5::header(c, t, f, size, crate::i18n::text("Lyrics"));
-    fill_rect(c, 0, tp - 1, W as i32, 1, t.line);
-    crate::parts5::return_bar(c, t, f, thumbs, size, now);
+    fill_rect(c, 0, tp - g.gap() - 1, W as i32, 1, t.line);
+    crate::parts5::return_bar(c, t, f, thumbs, size, tp, now);
 }
 
 #[cfg(test)]

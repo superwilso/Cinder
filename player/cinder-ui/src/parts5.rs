@@ -23,6 +23,9 @@ use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, fit, hline, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
+pub(crate) mod ret;
+pub use ret::RetSlots;
+
 /// What a chip (a pill, a choice, a segment) shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Chip {
@@ -262,64 +265,39 @@ pub fn play(c: &mut Canvas, t: &Theme, cx: i32, cy: f32, d: i32, icon: f32, play
     }
 }
 
-/// The return bar at the foot of every screen but Now Playing: up chevron, the cover, the song and
-/// its artist, and Play/Pause.
+/// The return bar, at the foot of every screen but Now Playing or under the header when a theme
+/// says so (`ret::lay` places its parts): `list` is where the screen's list starts.
 pub fn return_bar(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
     thumbs: &Thumbs,
     size: Size,
+    list: i32,
     now: &Playing,
 ) {
-    let g = geo(size);
+    let y = geo(size).bar_y(list);
     if active().ret == ReturnV::Slim {
-        return slim_return(c, t, f, thumbs, size, now);
+        return slim_return(c, t, f, thumbs, size, y, now);
     }
-    let rt = g.ret_top();
-    fill_rect(c, 0, rt, W as i32, g.ret_h, t.panel);
-    fill_rect(c, 0, rt, W as i32, 1, t.line);
-    let rmid = rt + g.ret_h / 2;
-    let chev = g.ret_cover as f32 * 0.42;
-    icons::chevron_up(c, 16.0 + chev / 2.0, rmid as f32, chev, t.acc);
-    let cvx = 16 + chev as i32 + 12;
-    let cvy = rmid - g.ret_cover / 2;
-    cover(c, t, thumbs, now.album, now.art, cvx, cvy, g.ret_cover);
-    let rx = (cvx + g.ret_cover + 12) as f32;
-    let rw = (W as i32 - g.ret_h - 12) as f32 - rx;
-    let title = if now.title.is_empty() {
-        crate::i18n::text("Nothing playing")
-    } else {
-        now.title
-    };
-    let rts = sty(Family::Sans, Weight::SemiBold, g.ret_title_px, t.ink, 0.0);
-    text::draw(c, f, rx, (rmid - 4) as f32, &fit(f, title, &rts, rw), &rts);
-    let rss = sty(Family::Sans, Weight::Regular, g.ret_sub_px, t.dim, 0.0);
-    text::draw(
-        c,
-        f,
-        rx,
-        (rmid + 20) as f32,
-        &fit(f, now.artist, &rss, rw),
-        &rss,
-    );
-    let px = W as i32 - g.ret_h + (g.ret_h - g.play) / 2;
-    fill_rect(c, px, rmid - g.play / 2, g.play, g.play, t.acc);
-    let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.4);
-    if now.playing {
-        icons::pause(c, pcx, rmid as f32, ic, t.acc_ink);
-    } else {
-        icons::play(c, pcx + 2.0, rmid as f32, ic, t.acc_ink);
-    }
+    ret::draw(c, t, f, thumbs, size, y, now);
 }
 
 /// `return = slim`: the bottom three quarters of the same box, the title alone, a smaller cover and
 /// Play; the quarter above is the screen's own background. The taps are the box's, as for `mini`.
-fn slim_return(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Size, now: &Playing) {
+fn slim_return(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    thumbs: &Thumbs,
+    size: Size,
+    y: i32,
+    now: &Playing,
+) {
     let g = geo(size);
-    let top = g.ret_top() + g.ret_h / 4;
-    let h = H as i32 - top;
-    fill_rect(c, 0, g.ret_top(), W as i32, top - g.ret_top(), t.bg);
+    let top = y + g.ret_h / 4;
+    let h = y + g.ret_h - top;
+    fill_rect(c, 0, y, W as i32, top - y, t.bg);
     fill_rect(c, 0, top, W as i32, h, t.panel);
     fill_rect(c, 0, top, W as i32, 1, t.line);
     let mid = top + h / 2;

@@ -14,7 +14,7 @@ use crate::np5::Size;
 use crate::parts5::Chip;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{fill_rect, fit, right, sty};
+use crate::widgets::{fill_rect, right, sty};
 
 const SEC_H: i32 = 48;
 const CHIP_H: i32 = 56;
@@ -87,7 +87,7 @@ fn chips_top(size: Size) -> i32 {
 }
 
 pub fn list_top(size: Size) -> i32 {
-    chips_top(size) + CHIPS_H
+    chips_top(size) + CHIPS_H + lib5::geo(size).gap()
 }
 
 impl Up<'_> {
@@ -252,7 +252,7 @@ fn chip_style(t: &Theme, size: Size) -> text::TextStyle {
 
 pub fn hit(f: &FontSet, t: &Theme, u: &Up, x: i32, y: i32) -> Option<UpHit> {
     let g = lib5::geo(u.size);
-    if y >= g.ret_top() {
+    if lib5::on_bar(u.size, list_top(u.size), y) {
         return Some(match lib5::return_hit(u.size, x) {
             LibHit::PlayPause => UpHit::PlayPause,
             _ => UpHit::Return,
@@ -292,47 +292,24 @@ fn song(
     (y, x0, x1): (i32, i32, i32),
     (on, past): (bool, bool),
 ) {
-    let g = lib5::geo(u.size);
-    let (name, artist, album, art) =
-        s.map_or((crate::i18n::text("Not in the library"), "", 0, ""), |s| {
-            (
-                &s.title as &str,
-                &s.artist as &str,
-                s.album_id,
-                &s.art as &str,
-            )
-        });
-    lib5::cover(
-        c,
-        t,
-        thumbs,
-        album,
-        art,
-        x0,
-        y + (g.row_h - g.cover) / 2,
-        g.cover,
-    );
-    if past {
-        // What has played stays readable but steps back.
-        for py in 0..g.cover {
-            for px in 0..g.cover {
-                c.blend(x0 + px, y + (g.row_h - g.cover) / 2 + py, t.bg, 110);
-            }
-        }
-    }
-    let tx = x0 + g.cover + g.gap;
-    let w = (W as i32 - x1 - tx) as f32;
-    let (ink, sub) = match (on, past) {
-        (true, _) => (t.acc, t.dim),
-        (_, true) => (t.dim, t.faint),
-        _ => (t.ink, t.dim),
+    let sec = s.and_then(|s| crate::rows5::second(u.size, &s.artist, &s.art, s.year));
+    let r = crate::rows5::Row {
+        y,
+        h: u.row_h(),
+        x: (x0, x1),
+        title: s.map_or(crate::i18n::text("Not in the library"), |s| &s.title),
+        second: sec.as_deref().or_else(|| s.is_none().then_some("")),
+        time: "",
+        album: s.map_or(0, |s| s.album_id),
+        art: s.map_or("", |s| &s.art),
+        num: None,
+        end: crate::rows5::End::None,
+        on,
+        past,
+        bars: true,
+        gap: 18,
     };
-    let st = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
-    let base = (y + g.title_base) as f32;
-    text::draw(c, f, tx as f32, base, &fit(f, name, &st, w), &st);
-    let st = sty(Family::Sans, Weight::Regular, g.sub_px, sub, 0.0);
-    let base = (y + g.sub_base) as f32;
-    text::draw(c, f, tx as f32, base, &fit(f, artist, &st, w), &st);
+    crate::rows5::song_row(c, t, f, thumbs, u.size, &r);
 }
 
 fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, words: &str, action: &str) {
@@ -355,17 +332,14 @@ pub fn render<'a>(
 ) {
     let g = lib5::geo(u.size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    let (lt, rt, h) = (list_top(u.size), g.ret_top(), g.row_h);
+    let (lt, rt, h) = (list_top(u.size), g.foot(), g.row_h);
     let sy = |content: i32| lt + content - u.scroll;
 
     if u.now.is_some() {
         head(c, t, f, sy(0), crate::i18n::text("NOW PLAYING"), "");
         let y = sy(SEC_H);
-        crate::parts5::chosen_row(c, t, 0, y, W as i32, h);
         let s = u.now.and_then(row);
-        song(c, t, f, thumbs, u, s, (y, SIDE, SIDE + 36), (true, false));
-        lib5::playing_bars(c, t, W as i32 - SIDE - 9, y + h / 2);
-        crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
+        song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (true, false));
     }
     let (a, b) = u.next_span();
     if u.list.is_none() {
@@ -423,7 +397,6 @@ pub fn render<'a>(
             }
             let s = row(u.hist[u.hist.len() - 1 - k]);
             song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (false, true));
-            crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
         }
     }
     if let Some(d) = u.drag {
@@ -461,8 +434,8 @@ pub fn render<'a>(
         let base = (cy + CHIP_H / 2) as f32 + g.chip_px * 0.35;
         crate::widgets::center(c, f, (x + w / 2) as f32, base, &word, &st);
     }
-    fill_rect(c, 0, lt - 1, W as i32, 1, t.line);
-    crate::parts5::return_bar(c, t, f, thumbs, u.size, now);
+    fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
+    crate::parts5::return_bar(c, t, f, thumbs, u.size, lt, now);
 }
 
 fn next_row(
@@ -480,7 +453,6 @@ fn next_row(
     song(c, t, f, thumbs, u, s, (y, GRIP_W, CROSS_W), (false, false));
     let cx = (W as i32 - CROSS_W / 2) as f32;
     icons::close(c, cx, mid, 20.0, t.dim);
-    crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
 }
 
 #[cfg(test)]

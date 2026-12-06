@@ -12,6 +12,11 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
 
+pub(crate) mod grid;
+use crate::np5::Size;
+use grid::GAP;
+pub use grid::{Grid, IconAt};
+
 /// The Close bar's top: the last 64 px of the screen.
 pub const CLOSE_TOP: i32 = H as i32 - 64;
 const SIDE: i32 = 24;
@@ -139,19 +144,50 @@ pub fn song_actions_hit(n: usize, y: i32) -> SheetHit {
 // ── Places ──────────────────────────────────────────────────────────────────────────────────
 
 const PL_TOP: i32 = 44;
+/// Where the scrolling part starts: under the title. It ends at the Close bar.
 const TILE_TOP: i32 = PL_TOP + 20 + 46;
-const TILE_H: i32 = 112;
-const GAP: i32 = 8;
-const TILE_W: i32 = (W as i32 - 2 * SIDE - GAP) / 2;
-const LIST_TOP: i32 = TILE_TOP + 3 * TILE_H + 2 * GAP + 8;
-/// A list row's least height, and what four rows of them share.
+/// A list row's least height.
 const LI_MIN: i32 = 56;
-const LI_ALL: i32 = CLOSE_TOP - LIST_TOP - 1;
 
-/// A list row's height: the rows share the room there is.
-fn li_h(list: usize) -> i32 {
-    let rows = list.min(list_fit()).div_ceil(2).max(1) as i32;
-    (LI_ALL / rows).min(88)
+/// Where Places' parts sit with no scroll, from the theme's grid and how many places there are.
+struct Lay<'a> {
+    g: &'a Grid,
+    /// How many places are tiles; the rest are the list.
+    tiles: usize,
+    list_top: i32,
+    /// A list row's height: the theme's, or the rows sharing the room (up to 88 px).
+    lh: i32,
+    /// Where the last row ends.
+    end: i32,
+}
+
+fn lay(g: &Grid, total: usize) -> Lay<'_> {
+    let tiles = g.tiles.min(total);
+    let trows = tiles.div_ceil(g.tile_cols as usize) as i32;
+    let tiles_end = if tiles == 0 {
+        TILE_TOP - GAP
+    } else {
+        TILE_TOP + trows * g.tile_h + (trows - 1) * GAP
+    };
+    let list_top = tiles_end + 8;
+    let (n, cols) = (total - tiles, g.list_cols as usize);
+    let room = CLOSE_TOP - list_top - 1;
+    let lh = g.list_h.unwrap_or_else(|| {
+        let fit = cols * (room / LI_MIN).max(0) as usize;
+        (room / n.min(fit).div_ceil(cols).max(1) as i32).clamp(LI_MIN, 88)
+    });
+    let end = if n > 0 {
+        list_top + 1 + n.div_ceil(cols) as i32 * lh
+    } else {
+        tiles_end
+    };
+    Lay {
+        g,
+        tiles,
+        list_top,
+        lh,
+        end,
+    }
 }
 
 /// A tile: a name and what is there now ("412 albums").
@@ -163,9 +199,23 @@ pub struct Tile<'a> {
 
 pub type Icon = fn(&mut Canvas, f32, f32, f32, embedded_graphics::pixelcolor::Rgb888);
 
-/// Places: up to six tiles, then the rest as a two-column list. Opt-in places (SensMe, Preview,
-/// Audiobooks) are in `list` only while they are switched on.
-pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], list: &[&str]) {
+/// How far Places scrolls: what runs past the Close bar. Cinder's own grid fits.
+pub fn places_max_scroll(size: Size, total: usize) -> i32 {
+    (lay(grid::grid(size), total).end - CLOSE_TOP).max(0)
+}
+
+/// Places: `tiles` then `list` are the places in order; the theme's grid says how many of them are
+/// tiles (a place past `tiles` has no icon or second line there) and how they sit. Opt-in places
+/// (SensMe, Preview, Audiobooks) are in `list` only while they are switched on. `scroll` px down.
+pub fn places(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    tiles: &[Tile],
+    list: &[&str],
+    scroll: i32,
+) {
     let y = panel(c, t, f, PL_TOP);
     let hst = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
     text::draw(
@@ -176,77 +226,109 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], list: &[&s
         crate::i18n::text("Places"),
         &hst,
     );
+    let total = tiles.len() + list.len();
+    let l = lay(grid::grid(size), total);
+    let g = l.g;
     let nst = sty(Family::Sans, Weight::Bold, 24.0, t.ink, 0.0);
     let sst = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
-    for (i, tile) in tiles.iter().take(6).enumerate() {
-        let (x, ty) = tile_at(i);
-        fill_rect(c, x, ty, TILE_W, TILE_H, t.bg);
-        stroke_rect(c, x, ty, TILE_W, TILE_H, t.line, 1);
-        if let Some(icon) = tile.icon {
-            icon(c, (x + 30) as f32, (ty + 30) as f32, 30.0, t.acc);
+    c.set_clip_y(TILE_TOP, CLOSE_TOP);
+    for i in 0..l.tiles {
+        let (x, ty) = tile_at(&l, i);
+        let ty = ty - scroll;
+        let (name, sub, icon) = match tiles.get(i) {
+            Some(p) => (p.name, p.sub, p.icon),
+            None => (list[i - tiles.len()], "", None),
+        };
+        let (w, h) = (g.tile_w(), g.tile_h);
+        fill_rect(c, x, ty, w, h, t.bg);
+        stroke_rect(c, x, ty, w, h, t.line, 1);
+        let left = g.icon == IconAt::Left;
+        if let (Some(icon), true) = (icon, g.icon != IconAt::Hidden) {
+            let (ix, iy) = if left { (34, h / 2) } else { (30, 30) };
+            icon(c, (x + ix) as f32, (ty + iy) as f32, 30.0, t.acc);
         }
-        let w = (TILE_W - 32) as f32;
-        let name = fit(f, crate::i18n::text(tile.name), &nst, w);
-        text::draw(
-            c,
-            f,
-            (x + 16) as f32,
-            (ty + TILE_H - 40) as f32,
-            &name,
-            &nst,
-        );
-        text::draw(
-            c,
-            f,
-            (x + 16) as f32,
-            (ty + TILE_H - 15) as f32,
-            &fit(f, tile.sub, &sst, w),
-            &sst,
-        );
+        let (tx, tw) = if left && icon.is_some() {
+            (x + 68, w - 84)
+        } else {
+            (x + 16, w - 32)
+        };
+        let (ny, sy) = match (left && icon.is_some(), g.sub) {
+            (true, true) => (h / 2 - 2, h / 2 + 22),
+            (true, false) => (h / 2 + 8, 0),
+            (false, true) => (h - 40, h - 15),
+            (false, false) => (h - 18, 0),
+        };
+        let name = fit(f, crate::i18n::text(name), &nst, tw as f32);
+        text::draw(c, f, tx as f32, (ty + ny) as f32, &name, &nst);
+        if g.sub {
+            let s = fit(f, sub, &sst, tw as f32);
+            text::draw(c, f, tx as f32, (ty + sy) as f32, &s, &sst);
+        }
     }
-    hline(c, LIST_TOP, t.line);
+    if l.tiles > 0 {
+        hline(c, l.list_top - scroll, t.line);
+    }
     let lst = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
-    let h = li_h(list.len());
-    for (i, name) in list.iter().take(list_fit()).enumerate() {
-        let (x, ly) = li_at(i, h);
-        let s = fit(f, crate::i18n::text(name), &lst, (TILE_W - 24) as f32);
-        text::draw(c, f, (x + 12) as f32, (ly + h / 2 + 7) as f32, &s, &lst);
-        crate::parts5::row_rule(c, t, x, ly + h - 1, TILE_W);
+    for j in 0..total - l.tiles {
+        let (x, ly) = li_at(&l, j);
+        let ly = ly - scroll;
+        let i = l.tiles + j;
+        let name = tiles
+            .get(i)
+            .map_or_else(|| list[i - tiles.len()], |p| p.name);
+        let s = fit(f, crate::i18n::text(name), &lst, (g.list_w() - 24) as f32);
+        text::draw(c, f, (x + 12) as f32, (ly + l.lh / 2 + 7) as f32, &s, &lst);
+        crate::parts5::row_rule(c, t, x, ly + l.lh - 1, g.list_w());
     }
+    c.clear_clip();
 }
 
-fn tile_at(i: usize) -> (i32, i32) {
-    let (col, row) = ((i % 2) as i32, (i / 2) as i32);
-    (SIDE + col * (TILE_W + GAP), TILE_TOP + row * (TILE_H + GAP))
+fn tile_at(l: &Lay, i: usize) -> (i32, i32) {
+    let cols = l.g.tile_cols as usize;
+    let (col, row) = ((i % cols) as i32, (i / cols) as i32);
+    (
+        SIDE + col * (l.g.tile_w() + GAP),
+        TILE_TOP + row * (l.g.tile_h + GAP),
+    )
 }
 
-fn li_at(i: usize, h: i32) -> (i32, i32) {
-    let (col, row) = ((i % 2) as i32, (i / 2) as i32);
-    (SIDE + col * (TILE_W + GAP), LIST_TOP + 1 + row * h)
+/// List row `j` (the places after the tiles).
+fn li_at(l: &Lay, j: usize) -> (i32, i32) {
+    let cols = l.g.list_cols as usize;
+    let (col, row) = ((j % cols) as i32, (j / cols) as i32);
+    (
+        SIDE + col * (l.g.list_w() + GAP),
+        l.list_top + 1 + row * l.lh,
+    )
 }
 
-/// How many list items fit above the Close bar.
-pub fn list_fit() -> usize {
-    (2 * (LI_ALL / LI_MIN)) as usize
+/// A tap on Places, `scroll` px down: tiles are items `0..`, list items follow them.
+pub fn places_hit(size: Size, tiles: usize, list: usize, scroll: i32, x: i32, y: i32) -> SheetHit {
+    places_hit_in(grid::grid(size), tiles + list, scroll, x, y)
 }
 
-/// A tap on Places: tiles are items `0..tiles`, list items follow them.
-pub fn places_hit(tiles: usize, list: usize, x: i32, y: i32) -> SheetHit {
+fn places_hit_in(g: &Grid, total: usize, scroll: i32, x: i32, y: i32) -> SheetHit {
     if let Some(h) = common_hit(PL_TOP, y) {
         return h;
     }
-    let inside = |(bx, by): (i32, i32), h: i32| {
-        // Half the gap belongs to each neighbour, so there is no dead strip.
-        x >= bx - GAP / 2 && x < bx + TILE_W + GAP / 2 && y >= by - GAP / 2 && y < by + h + GAP / 2
-    };
-    if let Some(i) = (0..tiles.min(6)).find(|&i| inside(tile_at(i), TILE_H)) {
+    if y < TILE_TOP {
+        return SheetHit::Panel;
+    }
+    let (l, y) = (lay(g, total), y + scroll);
+    // Half the gap belongs to each neighbour, so there is no dead strip.
+    let in_x = |bx: i32, w: i32| x >= bx - GAP / 2 && x < bx + w + GAP / 2;
+    let tile = (0..l.tiles).find(|&i| {
+        let (bx, by) = tile_at(&l, i);
+        in_x(bx, g.tile_w()) && y >= by - GAP / 2 && y < by + g.tile_h + GAP / 2
+    });
+    if let Some(i) = tile {
         return SheetHit::Item(i);
     }
-    let h = li_h(list);
-    match (0..list.min(list_fit())).find(|&i| inside(li_at(i, h), h - GAP)) {
-        Some(i) => SheetHit::Item(tiles.min(6) + i),
-        None => SheetHit::Panel,
-    }
+    let row = (0..total - l.tiles).find(|&j| {
+        let (bx, by) = li_at(&l, j);
+        in_x(bx, g.list_w()) && y >= by && y < by + l.lh
+    });
+    row.map_or(SheetHit::Panel, |j| SheetHit::Item(l.tiles + j))
 }
 
 // ---- Sort, Filter and Genre (boards "Sort · one sheet, every view", "Filter · …", 11-30) ----
@@ -547,29 +629,53 @@ mod tests {
         assert!(genre_max_scroll(100) > 0);
     }
 
+    fn board_grid() -> Grid {
+        let mut g = Grid::default();
+        grid::set(&mut g, "tiles", "9 cols 3 h104 icon top sub none").unwrap();
+        grid::set(&mut g, "list", "cols 1 h64").unwrap();
+        g
+    }
+
     #[test]
     fn every_place_answers_where_it_is_drawn() {
-        let (tiles, list) = (6, 8);
-        assert!(
-            list_fit() >= 8,
-            "the board's eight list items fit: {}",
-            list_fit()
+        // Cinder's own: six tiles and eight rows, nothing scrolls.
+        let (g, total) = (Grid::default(), 14);
+        let l = lay(&g, total);
+        assert!(l.end <= CLOSE_TOP, "the board's eight list items fit");
+        for i in 0..l.tiles {
+            let (x, y) = tile_at(&l, i);
+            let at = |s| places_hit_in(&g, total, s, x + g.tile_w() / 2, y + g.tile_h / 2);
+            assert_eq!(at(0), SheetHit::Item(i));
+        }
+        for j in 0..total - l.tiles {
+            let (x, y) = li_at(&l, j);
+            let hit = places_hit_in(&g, total, 0, x + 20, y + l.lh / 2);
+            assert_eq!(hit, SheetHit::Item(l.tiles + j));
+        }
+        assert_eq!(places_hit_in(&g, total, 0, 240, 780), SheetHit::Close);
+        assert_eq!(places_hit_in(&g, total, 0, 240, 20), SheetHit::Close);
+    }
+
+    #[test]
+    fn a_scrolled_places_sheet_hits_what_is_drawn() {
+        let (g, total) = (board_grid(), 20);
+        let l = lay(&g, total);
+        assert_eq!((l.tiles, l.lh), (9, 64));
+        assert!(l.end > CLOSE_TOP, "the list runs past Close, so it scrolls");
+        let (x, y) = tile_at(&l, 0);
+        let (mx, my) = (x + g.tile_w() / 2, y + g.tile_h / 2);
+        assert_eq!(places_hit_in(&g, total, 0, mx, my), SheetHit::Item(0));
+        // One tile row down: the tile that was under the finger is now the one a row below.
+        let one_row = g.tile_h + GAP;
+        assert_eq!(places_hit_in(&g, total, one_row, mx, my), SheetHit::Item(3));
+        // A row scrolled under the title is not tapped through it.
+        assert_eq!(places_hit_in(&g, total, one_row, mx, 80), SheetHit::Panel);
+        // The last place is reachable at the far end.
+        let max = l.end - CLOSE_TOP;
+        let (lx, ly) = li_at(&l, total - l.tiles - 1);
+        assert_eq!(
+            places_hit_in(&g, total, max, lx + 20, ly - max + l.lh / 2),
+            SheetHit::Item(total - 1)
         );
-        for i in 0..tiles {
-            let (x, y) = tile_at(i);
-            assert_eq!(
-                places_hit(tiles, list, x + TILE_W / 2, y + TILE_H / 2),
-                SheetHit::Item(i)
-            );
-        }
-        for i in 0..list {
-            let (x, y) = li_at(i, li_h(list));
-            assert_eq!(
-                places_hit(tiles, list, x + 20, y + li_h(list) / 2),
-                SheetHit::Item(tiles + i)
-            );
-        }
-        assert_eq!(places_hit(tiles, list, 240, 780), SheetHit::Close);
-        assert_eq!(places_hit(tiles, list, 240, 20), SheetHit::Close);
     }
 }

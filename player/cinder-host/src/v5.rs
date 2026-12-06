@@ -183,6 +183,8 @@ fn draw(want: impl Fn(&str) -> bool) {
                         art: "kind",
                         album: 0,
                         playing: true,
+                        elapsed: "1:47",
+                        progress: 0.4,
                     };
                     let mut c = Canvas::new();
                     c.fill(t.bg);
@@ -238,6 +240,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                     &mut p,
                     &t,
                     &f,
+                    cinder_ui::np5::Size::Big,
                     &[
                         sheet5::Tile {
                             name: "Library",
@@ -278,6 +281,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                         "Audiobooks",
                         "Help",
                     ],
+                    0,
                 );
                 save_png(&p, &format!("v5/{id}-np-places"));
                 let mut so = base();
@@ -448,6 +452,8 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let tag = if bar { "huge" } else { "big" };
     let save = |name: &str, u: &up5::Up| {
@@ -496,6 +502,8 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let chips = |words: &[&str]| -> Vec<Chip> {
         let chip = |w: &&str| Chip {
@@ -581,6 +589,8 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let tag = if bar { "huge" } else { "big" };
     let base = || {
@@ -634,6 +644,8 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let row = |label: &str, sub: &str, kind| Row {
         label: label.into(),
@@ -938,6 +950,8 @@ fn themes(
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     for (name, title, rows) in pages {
         let mut c = Canvas::new();
@@ -1008,6 +1022,8 @@ fn lyrics(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let laid = lyr5::lay(f, t, size, &l);
     let mut c = Canvas::new();
@@ -1091,7 +1107,16 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         cover: None,
     };
     let none = Default::default();
-    lock5::render(&mut c, t, f, &none, size, np.clock, &song);
+    lock5::render(
+        &mut c,
+        t,
+        f,
+        &none,
+        size,
+        np.clock,
+        "Saturday 6 December",
+        &song,
+    );
     save_png(&c, &format!("v5/{id}-lock-{tag}"));
     let mut c = copy();
     cinder_ui::overlay::volume_trimmed(&mut c, t, f, 64, 0, false);
@@ -1130,6 +1155,8 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         art: "kind",
         album: 0,
         playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
     };
     let mut best = f64::MAX;
     for _ in 0..5 {

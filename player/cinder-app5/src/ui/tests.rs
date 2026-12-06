@@ -620,7 +620,7 @@ fn settings_change_the_player() {
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 400, y) == SheetHit::Item(5));
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 400, y) == SheetHit::Item(5));
     u.tap(400, y.unwrap());
     assert_eq!(u.screen, Screen::Settings(Group::All));
     u.prefs_rev = Some(0);
@@ -816,7 +816,7 @@ fn a_sound_slider_follows_the_finger() {
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 100, y) == SheetHit::Item(2));
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 100, y) == SheetHit::Item(2));
     u.tap(100, y.unwrap());
     assert_eq!(u.screen, Screen::Sound(Page::Main));
     u.go(Screen::Sound(Page::Eq));
@@ -1155,7 +1155,7 @@ fn back_reopens_the_sheet_a_page_came_from() {
     let _turn = crate::settings::fresh();
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(6, 6, 400, y) == SheetHit::Item(5));
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 400, y) == SheetHit::Item(5));
     u.tap(400, y.unwrap());
     assert_eq!(
         (u.screen.clone(), u.sheet),
