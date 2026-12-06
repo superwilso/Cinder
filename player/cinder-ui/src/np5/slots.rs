@@ -2,13 +2,13 @@
 //! Now Playing's parts with one line each, in the board's own words:
 //!
 //! ```text
-//! layout.big.page      = cover 432 @ 24,52  lyrics top-left
+//! layout.big.page      = cover 432 @ 24,52  lyrics top-left   # or 480x404; lyrics none
 //! layout.big.title     = 24,494 w368  align left  size 34
 //! layout.big.like      = 400,498
 //! layout.big.rail      = 24,590 w432
-//! layout.big.times     = split
+//! layout.big.times     = split                              # remaining | none
 //! layout.big.transport = 640  pitch 120  ends shuffle,repeat
-//! layout.big.toolbar   = 724
+//! layout.big.toolbar   = 724  places, library, upnext       # the buttons are a suggestion
 //! ```
 //!
 //! `big`, `crop` and `huge` are the size table's columns. A line is resolved once, at load: its
@@ -17,18 +17,17 @@
 //! contract checks it, so a slot moves a part without its target drifting from what is drawn.
 //! A part left out stays where Cinder puts it.
 //!
-//! Not taken: `spectrum` and `clock` pages (the visualiser is not in v0.5 yet), `times = none`
-//! (the board's "must keep" list has the times), and a toolbar list (the listener picks the
-//! toolbar's buttons; a theme says only where it starts).
+//! Few limits on purpose (owner 12-06: "give people options, don't limit what they can do too
+//! much"): any cover size, parts in any order, dead space allowed, the lyrics chip and the times
+//! can go. The contract refuses only what makes the player hard to use. A toolbar list is the bar
+//! a listener gets until they pick their own. Not yet: `spectrum` and `clock` pages (no visualiser
+//! in v0.5 yet).
 
 use super::Geo;
 use crate::canvas::{H, W};
 use crate::sizes::Table;
 
-/// The cover sizes a theme may pick: each is one pre-scaled cover, so memory stays bounded.
-pub const COVER_EDGES: [i32; 4] = [240, 320, 432, 480];
-
-/// Which corner of the cover the lyrics chip sits on.
+/// Which corner of the cover the lyrics chip sits on, or none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Corner {
     #[default]
@@ -36,12 +35,23 @@ pub enum Corner {
     TopRight,
     BottomLeft,
     BottomRight,
+    Hidden,
+}
+
+/// The times under the rail.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Times {
+    #[default]
+    Split,
+    /// Only the time left, at the rail's right end.
+    Remaining,
+    Hidden,
 }
 
 /// What a theme's slots set that the size table has no number for. `None` is Cinder's own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Slots {
-    /// The cover's left edge and its edge (square).
+    /// The cover's left edge and width (its height is the table's `cover_h`).
     pub(crate) cover: Option<(i32, i32)>,
     pub(crate) lyrics: Corner,
     /// The title block's left edge and width.
@@ -51,12 +61,15 @@ pub struct Slots {
     pub(crate) like: Option<(i32, i32)>,
     /// The seek bar's left edge and width.
     pub(crate) rail: Option<(i32, i32)>,
-    /// Only the time left, at the rail's right end.
-    pub(crate) remaining: bool,
+    pub(crate) times: Times,
+    /// A theme placed the transport row: it takes taps in its own band.
+    pub(crate) row: bool,
     /// The transport's centres this far apart, about the screen's middle.
     pub(crate) pitch: Option<i32>,
     /// Repeat on the left, shuffle on the right.
     pub(crate) swap_ends: bool,
+    /// The toolbar the theme suggests, until the listener picks one.
+    pub(crate) tools: [Option<super::Tool>; 5],
 }
 
 /// `x,y` as two whole numbers.
@@ -105,7 +118,8 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
     };
     match slot {
         "page" => {
-            const WANT: &str = "`cover 432 @ 24,52`, then `lyrics top-left` if you like";
+            const WANT: &str = "`cover 432 @ 24,52` or `cover 480x404 @ 0,44`, then \
+                                `lyrics top-left` if you like";
             match w.next() {
                 Some("cover") => {}
                 Some("spectrum" | "clock") => {
@@ -113,21 +127,28 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
                 }
                 _ => return Err(format!("wants {WANT}")),
             }
-            let edge: i32 = w
-                .next()
-                .and_then(|e| e.parse().ok())
-                .filter(|e| COVER_EDGES.contains(e))
-                .ok_or_else(|| "wants a cover size: 240 | 320 | 432 | 480".to_string())?;
+            // `432` is square; `480x404` a band of the cover.
+            let size = w.next().unwrap_or("");
+            let (cw, ch) = match size.split_once('x') {
+                Some((a, b)) => (a.parse::<i32>().ok(), b.parse::<i32>().ok()),
+                None => (size.parse().ok(), size.parse().ok()),
+            };
+            let (Some(cw), Some(ch)) = (cw, ch) else {
+                return Err(format!("wants {WANT}"));
+            };
+            let cw = within(cw, 64, W as i32, "cover width")?;
             if w.next() != Some("@") {
                 return Err(format!("wants {WANT}"));
             }
             let (x, y) = at(w.next(), WANT)?;
-            if x + edge > W as i32 || y + edge > H as i32 {
-                return Err(format!("a {edge} px cover at {x},{y} runs off the screen"));
+            if x + cw > W as i32 || y + ch > H as i32 {
+                return Err(format!(
+                    "a {cw} × {ch} cover at {x},{y} runs off the screen"
+                ));
             }
             put(&mut g2, "cover_top", y)?;
-            put(&mut g2, "cover_h", edge)?;
-            s2.cover = Some((x, edge));
+            put(&mut g2, "cover_h", ch)?;
+            s2.cover = Some((x, cw));
             while let Some(k) = w.next() {
                 match (k, w.next()) {
                     ("lyrics", Some(c)) => {
@@ -136,10 +157,12 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
                             "top-right" => Corner::TopRight,
                             "bottom-left" => Corner::BottomLeft,
                             "bottom-right" => Corner::BottomRight,
-                            _ => return Err(
-                                "`lyrics` wants top-left | top-right | bottom-left | bottom-right"
-                                    .into(),
-                            ),
+                            "none" => Corner::Hidden,
+                            _ => {
+                                return Err("`lyrics` wants top-left | top-right | bottom-left | \
+                                            bottom-right | none"
+                                    .into())
+                            }
                         }
                     }
                     _ => return Err(format!("does not know `{k}`")),
@@ -188,10 +211,11 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
             s2.rail = Some((x, rw));
         }
         "times" => {
-            s2.remaining = match w.next() {
-                Some("split") => false,
-                Some("remaining") => true,
-                _ => return Err("wants split | remaining".into()),
+            s2.times = match w.next() {
+                Some("split") => Times::Split,
+                Some("remaining") => Times::Remaining,
+                Some("none") => Times::Hidden,
+                _ => return Err("wants split | remaining | none".into()),
             };
             extra(&mut w)?;
         }
@@ -202,11 +226,12 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
                 .and_then(|y| y.parse().ok())
                 .ok_or_else(|| format!("wants {WANT}"))?;
             put(&mut g2, "row_top", y)?;
+            s2.row = true;
             while let Some(k) = w.next() {
                 match (k, w.next()) {
                     ("pitch", Some(p)) => {
                         let p = p.parse().map_err(|_| "`pitch` wants a whole number")?;
-                        s2.pitch = Some(within(p, 56, 120, "pitch")?);
+                        s2.pitch = Some(within(p, 44, 240, "pitch")?);
                     }
                     ("ends", Some("shuffle,repeat")) => s2.swap_ends = false,
                     ("ends", Some("repeat,shuffle")) => s2.swap_ends = true,
@@ -218,15 +243,35 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
             }
         }
         "toolbar" => {
-            let Some(Ok(y)) = w.next().map(|y| y.trim_end_matches(',').parse::<i32>()) else {
-                return Err(
-                    "wants where the toolbar starts: `724`. Its buttons are the \
-                            listener's to pick"
-                        .into(),
-                );
-            };
-            extra(&mut w)?;
-            put(&mut g2, "bar_top", y)?;
+            // Where it starts, its buttons, or both: `724 places, library, upnext`.
+            let mut rest = v.trim();
+            let num = rest.split_whitespace().next().unwrap_or("");
+            if let Ok(y) = num.parse::<i32>() {
+                put(&mut g2, "bar_top", y)?;
+                rest = rest[num.len()..].trim();
+            }
+            if !rest.is_empty() {
+                let mut tools = [None; 5];
+                let words: Vec<&str> = rest.split(',').map(str::trim).collect();
+                if !(2..=5).contains(&words.len()) {
+                    return Err("wants 2 to 5 buttons, split by commas".into());
+                }
+                for (i, word) in words.iter().enumerate() {
+                    let t = super::Tool::from_token(word).ok_or_else(|| {
+                        let all: Vec<&str> = super::Tool::ALL.iter().map(|t| t.token()).collect();
+                        format!("has no button `{word}`: {}", all.join(" | "))
+                    })?;
+                    if tools.contains(&Some(t)) {
+                        return Err(format!("names `{word}` twice"));
+                    }
+                    tools[i] = Some(t);
+                }
+                s2.tools = tools;
+            } else if num.parse::<i32>().is_err() {
+                return Err("wants where the toolbar starts, its buttons, or both: \
+                            `724 places, library, upnext`"
+                    .into());
+            }
         }
         _ => {
             return Err(format!(
@@ -271,14 +316,39 @@ mod tests {
         let (g, s) = try_set("transport", "640 pitch 100 ends repeat,shuffle").unwrap();
         assert_eq!((g.row_top, s.pitch, s.swap_ends), (640, Some(100), true));
         assert_eq!(try_set("toolbar", "730").unwrap().0.bar_top, 730);
-        assert!(try_set("times", "remaining").unwrap().1.remaining);
+        assert_eq!(try_set("times", "none").unwrap().1.times, Times::Hidden);
+        let (g, s) = try_set("page", "cover 480x404 @ 0,44 lyrics none").unwrap();
+        assert_eq!(
+            (g.cover_h, s.cover, s.lyrics),
+            (404, Some((0, 480)), Corner::Hidden)
+        );
+        assert_eq!(
+            try_set("page", "cover 300 @ 90,60").unwrap().1.cover,
+            Some((90, 300))
+        );
+        let (g, s) = try_set("toolbar", "730 places, library, sound").unwrap();
+        use super::super::Tool;
+        assert_eq!(g.bar_top, 730);
+        assert_eq!(
+            s.tools[..4],
+            [
+                Some(Tool::Places),
+                Some(Tool::Library),
+                Some(Tool::Sound),
+                None
+            ]
+        );
+        assert_eq!(
+            try_set("toolbar", "upnext, places").unwrap().0.bar_top,
+            super::super::BIG.bar_top
+        );
         assert_eq!(try_set("like", "400,498").unwrap().1.like, Some((400, 498)));
     }
 
     #[test]
     fn a_bad_line_says_what_it_wants_and_sets_nothing() {
         for (slot, v, want) in [
-            ("page", "cover 400 @ 0,44", "240 | 320 | 432 | 480"),
+            ("page", "cover 40 @ 0,44", "cover width 40 is outside"),
             ("page", "cover 480 @ 24,44", "runs off the screen"),
             ("page", "clock", "not supported yet"),
             ("page", "cover 432 @ 24,52 lyrics middle", "top-left"),
@@ -286,9 +356,11 @@ mod tests {
             ("title", "24,494 w600", "width 600 is outside"),
             ("like", "400", "400,498"),
             ("rail", "24,10 w432", "out of range"),
-            ("times", "none", "split | remaining"),
-            ("transport", "640 pitch 200", "pitch 200"),
-            ("toolbar", "places, library", "listener's to pick"),
+            ("times", "hide", "split | remaining | none"),
+            ("transport", "640 pitch 300", "pitch 300"),
+            ("toolbar", "places, more", "no button `more`"),
+            ("toolbar", "places, places", "twice"),
+            ("toolbar", "places", "2 to 5"),
             ("wat", "1", "page | title"),
         ] {
             let e = try_set(slot, v).unwrap_err();

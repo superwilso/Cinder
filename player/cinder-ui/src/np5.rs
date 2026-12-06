@@ -345,8 +345,8 @@ fn cover_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
     if v.small {
         return (SIDE, y + 20, g.small, g.small);
     }
-    if let Some((x, e)) = s.cover {
-        return (x, y, e, e);
+    if let Some((x, w)) = s.cover {
+        return (x, y, w, h);
     }
     let w = if v.crop { W as i32 } else { h.min(W as i32) };
     ((W as i32 - w) / 2, y, w, h)
@@ -366,7 +366,7 @@ fn lyrics_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
     let (l, t) = (cx + 12, cy + 12);
     let (r, b) = (cx + cw - 12 - w, cy + ch - 12 - h);
     let (x, y) = match s.lyrics {
-        Corner::TopLeft => (l, t),
+        Corner::TopLeft | Corner::Hidden => (l, t),
         Corner::TopRight => (r, t),
         Corner::BottomLeft => (l, b),
         Corner::BottomRight => (r, b),
@@ -422,7 +422,10 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> [(&'static str, (i32, i32, 
         ("rail_top", (rx, g.rail_top, rw, g.rail_bot - g.rail_top)),
         (
             "times_base",
-            (rx, g.times_base - g.times_px as i32, rw, g.times_px as i32),
+            match s.times {
+                Times::Hidden => (rx, g.times_base, 0, 0),
+                _ => (rx, g.times_base - g.times_px as i32, rw, g.times_px as i32),
+            },
         ),
         ("row_top", (x0, play, x1 - x0, g.play_w)),
         (
@@ -451,7 +454,7 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
         grab_bot: g.rail_band().1,
     };
     let mut l = Layout::new(rail, cy, cy + ch);
-    if lyrics {
+    if lyrics && s.lyrics != Corner::Hidden {
         let (x, y, w, h) = lyrics_rect_of(g, s, v);
         l.push(Shape::Rect { x, y, w, h }, Hit::Lyrics);
     }
@@ -479,8 +482,12 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
     l.push(Shape::Rect { x, y, w, h }, Hit::Info);
     // The transport row as one band: each control owns the width to the midpoints with its
     // neighbours, from under the rail's times to the toolbar (v0.4's Big view rule).
+    // A row a theme placed takes taps in its own band, wherever it is.
     let xs = button_cx(g, s);
-    let top = g.times_base + 6;
+    let (top, bot) = match s.row {
+        true => (g.row_top, g.row_top + g.row_h),
+        false => (g.times_base + 6, g.bar_top),
+    };
     for (i, h) in row_hits(s).iter().enumerate() {
         let x0 = if i == 0 { 0 } else { (xs[i - 1] + xs[i]) / 2 };
         let x1 = xs.get(i + 1).map_or(W as i32, |n| (xs[i] + n) / 2);
@@ -489,7 +496,7 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
                 x: x0,
                 y: top,
                 w: x1 - x0,
-                h: g.bar_top - top,
+                h: bot - top,
             },
             *h,
         );
@@ -538,7 +545,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
             _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, op),
         }
     }
-    if np.lyrics {
+    if np.lyrics && sl.lyrics != Corner::Hidden {
         let st = sty(Family::Mono, Weight::Regular, 13.0, t.ink, 0.14);
         let (x, y, w, h) = lyrics_rect(v);
         fill_rect(c, x, y, w, h, t.panel);
@@ -593,17 +600,13 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
     crate::parts5::seek_bar(c, t, rx, ry, rw, g.rail_h, np.progress, thumb);
     let ts = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
-    if !sl.remaining {
+    if sl.times == Times::Split {
         text::draw(c, f, rx as f32, g.times_base as f32, np.elapsed, &ts);
     }
-    right(
-        c,
-        f,
-        (rx + rw) as f32,
-        g.times_base as f32,
-        np.remaining,
-        &ts,
-    );
+    if sl.times != Times::Hidden {
+        let (x, y) = ((rx + rw) as f32, g.times_base as f32);
+        right(c, f, x, y, np.remaining, &ts);
+    }
 
     // Transport. Shuffle and repeat trade ends when the theme says.
     let xs = button_cx(g, sl);
@@ -732,8 +735,22 @@ pub fn sample() -> NowPlaying<'static> {
 mod extras;
 pub use extras::{line_rect, render_count, render_line};
 pub(crate) mod slots;
-use slots::Corner;
 pub use slots::Slots;
+use slots::{Corner, Times};
+
+/// The toolbar the active theme suggests (its first column that names one), for a listener who
+/// has not picked their own.
+pub fn theme_tools() -> Option<Vec<Tool>> {
+    tools_of(&crate::look::active().sizes)
+}
+
+pub(crate) fn tools_of(sizes: &crate::sizes::Sizes) -> Option<Vec<Tool>> {
+    sizes
+        .np_slots
+        .iter()
+        .map(|s| s.tools.iter().flatten().copied().collect::<Vec<_>>())
+        .find(|t| !t.is_empty())
+}
 
 #[cfg(test)]
 mod tests;

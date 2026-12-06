@@ -131,20 +131,26 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
     if g.title_lh < g.title_px as i32 {
         c.fail("title_lh", "a line is shorter than the title's text".into());
     }
-    // Top to bottom wherever two parts share columns: a slot may set the title beside a small
-    // cover, never under it (2 px of overlap is the title's descender over the heart's box).
+    // No two parts on top of each other, in any order and with any space between them: where
+    // they go is the theme's choice (owner 12-06). 2 px is the title's descender over the heart.
     let parts = np5::parts(g, sl, v);
-    for (i, (above, a)) in parts.iter().enumerate() {
+    for (i, (first, a)) in parts.iter().enumerate() {
         for (field, b) in &parts[i + 1..] {
-            let side = a.0 < b.0 + b.2 && b.0 < a.0 + a.2;
-            if side && b.1 < a.1 + a.3 - 2 {
-                c.fail(field, format!("starts at {}, inside {above} above it", b.1));
+            let ox = (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0);
+            let oy = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
+            if ox > 0 && oy > 2 {
+                c.fail(field, format!("at {},{} overlaps {first}", b.0, b.1));
             }
         }
     }
     for (field, (x, y, w, ph)) in parts {
+        if w == 0 {
+            continue;
+        }
         if x < 0 || y < 0 || x + w > W as i32 || y + ph > h {
             c.fail(field, format!("{w} × {ph} at {x},{y} runs off the screen"));
+        } else if y < crate::chrome::STATUS_H {
+            c.fail(field, format!("starts at {y}, under the status bar"));
         }
     }
     if g.cover_top < g.top {
@@ -296,6 +302,45 @@ mod tests {
         assert_eq!((l.rail.x0, l.rail.w), (24, 432));
     }
 
+    /// Parts in another order (the transport above the seek bar) with room left over: the theme's
+    /// choice. The moved row takes taps in its own band.
+    #[test]
+    fn slots_may_reorder_parts_and_leave_space() {
+        let s = laid_out(&[
+            ("big.page", "cover 320 @ 80,52 lyrics none"),
+            ("big.title", "24,380 w368"),
+            ("big.like", "400,380"),
+            ("big.transport", "450"),
+            ("big.rail", "24,570 w432"),
+            ("big.times", "none"),
+        ])
+        .unwrap();
+        assert_eq!(check(&s), Vec::<String>::new());
+        use crate::now_playing::Hit;
+        let v = np5::Shown {
+            size: np5::Size::Big,
+            crop: false,
+            small: false,
+        };
+        let l = np5::layout_of(&s.now_playing[0], &s.np_slots[0], v, true, 4);
+        assert_eq!(l.hit(240, 494), Some(Hit::PlayPause));
+        assert_eq!(l.hit(240, 650), None, "nothing under the moved row");
+        assert_eq!(l.at(Hit::Lyrics), None, "lyrics none");
+    }
+
+    /// A toolbar line's buttons are the theme's suggestion; no line, no suggestion.
+    #[test]
+    fn a_theme_may_suggest_its_toolbar() {
+        use np5::Tool;
+        assert_eq!(np5::tools_of(&Sizes::default()), None);
+        let s = laid_out(&[("huge.toolbar", "sound, places, lyrics")]).unwrap();
+        assert_eq!(check(&s), Vec::<String>::new());
+        assert_eq!(
+            np5::tools_of(&s),
+            Some(vec![Tool::Sound, Tool::Places, Tool::Lyrics])
+        );
+    }
+
     #[test]
     fn slots_that_break_the_contract_are_told_why() {
         let all = |lines: &[(&str, &str)]| check(&laid_out(lines).unwrap()).join("\n");
@@ -308,7 +353,7 @@ mod tests {
         );
         let e = all(&[("huge.page", "cover 432 @ 24,44")]);
         assert!(
-            e.contains("`size.now_playing.huge.title_top`: starts at 382, inside cover_h"),
+            e.contains("`size.now_playing.huge.title_top`: at 24,382 overlaps cover_h"),
             "{e}"
         );
         let e = all(&[("big.page", "cover 240 @ 24,20")]);
@@ -329,7 +374,7 @@ mod tests {
         let all = check(&s).join("\n");
         for want in [
             "`size.now_playing.big.play_w`: 48 px is too small to tap; 56 or more",
-            "`size.now_playing.huge.rail_top`: starts at 300, inside title_top above it",
+            "`size.now_playing.huge.rail_top`: at 24,300 overlaps cover_h",
             "`size.library.big.chip_h`: 50 px is too small to tap; 56 or more",
             "`size.library.huge.chip_h`: 100 px does not fit in `chips_h` (76)",
             "`size.shelf.big.name_px`: two lines of text do not fit in a 84 px row",

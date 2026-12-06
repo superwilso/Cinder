@@ -507,7 +507,8 @@ pub fn colour_of(s: &Snapshot, k: usize) -> Option<String> {
     }
 }
 
-/// The toolbar as chosen: 2 to 5 buttons, the default where nothing (or junk) is kept.
+/// The toolbar as chosen: 2 to 5 buttons. Where nothing (or junk) is kept, the theme's suggestion
+/// (`layout.<size>.toolbar = … places, library`), then Cinder's default.
 pub fn tools() -> Vec<Tool> {
     let kept: Vec<Tool> = settings::get("v5_toolbar")
         .unwrap_or_default()
@@ -517,7 +518,7 @@ pub fn tools() -> Vec<Tool> {
     if (2..=5).contains(&kept.len()) {
         kept
     } else {
-        Tool::DEFAULT.to_vec()
+        cinder_ui::np5::theme_tools().unwrap_or_else(|| Tool::DEFAULT.to_vec())
     }
 }
 

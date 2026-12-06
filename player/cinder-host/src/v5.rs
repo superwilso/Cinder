@@ -39,8 +39,8 @@ const PREVIEW: [(&str, &str); 4] = [
     ),
     // Cinder's own look with Look ▸ Top bar on (12-02 night).
     ("zz-topbar", "name = Top bar\nformat = 2\n"),
-    // Now Playing's slots (T4, 12-06): the LayoutSlots board's lines at Big, and the title beside
-    // a small cover at Huge.
+    // Now Playing's slots (T4, 12-06): the LayoutSlots board's lines at Big; at Huge the title
+    // beside a small cover, the transport above the seek bar and no times.
     (
         "zz-slots",
         "name = Slots\nformat = 2\n\
@@ -52,7 +52,10 @@ const PREVIEW: [(&str, &str); 4] = [
          layout.big.transport = 632 pitch 104 ends repeat,shuffle\n\
          layout.huge.page = cover 240 @ 24,60\n\
          layout.huge.title = 280,100 w176\n\
-         layout.huge.like = 396,240\n",
+         layout.huge.like = 396,240\n\
+         layout.huge.transport = 330\n\
+         layout.huge.rail = 24,500 w432\n\
+         layout.huge.times = none\n",
     ),
 ];
 
