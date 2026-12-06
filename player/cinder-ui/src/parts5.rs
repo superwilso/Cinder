@@ -117,9 +117,20 @@ pub fn chosen_row(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32) {
     fill_rect(c, x, y, w, h, t.row_sel);
 }
 
-/// A settings switch, its top left at (x, y): the theme's, drawn as v0.4's kit draws it.
+/// A settings switch, 52 x 30 with a 22 px knob and square corners (the live player's). Callers
+/// still pass the top left of the 40 x 22 `kit` box; the switch keeps that box's right edge and
+/// middle.
 pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
-    crate::style::Look::switch(active(), c, t, x, y, on);
+    let (w, h, k) = (52, 30, 22);
+    let (x, y) = (
+        x + crate::kit::SWITCH_W - w,
+        y + (crate::kit::SWITCH_H - h) / 2,
+    );
+    let edge = if on { t.acc } else { t.ctrl() };
+    fill_rect(c, x, y, w, h, edge);
+    fill_rect(c, x + 1, y + 1, w - 2, h - 2, if on { t.acc } else { t.bg });
+    let kx = x + if on { 26 } else { 4 };
+    fill_rect(c, kx, y + 4, k, k, if on { t.acc_ink } else { t.dim });
 }
 
 /// The hairline under a list row, at `y` (the row's last line); `plain` draws none.
@@ -244,7 +255,7 @@ pub fn toolbar(
                     fill_rect(c, x0, top + 1, 1, h - 1, t.line);
                 }
                 let mx = (x0 + x1) as f32 / 2.0;
-                tool.icon(c, mx, icon_cy as f32, icon, t.dim);
+                tool.icon(c, mx, icon_cy as f32, icon, t.ink);
                 if style == ToolbarV::Labels {
                     let label = fit(f, tool.label(), &lst, (x1 - x0 - 8) as f32);
                     let base = (icon_cy + icon as i32 / 2 + 6 + lst.size as i32) as f32;

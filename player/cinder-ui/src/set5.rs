@@ -24,6 +24,8 @@ pub enum Kind {
     Sec,
     /// Opens a page or a sheet; its value, if it has one, before the chevron.
     Nav(String),
+    /// A row of the Settings root: [`Nav`](Kind::Nav) with an accent icon and a taller row.
+    Entry(String, Glyph),
     Toggle(bool),
     /// One of these words.
     Pick(Vec<String>, usize),
@@ -43,6 +45,18 @@ pub enum Kind {
     Themes(Vec<crate::theme5::Mini>, usize),
     /// The palettes as tiles; the one in use.
     Swatches(Vec<crate::theme5::Swatch>, usize),
+}
+
+/// The icon of a Settings root row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyph {
+    Size,
+    Look,
+    Playback,
+    Library,
+    Gestures,
+    Power,
+    System,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,6 +82,47 @@ struct Style {
     min: i32,
 }
 
+/// The Settings root's rows: the live player's `setRow`, `setT` and `setS`.
+fn entry_style(size: Size) -> Style {
+    match size {
+        Size::Big => Style {
+            label: 25.0,
+            sub: 19.0,
+            min: 88,
+        },
+        Size::Huge => Style {
+            label: 28.0,
+            sub: 21.0,
+            min: 96,
+        },
+    }
+}
+
+/// An icon's width plus the gap after it: where an entry's words start, from `SIDE`.
+const ICON_W: i32 = 46;
+const ICON_PX: f32 = 30.0;
+
+fn entry_value(v: &str) -> String {
+    v.to_uppercase()
+}
+
+fn entry_value_st(t: &Theme) -> TextStyle {
+    sty(Family::Mono, Weight::Regular, 14.0, t.acc, 0.08)
+}
+
+fn glyph(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, col: Rgb888) {
+    let f = match g {
+        Glyph::Size => icons::eq,
+        Glyph::Look => icons::moon,
+        Glyph::Playback => icons::play,
+        Glyph::Library => icons::library,
+        Glyph::Gestures => icons::grip,
+        Glyph::Power => icons::usb,
+        Glyph::System => icons::settings,
+    };
+    f(c, cx, cy, ICON_PX, col);
+}
+
 fn style(size: Size) -> Style {
     match size {
         Size::Big => Style {
@@ -78,7 +133,7 @@ fn style(size: Size) -> Style {
         Size::Huge => Style {
             label: 28.0,
             sub: 21.0,
-            min: 96,
+            min: 92,
         },
     }
 }
@@ -107,8 +162,6 @@ struct Laid1 {
     /// Each option's height, and the most it grows to fill the page (tiles).
     opt_h: i32,
     grow_to: i32,
-    /// The most a plain row grows to when the page is short (0 = it keeps its height).
-    max_h: i32,
     /// A band of an equalizer: its column (x, w).
     col: Option<(i32, i32)>,
 }
@@ -172,6 +225,7 @@ fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
         Kind::Toggle(_) => crate::kit::SWITCH_W as f32 + 20.0,
         Kind::Nav(v) if v.is_empty() => 36.0,
         Kind::Nav(v) => text::measure(f, v, &value_st(t, s)) + 52.0,
+        Kind::Entry(v, _) => text::measure(f, &entry_value(v), &entry_value_st(t)) + 52.0,
         Kind::Slider(_, _, _, v) => text::measure(f, v, &value_st(t, s)) + 20.0,
         Kind::Info(v) => {
             let w = text::measure(f, v, &sub_st(t, s)) + 20.0;
@@ -190,21 +244,15 @@ fn value_st(t: &Theme, s: &Style) -> TextStyle {
     sty(Family::Sans, Weight::SemiBold, s.sub, t.acc, 0.0)
 }
 
-/// A page of rows: shorter than the screen, its plain rows grow to fill it.
-pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
-    lay_in(f, t, size, rows, true)
-}
-
-/// The rows at their own heights, for a sheet that is as tall as they are.
+/// The rows at their own, fixed heights; a short page leaves the rest of the body empty.
 pub fn lay_tight(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
-    lay_in(f, t, size, rows, false)
+    lay(f, t, size, rows)
 }
 
-fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid {
-    let s_max = lib5::geo(size).set_row_max;
+pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
     let s = style(size);
     let wide = (W as i32 - 2 * SIDE) as f32;
-    let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
+    let sh = (s.sub * 1.3) as i32;
     let mut y = 0;
     let mut out = Vec::new();
     let slides = |r: &Row| matches!(r.kind, Kind::Slider(..));
@@ -224,7 +272,6 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
                     opts: vec![],
                     opt_h: CHIP_H,
                     grow_to: 0,
-                    max_h: 0,
                     col: Some((BAND_X + k * w, w)),
                 });
             }
@@ -242,7 +289,6 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
                 opts: vec![],
                 opt_h: CHIP_H,
                 grow_to: 0,
-                max_h: 0,
                 col: None,
             });
             y += 52;
@@ -269,7 +315,6 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
                 opts,
                 opt_h: th,
                 grow_to: grid_max(&r.kind),
-                max_h: 0,
                 col: None,
             });
             y += h;
@@ -286,13 +331,20 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
                 opts: vec![],
                 opt_h: CHIP_H,
                 grow_to: 0,
-                max_h: 0,
                 col: None,
             });
             y += h;
             continue;
         }
-        let room = wide - trail_w(f, t, &s, &r.kind);
+        let entry = matches!(r.kind, Kind::Entry(..));
+        let s = if entry {
+            entry_style(size)
+        } else {
+            style(size)
+        };
+        let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
+        let lead = if entry { ICON_W } else { 0 };
+        let room = wide - lead as f32 - trail_w(f, t, &s, &r.kind);
         let wrap = |v: &str, st: &TextStyle| crate::track_info::wrap(f, v, st, room);
         let label = wrap(&r.label, &label_st(t, &s, t.ink));
         let mut sub = if r.sub.is_empty() {
@@ -339,7 +391,6 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
         if let Some(last) = opts.last() {
             h = last.1 + CHIP_H + PAD;
         }
-        let opts_none = opts.is_empty();
         out.push(Laid1 {
             y,
             h,
@@ -348,16 +399,12 @@ fn lay_in(f: &FontSet, t: &Theme, size: Size, rows: &[Row], fill: bool) -> Laid 
             opts,
             opt_h: CHIP_H,
             grow_to: 0,
-            max_h: if opts_none { s_max } else { 0 },
             col: None,
         });
         y += h;
     }
     let room = lib5::ret_top(size) - top(size) - 16;
     grow(&mut out, &mut y, room);
-    if fill {
-        grow_rows(&mut out, &mut y, room);
-    }
     Laid {
         rows: out,
         h: y + 16,
@@ -388,34 +435,6 @@ fn grow(rows: &mut [Laid1], y: &mut i32, room: i32) {
         later.y += dh * lines;
     }
     *y += dh * lines;
-}
-
-/// Plain rows (no options) share the spare height evenly, each growing at most to its `max_h`;
-/// their words stay centred. Rows below move down with them.
-fn grow_rows(rows: &mut [Laid1], y: &mut i32, room: i32) {
-    let mut left = room - *y;
-    let mut add = vec![0; rows.len()];
-    loop {
-        let open: Vec<usize> = (0..rows.len())
-            .filter(|&i| rows[i].max_h > rows[i].h + add[i])
-            .collect();
-        if left <= 0 || open.is_empty() {
-            break;
-        }
-        let share = (left / open.len() as i32).max(1);
-        for i in open {
-            let a = share.min(rows[i].max_h - rows[i].h - add[i]).min(left);
-            add[i] += a;
-            left -= a;
-        }
-    }
-    let mut shift = 0;
-    for (r, a) in rows.iter_mut().zip(&add) {
-        r.y += shift;
-        r.h += a;
-        shift += a;
-    }
-    *y += shift;
 }
 
 fn grid_max(k: &Kind) -> i32 {
@@ -548,8 +567,6 @@ pub fn draw_rows(
     scroll: i32,
     (tp, rt): (i32, i32),
 ) {
-    let s = style(size);
-    let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
     let rx = W as i32 - SIDE;
     for (r, at) in rows.iter().zip(&l.rows) {
         let y = tp + at.y - scroll;
@@ -559,6 +576,14 @@ pub fn draw_rows(
         if y + at.h <= tp {
             continue;
         }
+        let entry = matches!(r.kind, Kind::Entry(..));
+        let s = if entry {
+            entry_style(size)
+        } else {
+            style(size)
+        };
+        let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
+        let tx = SIDE + if entry { ICON_W } else { 0 };
         if r.kind == Kind::Sec {
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
@@ -617,13 +642,13 @@ pub fn draw_rows(
         };
         for line in &at.label {
             let base = ty as f32 + s.label * 0.92;
-            text::draw(c, f, SIDE as f32, base, line.trim_end(), &st);
+            text::draw(c, f, tx as f32, base, line.trim_end(), &st);
             ty += lh;
         }
         let sst = sub_st(t, &s);
         for line in &at.sub {
             let base = ty as f32 + s.sub;
-            text::draw(c, f, SIDE as f32, base, line.trim_end(), &sst);
+            text::draw(c, f, tx as f32, base, line.trim_end(), &sst);
             ty += sh;
         }
         let mid = y + at.h / 2;
@@ -640,6 +665,18 @@ pub fn draw_rows(
                 let st = value_st(t, &s);
                 let base = mid as f32 + s.sub * 0.35;
                 right(c, f, (rx - 30) as f32, base, v, &st);
+            }
+            Kind::Entry(v, g) => {
+                glyph(c, *g, (SIDE + ICON_W / 2 - 8) as f32, mid as f32, t.acc);
+                crate::icons::chevron(c, (rx - 8) as f32, mid as f32, 18.0, t.faint);
+                right(
+                    c,
+                    f,
+                    (rx - 30) as f32,
+                    mid as f32 + 5.0,
+                    &entry_value(v),
+                    &entry_value_st(t),
+                );
             }
             Kind::Info(v) if trail_w(f, t, &s, &r.kind) > 0.0 => {
                 right(c, f, rx as f32, mid as f32 + s.sub * 0.35, v, &sst);
@@ -787,32 +824,27 @@ mod tests {
         }
     }
 
-    /// A short Settings page shares its spare height among its rows, each up to `set_row_max`;
-    /// a sheet's tight layout keeps their own heights.
+    /// A short Settings page keeps its rows' own heights: `sRow` 80/92, the root's `setRow` 88/96.
     #[test]
-    fn a_short_page_fills_the_body() {
+    fn rows_keep_their_height() {
         let _scale = crate::text::scale_guard();
         let (f, t) = (FontSet::load(), Theme::day());
-        let nav = |l: &str| Row {
-            label: l.into(),
+        let row = |kind| Row {
+            label: "Row".into(),
             sub: String::new(),
-            kind: Kind::Nav(String::new()),
+            kind,
         };
-        let rows: Vec<Row> = (0..6).map(|i| nav(&format!("Row {i}"))).collect();
-        for size in [Size::Big, Size::Huge] {
-            let g = lib5::geo(size);
-            let body = lib5::ret_top(size) - top(size);
+        for (size, plain, root) in [(Size::Big, 80, 88), (Size::Huge, 92, 96)] {
+            let rows = [
+                row(Kind::Nav(String::new())),
+                row(Kind::Entry("Big".into(), Glyph::Size)),
+            ];
             let l = lay(&f, &t, size, &rows);
-            assert!(l.rows.iter().all(|r| r.h <= g.set_row_max));
-            assert_eq!(l.h, body, "six rows fill the body");
-            let tight = lay_tight(&f, &t, size, &rows);
-            assert!(tight.h < l.h && tight.rows[0].h == style(size).min);
+            assert_eq!((l.rows[0].h, l.rows[1].h), (plain, root));
             for (i, r) in l.rows.iter().enumerate() {
                 let y = top(size) + r.y + r.h - 3;
                 assert_eq!(hit(size, &rows, &l, 0, 240, y), Some(SetHit::Row(i)));
             }
-            let two = lay(&f, &t, size, &rows[..2]);
-            assert!(two.rows.iter().all(|r| r.h == g.set_row_max));
         }
     }
 }

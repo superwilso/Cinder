@@ -1249,16 +1249,11 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
     }
     let px = g.ret_sub_px - 2.0;
     let base = (mid as f32 + px * 0.36).round();
-    let (bx, bw, bh) = (W as i32 - 16 - 22, 20, 12);
-    crate::widgets::stroke_rect(c, bx, mid - bh / 2, bw, bh, t.faint, 1);
-    fill_rect(c, bx + bw, mid - 2, 2, 4, t.faint);
-    let full = (bw - 4) * s.battery.min(100) as i32 / 100;
-    fill_rect(c, bx + 2, mid - bh / 2 + 2, full, bh - 4, t.faint);
-    let st = sty(Family::Mono, Weight::Regular, px - 2.0, t.faint, 0.0);
-    let n = s.battery.to_string();
-    right(c, f, (bx - 6) as f32, base - 1.0, &n, &st);
-    let x = (bx - 14) as f32 - text::measure(f, "100", &st);
+    // The number alone, dim like the clock, at the right margin (no battery icon).
     let st = sty(Family::Mono, Weight::Regular, px, t.dim, 0.0);
+    let xr = (W as i32 - 16) as f32;
+    right(c, f, xr, base, &s.battery.to_string(), &st);
+    let x = xr - text::measure(f, "100", &st) - 14.0;
     right(c, f, x, base, s.clock, &st);
     if let Some(phase) = s.busy {
         let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;

@@ -571,9 +571,14 @@ impl Ui {
                 let rows: Vec<Row> = acts
                     .iter()
                     .zip(&subs)
-                    .map(|(a, sub)| Row::new(act_word(s, self.about, *a)).sub(sub))
+                    .map(|(a, sub)| {
+                        Row::new(act_word(s, self.about, *a))
+                            .sub(sub)
+                            .icon(Some(act_icon(*a)))
+                    })
                     .collect();
-                sheet5::song_actions(c, t, f, cinder_ui::i18n::text(kicker), title, &rows);
+                let kicker = cinder_ui::i18n::text(kicker);
+                sheet5::song_actions(c, t, f, self.size, kicker, title, &rows);
             }
             Some(Sheet::Places) => {
                 let subs = tile_subs(s, &self.queue.lock().unwrap());
@@ -597,24 +602,21 @@ impl Ui {
                     .iter()
                     .position(|v| *v == self.lib.view)
                     .unwrap_or(0);
-                let title = cinder_ui::i18n::text("Show");
-                sheet5::sort(c, t, f, title, &names, sel, false, None);
+                let head = ("", cinder_ui::i18n::text("Show"));
+                sheet5::sort(c, t, f, self.size, head, &names, sel, false, None);
             }
             Some(Sheet::Sort) => {
                 let v = self.lib.view;
                 let avail = v.sorts_for(&s.library);
                 let names: Vec<&str> = avail.iter().map(|&i| v.sorts()[i].0).collect();
                 let sel = avail.iter().position(|&i| i == self.lib.sort).unwrap_or(0);
-                let title = format!(
-                    "{} {}",
-                    cinder_ui::i18n::text("Sort"),
-                    v.name().to_lowercase()
-                );
+                let head = (&*v.name().to_uppercase(), cinder_ui::i18n::text("Sort"));
                 sheet5::sort(
                     c,
                     t,
                     f,
-                    &title,
+                    self.size,
+                    head,
                     &names,
                     sel,
                     self.lib.desc,
@@ -622,11 +624,8 @@ impl Ui {
                 );
             }
             Some(Sheet::Filter) => {
-                let title = format!(
-                    "{} {}",
-                    cinder_ui::i18n::text("Show"),
-                    self.lib.view.name().to_lowercase()
-                );
+                let kicker = self.lib.view.name().to_uppercase();
+                let head = (&*kicker, cinder_ui::i18n::text("Filter"));
                 let g = genre_name(&s.library, self.lib.genre);
                 let on = |b| Some(b);
                 let rows = match self.lib.view {
@@ -653,14 +652,14 @@ impl Ui {
                         },
                     ],
                 };
-                sheet5::filter(c, t, f, &title, &rows);
+                sheet5::filter(c, t, f, self.size, head, &rows);
             }
             Some(Sheet::BtPrompt) => {
                 if let Some(p) = crate::bt::prompt() {
                     let (rows, _) = crate::bt::prompt_rows(&p);
                     let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
-                    let title = crate::bt::prompt_title(&p);
-                    sheet5::rows(c, t, f, self.size, title, &rows, &l);
+                    let head = ("", crate::bt::prompt_title(&p), "Close");
+                    sheet5::rows(c, t, f, self.size, head, &rows, &l);
                 }
             }
             Some(Sheet::Shelf) => {
@@ -680,27 +679,31 @@ impl Ui {
             Some(Sheet::Refused(i)) => {
                 let (title, rows) = Self::refused_rows(s, i as usize);
                 let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
-                sheet5::rows(c, t, f, self.size, &title, &rows, &l);
+                let head = ("", &*title, "Close");
+                sheet5::rows(c, t, f, self.size, head, &rows, &l);
             }
             Some(sheet @ (Sheet::Quick | Sheet::Power)) => {
                 let g = group_of(sheet);
                 let (rows, _) = crate::prefs::rows(g, s, None);
                 let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
-                sheet5::rows(c, t, f, self.size, crate::prefs::title(g), &rows, &l);
+                let head = ("", crate::prefs::title(g), "Close");
+                sheet5::rows(c, t, f, self.size, head, &rows, &l);
             }
             Some(Sheet::Layout) => layout_ui::draw_layout(c, t, f, self.size, &self.lib),
             Some(Sheet::Size) => {
                 let sel = (self.size == Size::Huge) as usize;
                 let text = cinder_ui::i18n::text;
                 let names = ["Big, text 130 %", "Huge, text 150 %"];
-                sheet5::sort(c, t, f, text("Size"), &names, sel, false, None);
+                let head = ("", text("Size"));
+                sheet5::sort(c, t, f, self.size, head, &names, sel, false, None);
             }
             Some(Sheet::Pick) => {
                 let items = pick_items(s);
                 let rows: Vec<(&str, u32)> = items.iter().map(|i| (i.1.as_str(), i.2)).collect();
                 let title = cinder_ui::i18n::text("Add to playlist");
                 let none = usize::MAX;
-                sheet5::genres(c, t, f, title, &rows, none, self.pick_scroll);
+                let head = ("", title);
+                sheet5::genres(c, t, f, self.size, head, &rows, none, self.pick_scroll);
             }
             Some(Sheet::Genre) => {
                 let items = genre_items(&s.library);
@@ -714,7 +717,8 @@ impl Ui {
                     c,
                     t,
                     f,
-                    cinder_ui::i18n::text("Genre"),
+                    self.size,
+                    ("", cinder_ui::i18n::text("Genre")),
                     &rows,
                     sel,
                     self.genre_scroll,
@@ -1217,7 +1221,9 @@ impl Ui {
         }
         if let Some(sheet) = self.sheet {
             let hit = match sheet {
-                Sheet::Actions => sheet5::song_actions_hit(acts(&self.snap, self.about).len(), y),
+                Sheet::Actions => {
+                    sheet5::song_actions_hit(self.size, acts(&self.snap, self.about).len(), y)
+                }
                 Sheet::Places => {
                     sheet5::places_hit(self.size, TILES.len(), LIST.len(), self.places_scroll, x, y)
                 }
@@ -2010,6 +2016,21 @@ fn acts(s: &Snapshot, id: i64) -> Vec<Act> {
         out.extend([Act::Sleep, Act::Output]);
     }
     out
+}
+
+fn act_icon(a: Act) -> cinder_ui::kit::Icon {
+    use cinder_ui::icons as i;
+    match a {
+        Act::PlayNext => i::next,
+        Act::AddUp | Act::AddTo => i::queue,
+        Act::Like => i::heart,
+        Act::Info => i::note,
+        Act::Album => i::folder,
+        Act::Artist => i::help,
+        Act::Sleep => i::moon,
+        Act::Lyrics => i::list_view,
+        Act::Output => i::bt,
+    }
 }
 
 fn act_word(s: &Snapshot, id: i64, a: Act) -> &'static str {

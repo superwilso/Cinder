@@ -33,7 +33,9 @@ pub(super) fn layout_rows(st: &lib5::State) -> Vec<Row> {
 pub(super) fn draw_layout(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, st: &lib5::State) {
     let rows = layout_rows(st);
     let l = set5::lay_tight(f, t, size, &rows);
-    sheet5::rows(c, t, f, size, cinder_ui::i18n::text("Show as"), &rows, &l);
+    let kicker = st.view.name().to_uppercase();
+    let head = (&*kicker, cinder_ui::i18n::text("Layout"), "Done");
+    sheet5::rows(c, t, f, size, head, &rows, &l);
 }
 
 impl Ui {

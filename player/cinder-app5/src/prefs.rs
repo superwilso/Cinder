@@ -6,7 +6,7 @@ use crate::backend::Snapshot;
 use crate::settings;
 use cinder_ui::i18n::text;
 use cinder_ui::np5::Tool;
-use cinder_ui::set5::{Kind, Row};
+use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::theme::Accent;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -682,6 +682,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Version => Kind::Info(crate::device::VERSION.into()),
             Songs => Kind::Info(s.library.songs.len().to_string()),
         };
+        // The root's rows carry an icon.
+        let kind = match (g, kind) {
+            (Group::All, Kind::Nav(v)) => Kind::Entry(v, glyph(what)),
+            (_, kind) => kind,
+        };
         let mut sub = text(sub).to_string();
         if kind == Kind::Act(true) {
             sub = text("Tap again to do it").to_string();
@@ -703,6 +708,18 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         acts.push(*what);
     }
     (out, acts)
+}
+
+fn glyph(what: &What) -> Glyph {
+    match what {
+        Size => Glyph::Size,
+        Open(Group::Look) => Glyph::Look,
+        Open(Group::Playback) => Glyph::Playback,
+        Open(Group::Library) => Glyph::Library,
+        Open(Group::Gestures) => Glyph::Gestures,
+        Open(Group::Power) => Glyph::Power,
+        _ => Glyph::System,
+    }
 }
 
 /// Option `k` of a row was tapped, or the row itself. The files to write, and the shell's action.

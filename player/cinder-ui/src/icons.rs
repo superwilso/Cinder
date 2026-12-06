@@ -16,7 +16,9 @@ fn p(cx: f32, cy: f32, s: f32, x: f32, y: f32) -> Point {
 }
 
 fn stroke_w(s: f32) -> u32 {
-    ((s * 1.7 / 24.0).round() as u32).max(1)
+    // v0.5 draws every icon at the live player's 2 units of 24; v0.4 keeps 1.7.
+    let units = if crate::chrome::is_v5() { 2.0 } else { 1.7 };
+    ((s * units / 24.0).round() as u32).max(1)
 }
 
 fn polyline(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, w: u32, pts: &[(f32, f32)]) {

@@ -286,6 +286,7 @@ Rules for this work:
 | T3 | Size tables as data. **Built 12-02:** `sizes.rs`'s `size_table!` gives Now Playing's, the Library's (shared by pages and search) and the Shelf's tables their limits, parser and key list; a theme sets any number as `size.<table>.<size>.<field> = n` (`cinder-host --theme-keys` lists them); `author`, `about`, `version` parse and load. A seeded fuzz test stands in for `proptest` (no new dependency). Left: where the player shows author and about (canvas first); the other screens' constants join as each screen is redone | done |
 | 3, 4 | Short pages grow to fill; albums end with More by this artist. **Built 12-02:** `page5::lay` and `set5::lay_tight` grow a short page's rows up to each kind's `row_max`; an album page ends with More by (the artist's other albums) and More in this genre, up to 6 each (`pages.rs` `Item::Head`). Golden5 previews blessed. On the player: not seen yet (row 51.79) | done |
 | T4, T5 | Slots and the contract; the built-in themes. **T4 started 12-02:** `contract.rs` checks every size column when a theme loads (targets 56 px, the way back and seek band 44 or Cinder's own if smaller, Now Playing's bands in order and inside the screen, the five controls fit across, text fits its box, a list keeps room for a row); a failure refuses the theme with each reason. `cinder-host --check-theme FOLDER` runs the same check. Found: Cinder's own seek band at Big is 28 px, under the 44 the plan asks; the header's way back sits in the top 44 px by design (title shares the status row), so that rule is dropped. 12-03: Now Playing's targets are laid out as a tap finds them (`np5::layout_of`, with the theme's numbers) and none may cover another, by day and at night, cover whole or cropped; `--check-theme` times Now Playing and Songs at Big and Huge and refuses a theme over 10 % slower than Cinder (the shipped themes: −1 to +4 %). 12-06: Now Playing's slots, in the LayoutSlots board's words (owner's pick): `layout.<big|crop|huge>.<slot>` for `page` (`cover 432 @ 24,52 lyrics top-right`, any size, or `480x404` for a band; `lyrics none`), `title` (`24,494 w368 align center size 34`), `like`, `rail` (`24,590 w432`, the times follow), `times` (`split | remaining | none`), `transport` (`632 pitch 104 ends repeat,shuffle`) and `toolbar` (where it starts, and the buttons a listener gets until they pick their own). Resolved once at load into the size table and `np5::Slots`, which drawing and taps both read; Few limits (owner 12-06: "give people options"): parts in any order, dead space allowed; the contract refuses only parts on top of each other, off the screen or under the status bar, and targets in the seek band. Not yet: `spectrum`/`clock` pages (no visualiser). 12-06 step 2: the other screens take the same short lines (owner 12-06: a cover-only lock is allowed, Places scrolls, ••• may go, the return bar may sit at the top). `layout.<big|huge>.lock.<part>` for `date` (new, in the player's language), `time`, `cover` (`160 @ 24,560`, or a band `480x300 @ 0,172`), `title`, `artist` (`x,y [w] [size] [align]`, or none) and `hint` (moves, never goes); `return = h64 at top|bottom` with `.cover`, `.play`, `.up`, `.lines` and a new `.progress` line; `row.cover`, `.second`, `.time`, `.more` (right | left | none) and `.playing` for every song list, drawn by one `rows5::song_row`; `places.tiles = 9 cols 3 h104 icon top sub none` and `places.list = cols 1 h64`, scrolling when they do not fit. A long press on a song row opens its actions (Up Next: a held row lifted without moving), so a theme may drop •••. Songs ▸ Compact follows the row lines (no cover there by design) and `return = slim` is the same bar with its own measures, so it takes the bar's lines too; a theme showing more than six tiles gets each place's own icon; search keeps no room for a top bar while the keys are up. One contract file per screen; the `zz-slots` preview shows them all. Hostile strings, measured (12-06): `cinder-host --check-theme` draws Now Playing (whole and cropped), the lock and Songs (list and Compact) at Big and Huge with names that break layouts (accents above the capitals, stacked Thai and Vietnamese marks, CJK, Hangul, right-to-left, one unbroken word, emoji) and the canvas's ink audit on; text past the edge or on other text, or covered on Now Playing or the lock, refuses the theme (`cinder-host/src/hostile.rs`). Cinder's own and the shipped themes pass; a test proves a lock that the contract's estimate passes is caught. On the player the load check stays the contract's geometry: the measured check runs where themes are vetted. **T4 done** | — |
+| M | **Match the live player (12-06).** The live player on the design board is the source of truth; v0.5 copies it. Wave 1: G1–G5; wave 2: G6–G9 and P1–P6; then each screen against its three-up picture (`tools/live_compare`); then the missing pages. Progress is in the [Feature map](#feature-map-every-v04-feature-and-its-v05-home) | ~6 days |
 | 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |
 | T6–T8 | The editor; cinder-themes and Flint; assets | 10 days |
 | P7 | Switch-over and v0.5.0 release candidates | |
@@ -352,6 +353,15 @@ This is the list P3–P5 tick off, so nothing from v0.4 is lost. It covers all 5
 (`cinder-ui/src/nav.rs` `Screen`), every Settings, Display, Sound, Advanced, Bluetooth and Wi-Fi
 row, the gestures and the opt-ins.
 
+It is also the parity tracker between v0.4, the live player on the design board and v0.5
+(owner 12-06): the live player is the source of truth, and v0.5 copies it.
+- **Live player**: what the live player does (`same` = as the v0.5 home says).
+- **v0.5 built**: `done`, `partial: …` (what is left), `missing`, or `unchecked` (not yet
+  confirmed against the code or the player). The G and P numbers are the rows of
+  [Designed after v0.4](#designed-after-v04-live-only-so-far).
+- A row is `done` only when its three-up picture from [`tools/live_compare`](../tools/live_compare/README.md)
+  matches. The tracker is updated at the end of every wave.
+
 How to read the Decision column:
 - **keep**: same feature, new look.
 - **merge**: folded into the named place.
@@ -362,105 +372,127 @@ The cuts and merges below were agreed on 2026-12-01. An
 opt-in stays an opt-in: "if on" means the place shows only when its install option or switch is on.
 
 ### Getting around
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Menu screen (12 rows) | Places sheet: 6 tiles + a list | P2 | merge: every Menu row is a tile or a list row |
-| Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | P4 | keep; "Menu" becomes "Places" |
-| Settings ▸ Menu icons (opt-in) | none | P4 | cut: Places always draws icons |
-| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere but the lock screen, with Places (☰) and the Shelf (bookmark); built 12-02 (`v5_top_bar`, the Library table's `library_bar` copy) | P2 | keep (owner 12-01) |
-| Tap the clock: Now Playing | same | P2 | keep |
-| Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | P2 | keep, grown (owner 12-01) |
-| Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | P5 | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
-| Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | P5 | keep, on by default in v0.5 (owner 11-30); the switch stays |
-| One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | P2 | keep |
-| Lock screen (a real keylock) | Lock | P5 | keep |
-| First-run onboarding | Onboarding | P5 | keep |
-| Help & controls | Places list ▸ Help | P5 | keep |
-| USB storage mode (modal) | same | P5 | keep |
-| Keyboard (search, rename, Wi-Fi password) | same | P5 | keep |
-| Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | P5 | keep |
-| Side keys, Power, Hold | shell, unchanged | P2 | keep |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Menu screen (12 rows) | Places sheet: 6 tiles + a list | same (tiles scroll when they do not fit) | done; look differs (B3 Places) | merge: every Menu row is a tile or a list row |
+| Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | same | done | keep; "Menu" becomes "Places" |
+| Settings ▸ Menu icons (opt-in) | none | cut | — | cut: Places always draws icons |
+| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere but the lock screen, with Places (☰) and the Shelf (bookmark); built 12-02 (`v5_top_bar`, the Library table's `library_bar` copy) | clock + battery number beside the title, no battery icon; lock hides the clock | partial: G1 | keep (owner 12-01) |
+| Tap the clock: Now Playing | same | same | done | keep |
+| Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | same | done | keep, grown (owner 12-01) |
+| Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | same | done for what v0.5 has | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
+| Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | same | done; look differs (B3) | keep, on by default in v0.5 (owner 11-30); the switch stays |
+| One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | same | done | keep |
+| Lock screen (a real keylock) | Lock | same | done; look differs (B3) | keep |
+| First-run onboarding | Onboarding | Welcome page | missing | keep |
+| Help & controls | Places list ▸ Help | same | missing | keep |
+| USB storage mode (modal) | same | same | missing | keep |
+| Keyboard (search, rename, Wi-Fi password) | same | same | partial: no Wi-Fi password (no Wi-Fi yet) | keep |
+| Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | partial: G7 | keep |
+| Side keys, Power, Hold | shell, unchanged | — | done (shell) | keep |
 
 ### Now Playing
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Transport, drag-to-seek, shuffle, repeat, like | Now Playing | P2 | keep |
-| Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | P5 | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
-| Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | P2 | merge |
-| Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust; drawn between the times (12-03) | P4 | keep |
-| Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | P4 | keep |
-| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | P4 | keep |
-| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | P4 | keep (owner 12-01) |
-| Back arrow on Now Playing (opt-in) | Buttons and gestures | P4 | keep |
-| Swipe up / swipe down destinations | Buttons and gestures | P4 | keep |
-| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | P6 | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
-| Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | P6 | keep |
-| Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | P5 | keep |
-| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | P2 | keep (new) |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Transport, drag-to-seek, shuffle, repeat, like | Now Playing | same | done | keep |
+| Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | tap the cover to swap; a fading label | missing (no visualiser) | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
+| Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | same; icons ~2 px, labels ink 600 | partial: G2 | merge |
+| Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust; drawn between the times (12-03) | shown, does nothing yet (owner 12-03) | done | keep |
+| Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | same | done | keep |
+| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | same | unchecked | keep |
+| Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | same | done | keep (owner 12-01) |
+| Back arrow on Now Playing (opt-in) | Buttons and gestures | same | unchecked | keep |
+| Swipe up / swipe down destinations | Buttons and gestures | same | unchecked | keep |
+| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
+| Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | keep |
+| Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | missing | keep |
+| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | same | done | keep (new) |
 
 ### Library
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Tabs: Songs, Albums, Artists, Playlists | View picker in the header | P3 | keep |
-| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | P3 | merge; the Folders tab switch is cut: the picker has room |
-| Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | P3 | keep, grown (owner 12-01) |
-| Sort per tab | Sort sheet (per view, remembered) | P3 | keep |
-| Genre filter screen | Filter sheet ▸ Genre | P3 | merge |
-| Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | P3 | merge |
-| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | P3 | keep |
-| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | P3 | keep, grown (owner 12-01) |
-| Swipe a row to queue | same | P3 | keep |
-| Album page, artist page (albums, every song, photo) | same | P3 | keep |
-| Search (opt-in) | Search in the Library header | P3 | keep, still opt-in |
-| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | P3 | keep |
-| Track information | Song info page, for any song | P3 | merge (new page) |
-| Rating, liked, delete (opt-in) | Song info page | P3 | keep |
-| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | P4 | keep |
-| SensMe (opt-in) | Places list, if on | P5 | keep |
-| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | P5 | keep, grown (owner 12-01) |
-| Preview (opt-in) | Places list, if on | P5 | keep |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Tabs: Songs, Albums, Artists, Playlists | View picker in the header | same | done | keep |
+| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | missing (view and switch) | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
+| Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | same | done | keep, grown (owner 12-01) |
+| Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
+| Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
+| Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | partial: no smart playlists | merge |
+| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | missing | keep |
+| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | partial: G6 | keep, grown (owner 12-01) |
+| Swipe a row to queue | same | same | partial: the row does not move with the finger | keep |
+| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | partial: P1–P4 | keep |
+| Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
+| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: no smart playlists, covers or glue | keep |
+| Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
+| Rating, liked, delete (opt-in) | Song info page | same | partial: no delete | keep |
+| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial: Database page missing (B4) | keep |
+| SensMe (opt-in) | Places list, if on | same | missing | keep |
+| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | missing | keep, grown (owner 12-01) |
+| Preview (opt-in) | Places list, if on | same | missing | keep |
 
 ### Up Next
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Up Next: drag, remove, clear, mix, save as playlist, time left, previously played | Up Next | P3 | keep |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Up Next: drag, remove, clear, mix, save as playlist, time left, previously played | Up Next | Previously played above Now Playing, shown by scrolling up; opens at Now Playing | partial: P5 | keep |
 
 ### Sound
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Sound: DSEE, Vinyl, VPT, DC Phase, normaliser, balance and mono, presets, EQ | Places ▸ Sound | P5 | keep |
-| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | P5 | keep |
-| EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | P5 | keep |
-| Noise cancelling (Sony NC earphones only) | under Sound, when they are in | P5 | keep |
-| Soundscapes | Places list | P5 | keep |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Sound: DSEE, Vinyl, VPT, DC Phase, normaliser, balance and mono, presets, EQ | Places ▸ Sound | same | done; look differs (B3) | keep |
+| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | same | partial: no ReplayGain, headphone EQ, crossfeed, DAC EQ or volume curve | keep |
+| EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | same | partial: EQ and Tone only | keep |
+| Noise cancelling (Sony NC earphones only) | under Sound, when they are in | same | missing | keep |
+| Soundscapes | Places list | same | missing | keep |
 
 ### Bluetooth, radio, Wi-Fi
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | P5 | keep |
-| Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | P5 | keep |
-| Bluetooth debug log | Advanced | P5 | Advanced |
-| BT Receiver | Bluetooth ▸ Receiver | P5 | keep |
-| FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | P5 | keep (owner 12-01) |
-| USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | P5 | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | P5 | keep, grown (owner 12-01) |
-| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | P5 | keep |
-| Settings ▸ Wi-Fi row | none | P4 | cut: the Places tile is one tap closer |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial: look differs (B3) | keep |
+| Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3) | keep |
+| Bluetooth debug log | Advanced | same | missing | Advanced |
+| BT Receiver | Bluetooth ▸ Receiver | same | missing | keep |
+| FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | same | missing | keep (owner 12-01) |
+| USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | missing | keep (owner 12-01) |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same | missing | keep, grown (owner 12-01) |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | missing | keep |
+| Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (six groups and the Size sheet)
-| v0.4 | v0.5 home | Phase | Decision |
-|---|---|---|---|
-| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | P4 | merge: one choice sets text, rows, bar and icons |
-| Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | P4 | keep |
-| Brightness | Look's first row, and the quick panel | P4 | keep (owner 11-30: easy to reach) |
-| Sleep timer row | song sheet and quick panel | P4 | cut: both are closer than Settings |
-| Playback: shuffle default, volume limit, line out, native DSD | Playback | P4 | keep |
-| Pull-down panel switch, Hold buttons | Buttons and gestures | P4 | keep |
-| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power and device | P4 | keep |
-| Battery, Device (vital signs), Storage, USB mode, clock | Power and device | P4 | keep |
-| Restart, power off | System | P4 | keep |
-| Language, boot to stock, reset | System | P4 | keep |
-| Firmware and Model rows | System ▸ About | P4 | merge: one row |
+| v0.4 | v0.5 home | Live player | v0.5 built | Decision |
+|---|---|---|---|---|
+| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | same | partial: the Size sheet does not grow at Huge | merge: one choice sets text, rows, bar and icons |
+| Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
+| Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
+| Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
+| Playback: shuffle default, volume limit, line out, native DSD | Playback | same | partial: Playback page (B4) | keep |
+| Pull-down panel switch, Hold buttons | Buttons and gestures | same | unchecked | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power and device | same | partial: no alarm | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power and device | same | partial: Device done; storage, clock, battery detail missing | keep |
+| Restart, power off | System | same | done | keep |
+| Language, boot to stock, reset | System | same | missing | keep |
+| Firmware and Model rows | System ▸ About | same | done | merge: one row |
+
+### Designed after v0.4 (live only so far)
+Parts of the live player that v0.4 never had, or that it draws differently from v0.5 today.
+They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
+
+| # | Live player | v0.5 built |
+|---|---|---|
+| G1 | Status bar: clock + battery number, no battery icon; the lock hides the clock | partial (wave 1, 12-06): the number is in; the lock still shows the clock |
+| G2 | Icons ~2 px strokes; toolbar icons and labels in ink, weight 600 | partial (wave 1): strokes and toolbar done; outline icons for the Settings root (Look, Gestures, Power, System) and the song sheet (lyrics, info, album, artist) still missing |
+| G3 | Switch 52×30, square (a pill when the theme says so), knob 22 | done (wave 1); the pill variant still square |
+| G4 | Settings rows a fixed height (80 Big, 92 Huge); Settings root rows 88/96 with accent icons and a mono caps value | done (wave 1); icons wait on G2 |
+| G5 | Sheets: a kicker and a title; rows 24/18 with a left icon; "Done" on pickers | partial (wave 1): heads, rows, Done/Close done; Sort's check mark and DIRECTION section, Filter's rows, and sheets without a kicker (16 px too tall) left |
+| G6 | A–Z rail on Songs, Albums and Artists; letters with songs in accent, 16/600 | partial |
+| G7 | Volume readout 438×64, bar 8, number 20 bold | partial |
+| G8 | Song rows: liked badge before the time; ••• smaller and dimmer; playing bars | partial: bars done |
+| G9 | Artists drawn round (list, page, search) | partial |
+| P1 | The page bar names the page (Album, Artist, Playlist, Smart playlist); two data lines under the name | missing |
+| P2 | STATS at the foot of album, artist and playlist pages: songs, length, plays and one of the page's own | missing |
+| P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | missing |
+| P4 | At Huge the page buttons run full width under the cover, on every page | missing |
+| P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | partial: the list is below |
+| P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | missing |
 
 ## Checks
 - **Moving code:**

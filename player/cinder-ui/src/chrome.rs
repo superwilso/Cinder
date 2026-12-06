@@ -172,6 +172,18 @@ pub fn set_bare_bar(on: bool) {
     BARE_BAR.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether v0.5 is drawing (its status bar, its 2 px icon strokes).
+pub fn is_v5() -> bool {
+    BARE_BAR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static NO_CLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// v0.5's lock screen: its status bar has no clock (the big one is the clock). Set by the app.
+pub fn set_no_clock(on: bool) {
+    NO_CLOCK.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn status_bar(
     c: &mut Canvas,
     t: &Theme,
@@ -191,6 +203,12 @@ pub fn status_bar(
         || (BARE_BAR.load(std::sync::atomic::Ordering::Relaxed) && crate::scale::big_bar_set());
     let k = if big { 1.25 } else { 1.0 };
     // left: clock + codec badge + (NIGHT)
+    let bare = BARE_BAR.load(std::sync::atomic::Ordering::Relaxed);
+    let clock = if bare && NO_CLOCK.load(std::sync::atomic::Ordering::Relaxed) {
+        ""
+    } else {
+        clock
+    };
     let cx = text::draw(
         c,
         f,
@@ -290,6 +308,13 @@ pub fn status_bar(
         icons::bookmark(c, SHELF_CX as f32, STATUS_MID, 23.0 * k, t.dim);
     }
     let batt = format!("{}", battery);
+    if bare {
+        // v0.5: the number alone, at the right margin, as dim as the clock.
+        let bs = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
+        let base = 27.0 + (k - 1.0) * 6.0;
+        crate::widgets::right(c, f, 462.0, base, &batt, &bs);
+        return;
+    }
     let bs = sty(Family::Mono, Weight::Regular, 13.0 * k, t.faint, 0.04);
     let bwid = text::measure(f, &batt, &bs);
     // The battery's outline keeps its right edge at the nub and grows left and both ways in y.

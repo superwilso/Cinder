@@ -375,7 +375,7 @@ fn the_song_sheet_leads_to_its_pages() {
     let row = |u: &Ui, a: Act| {
         let all = acts(&u.snap, u.about);
         let k = all.iter().position(|b| *b == a).unwrap();
-        let at = |y| sheet5::song_actions_hit(all.len(), y) == SheetHit::Item(k);
+        let at = |y| sheet5::song_actions_hit(u.size, all.len(), y) == SheetHit::Item(k);
         (0..800).find(|y| at(*y)).unwrap()
     };
     let y = row(&u, Act::Info);
@@ -607,7 +607,7 @@ fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
     u.open_actions(id);
     let all = acts(&u.snap, id);
     let k = all.iter().position(|a| *a == Act::Sleep).unwrap();
-    let y = (0..800).find(|&y| sheet5::song_actions_hit(all.len(), y) == SheetHit::Item(k));
+    let y = (0..800).find(|&y| sheet5::song_actions_hit(u.size, all.len(), y) == SheetHit::Item(k));
     u.tap(240, y.unwrap());
     assert_eq!(u.sheet, Some(Sheet::Actions));
 }

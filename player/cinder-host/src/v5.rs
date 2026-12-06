@@ -247,17 +247,29 @@ fn draw(want: impl Fn(&str) -> bool) {
                     &mut a,
                     &t,
                     &f,
+                    cinder_ui::np5::Size::Big,
                     "THIS SONG",
                     np.title,
                     &[
-                        Row::new("Lyrics").sub("Synced, from the file"),
-                        Row::new("Track info and rating").sub("FLAC · 24-bit / 96 kHz · 4:32"),
-                        Row::new("Go to album").sub("Last Smoke Before the Snowstorm"),
-                        Row::new("Add to playlist").sub("Or save Up Next as one"),
+                        Row::new("Lyrics")
+                            .icon(Some(cinder_ui::icons::list_view))
+                            .sub("Synced, from the file"),
+                        Row::new("Track info and rating")
+                            .icon(Some(cinder_ui::icons::note))
+                            .sub("FLAC · 24-bit / 96 kHz · 4:32"),
+                        Row::new("Go to album")
+                            .icon(Some(cinder_ui::icons::folder))
+                            .sub("Last Smoke Before the Snowstorm"),
+                        Row::new("Add to playlist")
+                            .icon(Some(cinder_ui::icons::queue))
+                            .sub("Or save Up Next as one"),
                         Row::new("Sleep timer")
+                            .icon(Some(cinder_ui::icons::moon))
                             .sub("30 min · 24 min left")
                             .sel(true),
-                        Row::new("Output").sub("WH-1000XM5 · LDAC 990"),
+                        Row::new("Output")
+                            .icon(Some(cinder_ui::icons::bt))
+                            .sub("WH-1000XM5 · LDAC 990"),
                     ],
                 );
                 save_png(&a, &format!("v5/{id}-np-actions"));
@@ -337,7 +349,8 @@ fn draw(want: impl Fn(&str) -> bool) {
                     &mut so,
                     &t,
                     &f,
-                    "Sort albums",
+                    cinder_ui::np5::Size::Big,
+                    ("ALBUMS", "Sort"),
                     &[
                         "Artist",
                         "Title",
@@ -356,7 +369,8 @@ fn draw(want: impl Fn(&str) -> bool) {
                     &mut fi,
                     &t,
                     &f,
-                    "Show artists",
+                    cinder_ui::np5::Size::Big,
+                    ("ARTISTS", "Filter"),
                     &[
                         sheet5::Switch {
                             label: "Hi-Res",
@@ -379,7 +393,16 @@ fn draw(want: impl Fn(&str) -> bool) {
                         .iter()
                         .map(|n| (n.as_str(), 300 - n.len() as u32 * 10)),
                 );
-                sheet5::genres(&mut ge, &t, &f, "Genre", &items, 0, 30);
+                sheet5::genres(
+                    &mut ge,
+                    &t,
+                    &f,
+                    cinder_ui::np5::Size::Big,
+                    ("", "Genre"),
+                    &items,
+                    0,
+                    30,
+                );
                 save_png(&ge, &format!("v5/{id}-lib-genre"));
             }
         }
@@ -684,7 +707,7 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
 
 /// A settings page with every kind of row.
 fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar: bool) {
-    use cinder_ui::set5::{self, Kind, Row};
+    use cinder_ui::set5::{self, Glyph, Kind, Row};
     let now = cinder_ui::lib5::Playing {
         id: None,
         title: np.title,
@@ -702,22 +725,31 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     };
     let words = |w: &[&str], at| Kind::Pick(w.iter().map(|s| s.to_string()).collect(), at);
     let nav = |v: &str| Kind::Nav(v.to_string());
+    let home = |v: &str, g| Kind::Entry(v.to_string(), g);
     let groups = [
-        row("Size", "Text, rows and buttons", nav("Big")),
-        row("Look", "Brightness, theme, colours", nav("")),
-        row("Playback", "Volume limit, DSD", nav("")),
-        row("Library", "Sorting, rebuild the library", nav("")),
+        row("Size", "Text, rows and buttons", home("Big", Glyph::Size)),
+        row("Look", "Brightness, theme, colours", home("", Glyph::Look)),
+        row("Playback", "Volume limit, DSD", home("", Glyph::Playback)),
+        row(
+            "Library",
+            "Sorting, rebuild the library",
+            home("", Glyph::Library),
+        ),
         row(
             "Buttons and gestures",
             "Toolbar, where to start, Hold",
-            nav(""),
+            home("", Glyph::Gestures),
         ),
         row(
             "Power and device",
             "Screen off, auto off, battery care",
-            nav(""),
+            home("", Glyph::Power),
         ),
-        row("System", "Restart, power off, about", nav("")),
+        row(
+            "System",
+            "Restart, power off, about",
+            home("", Glyph::System),
+        ),
     ];
     let look = [
         row("Brightness", "", Kind::Steps(5, 3)),
@@ -1038,7 +1070,15 @@ fn themes(
         .map(note)
         .into();
         let l = set5::lay_tight(f, t, size, &rows);
-        cinder_ui::sheet5::rows(&mut c, t, f, size, "Neon Grid did not load", &rows, &l);
+        cinder_ui::sheet5::rows(
+            &mut c,
+            t,
+            f,
+            size,
+            ("", "Neon Grid did not load", "Close"),
+            &rows,
+            &l,
+        );
         save_png(&c, &format!("v5/{id}-refused"));
     }
 }
@@ -1119,14 +1159,14 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Layout", pick(&["List", "Compact", "Grid"], 2)),
         row("Across", pick(&["1", "2", "3", "4", "5"], 2)),
     ];
-    for (name, title, rows) in [
-        ("quick", "Quick panel", &quick[..]),
-        ("power-menu", "Power", &power[..]),
-        ("lib-layout", "Show as", &layout[..]),
+    for (name, head, rows) in [
+        ("quick", ("", "Quick panel", "Close"), &quick[..]),
+        ("power-menu", ("", "Power", "Close"), &power[..]),
+        ("lib-layout", ("SONGS", "Layout", "Done"), &layout[..]),
     ] {
         let mut c = copy();
         let l = set5::lay_tight(f, t, size, rows);
-        sheet5::rows(&mut c, t, f, size, title, rows, &l);
+        sheet5::rows(&mut c, t, f, size, head, rows, &l);
         save_png(&c, &format!("v5/{id}-{name}-{tag}"));
     }
     {

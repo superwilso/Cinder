@@ -31,13 +31,9 @@ pub enum SheetHit {
     Item(usize),
 }
 
-/// Dim what is behind, then the panel from `top` down, its handle, and the Close bar. Returns the
-/// y under the handle.
-fn panel(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32) -> i32 {
-    panel_with(c, t, f, top, "Close")
-}
-
-/// [`panel`] with the bottom bar's word: "Done" on sheets that change a setting.
+/// Dim what is behind, then the panel from `top` down, its handle, and the bottom bar with its
+/// word: "Done" on sheets that pick a setting, "Close" on action sheets. Returns the y under the
+/// handle.
 pub(crate) fn panel_with(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     crate::parts5::sheet(c, t, f, top, close)
 }
@@ -61,12 +57,12 @@ pub fn rows(
     t: &Theme,
     f: &FontSet,
     size: crate::np5::Size,
-    title: &str,
+    (kicker, title, close): (&str, &str, &str),
     rows: &[crate::set5::Row],
     l: &crate::set5::Laid,
 ) {
-    let y0 = panel(c, t, f, rows_top(l));
-    head(c, t, f, y0, title);
+    let y0 = panel_with(c, t, f, rows_top(l), close);
+    kicker_head(c, t, f, size, y0, kicker, title);
     crate::set5::draw_rows(c, t, f, size, rows, l, 0, (y0 + HEAD, CLOSE_TOP));
 }
 
@@ -97,43 +93,85 @@ pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
 
 // ── This song's actions ─────────────────────────────────────────────────────────────────────
 
-/// The board's top for six rows; a longer sheet rises, a shorter one sits lower.
-fn act_top(n: usize) -> i32 {
-    CLOSE_TOP - (20 + ACT_HEAD + n as i32 * ACT_ROW)
+/// A row's height: the live player's `sRow`, less when there are many, so they all fit.
+fn act_row(size: Size, n: usize) -> i32 {
+    let nominal = match (size, n > 6) {
+        (Size::Big, false) => 80,
+        (Size::Huge, false) => 92,
+        (Size::Big, true) => 62,
+        (Size::Huge, true) => 70,
+    };
+    let room = CLOSE_TOP - 20 - HEAD - crate::chrome::STATUS_H;
+    nominal.min(room / n.max(1) as i32)
 }
-const ACT_HEAD: i32 = 68;
-const ACT_ROW: i32 = 72;
+
+/// The board's top for six rows; a longer sheet rises, a shorter one sits lower.
+fn act_top(size: Size, n: usize) -> i32 {
+    CLOSE_TOP - (20 + HEAD + n as i32 * act_row(size, n))
+}
 
 /// The title tap's sheet: "THIS SONG", the title, then `rows` (Lyrics, Track info, Go to album,
-/// Add to playlist, Sleep timer, Output: the app decides which apply).
+/// Add to playlist, Sleep timer, Output: the app decides which apply), each with its icon.
 pub fn song_actions(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
+    size: Size,
     kicker: &str,
     title: &str,
     rows: &[Row],
 ) {
-    let y = panel(c, t, f, act_top(rows.len()));
-    let lst = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
-    text::draw(c, f, SIDE as f32, (y + 26) as f32, kicker, &lst);
-    let tst = sty(Family::Sans, Weight::Bold, crate::scale::TITLE, t.ink, 0.0);
-    let s = fit(f, title, &tst, (W as i32 - 2 * SIDE) as f32);
-    text::draw(c, f, SIDE as f32, (y + 54) as f32, &s, &tst);
-    hline(c, y + ACT_HEAD - 1, t.line);
-    let mut ry = y + ACT_HEAD;
+    let y = panel_with(c, t, f, act_top(size, rows.len()), "Close");
+    kicker_head(c, t, f, size, y, kicker, title);
+    let (lp, sp, _) = px(size);
+    let (lst, sst) = (
+        |on| {
+            sty(
+                Family::Sans,
+                Weight::SemiBold,
+                lp,
+                if on { t.acc } else { t.ink },
+                0.0,
+            )
+        },
+        sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0),
+    );
+    let h = act_row(size, rows.len());
+    let mut ry = y + HEAD;
+    let room = (W as i32 - SIDE - TEXT_X) as f32;
     for r in rows {
-        ry = kit::row(c, t, f, ry, ACT_ROW, r);
+        if r.sel {
+            crate::parts5::chosen_row(c, t, 0, ry, W as i32, h);
+        }
+        if let Some(icon) = r.icon {
+            icon(c, (SIDE + 12) as f32, (ry + h / 2) as f32, 24.0, t.dim);
+        }
+        let (ts, ss) = (lst(r.sel), fit(f, r.sub, &sst, room));
+        let two = (lp * 1.2 + sp * 1.3) as i32;
+        let top = ry + (h - two) / 2;
+        text::draw(
+            c,
+            f,
+            TEXT_X as f32,
+            top as f32 + lp * 0.92,
+            &fit(f, r.title, &ts, room),
+            &ts,
+        );
+        if !r.sub.is_empty() {
+            text::draw(c, f, TEXT_X as f32, top as f32 + lp * 1.2 + sp, &ss, &sst);
+        }
+        crate::parts5::row_rule(c, t, 0, ry + h - 1, W as i32);
+        ry += h;
     }
 }
 
-pub fn song_actions_hit(n: usize, y: i32) -> SheetHit {
-    let top = act_top(n);
+pub fn song_actions_hit(size: Size, n: usize, y: i32) -> SheetHit {
+    let top = act_top(size, n);
     if let Some(h) = common_hit(top, y) {
         return h;
     }
-    let first = top + 20 + ACT_HEAD;
-    let i = (y - first).div_euclid(ACT_ROW);
+    let (first, h) = (top + 20 + HEAD, act_row(size, n));
+    let i = (y - first).div_euclid(h);
     if y >= first && (i as usize) < n {
         SheetHit::Item(i as usize)
     } else {
@@ -208,7 +246,7 @@ pub fn places_max_scroll(size: Size, total: usize) -> i32 {
 /// how many of them are tiles and how they sit, the rest are list rows (name only). Opt-in places
 /// (SensMe, Preview, Audiobooks) are passed only while they are switched on. `scroll` px down.
 pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile], scroll: i32) {
-    let y = panel(c, t, f, PL_TOP);
+    let y = panel_with(c, t, f, PL_TOP, "Close");
     let hst = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
     text::draw(
         c,
@@ -321,8 +359,10 @@ fn places_hit_in(g: &Grid, total: usize, scroll: i32, x: i32, y: i32) -> SheetHi
 
 // ---- Sort, Filter and Genre (boards "Sort · one sheet, every view", "Filter · …", 11-30) ----
 
-/// The sheet's title line under the handle.
-const HEAD: i32 = 48;
+/// The sheet's kicker and title under the handle.
+const HEAD: i32 = 66;
+/// Where a row's words start when it has an icon on its left.
+const TEXT_X: i32 = SIDE + 24 + 16;
 /// A Sort choice.
 const OPT_H: i32 = 68;
 /// The direction pair under the choices.
@@ -330,8 +370,33 @@ const SEG_H: i32 = 56;
 /// A Filter row: a word, a line under it, and a switch or a chevron.
 const FILT_H: i32 = 80;
 
+/// Row title, row subtitle and sheet title sizes: the live player's `sT`, `sS` and `sheetH`.
+fn px(size: Size) -> (f32, f32, f32) {
+    match size {
+        Size::Big => (24.0, 18.0, 28.0),
+        Size::Huge => (28.0, 21.0, 32.0),
+    }
+}
+
 pub(crate) fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
     crate::parts5::sheet_title(c, t, f, y, title);
+}
+
+/// A small mono kicker over the title, both under the handle at `y`.
+fn kicker_head(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    y: i32,
+    kicker: &str,
+    title: &str,
+) {
+    let k = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
+    text::draw(c, f, SIDE as f32, (y + 14) as f32, kicker, &k);
+    let st = sty(Family::Sans, Weight::Bold, px(size).2, t.ink, 0.0);
+    let s = fit(f, title, &st, (W as i32 - 2 * SIDE) as f32);
+    text::draw(c, f, SIDE as f32, y as f32 + 38.0 + st.size * 0.35, &s, &st);
 }
 
 /// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
@@ -346,7 +411,8 @@ pub fn sort(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
-    title: &str,
+    size: Size,
+    (kicker, title): (&str, &str),
     opts: &[&str],
     sel: usize,
     desc: bool,
@@ -354,8 +420,8 @@ pub fn sort(
 ) {
     let top = sort_top(opts.len(), dir.is_some());
     let y0 = panel_with(c, t, f, top, "Done");
-    head(c, t, f, y0, title);
-    let word = sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0);
+    kicker_head(c, t, f, size, y0, kicker, title);
+    let word = sty(Family::Sans, Weight::SemiBold, px(size).0, t.ink, 0.0);
     let mut y = y0 + HEAD;
     for (i, o) in opts.iter().enumerate() {
         if i == sel {
@@ -428,12 +494,20 @@ fn filter_top(n: usize) -> i32 {
     CLOSE_TOP - (20 + HEAD + n as i32 * FILT_H + 24)
 }
 
-pub fn filter(c: &mut Canvas, t: &Theme, f: &FontSet, title: &str, rows: &[Switch]) {
+pub fn filter(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    (kicker, title): (&str, &str),
+    rows: &[Switch],
+) {
     let top = filter_top(rows.len());
     let y0 = panel_with(c, t, f, top, "Done");
-    head(c, t, f, y0, title);
-    let word = sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0);
-    let sub = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
+    kicker_head(c, t, f, size, y0, kicker, title);
+    let (lp, sp, _) = px(size);
+    let word = sty(Family::Sans, Weight::SemiBold, lp, t.ink, 0.0);
+    let sub = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
     let mut y = y0 + HEAD;
     let room = (W as i32 - 2 * SIDE - kit::SWITCH_W - 16) as f32;
     for r in rows {
@@ -495,7 +569,8 @@ pub fn genres(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
-    title: &str,
+    size: Size,
+    (kicker, title): (&str, &str),
     items: &[(&str, u32)],
     sel: usize,
     scroll: i32,
@@ -513,9 +588,9 @@ pub fn genres(
             crate::parts5::chosen_row(c, t, 0, y, W as i32, OPT_H);
         }
         let st = if i == sel {
-            sty(Family::Sans, Weight::SemiBold, 23.0, t.acc, 0.0)
+            sty(Family::Sans, Weight::SemiBold, px(size).0, t.acc, 0.0)
         } else {
-            sty(Family::Sans, Weight::SemiBold, 23.0, t.ink, 0.0)
+            sty(Family::Sans, Weight::SemiBold, px(size).0, t.ink, 0.0)
         };
         let s = fit(f, name, &st, (W as i32 - 2 * SIDE - 80) as f32);
         text::draw(c, f, SIDE as f32, (y + OPT_H / 2 + 8) as f32, &s, &st);
@@ -533,7 +608,7 @@ pub fn genres(
     }
     // The header and the Done bar sit over rows that scrolled under them.
     fill_rect(c, 0, top + 20, W as i32, HEAD, t.panel);
-    head(c, t, f, y0, title);
+    kicker_head(c, t, f, size, y0, kicker, title);
     crate::parts5::sheet_foot(c, t, f, "Done");
 }
 
@@ -559,16 +634,18 @@ mod tests {
 
     #[test]
     fn every_action_row_answers_where_it_is_drawn() {
-        for n in [5, 8] {
-            let top = act_top(n);
-            assert!(top > crate::chrome::STATUS_H, "{n} rows fit");
-            for i in 0..n {
-                let y = top + 20 + ACT_HEAD + i as i32 * ACT_ROW + ACT_ROW / 2;
-                assert_eq!(song_actions_hit(n, y), SheetHit::Item(i));
+        for size in [Size::Big, Size::Huge] {
+            for n in [5, 8, 10] {
+                let (top, h) = (act_top(size, n), act_row(size, n));
+                assert!(top >= crate::chrome::STATUS_H, "{n} rows fit");
+                for i in 0..n {
+                    let y = top + 20 + HEAD + i as i32 * h + h / 2;
+                    assert_eq!(song_actions_hit(size, n, y), SheetHit::Item(i));
+                }
+                assert_eq!(song_actions_hit(size, n, top - 1), SheetHit::Close);
+                assert_eq!(song_actions_hit(size, n, CLOSE_TOP + 10), SheetHit::Close);
+                assert_eq!(song_actions_hit(size, n, top + 10), SheetHit::Panel);
             }
-            assert_eq!(song_actions_hit(n, top - 1), SheetHit::Close);
-            assert_eq!(song_actions_hit(n, CLOSE_TOP + 10), SheetHit::Close);
-            assert_eq!(song_actions_hit(n, top + 40), SheetHit::Panel);
         }
     }
 
