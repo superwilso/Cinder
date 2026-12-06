@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-11-25
+
 ### Fixed
 
 - **A Wi-Fi speaker stays chosen after the queue ends (#67).** When the last song finished on a
@@ -33,11 +35,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   mode. Mid-song it looked like the phone had disconnected. While the receiver is on, that part of
   the bar now does nothing. *Device-verified* cause (three taps in one session); the fix is tested
   on the computer.
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **Updates take on Walkman One versions other than 3.02 (#62).** When the installer cannot ask
   the player for its key (macOS, or no administrator rights), it reads the drive instead. It took
   Cinder's log as saying "stock" on any Walkman One but 3.02, staged the stock-keyed package, and
