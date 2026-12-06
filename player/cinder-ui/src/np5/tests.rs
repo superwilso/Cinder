@@ -49,7 +49,7 @@ fn a_tap_on_each_drawn_control_answers_that_control() {
         let g = geo(size);
         let l = layout(size, false, 4);
         let ty = g.row_top + g.row_h / 2;
-        let xs = button_cx(g);
+        let xs = button_cx(g, &Slots::default());
         for (x, h) in xs.iter().zip([
             Hit::Shuffle,
             Hit::Prev,
@@ -59,7 +59,7 @@ fn a_tap_on_each_drawn_control_answers_that_control() {
         ]) {
             assert_eq!(l.hit(*x, ty), Some(h), "{size:?}");
         }
-        let (hx, hy, hw, hh) = heart_rect(g);
+        let (hx, hy, hw, hh) = heart_rect(g, &Slots::default());
         assert_eq!(l.hit(hx + hw / 2, hy + hh / 2), Some(Hit::Like));
         assert_eq!(l.hit(SIDE + 10, g.title_top + 10), Some(Hit::Info));
         for i in 0..4 {

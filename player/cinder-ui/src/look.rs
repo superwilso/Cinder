@@ -25,13 +25,15 @@
 //! toolbar     = icons        # labels | icons | pill (v0.5's Now Playing toolbar)
 //! return      = slim         # mini | slim          (v0.5's return bar)
 //! size.now_playing.huge.title_px = 40   # any number in v0.5's size tables (`sizes`)
+//! layout.big.like = 400,498   # Now Playing's slots, in the canvas board's words (`np5::slots`)
 //! np.cover    = crop         # whole | crop: the theme's own; a listener may change these (`NP_KEYS`)
 //! ```
 //!
 //! Every key is optional and falls back to Cinder, so `themes/cinder/theme.conf` (all of Cinder's
 //! values written out) draws exactly what the code does; a test holds it to that. A theme with any
-//! problem is refused with every reason, never half-loaded. Layout slots and assets come later
-//! (P6); their keys are refused until then rather than silently ignored.
+//! problem is refused with every reason, never half-loaded. Slots for the other screens (lock,
+//! Places, the return bar, list rows) and assets come later; their keys are refused until then
+//! rather than silently ignored.
 
 use crate::canvas::{Canvas, W};
 use crate::kit::{self, Row, RowDress, CHIP_H, LEFT, RIGHT, SWITCH_H, SWITCH_W};
@@ -216,6 +218,8 @@ impl DataLook {
         let mut colours = String::new();
         let mut seen: Vec<&str> = Vec::new();
         let mut format = None;
+        // Layout lines go in after every size line, whatever their order in the file.
+        let mut layout: Vec<(usize, &str, &str)> = Vec::new();
         for (i, raw) in body.lines().enumerate() {
             let n = i + 1;
             // A comment is a line starting `#`, or ` # ` after a value (a colour is `#1a2b3c`).
@@ -331,16 +335,20 @@ impl DataLook {
                     colours.push_str(line);
                     colours.push('\n');
                 }
-                _ if k.starts_with("layout.")
-                    || k.starts_with("asset.")
-                    || k == "icons"
-                    || k == "type.sans" =>
-                {
-                    errs.push(format!(
-                        "line {n}: `{k}` is not supported by this version of Cinder yet"
-                    ))
-                }
+                _ if k.starts_with("layout.") => layout.push((n, k, v)),
+                _ if k.starts_with("asset.") || k == "icons" || k == "type.sans" => errs.push(
+                    format!("line {n}: `{k}` is not supported by this version of Cinder yet"),
+                ),
                 _ => errs.push(format!("line {n}: unknown key `{k}`")),
+            }
+        }
+        for (n, k, v) in layout {
+            match d.sizes.set_layout(&k["layout.".len()..], v) {
+                Ok(true) => {}
+                Ok(false) => errs.push(format!(
+                    "line {n}: `{k}` is not supported by this version of Cinder yet"
+                )),
+                Err(e) => errs.push(format!("line {n}: `{k}` {e}, got `{v}`")),
             }
         }
         match format.as_deref() {

@@ -13,8 +13,11 @@
 //! - Now Playing's targets, laid out as a tap finds them, never cover one another (by day and at
 //!   night, cover whole or cropped, with lyrics and a full toolbar).
 //!
-//! Still to come with slots (T4's second half): hostile strings measured at both sizes, and the
-//! speed budget (`render_bench`, in `cinder-host --check-theme`).
+//! - Now Playing's slots (`np5::slots`): every part on the screen, parts that share columns still
+//!   stacked in order, and no target in the seek bar's grab band.
+//!
+//! Still to come: hostile strings measured at both sizes. The speed budget is
+//! `cinder-host --check-theme`'s (`render_bench`).
 
 use crate::canvas::{H, W};
 use crate::sizes::{Sizes, Table};
@@ -62,13 +65,19 @@ pub fn check(s: &Sizes) -> Vec<String> {
             table: "now_playing",
             size,
         };
-        now_playing(&mut c, &s.now_playing[i], &d.now_playing[i]);
         let size = if i == 2 {
             np5::Size::Huge
         } else {
             np5::Size::Big
         };
-        np_overlaps(&mut c, &s.now_playing[i], size, i == 1);
+        let (g, sl) = (&s.now_playing[i], &s.np_slots[i]);
+        let v = np5::Shown {
+            size,
+            crop: i == 1,
+            small: false,
+        };
+        now_playing(&mut c, g, &d.now_playing[i], sl, v);
+        np_overlaps(&mut c, g, sl, v);
         errs.append(&mut c.errs);
     }
     for (i, size) in ["big", "huge"].iter().enumerate() {
@@ -90,7 +99,7 @@ pub fn check(s: &Sizes) -> Vec<String> {
     errs
 }
 
-fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo) {
+fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, v: np5::Shown) {
     for f in ["heart", "side_w", "skip_w", "play_w", "row_h"] {
         let (v, d) = (g.get(f).unwrap() as i32, cinder.get(f).unwrap() as i32);
         c.at_least(f, v, TARGET, d);
@@ -122,27 +131,20 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo) {
     if g.title_lh < g.title_px as i32 {
         c.fail("title_lh", "a line is shorter than the title's text".into());
     }
-    // Top to bottom, as `np5`'s own test lays them: each band starts where the last ended (2 px
-    // of overlap is the title's descender over the heart's box).
-    let play = (g.row_top + g.row_h / 2 - g.play_w / 2, g.play_w);
-    let bands = [
-        ("cover_h", (g.cover_top, g.cover_h)),
-        ("title_top", (g.title_top, g.heart)),
-        ("rail_top", (g.rail_top, g.rail_bot - g.rail_top)),
-        (
-            "times_base",
-            (g.times_base - g.times_px as i32, g.times_px as i32),
-        ),
-        ("row_top", play),
-        ("bar_top", (g.bar_top, h - g.bar_top)),
-    ];
-    for w in bands.windows(2) {
-        let ((_, a), (field, b)) = (w[0], w[1]);
-        if b.0 < a.0 + a.1 - 2 {
-            c.fail(
-                field,
-                format!("starts at {}, inside {} above it", b.0, w[0].0),
-            );
+    // Top to bottom wherever two parts share columns: a slot may set the title beside a small
+    // cover, never under it (2 px of overlap is the title's descender over the heart's box).
+    let parts = np5::parts(g, sl, v);
+    for (i, (above, a)) in parts.iter().enumerate() {
+        for (field, b) in &parts[i + 1..] {
+            let side = a.0 < b.0 + b.2 && b.0 < a.0 + a.2;
+            if side && b.1 < a.1 + a.3 - 2 {
+                c.fail(field, format!("starts at {}, inside {above} above it", b.1));
+            }
+        }
+    }
+    for (field, (x, y, w, ph)) in parts {
+        if x < 0 || y < 0 || x + w > W as i32 || y + ph > h {
+            c.fail(field, format!("{w} × {ph} at {x},{y} runs off the screen"));
         }
     }
     if g.cover_top < g.top {
@@ -156,12 +158,13 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo) {
     }
 }
 
-/// No target covers another where a tap lands. The band behind the title (this song's actions)
-/// is left out: the heart and lyrics sit on it on purpose, and a tap finds them first.
-fn np_overlaps(c: &mut Check, g: &np5::Geo, size: np5::Size, crop: bool) {
+/// No target covers another where a tap lands, and none sits in the seek bar's grab band. The
+/// band behind the title (this song's actions) is left out: the heart and lyrics sit on it on
+/// purpose, and a tap finds them first.
+fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown) {
     use crate::now_playing::{Hit, Shape};
     for small in [false, true] {
-        let l = np5::layout_of(g, np5::Shown { size, crop, small }, true, 5);
+        let l = np5::layout_of(g, sl, np5::Shown { small, ..v }, true, 5);
         let rects: Vec<(Hit, i32, i32, i32, i32)> = l
             .regions()
             .iter()
@@ -170,12 +173,17 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, size: np5::Size, crop: bool) {
                 _ => None,
             })
             .collect();
+        let when = if small { " at night" } else { "" };
+        for (hit, _, y, _, h) in &rects {
+            if *y < l.rail.grab_bot && l.rail.grab_top < y + h {
+                c.fail_column(format!("{hit:?} sits in the seek bar's band{when}"));
+            }
+        }
         for (i, a) in rects.iter().enumerate() {
             for b in &rects[i + 1..] {
                 let ox = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
                 let oy = (a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2);
                 if ox > 0 && oy > 0 {
-                    let when = if small { " at night" } else { "" };
                     c.fail_column(format!("{:?} and {:?} overlap{when}", a.0, b.0));
                 }
             }
@@ -240,6 +248,71 @@ mod tests {
     #[test]
     fn cinder_keeps_its_own_contract() {
         assert_eq!(check(&Sizes::default()), Vec::<String>::new());
+    }
+
+    fn laid_out(lines: &[(&str, &str)]) -> Result<Sizes, String> {
+        let mut s = Sizes::default();
+        for (k, v) in lines {
+            assert!(s.set_layout(k, v)?, "{k} is a slot");
+        }
+        Ok(s)
+    }
+
+    /// The canvas board's layout (with a transport that fits Cinder's buttons), and one with the
+    /// title beside a small cover: both load, and taps land on what is drawn.
+    #[test]
+    fn a_theme_s_slots_load_when_they_keep_the_contract() {
+        let board = laid_out(&[
+            ("big.page", "cover 432 @ 24,52 lyrics top-right"),
+            ("big.title", "24,494 w368 align left size 34"),
+            ("big.like", "400,498"),
+            ("big.rail", "24,590 w432"),
+            ("big.times", "split"),
+            ("big.transport", "632 pitch 104 ends repeat,shuffle"),
+            ("big.toolbar", "724"),
+        ])
+        .unwrap();
+        assert_eq!(check(&board), Vec::<String>::new());
+        let beside = laid_out(&[
+            ("huge.page", "cover 240 @ 24,60"),
+            ("huge.title", "280,100 w176"),
+            ("huge.like", "396,240"),
+        ])
+        .unwrap();
+        assert_eq!(check(&beside), Vec::<String>::new());
+
+        use crate::now_playing::Hit;
+        let v = np5::Shown {
+            size: np5::Size::Big,
+            crop: false,
+            small: false,
+        };
+        let l = np5::layout_of(&board.now_playing[0], &board.np_slots[0], v, true, 4);
+        assert_eq!(l.hit(430, 528), Some(Hit::Like));
+        assert_eq!(l.hit(100, 520), Some(Hit::Info));
+        assert_eq!(l.hit(32, 676), Some(Hit::Repeat), "the ends traded");
+        assert_eq!(l.hit(448, 676), Some(Hit::Shuffle));
+        assert_eq!(l.hit(240, 676), Some(Hit::PlayPause));
+        assert_eq!((l.rail.x0, l.rail.w), (24, 432));
+    }
+
+    #[test]
+    fn slots_that_break_the_contract_are_told_why() {
+        let all = |lines: &[(&str, &str)]| check(&laid_out(lines).unwrap()).join("\n");
+        let e = all(&[("big.like", "400,590")]);
+        assert!(e.contains("Like sits in the seek bar's band"), "{e}");
+        let e = all(&[("big.transport", "633 pitch 120")]);
+        assert!(
+            e.contains("`size.now_playing.big.row_top`: 544 × 88 at -32,633 runs off"),
+            "{e}"
+        );
+        let e = all(&[("huge.page", "cover 432 @ 24,44")]);
+        assert!(
+            e.contains("`size.now_playing.huge.title_top`: starts at 382, inside cover_h"),
+            "{e}"
+        );
+        let e = all(&[("big.page", "cover 240 @ 24,20")]);
+        assert!(e.contains("under the status bar"), "{e}");
     }
 
     #[test]

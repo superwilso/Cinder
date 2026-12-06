@@ -122,6 +122,8 @@ const BIG_HUGE: [&str; 2] = ["big", "huge"];
 pub struct Sizes {
     /// Now Playing at Big, Big with the cover cropped, and Huge.
     pub(crate) now_playing: [np5::Geo; 3],
+    /// Now Playing's layout slots, by the same columns (`layout.<size>.<slot>`).
+    pub(crate) np_slots: [np5::Slots; 3],
     /// The Library, and the pages and search that share its header, rows and return bar.
     pub(crate) library: [lib5::Geo; 2],
     /// `library` with Look ▸ Top bar on: the status bar above, the header 6 px shorter under it.
@@ -142,6 +144,7 @@ impl Default for Sizes {
     fn default() -> Self {
         Sizes {
             now_playing: [np5::BIG, np5::BIG_CROP, np5::HUGE],
+            np_slots: Default::default(),
             library: [lib5::BIG, lib5::HUGE],
             library_bar: [with_bar(lib5::BIG), with_bar(lib5::HUGE)],
             shelf: [shelf5::BIG, shelf5::HUGE],
@@ -193,6 +196,18 @@ impl Sizes {
             "shelf" => set_in(&mut self.shelf, &BIG_HUGE, rest, v),
             _ => Err("names a table: now_playing | library | shelf".into()),
         }
+    }
+
+    /// `rest` is the key after `layout.`: `<size>.<slot>`, Now Playing's for now. `Ok(false)` is a
+    /// key for a screen that has no slots yet.
+    pub fn set_layout(&mut self, rest: &str, v: &str) -> Result<bool, String> {
+        let Some((size, slot)) = rest.split_once('.') else {
+            return Ok(false);
+        };
+        let Some(i) = NOW_PLAYING.iter().position(|s| *s == size) else {
+            return Ok(false);
+        };
+        np5::slots::set(&mut self.now_playing[i], &mut self.np_slots[i], slot, v).map(|_| true)
     }
 
     /// Every size key, in order, with Cinder's value and its limits.

@@ -15,22 +15,24 @@ pub fn render_count(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, pos: usize
     let g = geo(v);
     let st = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
     let s = format!("{pos} / {len}");
-    crate::widgets::center(c, f, W as f32 / 2.0, g.times_base as f32, &s, &st);
+    let (rx, rw) = rail_x(slots(v));
+    let mid = (rx + rw / 2) as f32;
+    crate::widgets::center(c, f, mid, g.times_base as f32, &s, &st);
 }
 
 /// Where the line being sung goes: across the cover's foot, or, beside Night's small cover, the
 /// top of the middle band (the next songs start under it).
 pub fn line_rect(v: Shown) -> (i32, i32, i32, i32) {
-    line_rect_of(geo(v), v)
+    line_rect_of(geo(v), slots(v), v)
 }
 
-pub(crate) fn line_rect_of(g: &Geo, v: Shown) -> (i32, i32, i32, i32) {
+pub(crate) fn line_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
     if v.small {
         // Under the header's tap area (`Hit::Info`), which ends `small + 32` px below the band's top.
         let top = g.cover().0 + g.small + 32;
         return (SIDE, top, W as i32 - 2 * SIDE, LINE_H);
     }
-    let (x, y, w, h) = cover_rect_of(g, v);
+    let (x, y, w, h) = cover_rect_of(g, s, v);
     (x, y + h - LINE_H, w, LINE_H)
 }
 

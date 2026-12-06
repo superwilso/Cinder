@@ -25,7 +25,7 @@ pub fn hashes() -> Vec<(String, u64)> {
 /// Preview-only themes, drawn after the folders: every v0.5 part variant the owner picked on the
 /// parts board (12-02), so the goldens hold them too; Picks Pill also sets two size keys (T3).
 /// Not shipped.
-const PREVIEW: [(&str, &str); 3] = [
+const PREVIEW: [(&str, &str); 4] = [
     (
         "zz-picks",
         "name = Picks\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\nrail = thin\n\
@@ -39,6 +39,21 @@ const PREVIEW: [(&str, &str); 3] = [
     ),
     // Cinder's own look with Look ▸ Top bar on (12-02 night).
     ("zz-topbar", "name = Top bar\nformat = 2\n"),
+    // Now Playing's slots (T4, 12-06): the LayoutSlots board's lines at Big, and the title beside
+    // a small cover at Huge.
+    (
+        "zz-slots",
+        "name = Slots\nformat = 2\n\
+         layout.big.page = cover 432 @ 24,52 lyrics top-right\n\
+         layout.big.title = 24,494 w368 align center size 34\n\
+         layout.big.like = 400,498\n\
+         layout.big.rail = 24,590 w432\n\
+         layout.big.times = remaining\n\
+         layout.big.transport = 632 pitch 104 ends repeat,shuffle\n\
+         layout.huge.page = cover 240 @ 24,60\n\
+         layout.huge.title = 280,100 w176\n\
+         layout.huge.like = 396,240\n",
+    ),
 ];
 
 /// The hashes being taken; None: the previews are written as PNGs.
