@@ -5577,6 +5577,10 @@ impl App {
                 self.open_shelf();
                 return vec![];
             }
+            // Not while the phone plays through the receiver (#64, 12-06): `go` would drop the
+            // Receiver page from the stack, and that turns the receiver off. Three taps there in
+            // one test session read as "the phone disconnects".
+            Some(crate::chrome::StatusTap::NowPlaying) if self.rx_on() => return vec![],
             Some(crate::chrome::StatusTap::NowPlaying) => {
                 // One-tap return from any screen. `go` (not `push`) so this collapses the stack
                 // instead of burying Now Playing under whatever you were browsing.

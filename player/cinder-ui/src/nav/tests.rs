@@ -10144,6 +10144,26 @@ fn settings_rows_still_confirm_their_own_action() {
     }
 }
 
+/// #64, 12-06: a tap on the status bar's left (the Now Playing zone) collapsed the stack, so the
+/// Receiver page left it and the receiver went off mid-song. While it is on, that zone stays put.
+#[test]
+fn the_status_bar_does_not_end_the_receiver() {
+    let mut a = unlocked();
+    a.bt_on = true;
+    a.push(Screen::Receiver);
+    a.rx_on = true;
+    assert!(a.tap(86, 12).is_empty());
+    assert!(a.rx_on(), "still receiving");
+    assert_eq!(a.current(), Screen::Receiver);
+    a.rx_on = false;
+    a.tap(86, 12);
+    assert_eq!(
+        a.current(),
+        Screen::NowPlaying,
+        "switched off, the zone works as before"
+    );
+}
+
 /// Receiver ▸ Use Sony's receiver restarts the device, so the row only ASKS; the confirm acts.
 #[test]
 fn sony_receiver_row_asks_before_restarting() {

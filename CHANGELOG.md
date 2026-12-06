@@ -28,6 +28,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   character at a time: the first Japanese character costs 5.6 MB on the player instead of 82 MB,
   and every script can draw at once. This also removes the pause the first CJK title caused.
   *Device-verified* for memory; Korean next to Japanese checked on the computer only.
+- **A tap on the status bar no longer turns Bluetooth receiver mode off (#64).** The left of the
+  status bar opens Now Playing, which closed the receiver page, and closing that page ends receiver
+  mode. Mid-song it looked like the phone had disconnected. While the receiver is on, that part of
+  the bar now does nothing. *Device-verified* cause (three taps in one session); the fix is tested
+  on the computer.
 
 ## [0.4.5] — 2026-11-25
 
