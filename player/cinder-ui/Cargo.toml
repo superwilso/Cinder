@@ -10,5 +10,6 @@ edition = "2021"
 dev = []
 
 [dependencies]
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 embedded-graphics = "0.8"
 fontdue = "0.9"

@@ -1263,4 +1263,13 @@ interface once it can.
 | 52.2 | Windows: the page starts and collects | Run the installer as administrator, **Survey your player** > **Start the survey** | The player restarts by itself; the page saves `cinder-survey.zip` when the drive is back | Copy the page's Details |
 | 52.3 | Nothing personal got through | Read `cinder-survey-summary.txt` in the zip; search the unzipped files for the serial and a MAC | None | Do not publish; report which file |
 | 52.4 | The first other model: an NW-A36 on Walkman One (#68) | Their run; they attach the zip | A fit report; `cpu_hardware` settles MT8590 or MT8127 | An updater that drops the package (the key differs): the player boots as it was; send `cinder-survey.txt` |
+| 52.5 | The installer refuses a player that is not A50-series (#68) | From the A36's survey: find what tells A30/A40 from A50 under Walkman One (it rewrites `kas` and NVP `mid` on all of them; `icx_modelid` follows `mid`). Then a check in `install_cinderhome.sh` before any write, and in the installer's plan | A real install on an A36 stops with a message; the A55 (stock and W1) still installs | No marker found: keep the warning in `MAP_YOUR_PLAYER.md` |
+
+## 53 — 2026-12-06 — GitHub fixes (#67, #69)
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 53.1 | A speaker stays chosen after the queue ends (#67) | Settings ▸ Wi-Fi ▸ Speakers, play a short album to a speaker until it ends; within 10 minutes, play another album from the Library; also once with the screen off for 5 minutes in between | The toast "Played to the end · songs you play in the next 10 minutes go to …"; the second album plays on the speaker; Wi-Fi still connected after 5 minutes dark | Log lines with `cast:` and `wifi:` |
+| 53.2 | Sony's fonts read lazily (#69) | `cinder-probe --fontchain 0x65E5` from `/tmp` with `LD_LIBRARY_PATH=/system/vendor/sony/lib:/system/vendor/cinder/lib:/system/lib` | **Pass 12-06**: font id 17, VmRSS +5,588 kB (was +82 MB) | — |
+| 53.3 | Korean next to Japanese on the player | A Korean-tagged song and a Japanese one in the library; open both in Songs, then Now Playing for each | Both names drawn, no boxes; no pause opening the first one | A photo, and the `stall:` lines of the log |
 

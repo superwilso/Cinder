@@ -4,8 +4,9 @@
 //! `tracking` is letter-spacing in em (multiplied by px size), per the design.
 
 use crate::canvas::Canvas;
+use ab_glyph::{Font as _, ScaleFont as _};
 use embedded_graphics::pixelcolor::Rgb888;
-use fontdue::{Font, FontSettings, Metrics};
+use fontdue::{Font, FontSettings, Metrics, OutlineBounds};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -200,9 +201,101 @@ const FALLBACK_FONTS: &[&str] = &[
 /// extracted rootfs and render real non-Latin text without a device.
 const FALLBACK_DIR: &str = "/system/vendor/sony/lib/fonts";
 
-/// The fallbacks whose parsed size is measured in tens of megabytes (Japanese, Korean, Traditional
-/// Chinese). At most one of these is ever resident — see `fallback`.
-const CJK_FALLBACKS: [usize; 3] = [1, 2, 3];
+/// One of Sony's fonts, read a glyph at a time (#69, 12-06). fontdue parses every outline when it
+/// loads a font: SSTJpPro was +82 MB on the player and NotoSansKR ~129 MB, so only one CJK face
+/// could ever be resident and a library with Japanese and Korean showed one of them as boxes.
+/// ab_glyph reads the tables in place, so a face costs its file (2.9 MB, 4.5 MB, 10 MB) and every
+/// script draws at once.
+pub(crate) struct Lazy(ab_glyph::FontRef<'static>);
+
+impl Lazy {
+    /// ab_glyph's scale is the font's height (ascent - descent); fontdue's `px` is the em.
+    fn scale(&self, px: f32) -> ab_glyph::PxScale {
+        let em = self.0.units_per_em().unwrap_or(1000.0);
+        ab_glyph::PxScale::from(px * self.0.height_unscaled() / em)
+    }
+
+    fn has(&self, ch: char) -> bool {
+        self.0.glyph_id(ch).0 != 0
+    }
+
+    fn advance(&self, ch: char, px: f32) -> f32 {
+        let f = self.0.as_scaled(self.scale(px));
+        f.h_advance(self.0.glyph_id(ch))
+    }
+
+    /// The same shape as `fontdue::Font::rasterize`: metrics with y up from the baseline, and
+    /// linear coverage rows from the top-left.
+    fn rasterize(&self, ch: char, px: f32) -> (Metrics, Vec<u8>) {
+        let advance_width = self.advance(ch, px);
+        let glyph = self
+            .0
+            .glyph_id(ch)
+            .with_scale_and_position(self.scale(px), ab_glyph::point(0.0, 0.0));
+        let Some(o) = self.0.outline_glyph(glyph) else {
+            return (
+                Metrics {
+                    advance_width,
+                    ..Metrics::default()
+                },
+                Vec::new(),
+            );
+        };
+        let b = o.px_bounds();
+        let (w, h) = (b.width() as usize, b.height() as usize);
+        let mut cov = vec![0u8; w * h];
+        o.draw(|x, y, c| {
+            if let Some(px) = cov.get_mut(y as usize * w + x as usize) {
+                *px = (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+        });
+        let m = Metrics {
+            xmin: b.min.x as i32,
+            ymin: -(b.max.y as i32),
+            width: w,
+            height: h,
+            advance_width,
+            advance_height: 0.0,
+            bounds: OutlineBounds {
+                xmin: b.min.x,
+                ymin: -b.max.y,
+                width: b.width(),
+                height: b.height(),
+            },
+        };
+        (m, cov)
+    }
+}
+
+/// The font a character resolved to: a bundled one, parsed whole, or one of Sony's, read lazily.
+#[derive(Clone, Copy)]
+enum Face<'a> {
+    Full(&'a Font),
+    Lazy(&'static Lazy),
+}
+
+impl Face<'_> {
+    fn has(self, ch: char) -> bool {
+        match self {
+            Face::Full(f) => f.lookup_glyph_index(ch) != 0,
+            Face::Lazy(f) => f.has(ch),
+        }
+    }
+
+    fn advance(self, ch: char, px: f32) -> f32 {
+        match self {
+            Face::Full(f) => f.metrics(ch, px).advance_width,
+            Face::Lazy(f) => f.advance(ch, px),
+        }
+    }
+
+    fn rasterize(self, ch: char, px: f32) -> (Metrics, Vec<u8>) {
+        match self {
+            Face::Full(f) => f.rasterize(ch, px),
+            Face::Lazy(f) => f.rasterize(ch, px),
+        }
+    }
+}
 
 /// Small OFL CJK subset for translated UI copy (`Language::uses_cjk_ui_font`). Loaded only when such
 /// a render needs a glyph.
@@ -256,9 +349,9 @@ const BUNDLED_ORDER: [(Family, Weight); 7] = [
 
 /// Is `ch` in a script that fallback #`i` is actually for?
 ///
-/// The chain is five fonts totalling ~18 MB on disk and ~250 MB parsed, and fontdue parses eagerly
-/// — so "try them all and see" is not a lookup, it is an allocation storm. Each font is therefore
-/// only opened for the scripts it exists to provide. Anything not listed (arrows, geometric shapes,
+/// The chain is five fonts totalling ~18 MB on disk. Read lazily (`Lazy`) that is what they cost,
+/// but parsed by fontdue it was ~250 MB, and a symbol that walked the chain OOM-killed the app.
+/// Each font is still only opened for the scripts it exists to provide. Anything not listed (arrows, geometric shapes,
 /// dingbats, emoji, currency, maths) resolves to `.notdef` without touching the disk.
 fn fallback_covers_script(i: usize, ch: char) -> bool {
     let c = ch as u32;
@@ -306,7 +399,7 @@ pub fn device_chain_covers(ch: char) -> bool {
 enum Slot {
     Untried,
     Absent,
-    Ready(&'static Font),
+    Ready(&'static Lazy),
 }
 
 /// The bundled fonts, each parsed the first time anything needs it. Parsing all seven is 0.7 s
@@ -382,41 +475,23 @@ impl FontSet {
         }
     }
 
-    /// Fallback #`i`, loading it on first demand. A missing/unparseable file is remembered as
+    /// Fallback #`i`, opened on first demand. A missing/unparseable file is remembered as
     /// `Absent` so a device without Sony's fonts costs exactly one failed `read` per font, ever.
-    fn fallback(&self, i: usize) -> Option<&'static Font> {
+    fn fallback(&self, i: usize) -> Option<&'static Lazy> {
         if let Slot::Ready(f) = self.fallbacks.borrow()[i] {
             return Some(f);
         }
         if matches!(self.fallbacks.borrow()[i], Slot::Absent) {
             return None;
         }
-        // ONE HEAVY FACE AT A TIME. fontdue parses every outline at load: measured on device,
-        // SSTJpPro-Regular alone is +82 MB of RSS, and NotoSansKR and DFPGothicPW5 are the same
-        // order. The device has 467 MB total with ~120 MB free, so a library holding Japanese AND
-        // Korean tags would load two of them and reach the OOM killer — which for cinder-home is a
-        // reboot, not an error. The first CJK-class face to load therefore wins for the session;
-        // the others are marked Absent and their scripts render .notdef. A wrong glyph is a
-        // cosmetic bug. A reboot is not.
-        if CJK_FALLBACKS.contains(&i) {
-            let taken = {
-                let slots = self.fallbacks.borrow();
-                CJK_FALLBACKS
-                    .iter()
-                    .any(|&j| j != i && matches!(slots[j], Slot::Ready(_)))
-            };
-            if taken {
-                self.fallbacks.borrow_mut()[i] = Slot::Absent;
-                return None;
-            }
-        }
         let dir = std::env::var("CINDER_FONT_DIR").unwrap_or_else(|_| FALLBACK_DIR.to_string());
+        // Leak: at most five files, read once, alive until exit anyway. Buys a 'static ref so
+        // `resolve` can return it alongside a `&self`-bound primary font.
+        // ponytail: read into RAM (2.9-10 MB a face); mmap would make it page cache if it matters.
         let loaded = std::fs::read(format!("{dir}/{}", FALLBACK_FONTS[i]))
             .ok()
-            .and_then(|b| Font::from_bytes(b, FontSettings::default()).ok())
-            // Leak: at most 4 fonts, loaded once, alive until exit anyway. Buys a 'static ref so
-            // `resolve` can return it alongside a `&self`-bound primary font.
-            .map(|f| &*Box::leak(Box::new(f)));
+            .and_then(|b| ab_glyph::FontRef::try_from_slice(Box::leak(b.into_boxed_slice())).ok())
+            .map(|f| &*Box::leak(Box::new(Lazy(f))));
         self.fallbacks.borrow_mut()[i] = match loaded {
             Some(f) => Slot::Ready(f),
             None => Slot::Absent,
@@ -452,20 +527,21 @@ impl FontSet {
     ///      the welcome screens": that page, alone in the UI, draws `Settings ▸ Theme` in Sans.
     ///
     /// The gate is deliberately strict: a symbol, arrow or dingbat NEVER loads a fallback. Those
-    /// are chrome, they belong in the bundled fonts, and a `.notdef` box is a cosmetic bug where
-    /// loading 250 MB to look for one is a reboot.
-    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, &Font) {
+    /// are chrome and belong in the bundled fonts. Since 12-06 (#69) Sony's fonts are read a glyph
+    /// at a time (`Lazy`), so the chain costs its ~18 MB of files, not 250 MB, and every script can
+    /// be resident at once.
+    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, Face<'_>) {
         let id = Self::font_index(fam, w);
         let primary = self.pick(fam, w);
         // Space has no outline in some fonts but is never "missing" — skip the chain for it, and
         // for ASCII generally, which is the overwhelmingly common case and always covered.
         if (ch as u32) < 0x80 || primary.lookup_glyph_index(ch) != 0 {
-            return (id, primary);
+            return (id, Face::Full(primary));
         }
         if is_chinese_ui_subset_char(ch) {
             let ui = chinese_ui_font();
             if ui.lookup_glyph_index(ch) != 0 {
-                return (8, ui);
+                return (8, Face::Full(ui));
             }
         }
         for i in 0..FALLBACK_FONTS.len() {
@@ -475,9 +551,9 @@ impl FontSet {
             self.chain_walks.set(self.chain_walks.get() + 1);
             self.chain_chars.borrow_mut().insert(ch);
             if let Some(f) = self.fallback(i) {
-                if f.lookup_glyph_index(ch) != 0 {
+                if f.has(ch) {
                     // ids 16.. are the fallbacks, so they can't collide with `font_index`'s 0..6.
-                    return (16 + i as u8, f);
+                    return (16 + i as u8, Face::Lazy(f));
                 }
             }
         }
@@ -492,7 +568,7 @@ impl FontSet {
             }
             let alt = self.pick(f2, w2);
             if alt.lookup_glyph_index(ch) != 0 {
-                return (Self::font_index(f2, w2), alt);
+                return (Self::font_index(f2, w2), Face::Full(alt));
             }
         }
         // NOTHING HAS IT. The guard on this used to be a test that could not fail: it filtered
@@ -502,7 +578,7 @@ impl FontSet {
         // glyph (checked at the top), every script-eligible fallback missed, and every other
         // bundled face missed too. Whatever lands here draws a `.notdef` box on the device.
         self.unresolved.borrow_mut().insert(ch);
-        (id, primary)
+        (id, Face::Full(primary))
     }
 
     /// Characters that no font could supply, so they rendered as `.notdef`. Empty is the invariant
@@ -617,7 +693,7 @@ impl FontSet {
 /// `resolve` so it cannot drift from what the renderer actually does.
 pub fn probe_glyph(fonts: &FontSet, ch: char) -> u8 {
     let (id, font) = fonts.resolve(Family::Sans, Weight::Regular, ch);
-    let covered = font.lookup_glyph_index(ch) != 0;
+    let covered = font.has(ch);
     let _ = font.rasterize(ch, 16.0);
     if covered {
         id
@@ -744,7 +820,7 @@ pub fn measure(fonts: &FontSet, s: &str, st: &TextStyle) -> f32 {
     s.chars()
         .map(|ch| {
             let (_, font) = fonts.resolve(st.fam, st.weight, ch);
-            font.metrics(ch, size).advance_width + track
+            font.advance(ch, size) + track
         })
         .sum()
 }
@@ -940,5 +1016,41 @@ mod cmap_tests {
             FontSet::load().set_user_font(good.to_vec()),
             "and a good one is still taken"
         );
+    }
+
+    /// A glyph read lazily lands where fontdue's would: same box to a pixel, same advance, the
+    /// same ink to a few percent. Otherwise a Japanese title next to a Latin one would sit wrong.
+    #[test]
+    fn lazy_faces_draw_like_fontdue() {
+        let path = "../../analysis/binwalk/6.bin/_6.bin.extracted/ext-root/vendor/sony/lib/fonts/SSTJpPro-Regular.otf";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("skip: extracted rootfs fonts absent (run `make phase2`)");
+            return;
+        };
+        let full = Font::from_bytes(bytes.clone(), FontSettings::default()).unwrap();
+        let lazy =
+            Lazy(ab_glyph::FontRef::try_from_slice(Box::leak(bytes.into_boxed_slice())).unwrap());
+        for (ch, px) in [('日', 16.0), ('語', 24.0), ('あ', 31.5), ('ア', 48.0)] {
+            let (a, ca) = full.rasterize(ch, px);
+            let (b, cb) = lazy.rasterize(ch, px);
+            let near = |x: i64, y: i64| (x - y).abs() <= 1;
+            assert!(
+                near(a.xmin.into(), b.xmin.into())
+                    && near(a.ymin.into(), b.ymin.into())
+                    && near(a.width as i64, b.width as i64)
+                    && near(a.height as i64, b.height as i64),
+                "{ch} at {px}: fontdue {a:?}, lazy {b:?}"
+            );
+            assert!(
+                (a.advance_width - b.advance_width).abs() < 0.01,
+                "{ch}: advance"
+            );
+            let ink = |c: &[u8]| c.iter().map(|&v| v as f64).sum::<f64>();
+            let (ia, ib) = (ink(&ca), ink(&cb));
+            assert!(
+                (ia - ib).abs() / ia < 0.04,
+                "{ch} at {px}: ink {ia} vs {ib}"
+            );
+        }
     }
 }

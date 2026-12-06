@@ -16,6 +16,19 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Wi-Fi speaker stays chosen after the queue ends (#67).** When the last song finished on a
+  speaker, the cast ended, so the next album played on the player and Wi-Fi went off two minutes
+  after the screen. For ten minutes after the end, songs you play go to the same speaker, and Wi-Fi
+  stays on for it. Stopping the cast ends that early. *Device-unverified.*
+- **Korean, Japanese and Chinese names draw together (#69).** Only one of Sony's CJK fonts could
+  be loaded per start, because reading one took 82 MB or more of memory. A library with Japanese
+  and Korean names showed whichever came second as empty boxes. Sony's fonts are now read one
+  character at a time: the first Japanese character costs 5.6 MB on the player instead of 82 MB,
+  and every script can draw at once. This also removes the pause the first CJK title caused.
+  *Device-verified* for memory; Korean next to Japanese checked on the computer only.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

@@ -130,17 +130,13 @@ fn device_font_fallback() {
     }
     std::env::set_var("CINDER_FONT_DIR", ROOTFS_FONTS);
 
-    // Each script resolves — but each in its OWN FontSet. At most one CJK-class face (Japanese,
-    // Korean, Traditional Chinese) is resident per FontSet since 2026-08-19: fontdue parses every
-    // outline at load, one of those faces costs +82 MB of RSS on device, and loading two reaches
-    // the OOM killer — which for cinder-home means appmgr reboots the device. See
-    // `CJK_FALLBACKS` in text.rs.
+    // Each script resolves on its own...
     for (s, bare_w) in samples.iter().zip(&bare_widths) {
         let one = FontSet::load();
         let w = measure(&one, s, &sty(16.0));
         // The width must CHANGE, not necessarily grow. It grows for CJK/Thai, where .notdef is
         // roughly half-width and the real glyph is full-width. It SHRINKS for Cyrillic: `resolve`
-        // now falls back to the other bundled family when the device chain has nothing for a
+        // falls back to the other bundled family when the device chain has nothing for a
         // codepoint, and JetBrains Mono carries Cyrillic — so "bare" is real monospaced Cyrillic
         // (16 px/char) and the chain replaces it with Sony's proportional SST-Roman, which is
         // narrower. Either direction proves the chain engaged.
@@ -150,21 +146,21 @@ fn device_font_fallback() {
         );
     }
 
-    // The cap itself: one FontSet, two different CJK scripts. The first wins; the second keeps
-    // .notdef metrics rather than pulling a second 80 MB face into a 467 MB device.
+    // ...and all of them in ONE FontSet (#69). Until 12-06 only the first CJK face to load was
+    // allowed, because fontdue parsed a whole face (SSTJpPro +82 MB on the player); a library with
+    // Japanese and Korean drew one of them as boxes. Sony's faces are now read a glyph at a time.
     let shared = FontSet::load();
-    let jp = measure(&shared, samples[0], &sty(16.0));
-    let kr = measure(&shared, samples[2], &sty(16.0));
+    for (s, bare_w) in samples.iter().zip(&bare_widths) {
+        let w = measure(&shared, s, &sty(16.0));
+        assert!(
+            (w - *bare_w).abs() > 0.5,
+            "{s} after the others: still boxes (width {w} vs bare {bare_w})"
+        );
+    }
     assert!(
-        (jp - bare_widths[0]).abs() > 0.5,
-        "the FIRST CJK script asked for must resolve (Japanese: {jp} vs bare {})",
-        bare_widths[0]
-    );
-    assert!(
-        (kr - bare_widths[2]).abs() < 0.5,
-        "a SECOND CJK-class face was loaded into the same FontSet (Korean: {kr} vs bare {}) — \
-         that is the pair that OOM-kills the app on device",
-        bare_widths[2]
+        shared.unresolved_chars().is_empty(),
+        "{:?}",
+        shared.unresolved_chars()
     );
 
     let full = FontSet::load();

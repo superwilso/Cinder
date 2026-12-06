@@ -723,7 +723,7 @@ fn run(
                         ),
                     );
                 }
-                return "Played to the end".into();
+                return crate::cast::PLAYED_TO_THE_END.into();
             };
             index = i;
             load(wr, index, 0.0, req);

@@ -4613,7 +4613,12 @@ fn cast_tick(r: &mut Render) {
         r.cast_shown = None;
         r.np.playing = false;
         r.app.set_cast(None, st.note.clone());
-        if !st.note.is_empty() {
+        if st.note == cast::PLAYED_TO_THE_END {
+            r.app.notify_format(
+                "Played to the end · songs you play in the next 10 minutes go to {name}",
+                vec![("name", st.speaker.clone())],
+            );
+        } else if !st.note.is_empty() {
             r.app.notify(&st.note);
         }
         r.dirty = true;
@@ -4776,7 +4781,12 @@ fn carry_action(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::c_in
             return None;
         }
     }
-    let was_casting = casting(r);
+    // The speaker a pick goes to: the one casting, or one that played to the end a moment ago.
+    let speaker_av = if casting(r) {
+        Some(cast::status().av)
+    } else {
+        cast::linger()
+    };
     let code = carry_action_now(r, a);
     let picked = matches!(
         a,
@@ -4791,9 +4801,9 @@ fn carry_action(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::c_in
             | Action::ShuffleList
             | Action::ShufflePlaylist(..)
     );
-    if was_casting && picked && code.is_some() {
-        let av = cast::status().av;
-        if let Some(sp) = r.speakers.iter().find(|s| s.av == av).cloned() {
+    if picked && code.is_some() {
+        let sp = speaker_av.and_then(|av| r.speakers.iter().find(|s| s.av == av).cloned());
+        if let Some(sp) = sp {
             let at = std::mem::take(&mut r.book_seek_ms);
             cast_start(r, sp, at);
             return None;
@@ -7226,7 +7236,11 @@ pub extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
 /// waited 4-20 s or timed out (measured 11-05); awake it answered in 0.02-0.12 s.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_serving() -> libc::c_int {
-    (drive::running() || renderer::running() || remote::running() || cast::active()) as libc::c_int
+    (drive::running()
+        || renderer::running()
+        || remote::running()
+        || cast::active()
+        || cast::linger().is_some()) as libc::c_int
 }
 
 /// When a Wi-Fi server last started or finished with a connection.

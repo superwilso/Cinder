@@ -4,6 +4,9 @@ For anyone with a Sony Walkman Cinder does not run on yet (NW-A30/A40 series, ZX
 would like to help. You do one thing; the maintainer works from what it produces. Nothing is
 installed, and the player is not changed.
 
+**Do not install Cinder on these players**, only survey them. Walkman One gives the A30, A40 and
+A50 series the same model key, so the installer cannot yet tell them apart and would not stop you.
+
 ## What you do
 
 1. **Back up first** with [wbrt](https://github.com/unknown321/wbrt). Cinder's survey changes

@@ -659,6 +659,26 @@ pub fn active() -> bool {
     status().on
 }
 
+/// Why a session ends when the queue runs out (UPnP and Google Cast alike).
+pub const PLAYED_TO_THE_END: &str = "Played to the end";
+
+/// How long a speaker that played to the end keeps the next songs picked (#67).
+pub const LINGER: Duration = Duration::from_secs(10 * 60);
+
+/// The speaker (its control URL) a cast last played to the end on, and when.
+static ENDED: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// The speaker that played to the end less than `LINGER` ago: songs picked now go back to it, and
+/// Wi-Fi stays on for it. A queue that ran out used to hand the next one to the player (#67).
+pub fn linger() -> Option<String> {
+    ENDED
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(_, at)| at.elapsed() < LINGER)
+        .map(|(av, _)| av.clone())
+}
+
 /// Hand a command to the running cast. False when there is none.
 pub fn send(cmd: Cmd) -> bool {
     CMD.lock()
@@ -792,6 +812,10 @@ pub fn start(sp: Speaker, songs: Vec<Song>, start: usize, start_ms: i64) -> Resu
                 session(&sp, &songs, first, start_ms, &base, &rx, gen)
             };
             run.store(false, Ordering::SeqCst);
+            if note == PLAYED_TO_THE_END {
+                *ENDED.lock().unwrap() = Some((sp.av.clone(), Instant::now()));
+                crate::net_used();
+            }
             eprintln!(
                 "cinder-ffi: cast: ended on {}{}",
                 sp.name,
@@ -816,6 +840,7 @@ pub fn start(sp: Speaker, songs: Vec<Song>, start: usize, start_ms: i64) -> Resu
 
 /// End the cast (the speaker is told to stop). Waits at most a second for it to go.
 pub fn stop() {
+    *ENDED.lock().unwrap() = None;
     let tx = CMD.lock().unwrap().take();
     if let Some(tx) = tx {
         let _ = tx.send(Cmd::Stop);
@@ -1038,7 +1063,7 @@ fn session(
         if let Some((to, dir)) = go_to {
             if to >= songs.len() {
                 let _ = av("Stop", &[]);
-                return "Played to the end".into();
+                return PLAYED_TO_THE_END.into();
             }
             index = match load(to, dir) {
                 Ok(i) => i,
@@ -1205,6 +1230,78 @@ pub(crate) mod tests {
             dechunk(b"4\r\nWiki\r\n6\r\npedia \r\n0\r\n\r\n"),
             b"Wikipedia "
         );
+    }
+
+    /// #67: a queue played to its end keeps its speaker for the next songs picked, and Wi-Fi up
+    /// for it, until `LINGER` passes or the cast is stopped.
+    #[test]
+    fn a_speaker_that_played_to_the_end_lingers() {
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("cinder-linger-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp3");
+        std::fs::write(&a, b"mp3").unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        // Plays the one song, then reports it stopped at its end.
+        std::thread::spawn(move || {
+            let mut polls = 0;
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let Some(req) = crate::remote::read_head(&mut r) else {
+                    continue;
+                };
+                let n: usize = req
+                    .header("content-length")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                let mut body = vec![0u8; n];
+                let _ = r.read_exact(&mut body);
+                let action = req.header("soapaction").unwrap_or("").to_string();
+                let reply = if action.contains("GetTransportInfo") {
+                    polls += 1;
+                    let st = if polls >= 2 { "STOPPED" } else { "PLAYING" };
+                    format!("<CurrentTransportState>{st}</CurrentTransportState>")
+                } else if action.contains("GetPositionInfo") {
+                    "<RelTime>0:00:59</RelTime><TrackDuration>0:01:00</TrackDuration>".into()
+                } else {
+                    String::new()
+                };
+                let xml = format!("<s:Envelope><s:Body><u:R>{reply}</u:R></s:Body></s:Envelope>");
+                let _ = c.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}",
+                        xml.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        let av = format!("http://127.0.0.1:{port}/av");
+        let sp = Speaker {
+            name: "Test".into(),
+            model: "fake".into(),
+            av: av.clone(),
+            rc: None,
+        };
+        let song = Song {
+            object_id: 1,
+            path: a.to_string_lossy().into(),
+            dur_ms: 60_000,
+            ..Song::default()
+        };
+        start(sp, vec![song], 0, 0).unwrap();
+        let t0 = Instant::now();
+        while active() && t0.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(status().note, PLAYED_TO_THE_END);
+        assert_eq!(linger(), Some(av), "the speaker keeps the next songs");
+        assert_eq!(crate::cinder_wifi_serving(), 1, "and Wi-Fi stays up for it");
+        stop();
+        assert_eq!(linger(), None, "stopping the cast lets it go");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A pretend speaker on 127.0.0.1: answers SOAP, plays the first song to its end, then stops

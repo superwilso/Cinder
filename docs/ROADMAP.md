@@ -145,7 +145,8 @@ the first step. `python3 tools/device_map/device_map.py` reads it over adb witho
 anything, scrubs the serial number and addresses, and writes a folder to attach to an issue; the
 steps are in [cinder-sony-analysis](https://github.com/superwilso/cinder-sony-analysis#map-your-own-player--nw-a40-nw-a30-and-others).
 The harness then boots Cinder's shell on it and lists every path Cinder expects that your model
-does not have.
+does not have. Do not install on these models yet: under Walkman One they share the A50's key, so the
+installer cannot tell them apart. A model check comes from the first surveys.
 
 **Translations:** [`LOCALIZATION.md`](LOCALIZATION.md) has the workflow. Every translation has to
 draw from the bundled fonts; a test checks it.

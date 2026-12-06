@@ -557,7 +557,7 @@ fn every_onboarding_page_stays_on_the_panel_at_every_scale() {
 
 /// NO PIECE OF UI CHROME MAY NEED SONY'S FONTS.
 ///
-/// The device font chain is five files, ~18 MB on disk and ~250 MB once fontdue has parsed them.
+/// The device font chain is five files, ~18 MB on disk; until 12-06 fontdue parsed them to ~250 MB.
 /// On 2026-08-19 a single character in the onboarding Features page — `▸` in "Settings ▸ Theme",
 /// which Hanken Grotesk does not carry — walked that whole chain looking for a glyph none of the
 /// five has, and the kernel killed the app:
