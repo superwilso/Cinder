@@ -1316,6 +1316,25 @@ fn a_hold_on_a_song_row_opens_its_actions() {
         .unwrap();
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
     assert_eq!((u.sheet, u.about), (Some(Sheet::Actions), id));
+    u.sheet = None;
+    // A search result, keys down.
+    u.go(Screen::Search);
+    u.typed.text = s.library.songs[2].title.to_lowercase();
+    u.typed.keys = false;
+    draw(&mut u, &s);
+    let song = cinder_ui::search::Hit::Song(2);
+    let (x, y) = (0..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            let hit = cinder_ui::type5::hit(u.size, &u.typed, &u.found.1, 0, x, y);
+            matches!(hit, Some(cinder_ui::type5::TypeHit::Row(i)) if u.found.1[i] == song)
+        })
+        .unwrap();
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(
+        (u.sheet, u.about),
+        (Some(Sheet::Actions), s.library.songs[2].object_id)
+    );
 }
 
 /// A held Up Next row lifted where it was opens its actions; held and moved it reorders.

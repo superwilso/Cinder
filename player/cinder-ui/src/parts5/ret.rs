@@ -147,21 +147,66 @@ pub(crate) fn slots(size: Size) -> &'static RetSlots {
     &crate::look::active().sizes.ret[usize::from(size == Size::Huge)]
 }
 
+/// The bar's measures: the size table, the slots, the bar's height, the Play cell's width and the
+/// gap after it. `return = slim` is the same bar in its own measures (three quarters high, a
+/// smaller cover and Play, title alone); a part line the theme sets wins over those defaults.
+pub(crate) struct Frame {
+    pub g: Geo,
+    pub s: RetSlots,
+    pub h: i32,
+    pub cell: i32,
+    pub gap: i32,
+}
+
+impl Frame {
+    pub(crate) fn full(g: &Geo, s: &RetSlots) -> Frame {
+        Frame {
+            g: *g,
+            s: s.clone(),
+            h: g.ret_h,
+            cell: g.ret_h,
+            gap: 12,
+        }
+    }
+
+    pub(crate) fn of(size: Size) -> Frame {
+        let (g, s) = (geo(size), slots(size));
+        if crate::look::active().ret != crate::look::ReturnV::Slim {
+            return Frame::full(g, s);
+        }
+        let mut f = Frame::full(g, s);
+        f.h = g.ret_h - g.ret_h / 4;
+        f.g.ret_cover = g.ret_cover * 3 / 4;
+        f.g.play = g.play * 3 / 4;
+        f.cell = f.g.play + 24;
+        f.gap = 0;
+        if s.lines == RetSlots::default().lines {
+            f.s.lines = [Some(Line::Title), None, None];
+        }
+        f
+    }
+}
+
 /// Where each shown part's left edge is, and the span the lines have between them.
 pub(crate) struct Lay {
     pub up: Option<i32>,
     pub cover: Option<i32>,
-    /// The Play cell's left edge; it is `ret_h` wide.
+    /// The Play cell's left edge; it is `cell` wide.
     pub play: Option<i32>,
     pub text: (i32, i32),
 }
 
-pub(crate) fn lay(g: &Geo, s: &RetSlots) -> Lay {
+pub(crate) fn lay(f: &Frame) -> Lay {
+    let (g, s) = (&f.g, &f.s);
     let chev = (g.ret_cover as f32 * 0.42) as i32;
-    let parts = [(s.up, chev), (s.cover, g.ret_cover), (s.play, g.ret_h)];
+    let parts = [
+        (s.up, chev, 12),
+        (s.cover, g.ret_cover, 12),
+        (s.play, f.cell, f.gap),
+    ];
     let mut at = [None; 3];
     let mut ends = [0, W as i32];
-    for (i, (side, w)) in parts.iter().enumerate() {
+    for (i, (side, w, gap)) in parts.iter().enumerate() {
         let (j, dir) = match side {
             Side::Left => (0, 1),
             Side::Right => (1, -1),
@@ -171,7 +216,7 @@ pub(crate) fn lay(g: &Geo, s: &RetSlots) -> Lay {
         let lead = if first && i < 2 { 16 } else { 0 };
         let near = ends[j] + dir * lead;
         at[i] = Some(if dir == 1 { near } else { near - w });
-        ends[j] = near + dir * (w + 12);
+        ends[j] = near + dir * (w + gap);
     }
     let text = (ends[0].max(16), ends[1].min(W as i32 - 16));
     Lay {
@@ -184,13 +229,8 @@ pub(crate) fn lay(g: &Geo, s: &RetSlots) -> Lay {
 
 /// A tap at `x` on the bar lands on Play.
 pub(crate) fn play_hit(size: Size, x: i32) -> bool {
-    let g = geo(size);
-    if crate::look::active().ret == crate::look::ReturnV::Slim {
-        return x >= W as i32 - g.ret_h;
-    }
-    lay(g, slots(size))
-        .play
-        .is_some_and(|p| (p..p + g.ret_h).contains(&x))
+    let f = Frame::of(size);
+    lay(&f).play.is_some_and(|p| (p..p + f.cell).contains(&x))
 }
 
 /// The bar at `y`: its parts, then the progress line.
@@ -203,11 +243,16 @@ pub(crate) fn draw(
     y: i32,
     now: &Playing,
 ) {
-    let (g, s) = (geo(size), slots(size));
-    let l = lay(g, s);
-    fill_rect(c, 0, y, W as i32, g.ret_h, t.panel);
+    let fr = Frame::of(size);
+    let (g, s) = (&fr.g, &fr.s);
+    let l = lay(&fr);
+    // Slim is the bottom of the box; the quarter above is the screen's own background.
+    let top = y + geo(size).ret_h - fr.h;
+    fill_rect(c, 0, y, W as i32, top - y, t.bg);
+    let y = top;
+    fill_rect(c, 0, y, W as i32, fr.h, t.panel);
     fill_rect(c, 0, y, W as i32, 1, t.line);
-    let mid = y + g.ret_h / 2;
+    let mid = y + fr.h / 2;
     let chev = g.ret_cover as f32 * 0.42;
     if let Some(x) = l.up {
         icons::chevron_up(c, x as f32 + chev / 2.0, mid as f32, chev, t.acc);
@@ -254,7 +299,7 @@ pub(crate) fn draw(
         text::draw(c, f, rx, base, &fit(f, word, &st, rw), &st);
     }
     if let Some(x) = l.play {
-        let px = x + (g.ret_h - g.play) / 2;
+        let px = x + (fr.cell - g.play) / 2;
         fill_rect(c, px, mid - g.play / 2, g.play, g.play, t.acc);
         let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.4);
         if now.playing {
@@ -266,7 +311,7 @@ pub(crate) fn draw(
     let edge = match s.progress {
         Edge::Hidden => return,
         Edge::Top => y,
-        Edge::Bottom => y + g.ret_h - 3,
+        Edge::Bottom => y + fr.h - 3,
     };
     let done = (W as f32 * now.progress.clamp(0.0, 1.0)) as i32;
     fill_rect(c, 0, edge, done, 3, t.acc);
@@ -290,7 +335,7 @@ mod tests {
         set(&mut g, &mut s, "progress", "top").unwrap();
         assert_eq!(s.lines, [Some(Line::Title), Some(Line::Time), None]);
         assert_eq!((s.play, s.progress), (Side::Left, Edge::Top));
-        let l = lay(&g, &s);
+        let l = lay(&Frame::full(&g, &s));
         assert_eq!((l.play, l.cover, l.text.0), (Some(0), None, 60 + 12));
         let before = (g, s.clone());
         assert!(set(&mut g, &mut s, "", "h50")
@@ -307,7 +352,7 @@ mod tests {
     #[test]
     fn cinder_s_bar_lays_out_as_it_was_drawn() {
         let (g, s) = (lib5::BIG, RetSlots::default());
-        let l = lay(&g, &s);
+        let l = lay(&Frame::full(&g, &s));
         // 16 + chevron 23 + 12, then the cover; Play's cell at the right edge.
         assert_eq!((l.up, l.cover), (Some(16), Some(51)));
         assert_eq!(l.play, Some(W as i32 - 72));

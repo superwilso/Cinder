@@ -204,18 +204,10 @@ pub fn places_max_scroll(size: Size, total: usize) -> i32 {
     (lay(grid::grid(size), total).end - CLOSE_TOP).max(0)
 }
 
-/// Places: `tiles` then `list` are the places in order; the theme's grid says how many of them are
-/// tiles (a place past `tiles` has no icon or second line there) and how they sit. Opt-in places
-/// (SensMe, Preview, Audiobooks) are in `list` only while they are switched on. `scroll` px down.
-pub fn places(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    size: Size,
-    tiles: &[Tile],
-    list: &[&str],
-    scroll: i32,
-) {
+/// Places: every place in order, each with its icon and what is there now; the theme's grid says
+/// how many of them are tiles and how they sit, the rest are list rows (name only). Opt-in places
+/// (SensMe, Preview, Audiobooks) are passed only while they are switched on. `scroll` px down.
+pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile], scroll: i32) {
     let y = panel(c, t, f, PL_TOP);
     let hst = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
     text::draw(
@@ -226,7 +218,7 @@ pub fn places(
         crate::i18n::text("Places"),
         &hst,
     );
-    let total = tiles.len() + list.len();
+    let total = tiles.len();
     let l = lay(grid::grid(size), total);
     let g = l.g;
     // Three columns leave a tile 138 px: 24 px cuts "Bluetooth"; the board's 20 fits.
@@ -234,13 +226,9 @@ pub fn places(
     let nst = sty(Family::Sans, Weight::Bold, name_px, t.ink, 0.0);
     let sst = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
     c.set_clip_y(TILE_TOP, CLOSE_TOP);
-    for i in 0..l.tiles {
+    for (i, &Tile { name, sub, icon }) in tiles.iter().enumerate().take(l.tiles) {
         let (x, ty) = tile_at(&l, i);
         let ty = ty - scroll;
-        let (name, sub, icon) = match tiles.get(i) {
-            Some(p) => (p.name, p.sub, p.icon),
-            None => (list[i - tiles.len()], "", None),
-        };
         let (w, h) = (g.tile_w(), g.tile_h);
         fill_rect(c, x, ty, w, h, t.bg);
         stroke_rect(c, x, ty, w, h, t.line, 1);
@@ -275,9 +263,7 @@ pub fn places(
         let (x, ly) = li_at(&l, j);
         let ly = ly - scroll;
         let i = l.tiles + j;
-        let name = tiles
-            .get(i)
-            .map_or_else(|| list[i - tiles.len()], |p| p.name);
+        let name = tiles[i].name;
         let s = fit(f, crate::i18n::text(name), &lst, (g.list_w() - 24) as f32);
         text::draw(c, f, (x + 12) as f32, (ly + l.lh / 2 + 7) as f32, &s, &lst);
         crate::parts5::row_rule(c, t, x, ly + l.lh - 1, g.list_w());

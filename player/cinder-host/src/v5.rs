@@ -298,14 +298,36 @@ fn draw(want: impl Fn(&str) -> bool) {
                             sub: "Look · playback · system",
                             icon: Some(cinder_ui::icons::settings),
                         },
-                    ],
-                    &[
-                        "Folders",
-                        "FM radio",
-                        "Soundscapes",
-                        "USB-DAC",
-                        "Audiobooks",
-                        "Help",
+                        sheet5::Tile {
+                            name: "Folders",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::folder),
+                        },
+                        sheet5::Tile {
+                            name: "FM radio",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::radio),
+                        },
+                        sheet5::Tile {
+                            name: "Soundscapes",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::waves),
+                        },
+                        sheet5::Tile {
+                            name: "USB-DAC",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::usb),
+                        },
+                        sheet5::Tile {
+                            name: "Audiobooks",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::book),
+                        },
+                        sheet5::Tile {
+                            name: "Help",
+                            sub: "",
+                            icon: Some(cinder_ui::icons::help),
+                        },
                     ],
                     0,
                 );

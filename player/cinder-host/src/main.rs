@@ -26,6 +26,7 @@
 //! rather than a claim — and the review aid a deliberate UI change needs: the diff of golden.txt
 //! names exactly which screens moved, and no others.
 
+mod hostile;
 mod v5;
 
 use cinder_ui::bluetooth::Bt;
@@ -4718,6 +4719,15 @@ fn main() {
             match cinder_ui::look::DataLook::parse(id, &body) {
                 Ok(d) => {
                     println!("{id}: loads ({})", d.name);
+                    let bad = hostile::check(d.clone());
+                    if !bad.is_empty() {
+                        eprintln!(
+                            "{id}: refused, long or unusual names do not fit\n  {}",
+                            bad.join("\n  ")
+                        );
+                        std::process::exit(1);
+                    }
+                    println!("{id}: hostile names fit");
                     // The speed budget: within 10 % of Cinder's own frame. Cinder is timed on
                     // both sides of the theme and the faster kept, so a slow start is not the
                     // theme's fault.
@@ -4797,7 +4807,7 @@ mod tests {
     /// once interleave that order and move anti-aliased pixels, so they take turns.
     static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    fn render_turn() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn render_turn() -> std::sync::MutexGuard<'static, ()> {
         RENDER.lock().unwrap_or_else(|e| e.into_inner())
     }
 

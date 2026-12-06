@@ -13,6 +13,10 @@
 //! and the cover's size its `cover`. From the edges inward: •••, the cover on the right, the time
 //! (or the playing bars), then the words; a left cover and the ••• on the left start the words.
 //! A row left alone is Cinder's own.
+//!
+//! Songs ▸ Compact layout takes `second`, `time`, `more` and `playing` through the same [`lay`]
+//! ([`compact`]); it has no cover by design, so `cover` does not apply there (its one line shows the
+//! second line's words after a dot).
 
 use crate::canvas::{Canvas, W};
 use crate::lib5::{self, Geo, Thumbs, SIDE};
@@ -204,6 +208,15 @@ pub(crate) fn more_hit(size: Size, x1: i32, x: i32) -> bool {
         &lay(lib5::geo(size), slots(size), (SIDE, x1), true, false),
         x,
     )
+}
+
+/// A compact song row: the slots, less the cover (compact rows have none by design), laid out
+/// with `x1` kept clear at the right. The words start at the left edge unless the ••• is there.
+pub(crate) fn compact(size: Size, x1: i32) -> (&'static RowSlots, Lay) {
+    let s = slots(size);
+    let mut bare = s.clone();
+    bare.cover = Side::Hidden;
+    (s, lay(lib5::geo(size), &bare, (SIDE, x1), true, false))
 }
 
 fn on_more(l: &Lay, x: i32) -> bool {

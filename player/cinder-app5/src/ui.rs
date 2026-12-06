@@ -577,16 +577,19 @@ impl Ui {
             }
             Some(Sheet::Places) => {
                 let subs = tile_subs(s, &self.queue.lock().unwrap());
+                let none = String::new();
+                let subs = subs.iter().chain(std::iter::repeat(&none));
                 let tiles: Vec<Tile> = TILES
                     .iter()
-                    .zip(&subs)
+                    .chain(&LIST)
+                    .zip(subs)
                     .map(|(&(name, icon), sub)| Tile {
                         name,
                         sub,
                         icon: Some(icon),
                     })
                     .collect();
-                sheet5::places(c, t, f, self.size, &tiles, &LIST, self.places_scroll)
+                sheet5::places(c, t, f, self.size, &tiles, self.places_scroll)
             }
             Some(Sheet::Views) => {
                 let names = View::ALL.map(|v| v.name());
@@ -2075,13 +2078,14 @@ const TILES: [(&str, sheet5::Icon); 6] = [
     ("Wi-Fi", cinder_ui::icons::wifi),
     ("Settings", cinder_ui::icons::settings),
 ];
-const LIST: [&str; 6] = [
-    "Folders",
-    "FM radio",
-    "Soundscapes",
-    "USB-DAC",
-    "Audiobooks",
-    "Help",
+/// The places after the tiles: a list row in Cinder's own grid, a tile if a theme asks for more.
+const LIST: [(&str, sheet5::Icon); 6] = [
+    ("Folders", cinder_ui::icons::folder),
+    ("FM radio", cinder_ui::icons::radio),
+    ("Soundscapes", cinder_ui::icons::waves),
+    ("USB-DAC", cinder_ui::icons::usb),
+    ("Audiobooks", cinder_ui::icons::book),
+    ("Help", cinder_ui::icons::help),
 ];
 
 fn now_playing(s: &Snapshot) -> NowPlaying<'_> {

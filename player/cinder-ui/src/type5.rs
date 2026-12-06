@@ -41,9 +41,11 @@ const KEYS: i32 = keyboard::KEYS_TOP + DY - 8;
 /// v0.4 kept a bar under the keys; here they reach the foot of the screen.
 pub const DY: i32 = 60;
 
-fn list_top(size: Size) -> i32 {
+/// Where the results start: under the return bar when a theme puts it up top, which only shows
+/// while the keys are down.
+fn list_top(size: Size, keys: bool) -> i32 {
     let g = lib5::geo(size);
-    g.top + g.head_h + 8 + g.gap()
+    g.top + g.head_h + 8 + if keys { 0 } else { g.gap() }
 }
 
 fn list_bottom(size: Size, keys: bool) -> i32 {
@@ -55,7 +57,7 @@ fn list_bottom(size: Size, keys: bool) -> i32 {
 }
 
 pub fn max_scroll(size: Size, keys: bool, rows: usize) -> i32 {
-    let view = list_bottom(size, keys) - list_top(size);
+    let view = list_bottom(size, keys) - list_top(size, keys);
     (rows as i32 * lib5::geo(size).row_h - view).max(0)
 }
 
@@ -91,20 +93,20 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
     if w.keys && y >= KEYS {
         return keyboard::hit(w.page, x, y - DY).map(TypeHit::Key);
     }
-    if !w.keys && lib5::on_bar(size, list_top(size), y) {
+    if !w.keys && lib5::on_bar(size, list_top(size, false), y) {
         return Some(match lib5::return_hit(size, x) {
             LibHit::PlayPause => TypeHit::PlayPause,
             _ => TypeHit::Return,
         });
     }
-    if y < list_top(size) {
+    if y < list_top(size, w.keys) {
         return (y >= g.top).then_some(match x {
             x if x < lib5::BACK_W => TypeHit::Back,
             x if x >= W as i32 - 80 && !w.text.is_empty() => TypeHit::Clear,
             _ => TypeHit::Field,
         });
     }
-    let i = ((y - list_top(size) + scroll) / g.row_h) as usize;
+    let i = ((y - list_top(size, w.keys) + scroll) / g.row_h) as usize;
     match rows.get(i)? {
         Hit::Song(_) if crate::rows5::more_hit(size, 0, x) => Some(TypeHit::More(i)),
         _ => Some(TypeHit::Row(i)),
@@ -113,7 +115,7 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
 
 fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &str) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, list_top(size) - g.top, t.bg);
+    fill_rect(c, 0, g.top, W as i32, list_top(size, w.keys) - g.top, t.bg);
     let mid = g.top + g.head_h / 2;
     icons::back(c, 36.0, mid as f32, 26.0, t.ink);
     let (x, fw, h) = (lib5::BACK_W, W as i32 - lib5::BACK_W - SIDE, g.head_h - 8);
@@ -164,7 +166,7 @@ pub fn name(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
     field(c, t, f, size, w, hint);
     let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
-    let y = (list_top(size) + 70) as f32;
+    let y = (list_top(size, true) + 70) as f32;
     text::draw(
         c,
         f,
@@ -194,7 +196,7 @@ pub fn search(
 ) {
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    let (lt, bot) = (list_top(size), list_bottom(size, w.keys));
+    let (lt, bot) = (list_top(size, w.keys), list_bottom(size, w.keys));
     let flat = lib.albums_flat();
     let first = (scroll / g.row_h).max(0) as usize;
     for (k, hit) in rows.iter().enumerate().skip(first) {
@@ -255,7 +257,7 @@ pub fn search(
         center(c, f, 240.0, (lt + 70) as f32, &s, &st);
     }
     field(c, t, f, size, w, crate::i18n::text("Search"));
-    fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
+    fill_rect(c, 0, list_top(size, true) - 1, W as i32, 1, t.line);
     if w.keys {
         keys(c, t, f, w);
     } else {
@@ -283,7 +285,7 @@ mod tests {
                 ..Default::default()
             };
             let at = |w: &Typed, x, y| hit(size, w, &rows, 0, x, y);
-            let top = list_top(size);
+            let top = list_top(size, true);
             assert_eq!(at(&w, 20, g.top + 20), Some(TypeHit::Back));
             assert_eq!(at(&w, 200, g.top + 20), Some(TypeHit::Field));
             assert_eq!(at(&w, 440, g.top + 20), Some(TypeHit::Clear));

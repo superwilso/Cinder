@@ -757,7 +757,6 @@ pub fn hit(
         let more = match st.layout {
             _ if st.view != View::Songs => false,
             Layout::Grid => false,
-            Layout::Compact => x >= end - crate::page5::MORE_W,
             _ => crate::rows5::more_hit(size, inset(rows, size, st), x),
         };
         let at = if more { LibHit::More } else { LibHit::Row };
@@ -1015,22 +1014,44 @@ pub fn render(
                 crate::rows5::song_row(c, t, f, src.thumbs, size, &r);
                 continue;
             }
-            let it = item(i);
-            if it.on {
+            let mut it = item(i);
+            let songs = st.view == View::Songs;
+            // Compact songs take the row slots but the cover (compact has none by design).
+            let rs = (compact && songs)
+                .then(|| crate::rows5::compact(size, inset(rows.len(), size, st)));
+            let mark = it.on.then(|| {
+                rs.as_ref()
+                    .map_or(crate::rows5::Mark::Bars, |r| r.0.playing)
+            });
+            if mark == Some(crate::rows5::Mark::Bars) {
                 crate::parts5::chosen_row(c, t, 0, y, W as i32, l.h);
+            }
+            if mark == Some(crate::rows5::Mark::Bar) {
+                fill_rect(c, 0, y, 4, l.h, t.acc);
             }
             if !compact {
                 let cy = y + (l.h - g.cover) / 2;
                 cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
             }
             let mut bx = W as i32 - SIDE - inset(rows.len(), size, st);
-            let cy = y + l.h / 2;
-            if st.view == View::Songs {
+            let (mut tx, cy) = (tx, y + l.h / 2);
+            if let Some((s, ly)) = &rs {
+                (tx, bx) = (ly.text, ly.end);
+                if let Some(m) = ly.more {
+                    crate::page5::dots(c, m + crate::rows5::MORE_W / 2, cy, t.dim);
+                }
+                if !s.time {
+                    it.trail = "";
+                }
+                let lib = &src.lib.songs[i];
+                it.sub =
+                    crate::rows5::second(size, &lib.artist, &lib.art, lib.year).unwrap_or_default();
+            } else if songs {
                 bx = W as i32 - inset(rows.len(), size, st) - crate::page5::MORE_W;
                 crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
             }
             let mut w = (bx - tx) as f32;
-            if it.on {
+            if mark == Some(crate::rows5::Mark::Bars) {
                 playing_bars(c, t, bx - 9, cy);
                 w -= 18.0 + 14.0;
             } else if !it.trail.is_empty() {

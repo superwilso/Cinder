@@ -14,8 +14,8 @@
 
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
-use crate::lib5::{cover, geo, Playing, Thumbs};
-use crate::look::{active, fill_round, stroke_round, ChipV, RailV, ReturnV, RowV, ToolbarV};
+use crate::lib5::{geo, Playing, Thumbs};
+use crate::look::{active, fill_round, stroke_round, ChipV, RailV, RowV, ToolbarV};
 use crate::np5::Size;
 use crate::sheet5::CLOSE_TOP;
 use crate::text::{self, Family, FontSet, Weight};
@@ -276,53 +276,5 @@ pub fn return_bar(
     list: i32,
     now: &Playing,
 ) {
-    let y = geo(size).bar_y(list);
-    if active().ret == ReturnV::Slim {
-        return slim_return(c, t, f, thumbs, size, y, now);
-    }
-    ret::draw(c, t, f, thumbs, size, y, now);
-}
-
-/// `return = slim`: the bottom three quarters of the same box, the title alone, a smaller cover and
-/// Play; the quarter above is the screen's own background. The taps are the box's, as for `mini`.
-fn slim_return(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    thumbs: &Thumbs,
-    size: Size,
-    y: i32,
-    now: &Playing,
-) {
-    let g = geo(size);
-    let top = y + g.ret_h / 4;
-    let h = y + g.ret_h - top;
-    fill_rect(c, 0, y, W as i32, top - y, t.bg);
-    fill_rect(c, 0, top, W as i32, h, t.panel);
-    fill_rect(c, 0, top, W as i32, 1, t.line);
-    let mid = top + h / 2;
-    let edge = g.ret_cover * 3 / 4;
-    let chev = edge as f32 * 0.42;
-    icons::chevron_up(c, 16.0 + chev / 2.0, mid as f32, chev, t.acc);
-    let cvx = 16 + chev as i32 + 12;
-    cover(c, t, thumbs, now.album, now.art, cvx, mid - edge / 2, edge);
-    let play = g.play * 3 / 4;
-    let px = W as i32 - 12 - play;
-    let rx = (cvx + edge + 12) as f32;
-    let rw = (px - 12) as f32 - rx;
-    let title = if now.title.is_empty() {
-        crate::i18n::text("Nothing playing")
-    } else {
-        now.title
-    };
-    let st = sty(Family::Sans, Weight::SemiBold, g.ret_title_px, t.ink, 0.0);
-    let base = mid as f32 + g.ret_title_px * 0.35;
-    text::draw(c, f, rx, base, &fit(f, title, &st, rw), &st);
-    fill_rect(c, px, mid - play / 2, play, play, t.acc);
-    let (pcx, ic) = ((px + play / 2) as f32, play as f32 * 0.4);
-    if now.playing {
-        icons::pause(c, pcx, mid as f32, ic, t.acc_ink);
-    } else {
-        icons::play(c, pcx + 2.0, mid as f32, ic, t.acc_ink);
-    }
+    ret::draw(c, t, f, thumbs, size, geo(size).bar_y(list), now);
 }

@@ -410,7 +410,7 @@ a5caf2dbf686c3ab v5/zz-slots-lib-albums-big
 754209659f1a3a56 v5/zz-slots-lib-playlists-big
 aedb15404d8ee5e6 v5/zz-slots-lib-albums-grid2-big
 886bab276f64dd7f v5/zz-slots-lib-albums-grid5-big
-a7513873779e305a v5/zz-slots-lib-songs-compact-big
+e267c1c63ef5d155 v5/zz-slots-lib-songs-compact-big
 904e9a25a2ef1794 v5/zz-slots-lib-artists-grid1-big
 b981f1630dffa0b5 v5/zz-slots-up-list-big
 5b1ebc82ac7eece9 v5/zz-slots-up-drag-big
@@ -419,9 +419,9 @@ d6d2ada5bd2df0bb v5/zz-slots-up-empty-big
 e4968d974b61e21a v5/zz-slots-page-album-big
 61f833e70395a615 v5/zz-slots-page-artist-big
 c6b153c1e5718836 v5/zz-slots-page-info-big
-945824176224f8f7 v5/zz-slots-search-big
+1f6763e896ee18f7 v5/zz-slots-search-big
 ef726b4b4ec253b9 v5/zz-slots-results-big
-f19afd34da44c91c v5/zz-slots-name-big
+46e15707614fa91c v5/zz-slots-name-big
 bbd4850b6db04c00 v5/zz-slots-settings-big
 ae57c563484a9ec5 v5/zz-slots-sound-big
 42677a3485f922fb v5/zz-slots-eq-big
@@ -444,7 +444,7 @@ c944a0e71d3daf6a v5/zz-slots-colours-big
 dc3d76baef214586 v5/zz-slots-trial-big
 50072bf17b122999 v5/zz-slots-refused
 5973c059b2d52c9f v5/zz-slots-np-actions
-7c5656a90429d1e2 v5/zz-slots-np-places
+8a7d9231d2fca906 v5/zz-slots-np-places
 8bc79debcd53223f v5/zz-slots-lib-sort
 37ccbc7705596666 v5/zz-slots-lib-filter
 83c390ac4120d096 v5/zz-slots-lib-genre
@@ -456,7 +456,7 @@ b1b58e675cc0d44a v5/zz-slots-np-huge-cover
 56356ce73a30832e v5/zz-slots-lib-playlists-huge
 81e9739a1c373cf2 v5/zz-slots-lib-albums-grid2-huge
 ee9149e2317aeee4 v5/zz-slots-lib-albums-grid5-huge
-cf15f188ffde750c v5/zz-slots-lib-songs-compact-huge
+285d848d476d52f4 v5/zz-slots-lib-songs-compact-huge
 9f1a7a23ccc12598 v5/zz-slots-lib-artists-grid1-huge
 f8e1c26ac5528611 v5/zz-slots-up-list-huge
 5fddef912cced01f v5/zz-slots-up-drag-huge

@@ -21,7 +21,8 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
                 g.ret_h
             ));
         }
-        let (a, b) = super::super::parts5::ret::lay(g, sl).text;
+        let (a, b) =
+            super::super::parts5::ret::lay(&super::super::parts5::ret::Frame::full(g, sl)).text;
         if b - a < 120 {
             errs.push(format!(
                 "{key}: the parts leave {} px for the words; 120 or more",
