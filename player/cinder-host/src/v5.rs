@@ -55,7 +55,33 @@ const PREVIEW: [(&str, &str); 4] = [
          layout.huge.like = 396,240\n\
          layout.huge.transport = 330\n\
          layout.huge.rail = 24,500 w432\n\
-         layout.huge.times = none\n",
+         layout.huge.times = none\n\
+         layout.big.lock.date = 240,180 size 22 align center\n\
+         layout.big.lock.time = 240,330 size 140 align center\n\
+         layout.big.lock.cover = 160 @ 24,560\n\
+         layout.big.lock.title = 204,590 w252 size 26\n\
+         layout.big.lock.artist = 204,630 w252\n\
+         layout.big.lock.hint = 240,770\n\
+         layout.huge.lock.cover = 480x300 @ 0,172\n\
+         layout.huge.lock.time = none\n\
+         layout.huge.lock.title = 24,540 w432\n\
+         layout.huge.lock.artist = 24,580 w432\n\
+         layout.big.return = h64 at top\n\
+         layout.big.return.up = none\n\
+         layout.huge.return = h72 at bottom\n\
+         layout.huge.return.cover = none\n\
+         layout.huge.return.play = left\n\
+         layout.huge.return.up = none\n\
+         layout.huge.return.lines = title, time\n\
+         layout.huge.return.progress = top\n\
+         layout.big.row.cover = none\n\
+         layout.big.row.second = artist · album\n\
+         layout.big.row.playing = bar\n\
+         layout.huge.row.more = none\n\
+         layout.huge.row.cover = right 56\n\
+         layout.big.places.tiles = 9 cols 3 h104 icon top sub none\n\
+         layout.big.places.list = cols 1 h64\n\
+         layout.huge.places.tiles = 4 cols 1 h72 icon left\n",
     ),
 ];
 

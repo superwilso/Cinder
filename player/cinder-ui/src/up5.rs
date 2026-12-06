@@ -91,7 +91,7 @@ pub fn list_top(size: Size) -> i32 {
 }
 
 impl Up<'_> {
-    fn row_h(&self) -> i32 {
+    pub fn row_h(&self) -> i32 {
         lib5::geo(self.size).row_h
     }
 

@@ -76,7 +76,6 @@ mod tests {
                 .contains("`layout.big.row.cover`: 64 px is taller"),
             "{errs:?}"
         );
-        let e = laid_out(&[("big.row.more", "none")]).unwrap_err();
-        assert!(e.contains("needs hold-for-actions"), "{e}");
+        assert!(laid_out(&[("big.row.more", "none")]).is_ok());
     }
 }

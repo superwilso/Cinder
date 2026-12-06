@@ -4,7 +4,7 @@
 //! layout.big.row.cover   = none            # left <px> | right <px> | none   (px 32 to row_h)
 //! layout.big.row.second  = artist · album  # artist | album | artist · album | year | none
 //! layout.big.row.time    = right           # right | none
-//! layout.big.row.more    = right           # right | left            (none waits for hold-for-actions)
+//! layout.big.row.more    = right           # right | left | none    (none: hold a row for its actions)
 //! layout.big.row.playing = bar             # bars | bar | colour
 //! ```
 //!
@@ -114,8 +114,8 @@ pub(crate) fn set(g: &mut Geo, s: &mut RowSlots, part: &str, v: &str) -> Result<
             s2.more = match v.trim() {
                 "right" => Side::Right,
                 "left" => Side::Left,
-                "none" => return Err("needs hold-for-actions, coming in this step".into()),
-                _ => return Err("wants right | left".into()),
+                "none" => Side::Hidden,
+                _ => return Err("wants right | left | none".into()),
             }
         }
         "playing" => {
@@ -336,9 +336,8 @@ mod tests {
         assert_eq!(set("playing", "colour"), Ok(()));
         assert!(set("cover", "left 20").unwrap_err().contains("outside"));
         assert!(set("cover", "none 40").unwrap_err().contains("`40`"));
-        assert!(set("more", "none")
-            .unwrap_err()
-            .contains("hold-for-actions"));
+        assert_eq!(set("more", "none"), Ok(()));
+        assert_eq!(set("more", "left"), Ok(()));
         assert!(set("second", "genre").is_err() && set("size", "1").is_err());
         assert_eq!(
             (g.cover, s.cover, s.second, s.time, s.more, s.playing),
@@ -367,5 +366,11 @@ mod tests {
         assert_eq!((l.more, l.cover), (Some(0), Some(MORE_W)));
         assert!(l.text > MORE_W && l.end == W as i32);
         assert!(on_more(&l, 5) && !on_more(&l, 240));
+        s.more = Side::Hidden;
+        let l = lay(&g, &s, (SIDE, 0), true, false);
+        assert!(
+            l.more.is_none() && !on_more(&l, 470),
+            "none: a tap there is the row's"
+        );
     }
 }

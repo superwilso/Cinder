@@ -440,6 +440,13 @@ pub extern "C" fn cinder_reorder_begin_hold(x: libc::c_int, y: libc::c_int) -> l
     g.as_mut().is_some_and(|u| u.reorder_begin(x, y, true)) as libc::c_int
 }
 
+/// A still hold the reorder did not take: a song row opens its actions (0, drawn); -1 = no hold here.
+#[no_mangle]
+pub extern "C" fn cinder_hold(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let mut g = ui().lock().unwrap();
+    g.as_mut().and_then(|u| u.hold(x, y)).unwrap_or(-1)
+}
+
 #[no_mangle]
 pub extern "C" fn cinder_reorder_track(dy_px: libc::c_int) {
     if let Some(u) = ui().lock().unwrap().as_mut() {

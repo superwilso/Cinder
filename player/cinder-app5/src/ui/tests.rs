@@ -1253,3 +1253,101 @@ fn the_chosen_theme_tapped_again_adjusts_it() {
     u.tap(x, y);
     assert_eq!(u.screen, Screen::Settings(Group::Adjust));
 }
+
+fn held_snap() -> Arc<Snapshot> {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    })
+}
+
+/// A hold on a song row (a Songs row, a page's song) opens that song's actions; elsewhere it
+/// answers None and changes nothing: a header, Now Playing, a sheet open, locked.
+#[test]
+fn a_hold_on_a_song_row_opens_its_actions() {
+    let s = held_snap();
+    let mut u = test_ui();
+    assert_eq!(u.hold(240, 300), None, "Now Playing");
+    u.go(Screen::Library);
+    draw(&mut u, &s);
+    assert_eq!(u.hold(240, 20), None, "the status bar");
+    let (x, y) = (0..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            matches!(
+                lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y),
+                Some(LibHit::Row(0))
+            )
+        })
+        .unwrap();
+    u.locked = true;
+    assert_eq!(u.hold(x, y), None, "locked");
+    u.locked = false;
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(u.sheet, Some(Sheet::Actions));
+    assert_eq!(u.about, s.library.songs[u.order.rows[0]].object_id);
+    assert_eq!(u.hold(x, y), None, "a sheet is open");
+    u.sheet = None;
+    // A song's page.
+    let r = s.library.songs[0].clone();
+    u.go(Screen::Page(pages::album_of(&r)));
+    draw(&mut u, &s);
+    let (x, y, id) = (0..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find_map(|(x, y)| match u.page_hit(x, y)? {
+            PageHit::Item(i) => match u.page.items[i] {
+                Item::Song(id, _) => Some((x, y, id)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!((u.sheet, u.about), (Some(Sheet::Actions), id));
+}
+
+/// A held Up Next row lifted where it was opens its actions; held and moved it reorders.
+#[test]
+fn a_held_up_next_row_opens_actions_unless_it_moves() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let mut u = test_ui();
+    let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
+    assert!(ids.len() > 4);
+    u.q().play(&ids, 1, &s.files);
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    let (x, y) = (44..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| u.up_hit(x, y) == Some(UpHit::Row(0)))
+        .unwrap();
+    assert!(u.reorder_begin(x, y, true));
+    u.reorder_release();
+    assert_eq!((u.sheet, u.about), (Some(Sheet::Actions), ids[2]));
+    assert_eq!(u.q().next()[0], ids[2], "nothing moved");
+    u.sheet = None;
+    // A grip drag that ends where it began does nothing new.
+    assert!(u.reorder_begin(x.min(20), y, false) || u.reorder_begin(x, y, true));
+    u.held = false;
+    u.reorder_release();
+    assert_eq!(u.sheet, None);
+    // Held and moved: it reorders and opens nothing.
+    assert!(u.reorder_begin(x, y, true));
+    u.reorder_track(88);
+    draw(&mut u, &s);
+    u.reorder_release();
+    assert_eq!(u.sheet, None);
+    assert_eq!(u.q().next()[..2], [ids[3], ids[2]]);
+}

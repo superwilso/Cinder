@@ -116,10 +116,6 @@ pub unsafe extern "C" fn cinder_swipe_track(_a0: libc::c_int, _a1: libc::c_int) 
 #[no_mangle]
 pub unsafe extern "C" fn cinder_swipe_release() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_hold(_a0: libc::c_int, _a1: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_hold_play_next(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_art_cache_defer() {}

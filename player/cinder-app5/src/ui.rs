@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod bt_ui;
+mod hold;
 mod layout_ui;
 mod prefs_ui;
 mod shelf_ui;
@@ -193,6 +194,8 @@ pub struct Ui {
     left: (u64, String),
     up_scroll: i32,
     up_drag: Option<up5::Drag>,
+    /// The drag began with a hold, not on the grip: lifted unmoved it opens the song's actions.
+    held: bool,
     reorder_y: i32,
     sure: Option<Instant>,
     toast: Option<(String, Instant)>,
@@ -280,6 +283,7 @@ impl Ui {
             left: (u64::MAX, String::new()),
             up_scroll: 0,
             up_drag: None,
+            held: false,
             reorder_y: 0,
             sure: None,
             toast: None,
@@ -943,6 +947,7 @@ impl Ui {
         }
         let d = self.with_up(|u| u.pick_up(x, y, hold));
         self.up_drag = d;
+        self.held = hold && d.is_some();
         self.reorder_y = y;
         self.dirty |= d.is_some();
         d.is_some()
@@ -959,6 +964,10 @@ impl Ui {
 
     pub fn reorder_release(&mut self) {
         if let Some(d) = self.up_drag.take() {
+            if self.held && self.lifted_in_place(d) {
+                self.dirty = true;
+                return;
+            }
             match self.screen {
                 Screen::EditList(id) => {
                     let mut ids = list_ids(&self.snap, id);

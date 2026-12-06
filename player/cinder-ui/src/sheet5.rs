@@ -229,7 +229,9 @@ pub fn places(
     let total = tiles.len() + list.len();
     let l = lay(grid::grid(size), total);
     let g = l.g;
-    let nst = sty(Family::Sans, Weight::Bold, 24.0, t.ink, 0.0);
+    // Three columns leave a tile 138 px: 24 px cuts "Bluetooth"; the board's 20 fits.
+    let name_px = if g.tile_cols == 3 { 20.0 } else { 24.0 };
+    let nst = sty(Family::Sans, Weight::Bold, name_px, t.ink, 0.0);
     let sst = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
     c.set_clip_y(TILE_TOP, CLOSE_TOP);
     for i in 0..l.tiles {
