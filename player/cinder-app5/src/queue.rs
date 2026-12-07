@@ -24,6 +24,16 @@ pub const REPEAT_ONE: u8 = 1;
 pub const REPEAT_ALL: u8 = 2;
 pub const REPEAT_ALBUM: u8 = cinder_ui::now_playing::REPEAT_ALBUM;
 
+/// Up Next as it was before the playing song was tapped in another list.
+struct Before {
+    list: Vec<i64>,
+    idx: usize,
+    unshuffled: Option<Vec<i64>>,
+    glue: String,
+    src: Option<Place>,
+    parked: Vec<Parked>,
+}
+
 #[derive(Default)]
 pub struct Queue {
     pub list: Vec<i64>,
@@ -52,6 +62,10 @@ pub struct Queue {
     unshuffled: Option<Vec<i64>>,
     /// The list started by adding to an empty one: nothing plays it yet.
     armed: bool,
+    /// See [`Queue::take_kept`].
+    kept: bool,
+    /// What the last kept tap replaced, for [`Queue::undo_kept`].
+    undo: Option<Box<Before>>,
     owed: bool,
     flush: bool,
     refused: bool,
@@ -113,7 +127,16 @@ impl Queue {
         if list.is_empty() {
             return false;
         }
-        self.push_history(list[at]);
+        // THE PLAYING SONG, TAPPED in another list (owner 12-07): that list becomes Up Next from
+        // it, and the song plays on. Not after a restart or into an unstarted list: nothing plays
+        // there to keep.
+        self.kept = self.now() == Some(list[at]) && !self.resume && !self.armed;
+        if self.kept && self.list == list && self.idx == at {
+            return true;
+        }
+        if !self.kept {
+            self.push_history(list[at]);
+        }
         self.list = list;
         self.idx = at;
         self.unshuffled = None;
@@ -121,8 +144,17 @@ impl Queue {
         if self.shuffle {
             self.deal();
         }
-        self.start_list(files);
+        if self.kept {
+            self.changed();
+        } else {
+            self.start_list(files);
+        }
         true
+    }
+
+    /// The last [`Queue::play`] kept the playing song on instead of starting it: once.
+    pub fn take_kept(&mut self) -> bool {
+        std::mem::take(&mut self.kept)
     }
 
     /// [`Queue::play`] a list that has a name. Another list than the one playing sets that one
@@ -136,10 +168,35 @@ impl Queue {
     ) -> (bool, Option<Place>) {
         let new = place.clone().unwrap_or(Place::UpNext);
         let aside = self.aside(&new);
+        let before = Before {
+            list: self.list.clone(),
+            idx: self.idx,
+            unshuffled: self.unshuffled.clone(),
+            glue: self.glue.clone(),
+            src: self.src.clone(),
+            parked: self.parked.clone(),
+        };
         if !self.play(ids, start, files) {
             return (false, None);
         }
+        self.undo = self.kept.then(|| Box::new(before));
         (true, self.set_aside(aside, place))
+    }
+
+    /// The toast's Undo after a kept tap: Up Next and the Shelf as they were, the song playing on.
+    /// False once the song has changed, or nothing was kept.
+    pub fn undo_kept(&mut self) -> bool {
+        let Some(b) = self.undo.take() else {
+            return false;
+        };
+        if b.list.get(b.idx).copied() != self.now() {
+            return false;
+        }
+        (self.list, self.idx, self.unshuffled, self.glue) = (b.list, b.idx, b.unshuffled, b.glue);
+        (self.src, self.parked) = (b.src, b.parked);
+        self.shelf_rev += 1;
+        self.changed();
+        true
     }
 
     /// The list playing, to set aside for `new`: None when there is nothing left of it to lose, or
@@ -899,5 +956,67 @@ mod tests {
         assert!(q.take_armed() && q.jump(0, &f));
         assert_eq!(q.pending, ["/m/2", "/m/3"]);
         assert!(q.hist.is_empty());
+    }
+
+    /// The playing song, tapped in another list: that list becomes Up Next from it, the song plays
+    /// on (no restart, no seek), the edit goes out on the next report, the old list is set aside.
+    #[test]
+    fn the_playing_song_tapped_elsewhere_plays_on() {
+        let f = files(9);
+        let album = |n: i64| Place::Album(n, String::new());
+        let mut q = Queue::default();
+        q.play_from(Some(album(1)), &[1, 2, 3], 1, &f);
+        assert!(!q.take_kept(), "a new song starts");
+        q.position(40_000, 200_000, true, &f, &[]);
+        let (hist, pending) = (q.hist.clone(), q.pending.clone());
+        let got = q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
+        assert_eq!(got, (true, Some(album(1))));
+        assert!(q.take_kept());
+        assert_eq!((q.list.as_slice(), q.idx), (&[7, 2, 8, 9][..], 1));
+        assert_eq!(q.take_seek(), 0);
+        assert_eq!(q.pos_ms, 40_000, "still 40 s in");
+        assert_eq!((&q.hist, &q.pending), (&hist, &pending), "nothing restaged");
+        q.position(41_000, 200_000, true, &f, &[]);
+        assert!(q.take_flush());
+        assert_eq!(q.pending, ["/m/2", "/m/8", "/m/9"]);
+        // The same list and row again changes nothing; another song still starts.
+        let rev = q.rev;
+        q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
+        assert!(q.take_kept() && q.rev == rev);
+        q.play_from(Some(album(2)), &[7, 2, 8, 9], 2, &f);
+        assert!(!q.take_kept());
+        assert_eq!(q.take_seek(), 0);
+        assert_eq!(q.pending[q.start], "/m/8");
+        // Shuffle on: the song stays the playing row, the rest is dealt behind it.
+        q.toggle_shuffle();
+        q.play_from(Some(album(3)), &[1, 8, 3, 4, 5], 1, &f);
+        assert!(q.take_kept());
+        assert_eq!(q.now(), Some(8));
+        let mut all = q.list.clone();
+        all.sort();
+        assert_eq!(all, [1, 3, 4, 5, 8]);
+    }
+
+    /// The toast's Undo: the album back as Up Next and on no Shelf, the song never restaged.
+    #[test]
+    fn undo_puts_the_list_back_and_plays_on() {
+        let f = files(9);
+        let album = |n: i64| Place::Album(n, String::new());
+        let mut q = Queue::default();
+        q.play_from(Some(album(1)), &[1, 2, 3], 1, &f);
+        q.position(40_000, 200_000, true, &f, &[]);
+        assert!(!q.undo_kept(), "nothing kept yet");
+        q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
+        let pending = q.pending.clone();
+        assert!(q.undo_kept());
+        assert_eq!((q.list.as_slice(), q.idx), (&[1, 2, 3][..], 1));
+        assert_eq!((q.src.clone(), q.parked.len()), (Some(album(1)), 0));
+        assert_eq!((q.take_seek(), q.pos_ms, &q.pending), (0, 40_000, &pending));
+        assert!(!q.undo_kept(), "once");
+        // The song moved on since: Undo does nothing.
+        q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
+        q.play_from(Some(album(2)), &[7, 2, 8, 9], 2, &f);
+        assert!(!q.undo_kept());
+        assert_eq!(q.now(), Some(8));
     }
 }

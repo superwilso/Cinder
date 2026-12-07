@@ -1164,6 +1164,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "USB-DAC active" => Some("USB-DAC 已开启"),
         "USB-DAC is off" => Some("USB-DAC 已关闭"),
         "UTC: the player keeps no time zone" => Some("UTC · 设备不保存时区"),
+        "Undo" => Some("撤销"),
         "Universal · always works" => Some("通用兼容"),
         "Unknown" => Some("未知"),
         "Unknown duration" => Some("时长未知"),

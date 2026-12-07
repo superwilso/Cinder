@@ -53,7 +53,7 @@ fn play_album(s: &Snapshot, q: &mut Queue, what: &str, track: i32) -> i32 {
     }
     let at = (track.max(1) as usize - 1).min(ids.len() - 1);
     let place = Place::Album(a.album_id, a.name.clone());
-    if q.play_from(Some(place), &ids, at, &s.files).0 {
+    if q.play_from(Some(place), &ids, at, &s.files).0 && !q.take_kept() {
         ACT_PLAY_INDEX
     } else {
         ACT_NONE

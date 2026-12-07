@@ -2878,58 +2878,39 @@ fn queue_shuffle_only_moves_what_is_still_to_come() {
     assert!(a.queue_shuffle().is_empty());
 }
 
-/// The playing song tapped again in another list asks first, and "Play the rest … next" queues
-/// what follows it there without a play action; the list it is already playing does not ask.
+/// The playing song tapped again in another list is a plain play action, no question: cinder-ffi
+/// keeps the song playing (owner 12-07).
 #[test]
-fn the_playing_song_tapped_again_offers_the_rest_of_the_list() {
-    use crate::confirm::{hit, Ask, Hit};
+fn the_playing_song_tapped_again_just_plays() {
     let row = |id: i64| SongRow {
         object_id: id,
-        title: format!("t{id}"),
         ..Default::default()
     };
     let mut a = unlocked();
     a.lib.songs = (1..=5).map(row).collect();
-    a.set_play_context(vec![row(9), row(3), row(8)], 1); // song 3 plays, from another list
-    let press = |a: &mut App, ask: Ask, want: Hit| {
-        let y = (0..crate::canvas::H as i32)
-            .find(|y| hit(ask, 240, *y) == want)
-            .unwrap();
-        a.tap(240, y)
-    };
-    // Songs list 1..5, song 3 tapped: asked, nothing played.
-    assert!(a.start_play_list(vec![1, 2, 3, 4, 5], 2).is_empty());
-    assert_eq!(a.confirm, Some(Ask::SongPlayingList));
-    assert_eq!(
-        press(&mut a, Ask::SongPlayingList, Hit::RestNext),
-        vec![Action::QueueChanged]
-    );
-    let ids: Vec<i64> = a.context().iter().map(|r| r.object_id).collect();
-    assert_eq!(
-        ids,
-        [9, 3, 4, 5, 8],
-        "the rest of the list, straight after the playing song"
-    );
-    // Tapped again, the rest is already what follows: no "playing" question, only the usual
-    // one about Up Next, which now holds songs added by hand.
-    assert!(a.start_play_list(vec![1, 2, 3, 4, 5], 2).is_empty());
-    assert_eq!(a.confirm, Some(Ask::QueueOnPlay));
-    a.confirm = None;
-    // Start over from the list instead.
     a.set_play_context(vec![row(9), row(3), row(8)], 1);
-    a.hand_added = false;
-    a.start_play_list(vec![1, 2, 3, 4, 5], 2);
     assert_eq!(
-        press(&mut a, Ask::SongPlayingList, Hit::RestRestart),
+        a.start_play_list(vec![1, 2, 3, 4, 5], 2),
         vec![Action::PlayListAt(2)]
     );
-    // A different song never asks.
-    a.set_play_context(vec![row(9), row(3), row(8)], 1);
-    a.hand_added = false;
-    assert_eq!(
-        a.start_play_list(vec![1, 2, 3, 4, 5], 0),
-        vec![Action::PlayListAt(0)]
+    assert_eq!(a.confirm, None);
+}
+
+/// The pick-up toast's Undo is a tap on its right end, once, while it shows; a plain toast has none.
+#[test]
+fn the_pick_up_toast_undo_is_tapped_once() {
+    let mut a = unlocked();
+    let (x, y) = (crate::canvas::W as i32 - 60, crate::canvas::H as i32 - 74);
+    a.notify("Up Next cleared");
+    assert!(
+        !a.tap(x, y).contains(&Action::UndoPickup),
+        "no Undo on a plain toast"
     );
+    a.notify("Playing next");
+    a.toast_with_undo();
+    assert_eq!(a.tap(x, y), vec![Action::UndoPickup]);
+    assert_eq!(a.toast_frames, 0);
+    assert!(!a.tap(x, y).contains(&Action::UndoPickup), "once");
 }
 
 /// Owner, 11-23: add one song, let it play, then start something new — no "Play this now?",
@@ -2945,20 +2926,20 @@ fn the_up_next_question_ends_once_the_added_songs_have_played() {
     let mut a = unlocked();
     a.set_play_context(vec![row(1), row(2), row(3), row(4)], 0);
     a.insert_rows(vec![row(9)], QueueAt::Next); // 1, 9, 2, 3, 4
-    assert!(a.start_play_now(Action::PlayIndex(50)).is_empty());
+    assert!(a.start_play_action(Action::PlayIndex(50)).is_empty());
     assert_eq!(a.confirm, Some(Ask::QueueOnPlay), "9 is still to come");
     a.confirm = None;
     a.pending_play = None;
     a.context_idx = 2; // 9 played; 2 is playing, 3 and 4 are the album's own rest
     assert_eq!(
-        a.start_play_now(Action::PlayIndex(50)),
+        a.start_play_action(Action::PlayIndex(50)),
         vec![Action::PlayIndex(50)]
     );
     assert_eq!(a.confirm, None);
     // Added at the end: still asks all the way until it plays.
     a.insert_rows(vec![row(7)], QueueAt::Later);
     a.context_idx = 3;
-    assert!(a.start_play_now(Action::PlayIndex(50)).is_empty());
+    assert!(a.start_play_action(Action::PlayIndex(50)).is_empty());
 }
 
 /// Removing the SECOND copy of a song from Up Next forgets that copy's place in the un-shuffle

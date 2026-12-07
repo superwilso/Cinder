@@ -91,6 +91,36 @@ pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
     center(c, f, W as f32 / 2.0, (y + 35) as f32, &s, &st);
 }
 
+/// The toast's action button: the right [`TOAST_ACT`] px of a full-width toast.
+const TOAST_ACT: i32 = 112;
+
+/// [`toast`] the width of the screen, with `action` (Undo) on its right.
+pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str, action: &str) {
+    let st = sty(Family::Sans, Weight::SemiBold, 20.0, t.ink, 0.0);
+    let (x, y, w) = (SIDE, bot - 12 - 56, W as i32 - 2 * SIDE);
+    let s = fit(f, words, &st, (w - TOAST_ACT - 24) as f32);
+    fill_rect(c, x, y, w, 56, t.panel);
+    stroke_rect(c, x, y, w, 56, t.ctrl(), 1);
+    text::draw(c, f, (x + 20) as f32, (y + 35) as f32, &s, &st);
+    let ax = x + w - TOAST_ACT;
+    fill_rect(c, ax, y + 12, 1, 32, t.ctrl());
+    let act = sty(Family::Sans, Weight::Bold, 20.0, t.acc, 0.0);
+    center(
+        c,
+        f,
+        (ax + TOAST_ACT / 2) as f32,
+        (y + 35) as f32,
+        action,
+        &act,
+    );
+}
+
+/// A tap on [`toast_with`]'s action, for the same `bot`.
+pub fn toast_action_hit(bot: i32, x: i32, y: i32) -> bool {
+    let (top, right) = (bot - 12 - 56, W as i32 - SIDE);
+    (top..bot - 12).contains(&y) && (right - TOAST_ACT..right).contains(&x)
+}
+
 // ── This song's actions ─────────────────────────────────────────────────────────────────────
 
 /// A row's height: the live player's `sRow`, less when there are many, so they all fit.

@@ -253,6 +253,38 @@ pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, msg: &str) {
     text::draw(c, f, (x0 + 22) as f32, (y0 + 28) as f32, msg, &st);
 }
 
+/// The action button's width on [`toast_with`]: its right end.
+const TOAST_ACT: i32 = 96;
+
+/// [`toast`] the width of the screen, with `action` (Undo) on its right.
+pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, msg: &str, action: &str) {
+    c.begin_layer(); // drawn over the screen on purpose (see `Canvas::begin_layer`)
+    let st = sty(Family::Sans, Weight::SemiBold, 16.0, t.ink, 0.0);
+    let (x0, y0, pw, ph) = (16, H as i32 - 96, W as i32 - 32, 44);
+    let msg = &crate::widgets::fit(f, msg, &st, (pw - TOAST_ACT - 32) as f32);
+    fill_rect(c, x0, y0, pw, ph, t.panel);
+    for (bx, by, bw, bh) in [
+        (x0, y0, pw, 1),
+        (x0, y0 + ph - 1, pw, 1),
+        (x0, y0, 1, ph),
+        (x0 + pw - 1, y0, 1, ph),
+        (x0 + pw - TOAST_ACT, y0 + 10, 1, ph - 20),
+    ] {
+        fill_rect(c, bx, by, bw, bh, t.acc);
+    }
+    text::draw(c, f, (x0 + 18) as f32, (y0 + 28) as f32, msg, &st);
+    let act = sty(Family::Sans, Weight::Bold, 16.0, t.acc, 0.0);
+    let aw = text::measure(f, action, &act);
+    let ax = x0 + pw - TOAST_ACT / 2;
+    text::draw(c, f, ax as f32 - aw / 2.0, (y0 + 28) as f32, action, &act);
+}
+
+/// A tap on [`toast_with`]'s action. The pill is 44 px; the target reaches 8 px past it.
+pub fn toast_action_hit(x: i32, y: i32) -> bool {
+    let (right, y0) = (W as i32 - 16, H as i32 - 96);
+    (y0 - 8..y0 + 52).contains(&y) && (right - TOAST_ACT..right + 16).contains(&x)
+}
+
 /// Swipe-to-queue chip: a "+ QUEUED" pill anchored on the swiped row that slides off the right
 /// edge with an ease-in, echoing the rightward flick that queued the song. `progress` runs
 /// 1.0 → 0.0 (frames left / total); the pill is fully off-screen by 0. No alpha compositing

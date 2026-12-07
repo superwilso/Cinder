@@ -287,7 +287,7 @@ pub fn unpin(i: usize) -> Vec<settings::Save> {
 
 // ---- Up Nexts set aside ----
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parked {
     pub place: Place,
     pub saved: Saved,

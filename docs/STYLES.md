@@ -114,3 +114,72 @@ returning them from `np_layout`, which the tap test reads too.
 | Cassette | Reels that wind, piano keys | Terminal's |
 | Clock | A large clock where the cover was | Nocturne's |
 | Winamp | A `.wsz` skin from the drive | Terminal's |
+
+## Cassette tapes and Winamp skins
+
+Cassette and Winamp draw pictures from the drive, so new looks need no Rust. Nothing of any tape,
+reel or skin ships with Cinder. The folders are read from internal storage (`/contents`), not the
+SD card.
+
+### Where Cinder looks
+
+| What | Folders, first match wins |
+|---|---|
+| Tapes | `cinder_cassette/tape/<name>/`, then `wampy/skins/cassette/tape/<name>/` |
+| Reels | `cinder_cassette/reel/<name>/`, then `wampy/skins/cassette/reel/<name>/` |
+| Winamp skins | `<name>.wsz` at the top of the drive, then in `wampy/skins/winamp/` |
+
+Wampy's folders use the same layout, so tapes and skins made for Wampy work as they are. Wampy's
+own `config.ini` is not read.
+
+### A tape folder
+
+- **The picture:** the first picture in the folder by name, 800 × 480 (the panel on its side).
+- **`config.txt` (optional):** `key: value` lines; `#` starts a comment. Unknown keys are skipped.
+
+| Key | What it sets | Default |
+|---|---|---|
+| `reel` | The reel folder to use | `other` |
+| `reelx`, `reely` | Where the reel's top-left corner goes | 134, 160 |
+| `artistx`, `artisty`, `artistformat` | Where the artist line goes, and what it says | 83, 82, `$ARTIST` |
+| `titlex`, `titley`, `titleformat` | The title line | 83, 117, `$TITLE` |
+| `albumx`, `albumy`, `albumformat` | The album line (−1 hides it) | hidden, `$ALBUM` |
+| `titlewidth` | The widest a line may be, in px | 600 |
+| `durationformat` | `printf` style: `%1$` minutes, `%2$` seconds, `%3$` hours | `%1$02d:%2$02d` |
+| `textcolor` | Text colour, `#RRGGBB` | black |
+
+A format line can use `$title`, `$artist`, `$album`, `$year`, `$track` and `$duration`. In capitals
+(`$TITLE`) the value is printed in capitals.
+
+### A reel folder
+
+Either of these:
+
+- **Separate frames:** every picture in the folder, shown in name order.
+- **An atlas:** one picture named `atlas` plus `atlas.txt`, with one line `x y w h` per frame.
+
+A frame shows for 55 ms while the song plays. A reel stops loading at 120 frames or 24 MB of
+pixels, as the player shares its memory with everything else.
+
+### Picture formats
+
+JPEG, PNG, BMP, or ETC1 `.pkm` (how Wampy stores a finished tape and reel atlas).
+
+### One tape for one album
+
+A `cassette.txt` in a music folder picks the tape and reel for the songs in it:
+
+```
+tape: <name>
+reel: <name>
+```
+
+### Picking one
+
+**Settings ▸ Display ▸ Style ▸ Cassette** (or **Winamp**), then tap it again for the list of tapes or
+skins on the drive. With a tape loaded, the left third of the screen is previous, the middle is
+play/pause, the right third is next, and the top-right corner opens the Menu.
+
+If a tape doesn't show, the installer's **Fix a problem ▸ Save a report** writes
+`cinder-report.txt`. Its line starting `cinder-ffi: tape` says which folder was read and how many
+reel frames were found.

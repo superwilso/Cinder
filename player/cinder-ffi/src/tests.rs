@@ -2500,6 +2500,7 @@ fn zappin_render() -> Render {
         zappin_generation: 0,
         zappin_confirmed: None,
         zappin_active: false,
+        pickup_undo: None,
         zappin_preview_ms: 4_000,
         zappin_resume_hold: false,
         zappin_handoff_uris: Vec::new(),
@@ -3160,4 +3161,40 @@ fn a_bad_settings_file_leaves_the_defaults_child() {
     }
     cinder_render_shutdown();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The pick-up toast's Undo: the old Up Next back at its row, shuffle as it was, the edit owed for
+/// the song's end; nothing once another song plays.
+#[test]
+fn undo_pickup_puts_the_list_back() {
+    let row = |id: i64| cinder_ui::model::SongRow {
+        object_id: id,
+        ..Default::default()
+    };
+    let mut r = zappin_render();
+    r.app.set_play_context(vec![row(7), row(2), row(8)], 1);
+    r.last_track = Some(cinder_db::Track {
+        filename: "/m/2".into(),
+        ..Default::default()
+    });
+    let undo = || PickupUndo {
+        rows: vec![row(1), row(2), row(3)],
+        idx: 1,
+        state: (None, false, Vec::new()),
+        glue: Default::default(),
+        shuffle: false,
+        file: "/m/2".into(),
+    };
+    r.pickup_undo = Some(undo());
+    r.queue_pending = false;
+    undo_pickup(&mut r);
+    let ids: Vec<i64> = r.app.context().iter().map(|s| s.object_id).collect();
+    assert_eq!((ids, r.app.context_idx()), (vec![1, 2, 3], 1));
+    assert!(r.queue_pending && r.pickup_undo.is_none());
+    // Another song since: nothing changes.
+    r.app.set_play_context(vec![row(7), row(2), row(8)], 2);
+    r.last_track.as_mut().unwrap().filename = "/m/8".into();
+    r.pickup_undo = Some(undo());
+    undo_pickup(&mut r);
+    assert_eq!(r.app.context()[0].object_id, 7);
 }

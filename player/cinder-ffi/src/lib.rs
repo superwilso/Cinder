@@ -322,6 +322,8 @@ struct Render {
     zappin_generation: u64,
     zappin_confirmed: Option<(u64, usize)>,
     zappin_active: bool,
+    /// Up Next before the last pick-up, for its toast's Undo (`undo_pickup`).
+    pickup_undo: Option<PickupUndo>,
     zappin_preview_ms: u32,
     zappin_resume_hold: bool,
     /// URIs in the explicitly prepared ordinary-play sequence. Resume/scrobble state stays held
@@ -608,6 +610,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
         zappin_generation: 0,
         zappin_confirmed: None,
         zappin_active: false,
+        pickup_undo: None,
         zappin_preview_ms: 4_000,
         zappin_resume_hold: false,
         zappin_handoff_uris: Vec::new(),
@@ -2576,6 +2579,65 @@ fn set_pending(r: &mut Render, seq: Vec<cinder_db::Track>, start: usize) {
     // have rebuilt, so there is nothing left to owe.
     r.queue_pending = false;
     r.resume_stale = false;
+}
+
+/// The song playing, when `a` is a tap that could pick it up instead of starting it over: a song
+/// in an album, a playlist or a list. Not a CUE track (one file, the tap seeks), a shuffle, a
+/// live source, a list not handed over since a restart, or a preview pass.
+/// What a pick-up replaced: the list, the row, its list state, glue and shuffle, and the file
+/// that was playing (Undo is only good while it still is).
+struct PickupUndo {
+    rows: Vec<cinder_ui::model::SongRow>,
+    idx: usize,
+    state: (Option<Vec<i64>>, bool, Vec<i64>),
+    glue: std::collections::HashSet<(i64, i64)>,
+    shuffle: bool,
+    file: String,
+}
+
+/// The pick-up toast's Undo: Up Next as it was, the song playing on. The edit goes out at the
+/// song's end, as `QueueChanged` does.
+fn undo_pickup(r: &mut Render) {
+    let Some(u) = r.pickup_undo.take() else {
+        return;
+    };
+    if r.last_track.as_ref().map(|t| &t.filename) != Some(&u.file) {
+        eprintln!("cinder-ffi: undo pick-up: the song changed since, nothing to undo");
+        return;
+    }
+    r.app.set_play_context(u.rows, u.idx);
+    r.app.restore_list_state(u.state);
+    r.app.set_glue_pairs(u.glue);
+    if r.np.shuffle != u.shuffle {
+        r.np.shuffle = u.shuffle;
+        save_settings(r);
+    }
+    mark_queue_pending(r);
+    r.dirty = true;
+}
+
+fn pickup_candidate(r: &Render, a: &cinder_ui::nav::Action) -> Option<String> {
+    use cinder_ui::nav::Action;
+    let tap = matches!(
+        a,
+        Action::PlayIndex(_)
+            | Action::PlayListAt(_)
+            | Action::PlayPlaylist(_)
+            | Action::PlayPlaylistAt(..)
+    );
+    if !tap {
+        return None;
+    }
+    let file = r.last_track.as_ref().map(|t| t.filename.clone());
+    eprintln!(
+        "cinder-ffi: pick up? {a:?}: playing {file:?}, live {}, resume {}, zappin {}",
+        r.live.is_some(),
+        r.resume_pending.is_some(),
+        r.zappin_active
+    );
+    // The SAME FILE, not the same object id: a song can have one id in a playlist and another in
+    // its album (12-07, playlist → album restarted it).
+    file.filter(|_| r.live.is_none() && r.resume_pending.is_none() && !r.zappin_active)
 }
 
 /// The order to hand PlayerService: `lead` (the track playing now), then everything the list has
@@ -4690,6 +4752,10 @@ fn carry_action(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::c_in
             speakers_scan();
             return None;
         }
+        Action::UndoPickup => {
+            undo_pickup(r);
+            return None;
+        }
         Action::MediaSearch => {
             media_job(MediaJob::Search);
             return None;
@@ -4787,7 +4853,38 @@ fn carry_action(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::c_in
     } else {
         cast::linger()
     };
+    let was = pickup_candidate(r, a);
+    let before = was.clone().map(|file| PickupUndo {
+        rows: r.app.context().to_vec(),
+        idx: r.app.context_idx(),
+        state: r.app.list_state(),
+        glue: r.app.glue_pairs(),
+        shuffle: r.np.shuffle,
+        file,
+    });
     let code = carry_action_now(r, a);
+    let starts = r.pending_play.get(r.pending_play_start).cloned();
+    if was.is_some() {
+        eprintln!("cinder-ffi: pick up? code {code:?}, starts {starts:?}");
+    }
+    if code == Some(8) && was.is_some() && was == starts {
+        // THE PLAYING SONG, TAPPED in an album, a playlist or a list (owner 12-07): that list is
+        // now Up Next from it, and the song plays on. The edit goes out at the song's end, as
+        // `QueueChanged` does; a paused song plays, as a tap on it asks.
+        r.pending_play.clear();
+        r.pending_play_start = 0;
+        mark_queue_pending(r);
+        let n = r
+            .app
+            .context()
+            .len()
+            .saturating_sub(r.app.context_idx() + 1);
+        r.app
+            .notify_format("Playing next — {} songs", vec![("0", n.to_string())]);
+        r.app.toast_with_undo();
+        r.pickup_undo = before;
+        return (!r.np.playing).then_some(1);
+    }
     let picked = matches!(
         a,
         Action::PlayIndex(_)
@@ -5585,6 +5682,7 @@ fn carry_action_now(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::
         Action::WifiWps => 75,
         // Handled by `carry_action` before this point.
         Action::SpeakersScan | Action::SpeakerPlay(_) | Action::SpeakerStop => return None,
+        Action::UndoPickup => return None,
         Action::MediaSearch | Action::MediaOpen { .. } | Action::MediaFind { .. } => return None,
         Action::RadioFind | Action::RadioAdd(_) => return None,
         // The phone remote is cinder-ffi's own. On: the frame loop starts it whenever Wi-Fi is

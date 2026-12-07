@@ -139,6 +139,21 @@ enum Act {
 
 /// How long a message stays over the return bar.
 const TOAST: Duration = Duration::from_millis(1800);
+/// A toast with Undo stays long enough to reach it.
+const TOAST_UNDO: Duration = Duration::from_millis(4000);
+
+/// The toast's foot: where a bottom bar would start.
+fn toast_bot(screen: &Screen, size: cinder_ui::np5::Size, trial: bool) -> i32 {
+    let bot = match screen {
+        // No bar here: the toast keeps to where a bottom bar would start.
+        Screen::NowPlaying => cinder_ui::canvas::H as i32 - lib5::ret_h(size) + 8,
+        _ => lib5::ret_top(size),
+    };
+    match trial {
+        true => bot.min(cinder_ui::theme5::trial_top(size)),
+        false => bot,
+    }
+}
 /// How long Clear waits for its second tap.
 /// How long the volume's readout stays.
 const VOLUME: Duration = Duration::from_millis(1600);
@@ -207,6 +222,8 @@ pub struct Ui {
     reorder_y: i32,
     sure: Option<Instant>,
     toast: Option<(String, Instant)>,
+    /// The toast carries Undo for the playing song's tap (owner 12-07).
+    toast_undo: bool,
     pub lib: lib5::State,
     /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
     views: [lib5::State; 4],
@@ -296,6 +313,7 @@ impl Ui {
             reorder_y: 0,
             sure: None,
             toast: None,
+            toast_undo: false,
             lib: {
                 let mut st = lib5::State::default();
                 st.set_view(View::ALL[0]);
@@ -760,15 +778,12 @@ impl Ui {
             }
         }
         if let Some((words, _)) = &self.toast {
-            let mut bot = match self.screen {
-                // No bar here: the toast keeps to where a bottom bar would start.
-                Screen::NowPlaying => cinder_ui::canvas::H as i32 - lib5::ret_h(self.size) + 8,
-                _ => lib5::ret_top(self.size),
-            };
-            if self.trial.is_some() {
-                bot = bot.min(cinder_ui::theme5::trial_top(self.size));
+            let bot = toast_bot(&self.screen, self.size, self.trial.is_some());
+            if self.toast_undo {
+                sheet5::toast_with(c, t, f, bot, words, cinder_ui::i18n::text("Undo"));
+            } else {
+                sheet5::toast(c, t, f, bot, words);
             }
-            sheet5::toast(c, t, f, bot, words);
         }
         self.draw_trial();
     }
@@ -796,13 +811,24 @@ impl Ui {
     /// PlayerService cannot decode (`cinder_uri_undecodable`).
     fn play(&mut self, ids: &[i64], start: usize) -> i32 {
         let place = self.source();
-        let (ok, aside) = self.q().play_from(place, ids, start, &self.snap.files);
+        let (ok, aside, kept) = {
+            let mut q = self.q();
+            let (ok, aside) = q.play_from(place, ids, start, &self.snap.files);
+            (ok, aside, q.take_kept())
+        };
         self.up_scroll = UP_HOME;
         self.say_aside(aside);
-        if ok {
-            ACT_PLAY_INDEX
-        } else {
-            ACT_NONE
+        if ok && kept {
+            let n = self.q().next().len();
+            self.say(&cinder_ui::ui_format!("Playing next — {} songs", n));
+            self.toast_undo = true;
+        }
+        match (ok, kept) {
+            // The playing song, tapped: it plays on (a paused one plays), the list is edited in.
+            (true, true) if self.snap.playing => ACT_NONE,
+            (true, true) => ACT_PLAYPAUSE,
+            (true, false) => ACT_PLAY_INDEX,
+            (false, _) => ACT_NONE,
         }
     }
 
@@ -827,7 +853,13 @@ impl Ui {
 
     pub fn say(&mut self, words: &str) {
         self.toast = Some((words.to_string(), Instant::now()));
+        self.toast_undo = false;
         self.dirty = true;
+    }
+
+    /// The toast's foot: where a bottom bar would start.
+    fn toast_bot(&self) -> i32 {
+        toast_bot(&self.screen, self.size, self.trial.is_some())
     }
 
     fn go(&mut self, to: Screen) {
@@ -1206,7 +1238,8 @@ impl Ui {
             self.dirty = true;
         }
         let timed = self.toast.is_some() || self.sure.is_some() || self.up_drag.is_some();
-        if self.toast.as_ref().is_some_and(|t| t.1.elapsed() > TOAST) {
+        let life = if self.toast_undo { TOAST_UNDO } else { TOAST };
+        if self.toast.as_ref().is_some_and(|t| t.1.elapsed() > life) {
             self.toast = None;
         }
         if self.sure.is_some_and(|t| t.elapsed() > SURE) {
@@ -1250,6 +1283,15 @@ impl Ui {
     }
 
     fn tapped(&mut self, x: i32, y: i32) -> i32 {
+        if self.toast.is_some()
+            && self.toast_undo
+            && sheet5::toast_action_hit(self.toast_bot(), x, y)
+        {
+            // Undo: Up Next as it was, the song playing on.
+            self.toast = None;
+            self.q().undo_kept();
+            return ACT_NONE;
+        }
         if let Some(act) = self.trial_tap(x, y) {
             return act;
         }

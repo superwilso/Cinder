@@ -225,6 +225,8 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     let mut all = want;
     all.sort();
     assert_eq!(got, all, "every song, once");
+    // Nothing playing: a shuffled song that is the album's first would be picked up, not started.
+    *u.q() = Default::default();
     u.lib.set_view(View::Albums);
     draw(&mut u, &s);
     assert_eq!(u.tap(240, row(0)), ACT_NONE, "an album opens its page");
@@ -1524,4 +1526,38 @@ fn a_smart_playlist_opens_with_rules() {
         u.screen,
         cinder_ui::set5::hit(u.size, &rows, &l, sc, x, y)
     );
+}
+
+/// The playing song tapped in a list plays on: no action while it plays, ▶ when it is paused.
+#[test]
+fn tapping_the_playing_song_does_not_restart_it() {
+    let _turn = crate::settings::fresh();
+    let files = crate::backend::Files {
+        path: (1..=5).map(|i| (i, format!("/m/{i}"))).collect(),
+        ..Default::default()
+    };
+    let mut u = test_ui();
+    u.snap = Arc::new(Snapshot {
+        files: Arc::new(files),
+        playing: true,
+        ..Snapshot::default()
+    });
+    assert_eq!(u.play(&[1, 2, 3], 1), ACT_PLAY_INDEX);
+    assert_eq!(u.play(&[4, 2, 5], 1), ACT_NONE, "plays on");
+    assert_eq!(u.q().list, [4, 2, 5]);
+    // The toast's Undo puts the album back, the song still playing.
+    let (rev, bot) = (u.q().shelf_rev, u.toast_bot());
+    assert!(u.toast_undo);
+    assert_eq!(u.tap(400, bot - 40), ACT_NONE);
+    let idx = u.q().idx;
+    assert_eq!((u.q().list.clone(), idx), (vec![1, 2, 3], 1));
+    assert!(u.toast.is_none() && u.q().shelf_rev > rev);
+    assert!(!u.q().undo_kept(), "once");
+    assert_eq!(u.q().list, [1, 2, 3]);
+    u.snap = Arc::new(Snapshot {
+        playing: false,
+        ..(*u.snap).clone()
+    });
+    assert_eq!(u.play(&[2, 3], 0), ACT_PLAYPAUSE, "paused: it plays");
+    assert_eq!(u.play(&[3, 4], 0), ACT_PLAY_INDEX, "another song starts");
 }

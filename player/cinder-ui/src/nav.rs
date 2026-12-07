@@ -444,6 +444,9 @@ impl SoundSetup {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     PlayPause,
+    /// The pick-up toast's Undo: Up Next as it was before the playing song was tapped in another
+    /// list; the song plays on (owner 12-07).
+    UndoPickup,
     /// Start/stop a short preview pass. The shell owns transport and timing; milliseconds are
     /// explicit so the 4s/15s choice cannot be confused with a UI row index.
     ZappinStart(u32),
@@ -1885,9 +1888,6 @@ pub struct App {
     /// funnel, and a funnel that forgets which context you started from is the same defect as
     /// having no context at all (see `Action::PlayPlaylistAt`).
     pending_play: Option<Action>,
-    /// What comes after the playing song in the list it was tapped in again, held while the
-    /// "This is the current song" menu is up (`start_play_action`). Queued by RestNext.
-    pending_rest: Vec<crate::model::SongRow>,
     /// The ids behind a pending `Action::PlayListAt`, in play order. See that action.
     play_list: Vec<i64>,
     /// How many tracks are liked — drives the Library's "Liked songs" row. The set itself lives in
@@ -1983,6 +1983,8 @@ pub struct App {
     /// Dynamic notices retain their message key and owned parameters until each render.
     toast_template: Option<ToastTemplate>,
     toast_frames: u8,
+    /// The toast carries Undo (`Action::UndoPickup`).
+    toast_undo: bool,
     /// Swipe-to-queue feedback animation: a "+ QUEUED" chip slides right from the swiped row and
     /// fades. `queue_anim_y` = the row's y (UI coords); frames count down via tick().
     queue_anim_y: i32,
@@ -2100,6 +2102,8 @@ pub struct App {
 
 /// How long the toast stays up (~1.8 s at the 60 fps pump).
 const TOAST_FRAMES: u8 = 110;
+/// A toast with Undo stays long enough to reach it: about 4 s.
+const TOAST_UNDO_FRAMES: u8 = 240;
 /// Queue-chip slide animation length (~0.4 s at 60 fps).
 const QUEUE_ANIM_FRAMES: u8 = 24;
 
@@ -2418,7 +2422,6 @@ impl Default for App {
             shuffle_by: crate::shuffle::ShuffleBy::Songs,
             list_shuffle_by: crate::shuffle::ShuffleBy::Songs,
             pending_play: None,
-            pending_rest: Vec::new(),
             play_list: Vec::new(),
             liked_count: 0,
             settings_scroll_px: 0,
@@ -2456,6 +2459,7 @@ impl Default for App {
             toast_raw: false,
             toast_template: None,
             toast_frames: 0,
+            toast_undo: false,
             queue_anim_y: 0,
             queue_anim_frames: 0,
             scrub: Scrub::None,
@@ -2865,81 +2869,10 @@ impl App {
 
     /// The same funnel for a play action that already knows its context (a playlist member, say).
     /// `start_play` is the object-id shorthand for it.
+    ///
+    /// The playing song tapped again plays on: cinder-ffi sees the same song and edits the list in
+    /// instead of starting it (owner 12-07, `pickup_candidate`). No question for it here.
     fn start_play_action(&mut self, act: Action) -> Vec<Action> {
-        // THE PLAYING SONG, TAPPED AGAIN in an album, a playlist or the Songs list. Starting that
-        // list from it would restart the song mid-play; ask instead, and offer to queue the rest
-        // of that list behind it (owner, 2026-11-16: "no matter where it came from"). Not asked
-        // when what follows is already that list: then the tap means what it always meant.
-        if let Some((rest, ask)) = self.rest_after_playing(&act) {
-            let upcoming = self.context.get(self.context_idx + 1..).unwrap_or(&[]);
-            // The list's next few songs are what comes next already (more may follow them).
-            let n = rest.len().min(3);
-            let same = n > 0
-                && upcoming.len() >= n
-                && upcoming
-                    .iter()
-                    .zip(&rest)
-                    .take(n)
-                    .all(|(a, b)| a.object_id == b.object_id);
-            if !same {
-                self.pending_play = Some(act);
-                self.pending_rest = rest;
-                self.confirm = Some(ask);
-                return vec![];
-            }
-        }
-        self.start_play_now(act)
-    }
-
-    /// What would play after the tapped song if `act` started its list, when that song is the one
-    /// playing: the rest of the playlist, the album, or the list on screen. `None` for every other
-    /// play (a different song, a book, a channel, a shuffle, a CUE track).
-    fn rest_after_playing(
-        &self,
-        act: &Action,
-    ) -> Option<(Vec<crate::model::SongRow>, crate::confirm::Ask)> {
-        let playing = self.playing_object_id()?;
-        match act {
-            Action::PlayPlaylistAt(id, i) => {
-                let pl = self.lib.playlists.iter().find(|p| p.id == *id)?;
-                let i = *i as usize;
-                (pl.track_list.get(i)?.object_id == playing).then(|| {
-                    (
-                        pl.track_list[i + 1..].to_vec(),
-                        crate::confirm::Ask::SongPlayingPlaylist,
-                    )
-                })
-            }
-            Action::PlayListAt(n) => {
-                let n = *n;
-                (*self.play_list.get(n)? == playing).then(|| {
-                    let rest = self.play_list[n + 1..]
-                        .iter()
-                        .filter_map(|id| {
-                            self.lib.songs.iter().find(|s| s.object_id == *id).cloned()
-                        })
-                        .collect();
-                    (rest, crate::confirm::Ask::SongPlayingList)
-                })
-            }
-            Action::PlayIndex(id) if *id == playing => self
-                .lib
-                .album_groups
-                .iter()
-                .flat_map(|g| &g.albums)
-                .find_map(|al| {
-                    let p = al.track_list.iter().position(|s| s.object_id == *id)?;
-                    Some((
-                        al.track_list[p + 1..].to_vec(),
-                        crate::confirm::Ask::SongPlayingAlbum,
-                    ))
-                }),
-            _ => None,
-        }
-    }
-
-    /// The play funnel past the "This is the current song" question: the Up Next question, then play.
-    fn start_play_now(&mut self, act: Action) -> Vec<Action> {
         // Only a HAND-BUILT list is worth interrupting for: an album the user merely started is
         // not work they would lose by starting another.
         if !self.hand_added || !self.added_still_to_come() {
@@ -3790,6 +3723,7 @@ impl App {
         self.toast_raw = false;
         self.toast_template = None;
         self.toast_frames = TOAST_FRAMES;
+        self.toast_undo = false;
     }
 
     /// Show an external message verbatim; it is not a UI catalog key.
@@ -3798,6 +3732,7 @@ impl App {
         self.toast_raw = true;
         self.toast_template = None;
         self.toast_frames = TOAST_FRAMES;
+        self.toast_undo = false;
     }
 
     /// Cache a dynamic notice by its exact catalog key and parameter names. Formatting at render
@@ -3817,6 +3752,13 @@ impl App {
         drop(english);
         self.toast_template = Some(ToastTemplate { key, args: owned });
         self.toast_frames = TOAST_FRAMES;
+        self.toast_undo = false;
+    }
+
+    /// The toast just shown gets an Undo button (`Action::UndoPickup`) and stays longer.
+    pub fn toast_with_undo(&mut self) {
+        self.toast_undo = true;
+        self.toast_frames = TOAST_UNDO_FRAMES;
     }
 
     fn toast_for_render(&self) -> String {
@@ -5423,7 +5365,6 @@ impl App {
             return match crate::confirm::hit(ask, x, y) {
                 crate::confirm::Hit::Cancel => {
                     self.pending_play = None;
-                    self.pending_rest.clear();
                     vec![]
                 }
                 // The menu's own rows say which action was chosen; a yes/no card's Confirm means
@@ -5438,26 +5379,6 @@ impl App {
                     .take()
                     .map(|act| vec![act])
                     .unwrap_or_default(),
-                // The playing song was tapped again: queue the rest of its list behind it, and
-                // leave playback alone.
-                crate::confirm::Hit::RestNext => {
-                    self.pending_play = None;
-                    let rest = std::mem::take(&mut self.pending_rest);
-                    if rest.is_empty() {
-                        self.notify(crate::i18n::text("Nothing comes after this song"));
-                        return vec![];
-                    }
-                    let n = rest.len().to_string();
-                    self.notify_format("Playing next — {} songs", vec![("0", n)]);
-                    self.insert_rows(rest, QueueAt::Next)
-                }
-                crate::confirm::Hit::RestRestart => {
-                    self.pending_rest.clear();
-                    match self.pending_play.take() {
-                        Some(act) => self.start_play_now(act),
-                        None => vec![],
-                    }
-                }
                 crate::confirm::Hit::KeepQueue => {
                     // Honour it for real: what was still to come plays AFTER the new sequence.
                     self.queue_keep = true;
@@ -5514,6 +5435,15 @@ impl App {
         // the physical Hold switch going off unlocks (see `set_hold`).
         if self.locked {
             return vec![];
+        }
+        // The toast's Undo sits over whatever screen is below it.
+        if self.toast_undo
+            && self.toast_frames > 0
+            && self.current() != Screen::Lock
+            && crate::overlay::toast_action_hit(x, y)
+        {
+            (self.toast_frames, self.toast_undo) = (0, false);
+            return vec![Action::UndoPickup];
         }
         // The pull-down panel owns all taps while it is open, like the Shelf below.
         if self.quick_open {
@@ -13315,7 +13245,12 @@ impl App {
             }
         }
         if self.toast_frames > 0 && self.current() != Screen::Lock {
-            crate::overlay::toast(c, &theme, fonts, &self.toast_for_render());
+            if self.toast_undo {
+                let undo = crate::i18n::text("Undo");
+                crate::overlay::toast_with(c, &theme, fonts, &self.toast_for_render(), undo);
+            } else {
+                crate::overlay::toast(c, &theme, fonts, &self.toast_for_render());
+            }
         }
 
         // The confirmation modal is drawn LAST OF ALL — over every screen, the status strip, the
