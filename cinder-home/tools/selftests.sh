@@ -26,10 +26,18 @@ one() {   # one SRC COMPILER: build and run, result line (and any log) in $out/T
     elif "$out/$t.$c" >"$r" 2>&1; then echo "ok    $t ($c)" >"$r"
     else echo "FAIL: $t ($c)" >>"$r"; fi
 }
+# A test that reads a clock (soundscape's cost check) runs after the rest, alone: run beside ~100
+# compiles it measured the host, not the code (12.5 and 13.8 ms against its 10 ms, release v0.4.5-rc10).
+timed() { grep -q steady_clock "$1"; }
 for src in *_selftest.cpp; do
+    timed "$src" && continue
     for c in "${compilers[@]}"; do one "$src" "$c" & done
 done
 wait
+for src in *_selftest.cpp; do
+    timed "$src" || continue
+    for c in "${compilers[@]}"; do one "$src" "$c"; done
+done
 for src in *_selftest.cpp; do
     for c in "${compilers[@]}"; do
         r="$out/${src%_selftest.cpp}.$c.res"
