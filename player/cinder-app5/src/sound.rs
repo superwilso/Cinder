@@ -3,6 +3,7 @@
 //! value that is missing must answer v0.4's default and one out of range must be clamped (the
 //! service zeroes a band that is out of range).
 
+use crate::rg;
 use crate::settings::{self, Save};
 use cinder_ui::advanced::{DSEE_MODES, VINYL_TYPES};
 use cinder_ui::data::{EQ_BANDS, EQ_PRESETS};
@@ -36,6 +37,11 @@ pub enum Do {
     AdvType(u8, &'static str, usize),
     Balance,
     Mono,
+    /// Even the volume: Off, Tags (ReplayGain) or the Normaliser.
+    Even,
+    /// ReplayGain by the album's gain.
+    AlbumGain,
+    LineOut,
     Preset,
     Band(usize),
     ToneBand(usize),
@@ -183,12 +189,28 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(on(fx, DSEE)),
                 Do::Fx(DSEE),
             );
+            let even = if rg::mode() > 0 {
+                1
+            } else if on(fx, NORM) {
+                2
+            } else {
+                0
+            };
+            let words = ["Off", "Tags", "Normaliser"].map(|w| text(w).to_string());
             put(
-                text("Dynamic normaliser"),
-                text("Evens the volume between songs"),
-                Kind::Toggle(on(fx, NORM)),
-                Do::Fx(NORM),
+                text("Even the volume"),
+                text("Tags: ReplayGain from the files. Normaliser: Sony’s own"),
+                Kind::Pick(words.into(), even),
+                Do::Even,
             );
+            if even == 1 {
+                put(
+                    text("Album gain"),
+                    text("Keeps an album’s loud and quiet songs as they are"),
+                    Kind::Toggle(rg::mode() == 2),
+                    Do::AlbumGain,
+                );
+            }
             put(
                 text("More effects"),
                 text("Vinyl, VPT, DC Phase, DSEE types, amplifier"),
@@ -219,6 +241,12 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 text("Holds the volume to a level that is safe for long listening"),
                 Kind::Toggle(settings::flag("volume_limit", false)),
                 Do::Flag("volume_limit", false, 0),
+            );
+            put(
+                text("Line out"),
+                text("Locks the jack’s volume for an amplifier"),
+                Kind::Toggle(crate::volume::line_out()),
+                Do::LineOut,
             );
             put(
                 text("Native DSD"),
@@ -372,6 +400,23 @@ pub fn choose(d: Do, k: i32) -> (Vec<Save>, i32) {
         Do::Mono => {
             let on = !settings::flag("mono", false);
             (save("mono", (on as u8).to_string()), ACT_MONO)
+        }
+        Do::Even => {
+            let norm = (bits("sound") & !(1 << NORM)) | (u8::from(k == 2) << NORM);
+            let mut out = save("replaygain", if k == 1 { "1" } else { "0" }.into());
+            out.extend(save("sound", norm.to_string()));
+            (out, ACT_SOUND)
+        }
+        Do::AlbumGain => (
+            save(
+                "replaygain_album",
+                if rg::mode() == 2 { "0" } else { "1" }.into(),
+            ),
+            0,
+        ),
+        Do::LineOut => {
+            crate::volume::set_line_out(!crate::volume::line_out());
+            (vec![], 0)
         }
         Do::Preset => match EQ_PRESETS.get(k as usize) {
             Some(p) => (save("eq", list(&p.1)), ACT_EQ),

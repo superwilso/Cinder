@@ -3,6 +3,7 @@
 //! they change.
 
 use crate::backend::Snapshot;
+use crate::clock::Part;
 use crate::settings;
 use cinder_ui::i18n::{text, Language};
 use cinder_ui::np5::Tool;
@@ -17,6 +18,8 @@ pub enum Group {
     Library,
     Controls,
     Power,
+    /// Clock and alarm (`clock.rs`).
+    Clock,
     System,
     About,
     Device,
@@ -33,6 +36,8 @@ pub enum Group {
     /// Look ▸ Theme ▸ Adjust, for the day's theme or Night's (`adjust.rs`).
     Adjust,
     AdjustNight,
+    /// Library ▸ Database: how many songs, and the rebuild.
+    Database,
 }
 
 /// What a row does.
@@ -60,7 +65,12 @@ pub enum What {
     Sleep,
     Accent,
     Tools,
-    Tool(usize),
+    /// The toolbar's buttons as tiles; a tap opens that slot.
+    Slots,
+    /// What the open slot holds.
+    Slot,
+    /// The hour or minute of the clock being set, or of the alarm.
+    Time(crate::clock::Part),
     /// Hands the shell an action; asks first when `true`.
     Do(i32, bool),
     Version,
@@ -128,6 +138,7 @@ fn lines(g: Group) -> &'static [Line] {
                 "Battery care, screen off, idle",
                 Open(Group::Power),
             ),
+            ("Clock and alarm", "", Open(Group::Clock)),
             ("System", "Device, about, restart", Open(Group::System)),
         ],
         Group::Look => &[
@@ -232,21 +243,13 @@ fn lines(g: Group) -> &'static [Line] {
                 "The Beatles under B",
                 Flag("ignore_the", false, 0),
             ),
-            (
-                "Rebuild the library",
-                "Reads every file again. About two minutes for 5,000 songs",
-                Do(ACT_RESCAN, true),
-            ),
-            ("Songs", "", Songs),
+            ("Database", "", Open(Group::Database)),
         ],
         Group::Controls => &[
             ("NOW PLAYING TOOLBAR", "", Sec),
+            ("", "", Slots),
+            ("", "", Slot),
             ("How many buttons", "", Tools),
-            ("Button 1", "", Tool(0)),
-            ("Button 2", "", Tool(1)),
-            ("Button 3", "", Tool(2)),
-            ("Button 4", "", Tool(3)),
-            ("Button 5", "", Tool(4)),
             ("TOUCH AND BUTTONS", "", Sec),
             (
                 "Swipe up on Now Playing",
@@ -326,6 +329,24 @@ fn lines(g: Group) -> &'static [Line] {
                 Flag("bt_idle_off", false, 0),
             ),
         ],
+        Group::Clock => &[
+            ("CLOCK", "", Sec),
+            ("Hour", "", Time(Part::ClockH)),
+            ("Minute", "", Time(Part::ClockM)),
+            (
+                "Set the clock",
+                "Writes it to the clock chip, so it keeps the time with the player off",
+                Do(crate::clock::ACT_CLOCK_SET, false),
+            ),
+            ("ALARM", "", Sec),
+            (
+                "Alarm",
+                "Wakes the player, even from sleep, and plays what was playing",
+                Flag("alarm", false, 0),
+            ),
+            ("Alarm hour", "", Time(Part::AlarmH)),
+            ("Alarm minute", "", Time(Part::AlarmM)),
+        ],
         Group::System => &[
             ("Language", "", Open(Group::Language)),
             (
@@ -371,7 +392,8 @@ fn lines(g: Group) -> &'static [Line] {
         | Group::ThemesNight
         | Group::Colours
         | Group::Adjust
-        | Group::AdjustNight => &[],
+        | Group::AdjustNight
+        | Group::Database => &[],
     }
 }
 
@@ -383,6 +405,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Library => "Library",
         Group::Controls => "Controls",
         Group::Power => "Power",
+        Group::Clock => "Clock and alarm",
         Group::System => "System",
         Group::About => "About",
         Group::Device => "Device",
@@ -394,6 +417,7 @@ pub fn title(g: Group) -> &'static str {
         Group::ThemesNight => "Theme at night",
         Group::Colours => "Colours",
         Group::Adjust | Group::AdjustNight => "Adjust",
+        Group::Database => "Database",
     })
 }
 
@@ -672,6 +696,12 @@ fn theme() -> usize {
 
 /// What can be in slot `i` of the toolbar: the buttons there are, and the one it holds now (a
 /// default whose screen is not built yet stays until it is changed).
+/// The toolbar slot whose buttons are listed (tapped on its tile), if the bar still has it.
+fn open_slot() -> Option<usize> {
+    let i: usize = settings::get("slot_open")?.parse().ok()?;
+    (i < tools().len()).then_some(i)
+}
+
 fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
     let now = *tools().get(i)?;
     let mut all = TOOLS.to_vec();
@@ -682,12 +712,63 @@ fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
     Some((all, sel))
 }
 
+/// Library ▸ Database: the song count, the rebuild, and where the songs are.
+fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
+    let lib = &s.library;
+    let albums: usize = lib.album_groups.iter().map(|g| g.albums.len()).sum();
+    let mut out = vec![Row {
+        label: cinder_ui::ui_format!("{n} songs", n = lib.songs.len()),
+        sub: cinder_ui::ui_format!(
+            "{albums} albums, {artists} artists",
+            albums = albums,
+            artists = lib.artists.len()
+        ),
+        kind: Kind::Hero(Glyph::Library),
+    }];
+    let mut acts = vec![Sec];
+    out.push(Row {
+        label: text("Rebuild").into(),
+        sub: if asking == Some(1) {
+            text("Tap again to do it").into()
+        } else {
+            text("Reads every file again. About two minutes for 5,000 songs").into()
+        },
+        kind: Kind::Act(asking == Some(1)),
+    });
+    acts.push(Do(ACT_RESCAN, true));
+    // Where they are: the card, and the rest is the player's.
+    let card = s
+        .files
+        .path
+        .values()
+        .filter(|p| cinder_ui::storage::on_sd(p))
+        .count();
+    let total = s.files.path.len();
+    for (label, n) in [("Player", total - card), ("SD card", card)] {
+        // A bare player has no card to name.
+        if n == 0 && label == "SD card" {
+            continue;
+        }
+        let share = (n * 100).checked_div(total).unwrap_or(0);
+        out.push(Row {
+            label: text(label).into(),
+            sub: String::new(),
+            kind: Kind::Bar(cinder_ui::ui_format!("{n} songs", n = n), vec![share as u8]),
+        });
+        acts.push(Sec);
+    }
+    (out, acts)
+}
+
 /// The rows of a page, and what each does. `asking` is the row that was tapped once.
 pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
     if g == Group::Device {
         let r = crate::device::rows();
         let acts = vec![Sec; r.len()];
         return (r, acts);
+    }
+    if g == Group::Database {
+        return database_rows(s, asking);
     }
     if g == Group::Storage {
         let r = crate::device::storage_rows(s);
@@ -724,6 +805,10 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }),
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
             Open(Group::Language) => Kind::Nav(language().name().to_string()),
+            Open(Group::Database) => Kind::Nav(cinder_ui::ui_format!(
+                "{n} songs",
+                n = s.library.songs.len()
+            )),
             Open(_) | OpenSound => Kind::Nav(String::new()),
             Size => Kind::Nav(
                 text(match size() {
@@ -763,13 +848,21 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 ["2", "3", "4", "5"].map(String::from).into(),
                 tools().len() - 2,
             ),
-            What::Tool(i) => match slot(i) {
+            Slots => Kind::Slots(
+                tools()
+                    .iter()
+                    .map(|t| (*t, t.label().to_string()))
+                    .collect(),
+                open_slot(),
+            ),
+            Slot => match open_slot().and_then(slot) {
                 Some((all, sel)) => {
                     Kind::Pick(all.iter().map(|t| t.label().to_string()).collect(), sel)
                 }
-                // The bar has fewer buttons than this.
+                // None is open, or the bar has fewer buttons than that.
                 None => continue,
             },
+            Time(p) => crate::clock::row(p),
             Do(..) => Kind::Act(asking == Some(out.len())),
             Version => Kind::Info(crate::device::VERSION.into()),
             Songs => Kind::Info(s.library.songs.len().to_string()),
@@ -793,6 +886,10 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         match (what, &chosen.missing) {
             (UseCinder, _) => {
                 sub = cinder_ui::ui_format!("{name} is on", name = chosen.look.name);
+            }
+            (Open(Group::Clock), _) => sub = crate::clock::summary(),
+            (Slot, _) => {
+                sub = cinder_ui::ui_format!("Button {n}", n = open_slot().unwrap_or(0) + 1);
             }
             (Open(Group::Colours), Some(id)) => {
                 sub = cinder_ui::ui_format!("{id} is not on the player: Cinder’s colours", id = id);
@@ -818,6 +915,7 @@ fn glyph(what: &What) -> Glyph {
         OpenSound => Glyph::Sound,
         Open(Group::Controls) => Glyph::Gestures,
         Open(Group::Power) => Glyph::Power,
+        Open(Group::Clock) => Glyph::Clock,
         _ => Glyph::System,
     }
 }
@@ -886,7 +984,17 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             }
             (save_tools(&now).into_iter().collect(), 0)
         }
-        What::Tool(i) => {
+        Slots => {
+            // The open tile again closes it.
+            let shut = open_slot() == Some(k) || k >= tools().len();
+            settings::remember(
+                "slot_open",
+                &if shut { String::new() } else { k.to_string() },
+            );
+            (vec![], 0)
+        }
+        Slot => {
+            let i = open_slot().unwrap_or(usize::MAX);
             let Some((all, _)) = slot(i) else {
                 return (vec![], 0);
             };
@@ -902,6 +1010,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             }
             (save_tools(&now).into_iter().collect(), 0)
         }
+        Time(p) => (crate::clock::choose(p, k), 0),
         Do(ACT_SETTINGS_RESET, _) => (settings::reset(), ACT_SETTINGS_RESET),
         Do(act, _) => (vec![], act),
         Lang => match installed().get(k) {
@@ -925,7 +1034,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 mod tests {
     use super::*;
 
-    const ALL: [Group; 18] = [
+    const ALL: [Group; 20] = [
+        Group::Database,
         Group::Storage,
         Group::Language,
         Group::Adjust,
@@ -941,6 +1051,7 @@ mod tests {
         Group::Library,
         Group::Controls,
         Group::Power,
+        Group::Clock,
         Group::System,
         Group::About,
         Group::Device,
@@ -980,7 +1091,7 @@ mod tests {
                     };
                     let want = match what {
                         // A toolbar slot's list is rebuilt around what it holds: the word counts.
-                        What::Tool(_) => got,
+                        What::Slot | What::Time(_) => got,
                         _ => k,
                     };
                     assert_eq!(got, want, "{g:?} {}", rows[i].label);
@@ -1032,8 +1143,16 @@ mod tests {
         let _turn = settings::fresh();
         assert_eq!(tools(), Tool::DEFAULT);
         let s = Snapshot::default();
-        choose(What::Tool(0), 1, &s);
+        choose(Slots, 0, &s);
+        assert_eq!(open_slot(), Some(0));
+        choose(Slot, 1, &s);
         assert_eq!(tools()[..2], [Tool::UpNext, Tool::Library]);
+        // A tile tapped again closes it; a slot the shorter bar lost is not open.
+        choose(Slots, 0, &s);
+        assert_eq!(open_slot(), None);
+        choose(Slots, 3, &s);
+        choose(Tools, 0, &s);
+        assert_eq!(open_slot(), None);
         choose(Tools, 3, &s);
         assert_eq!(tools().len(), 5);
         choose(Tools, 0, &s);
@@ -1067,6 +1186,11 @@ mod tests {
                 if let D::Flag(k, ..) | D::FxType(_, k, _) | D::AdvType(_, k, _) = d {
                     note(k, format!("{p:?}"));
                 }
+                // Even the volume keeps ReplayGain's two keys (the album one shows with Tags).
+                if d == D::Even {
+                    note("replaygain", format!("{p:?}"));
+                    note("replaygain_album", format!("{p:?}"));
+                }
             }
         }
         for k in [
@@ -1078,6 +1202,8 @@ mod tests {
             "home_screen",
             "v5_park",
             "volume_limit",
+            "replaygain",
+            "replaygain_album",
             "dsd_native",
             "ignore_the",
             "v5_folders",
@@ -1090,6 +1216,7 @@ mod tests {
             "auto_off",
             "bt_idle_off",
             "battery_care_now",
+            "alarm",
         ] {
             assert!(seen.contains_key(k), "{k} is on no page");
         }

@@ -40,13 +40,14 @@ const VIEWS: [(&str, View); 4] = [
     ("artists", View::Artists),
     ("playlists", View::Playlists),
 ];
-const GROUPS: [(&str, Group); 8] = [
+const GROUPS: [(&str, Group); 9] = [
     ("all", Group::All),
     ("look", Group::Look),
     ("playback", Group::Playback),
     ("library", Group::Library),
     ("gestures", Group::Controls),
     ("power", Group::Power),
+    ("clock", Group::Clock),
     ("system", Group::System),
     ("about", Group::About),
 ];

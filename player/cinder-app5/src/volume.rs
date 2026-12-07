@@ -13,6 +13,24 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 static BT: AtomicBool = AtomicBool::new(false);
+/// Line out (v0.4's `Opt::LineOut`): the jack's level is held. Kept in memory only, never in the
+/// file, so every boot starts with it off: earphones plugged in later must not meet line level.
+static LINE_OUT: AtomicBool = AtomicBool::new(false);
+/// The level pulling the plug drops to when it was higher (v0.4's `LINE_OUT_SAFE`).
+const LINE_OUT_SAFE: i32 = 30;
+
+pub fn line_out() -> bool {
+    LINE_OUT.load(Ordering::SeqCst)
+}
+
+pub fn set_line_out(on: bool) {
+    LINE_OUT.store(on, Ordering::SeqCst);
+}
+
+/// The buttons cannot move the jack's level: line out holds it.
+pub fn held() -> bool {
+    line_out() && !on_bt()
+}
 static MOVED: Mutex<Option<Instant>> = Mutex::new(None);
 const STILL: Duration = Duration::from_secs(2);
 
@@ -30,6 +48,9 @@ fn key() -> (&'static str, u8) {
 }
 
 pub fn step(up: bool) {
+    if held() {
+        return;
+    }
     let (key, max) = key();
     let now = settings::num(key, 0).clamp(0, max as i32);
     let next = (now + if up { 1 } else { -1 }).clamp(0, max as i32);
@@ -71,6 +92,24 @@ pub extern "C" fn cinder_set_bt_volume(level: libc::c_int) {
     *MOVED.lock().unwrap() = Some(Instant::now());
 }
 
+/// The shell's 1 Hz watch saw the jack's plug change. Line out, when on, ends there, and the level
+/// drops if it was high; 1 when it did, which the shell then writes to the codec.
+#[no_mangle]
+pub extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
+    if !LINE_OUT.swap(false, Ordering::SeqCst) {
+        return 0;
+    }
+    let was = settings::num("volume", 0).clamp(0, VOL_MAX as i32);
+    let now = was.min(LINE_OUT_SAFE);
+    settings::keep("volume", &now.to_string());
+    *MOVED.lock().unwrap() = Some(Instant::now());
+    let words = cinder_ui::i18n::text("Line out off: the plug was pulled");
+    if let Some(u) = crate::ui().lock().unwrap().as_mut() {
+        u.say(words);
+    }
+    (now != was) as libc::c_int
+}
+
 #[no_mangle]
 pub extern "C" fn cinder_set_bt_route(on: libc::c_int) {
     BT.store(on != 0, Ordering::SeqCst);
@@ -104,5 +143,25 @@ mod tests {
         assert!(due().is_empty());
         cinder_set_bt_route(0);
         assert_eq!(shown(), 120);
+    }
+
+    /// Line out holds the jack's level; pulling the plug ends it and drops a high level.
+    #[test]
+    fn line_out_holds_the_level_until_the_plug_changes() {
+        let _turn = settings::fresh();
+        cinder_set_bt_route(0);
+        cinder_set_volume(100);
+        set_line_out(true);
+        step(false);
+        assert_eq!(settings::cinder_get_volume(), 100);
+        assert_eq!(cinder_line_out_jack_change(), 1);
+        assert_eq!((line_out(), settings::cinder_get_volume()), (false, 30));
+        assert_eq!(
+            cinder_line_out_jack_change(),
+            0,
+            "off: an edge does nothing"
+        );
+        step(true);
+        assert_eq!(settings::cinder_get_volume(), 31);
     }
 }

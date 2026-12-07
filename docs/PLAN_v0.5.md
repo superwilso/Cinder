@@ -425,8 +425,8 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists done 12-06 (P8); covers and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | partial: no delete | keep |
-| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial: Database page missing (B4) | keep |
-| SensMe (opt-in) | Places list, if on | same | missing | keep |
+| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes", no delete music | keep |
+| SensMe (opt-in) | Places list, if on | same | missing | replace: v0.5 gets a more modern alternative in its place; what it is is still to be chosen (owner 12-08) |
 | Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | missing | keep, grown (owner 12-01) |
 | Preview (opt-in) | Places list, if on | same | missing | keep |
 
@@ -439,7 +439,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Sound: DSEE, Vinyl, VPT, DC Phase, normaliser, balance and mono, presets, EQ | Places ▸ Sound | same | done; look differs (B3) | keep |
-| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | same | partial: no ReplayGain, headphone EQ, crossfeed, DAC EQ or volume curve | keep |
+| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | same | partial: ReplayGain built 12-07 (Sound ▸ Even the volume: Off, Tags, Normaliser; Album gain); no headphone EQ, crossfeed, DAC EQ or volume curve | keep |
 | EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | same | partial: EQ and Tone only | keep |
 | Noise cancelling (Sony NC earphones only) | under Sound, when they are in | same | missing | keep |
 | Soundscapes | Places list | same | missing | keep |
@@ -458,7 +458,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
-Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works; Clock and alarm, Database, Visualiser, Storage, Language, Updates, Installed options, Shuffle mixes, Even the volume, swipe choices and the toolbar slot tiles wait on their settings. Pick rows are equal columns of 56 px chips.
+Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works. 12-07: Storage, Language, Reset settings, Shuffle, swipe choices, Database, Even the volume, Line out, Clock and alarm and the toolbar slot tiles are built; Visualiser, Updates and Installed options wait on their settings. Waiting on what they control (owner 12-08: wanted, build when it lands): When a cable is in (Ask, Storage, Charge only) comes with USB storage mode; Time zone comes with Set from the internet (Wi-Fi time). Not built, as v0.5 has nowhere for them: Back arrow on Now Playing (Now Playing has no back), Delete music (no delete path). Pick rows are equal columns of 56 px chips.
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
@@ -467,9 +467,9 @@ Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Libra
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | partial (12-07): Start on, the Shelf, Volume limit, Native DSD; shuffle mixes and line out missing | keep |
-| Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07); the toolbar slot tiles and swipe choices missing | keep |
-| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial: no alarm, no cable choice | keep |
-| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial: Device done; storage, clock, battery detail missing | keep |
+| Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial (12-07): alarm built under Clock and alarm; no cable choice | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); battery detail missing | keep |
 | Restart, power off | System | same | done | keep |
 | Language, boot to stock, reset | System | same | missing | keep |
 | Firmware and Model rows | System ▸ About | same | done | merge: one row |

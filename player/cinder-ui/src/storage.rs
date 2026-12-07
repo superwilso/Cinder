@@ -111,7 +111,7 @@ pub fn format_of(path: &str) -> String {
     }
 }
 
-fn on_sd(path: &str) -> bool {
+pub fn on_sd(path: &str) -> bool {
     path.starts_with("/contents_ext/") || path.starts_with("/data/mnt/external/")
 }
 

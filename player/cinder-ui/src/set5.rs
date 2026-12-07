@@ -19,6 +19,8 @@ const STEP_H: i32 = 56;
 const PAD: i32 = 16;
 /// A [`Kind::Bar`]'s thickness.
 const BAR_H: i32 = 8;
+/// A [`Kind::Slots`] tile's height.
+const SLOT_H: i32 = 100;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -52,6 +54,8 @@ pub enum Kind {
     /// A figure and a bar under the label (the live `bar`): the figure in words, then each
     /// segment's share of the bar, in percent. The first is in the accent, the rest dimmer.
     Bar(String, Vec<u8>),
+    /// The toolbar's buttons as tiles in one row (icon and name); the slot that is open.
+    Slots(Vec<(crate::np5::Tool, String)>, Option<usize>),
 }
 
 /// The icon of a Settings root row.
@@ -64,6 +68,7 @@ pub enum Glyph {
     Library,
     Gestures,
     Power,
+    Clock,
     System,
     /// A smart playlist's rules.
     Rules,
@@ -133,6 +138,7 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Library => icons::library,
         Glyph::Gestures => icons::phone,
         Glyph::Power => icons::battery,
+        Glyph::Clock => icons::clock,
         Glyph::System => icons::crosshair,
         Glyph::Rules => icons::lyrics,
     };
@@ -493,6 +499,7 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
     match k {
         Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
         Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
+        Kind::Slots(t, _) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
         _ => None,
     }
 }
@@ -569,7 +576,8 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Steps(..)
         | Kind::Colours(..)
         | Kind::Themes(..)
-        | Kind::Swatches(..) => r
+        | Kind::Swatches(..)
+        | Kind::Slots(..) => r
             .opts
             .iter()
             .position(|&(ox, oy, w)| {
@@ -683,6 +691,33 @@ pub fn draw_rows(
                     let px = s.sub - 1.0;
                     let at = (x, y + oy, w, at.opt_h);
                     crate::theme5::mini(c, t, f, size, at, m, k == *sel, px);
+                }
+                continue;
+            }
+            Kind::Slots(tools, open) => {
+                let st = sty(Family::Sans, Weight::Regular, s.sub - 3.0, t.dim, 0.0);
+                for (k, ((tool, name), &(x, oy, w))) in tools.iter().zip(&at.opts).enumerate() {
+                    let (y, on) = (y + oy, *open == Some(k));
+                    fill_rect(c, x, y, w, at.opt_h, t.panel);
+                    stroke_rect(
+                        c,
+                        x,
+                        y,
+                        w,
+                        at.opt_h,
+                        if on { t.acc } else { t.line },
+                        if on { 3 } else { 1 },
+                    );
+                    tool.icon(
+                        c,
+                        (x + w / 2) as f32,
+                        (y + 36) as f32,
+                        ICON_PX,
+                        if on { t.acc } else { t.ink },
+                    );
+                    let name = crate::widgets::fit(f, name, &st, (w - 8) as f32);
+                    let nx = x as f32 + (w as f32 - text::measure(f, &name, &st)) / 2.0;
+                    text::draw(c, f, nx, (y + at.opt_h - 14) as f32, &name, &st);
                 }
                 continue;
             }
@@ -973,6 +1008,35 @@ mod tests {
             assert_eq!(hit(size, &rows, &l, 0, 240, y), None);
             let mut c = Canvas::new();
             draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
+        }
+    }
+
+    /// The toolbar's tiles share one row inside the margins, and a tap on one is that slot.
+    #[test]
+    fn slot_tiles_are_one_row_and_a_tap_opens_one() {
+        use crate::np5::Tool;
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        for n in 2..=5 {
+            let tools = Tool::ALL[..n].iter().map(|t| (*t, t.label().to_string()));
+            let rows = [Row {
+                label: String::new(),
+                sub: String::new(),
+                kind: Kind::Slots(tools.collect(), Some(1)),
+            }];
+            for size in [Size::Big, Size::Huge] {
+                let l = lay(&f, &t, size, &rows);
+                let o = &l.rows[0].opts;
+                assert_eq!(o.len(), n);
+                assert!(o.iter().all(|c| c.1 == o[0].1), "one row");
+                for (k, &(x, y, w)) in o.iter().enumerate() {
+                    assert!(x >= SIDE && x + w <= W as i32 - SIDE, "tile {k} in bounds");
+                    let hit = rows_hit(&rows, &l, x + w / 2, y + SLOT_H / 2);
+                    assert_eq!(hit, Some(SetHit::Opt(0, k)));
+                }
+                let mut c = Canvas::new();
+                draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
+            }
         }
     }
 

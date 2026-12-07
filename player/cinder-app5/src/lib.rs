@@ -12,6 +12,7 @@
 mod adjust;
 mod backend;
 mod bt;
+mod clock;
 mod covers;
 mod dev;
 mod device;
@@ -21,6 +22,7 @@ mod pages;
 mod prefs;
 mod queue;
 mod resume;
+mod rg;
 mod settings;
 mod shelf;
 mod sleep;
@@ -155,6 +157,7 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     battery: libc::c_int,
 ) -> libc::c_int {
     let uri = cstr(uri);
+    rg::sync(Some(&uri));
     let files = backend().snapshot().files.clone();
     if let Some(id) = files.id.get(&uri) {
         queue().started(*id, &files);
@@ -187,6 +190,8 @@ pub extern "C" fn cinder_set_play_position(
         q.position(cur_ms, total_ms, playing != 0, &s.files, &album);
     }
     resume_save(playing == 0);
+    // Once a second: a change of mode reaches the files here.
+    rg::sync(None);
     backend().send(Cmd::Position {
         cur_ms,
         total_ms,
@@ -198,6 +203,10 @@ pub extern "C" fn cinder_set_play_position(
 #[no_mangle]
 pub extern "C" fn cinder_clock_tick() {
     backend().send(Cmd::Clock(cinder_core::current_hhmm()));
+    // Settings ▸ Clock and alarm shows and sets from this (v0.4 pushes it the same way).
+    if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        device::cinder_set_clock_epoch(d.as_secs() as i64);
+    }
     for c in volume::due() {
         backend().send(c);
     }

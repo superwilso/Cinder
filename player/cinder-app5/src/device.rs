@@ -260,12 +260,21 @@ pub extern "C" fn cinder_set_clock_epoch(epoch: i64) {
     CLOCK.store(epoch, Ordering::SeqCst);
 }
 
-/// The epoch the clock editor would write: the pushed time to the minute, inside the range the
-/// setuid helper accepts (v0.4's editor, which v0.5 does not have yet, gives the same).
+/// The epoch the clock editor would write: the pushed time to the minute, with the hour and
+/// minute picked on Settings ▸ Clock and alarm (once), inside the range the setuid helper accepts.
 #[no_mangle]
 pub extern "C" fn cinder_get_clock_epoch() -> i64 {
-    use cinder_ui::clockset::{epoch_from_fields, fields_from_epoch};
-    epoch_from_fields(&fields_from_epoch(CLOCK.load(Ordering::SeqCst)))
+    use cinder_ui::clockset::{epoch_from_fields, fields_from_epoch, F_HOUR, F_MIN};
+    let mut f = fields_from_epoch(clock_epoch());
+    if let Some(m) = crate::clock::take_draft() {
+        (f[F_HOUR], f[F_MIN]) = (m / 60, m % 60);
+    }
+    epoch_from_fields(&f)
+}
+
+/// The wall clock as last pushed (UTC seconds).
+pub fn clock_epoch() -> i64 {
+    CLOCK.load(Ordering::SeqCst)
 }
 
 #[no_mangle]
@@ -365,6 +374,7 @@ mod tests {
     #[test]
     fn the_clock_round_trips_to_the_minute_and_the_version_is_cinders() {
         let e = 1_700_000_040 + 42;
+        let _turn = crate::settings::fresh();
         cinder_set_clock_epoch(e);
         assert_eq!(cinder_get_clock_epoch(), e - 42);
         let v = unsafe { CStr::from_ptr(cinder_version()) };

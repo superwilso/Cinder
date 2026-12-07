@@ -219,6 +219,8 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
         .map(|&i| format!("/m/{}.flac", s.library.songs[i].object_id))
         .collect();
     assert_eq!(pending(&u), (want.clone(), 2));
+    // Nothing playing: a shuffle dealing the playing song first keeps it (ACT_PLAYPAUSE), 1 in n.
+    *u.q() = Default::default();
     assert_eq!(u.tap(60, 80), ACT_PLAY_INDEX, "Shuffle");
     let mut got = pending(&u).0;
     got.sort();

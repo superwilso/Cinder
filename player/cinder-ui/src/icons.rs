@@ -826,6 +826,22 @@ pub fn crosshair(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     }
 }
 
+/// A clock face: Settings ▸ Clock and alarm.
+pub fn clock(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 9.5, col, w);
+    polyline(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        w,
+        &[(12.0, 6.5), (12.0, 12.0), (16.0, 14.0)],
+    );
+}
+
 /// Lyrics: three lines, the last short.
 pub fn lyrics(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

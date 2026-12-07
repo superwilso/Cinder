@@ -338,10 +338,6 @@ pub unsafe extern "C" fn cinder_fm_set_rec_available(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_fm_report_rec(_a0: libc::c_int) {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
     0
 }
@@ -363,8 +359,6 @@ pub unsafe extern "C" fn cinder_viz_analyzer_rate_hz() -> libc::c_int {
 pub unsafe extern "C" fn cinder_viz_analyzer_window_ms() -> libc::c_int {
     0
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_replaygain_started(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_mono_shim(_a0: libc::c_int) {}
 #[no_mangle]

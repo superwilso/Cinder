@@ -1936,6 +1936,10 @@ impl Ui {
             BTN_PLAY => self.play_pause(),
             BTN_NEXT => ACT_NEXT,
             BTN_PREV => ACT_PREV,
+            BTN_VOLUP | BTN_VOLDOWN if crate::volume::held() => {
+                self.say(cinder_ui::i18n::text("Line out: the volume is fixed"));
+                ACT_NONE
+            }
             BTN_VOLUP | BTN_VOLDOWN => {
                 crate::volume::step(button == BTN_VOLUP);
                 (self.vol_at, self.dirty) = (Some(Instant::now()), true);

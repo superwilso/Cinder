@@ -30,6 +30,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   Shuffle button mixes: songs, albums, artists or spread; v0.4's setting) and **swipe up / swipe
   down on Now Playing** (Controls). Language switches the words at once; Reset keeps the library,
   what is playing and the Shelf.
+- **v0.5 Settings gain Clock and alarm, Database, Even the volume, Line out and toolbar tiles.**
+  Clock and alarm sets the hour and minute and the alarm (v0.4's settings); Library ▸ Database
+  counts the songs, rebuilds and shows how many are on the player and the card; Sound ▸ Even the
+  volume picks Off, Tags (ReplayGain, with Album gain) or Sony's normaliser; Line out locks the
+  jack's volume; Controls shows the toolbar as tiles, and tapping one picks its button.
 
 ### Fixed
 

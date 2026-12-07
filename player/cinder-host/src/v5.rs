@@ -879,6 +879,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Battery care, screen off, idle",
             home("", Glyph::Power),
         ),
+        row(
+            "Clock and alarm",
+            "10:42, alarm at 07:00",
+            home("", Glyph::Clock),
+        ),
         row("System", "Device, about, restart", home("", Glyph::System)),
     ];
     let look = [
@@ -975,6 +980,89 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(true),
         ),
     ];
+    let two = |v: i32, by: i32, n: i32| {
+        let w = (-2..=2).map(|d| format!("{:02}", (v + d * by).rem_euclid(n)));
+        Kind::Pick(w.collect(), 2)
+    };
+    let clock = [
+        row("CLOCK", "", Kind::Sec),
+        row("Hour", "", two(10, 1, 24)),
+        row("Minute", "", two(42, 1, 60)),
+        row(
+            "Set the clock",
+            "Writes it to the clock chip, so it keeps the time with the player off",
+            Kind::Act(false),
+        ),
+        row("ALARM", "", Kind::Sec),
+        row(
+            "Alarm",
+            "Wakes the player, even from sleep, and plays what was playing",
+            Kind::Toggle(true),
+        ),
+        row("Alarm hour", "", two(7, 1, 24)),
+        row("Alarm minute", "", two(0, 5, 60)),
+    ];
+    let tools = [
+        np5::Tool::Library,
+        np5::Tool::UpNext,
+        np5::Tool::Places,
+        np5::Tool::Sound,
+    ];
+    let controls = [
+        row("NOW PLAYING TOOLBAR", "", Kind::Sec),
+        row(
+            "",
+            "",
+            Kind::Slots(
+                tools.iter().map(|t| (*t, t.label().to_string())).collect(),
+                Some(1),
+            ),
+        ),
+        row(
+            "Button 2",
+            "",
+            words(
+                &[
+                    "Library",
+                    "Up Next",
+                    "Places",
+                    "Bluetooth",
+                    "Sound",
+                    "Settings",
+                    "Lyrics",
+                    "Sleep",
+                    "Shelf",
+                ],
+                1,
+            ),
+        ),
+        row("How many buttons", "", words(&["3", "4", "5"], 1)),
+        row("TOUCH AND BUTTONS", "", Kind::Sec),
+        row(
+            "Swipe up on Now Playing",
+            "",
+            words(&["Shelf", "Up Next", "Library"], 0),
+        ),
+        row(
+            "Pull-down panel",
+            "Pull down from the top: brightness, Night, sleep, Bluetooth",
+            Kind::Toggle(true),
+        ),
+    ];
+    let database = [
+        row(
+            "4,985 songs",
+            "412 albums, 236 artists",
+            Kind::Hero(Glyph::Library),
+        ),
+        row(
+            "Rebuild",
+            "Reads every file again. About two minutes for 5,000 songs",
+            Kind::Act(false),
+        ),
+        row("Player", "", Kind::Bar("3,190 songs".into(), vec![64])),
+        row("SD card", "", Kind::Bar("1,795 songs".into(), vec![36])),
+    ];
     let storage = [
         row("Player", "", Kind::Bar("11.2 of 14.6 GB".into(), vec![77])),
         row("SD card", "", Kind::Bar("88 of 119 GB".into(), vec![74])),
@@ -1040,6 +1128,16 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(true),
         ),
         row(
+            "Even the volume",
+            "Tags: ReplayGain from the files. Normaliser: Sony’s own",
+            words(&["Off", "Tags", "Normaliser"], 1),
+        ),
+        row(
+            "Album gain",
+            "Keeps an album’s loud and quiet songs as they are",
+            Kind::Toggle(false),
+        ),
+        row(
             "More effects",
             "Vinyl, VPT, DC Phase, DSEE types, amplifier",
             nav(""),
@@ -1050,6 +1148,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row(
             "Volume limit",
             "Holds the volume to a level that is safe for long listening",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Line out",
+            "Locks the jack’s volume for an amplifier",
             Kind::Toggle(false),
         ),
         row(
@@ -1137,6 +1240,9 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("look", "Look", &look[..]),
         ("adjust", "Adjust", &adjust[..]),
         ("power", "Power", &power[..]),
+        ("clock", "Clock and alarm", &clock[..]),
+        ("controls", "Controls", &controls[..]),
+        ("database", "Database", &database[..]),
         ("library", "Library", &library[..]),
         ("storage", "Storage", &storage[..]),
         ("system", "System", &system[..]),
