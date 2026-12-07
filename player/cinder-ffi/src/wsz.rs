@@ -1,6 +1,7 @@
 //! Winamp classic skins: a `.wsz` is a zip of BMP sheets (`cinder_ui::skin`).
 //!
-//! The first `.wsz` at the top of the internal drive, by name, is the skin. It is read only when
+//! Skins are the `.wsz` files at the top of the internal drive and in Wampy's skin folder there
+//! (`DIRS`); with none chosen, the first by name. One is read only when
 //! the Winamp style is chosen, once per start. A zip member is stored or deflated (the two methods
 //! skin tools write); BMPs are 24/32-bit, or 1/4/8-bit with a palette, uncompressed or RLE.
 
@@ -286,17 +287,26 @@ pub fn skin_from(z: &[u8], name: &str) -> Option<Skin> {
     })
 }
 
-/// The `.wsz` files in `dir`, by name.
-pub fn names_in(dir: &str) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
+/// Where `.wsz` files are looked for, in order: a name at the top of the drive wins over the same
+/// name in Wampy's folder (the user's own, on the drive; not Wampy's install under /system).
+pub const DIRS: [&str; 2] = ["/contents", "/contents/wampy/skins/winamp"];
+
+fn wsz_in(dir: &str) -> Vec<String> {
+    std::fs::read_dir(dir)
         .map(|d| {
             d.flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .filter(|n| n.to_ascii_lowercase().ends_with(".wsz"))
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The `.wsz` files in every one of `dirs`, by name, each name once.
+pub fn names_in(dirs: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = dirs.iter().flat_map(|d| wsz_in(d)).collect();
     names.sort();
+    names.dedup();
     names
 }
 
@@ -306,12 +316,14 @@ pub fn next_name<'a>(names: &'a [String], cur: &str) -> Option<&'a String> {
     names.get(i % names.len().max(1))
 }
 
-/// `want` from `dir` when it is there, else the first `.wsz` by name; None when there is none or
-/// it is not a skin.
-pub fn find_in(dir: &str, want: &str) -> Option<Skin> {
-    let names = names_in(dir);
+/// `want` from the first of `dirs` that has it, else the first `.wsz` by name; None when there is
+/// none or it is not a skin.
+pub fn find_in(dirs: &[&str], want: &str) -> Option<Skin> {
+    let names = names_in(dirs);
     let name = names.iter().find(|n| *n == want).or(names.first())?;
-    let z = std::fs::read(std::path::Path::new(dir).join(name)).ok()?;
+    let z = dirs
+        .iter()
+        .find_map(|d| std::fs::read(std::path::Path::new(d).join(name)).ok())?;
     let skin = skin_from(&z, name);
     eprintln!(
         "cinder-ffi: Winamp skin {name}: {}",
@@ -474,13 +486,27 @@ mod tests {
             std::fs::write(dir.join(n), zip(&[("main.bmp", &main, true)])).unwrap();
         }
         std::fs::write(dir.join("notes.txt"), b"").unwrap();
-        let d = dir.to_str().unwrap();
+        // A second folder (Wampy's): one skin of its own, and a "b.wsz" that is not a skin, which
+        // loses to the first folder's.
+        let wampy = dir.join("wampy");
+        std::fs::create_dir_all(&wampy).unwrap();
+        std::fs::write(wampy.join("c.wsz"), zip(&[("main.bmp", &main, true)])).unwrap();
+        std::fs::write(wampy.join("b.wsz"), b"not a zip").unwrap();
+        let d = [dir.to_str().unwrap(), wampy.to_str().unwrap()];
         let got = (
-            names_in(d),
-            find_in(d, "b.wsz").map(|s| s.name),
-            find_in(d, "").map(|s| s.name),
+            names_in(&d[..1]),
+            find_in(&d[..1], "b.wsz").map(|s| s.name),
+            find_in(&d[..1], "").map(|s| s.name),
+        );
+        let both = (
+            names_in(&d),
+            find_in(&d, "c.wsz").map(|s| s.name),
+            find_in(&d, "b.wsz").map(|s| s.name),
         );
         std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(both.0, ["a.WSZ", "b.wsz", "c.wsz"], "each name once");
+        assert_eq!(both.1.as_deref(), Some("c.wsz"), "from the second folder");
+        assert_eq!(both.2.as_deref(), Some("b.wsz"), "the first folder's copy");
         assert_eq!(got.0, ["a.WSZ", "b.wsz"]);
         assert_eq!(got.1.as_deref(), Some("b.wsz"), "the saved choice");
         assert_eq!(

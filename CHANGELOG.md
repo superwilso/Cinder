@@ -16,6 +16,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+- **Cassette tapes and Winamp skins made for Wampy now show** (#70). Tapes stored as Wampy builds
+  them (`tape.pkm`, and a reel as `atlas.pkm` with `atlas.txt`) were skipped, so Cassette fell back
+  to Cinder's drawn tape. Cinder now reads ETC1 `.pkm` pictures and reel atlases, and looks in
+  Wampy's folders on the drive (`wampy/skins/cassette/`, `wampy/skins/winamp/`) as well as its own.
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

@@ -1922,7 +1922,7 @@ pub extern "C" fn cinder_render_tick() {
     // The Winamp style's skin, read the first time that style is chosen (one zip off the drive).
     if !r.skin_tried && r.app.style() == cinder_ui::style::Style::Winamp {
         r.skin_tried = true;
-        r.skin = wsz::find_in("/contents", &r.skin_pref);
+        r.skin = wsz::find_in(&wsz::DIRS, &r.skin_pref);
         r.app.set_winamp_skin(r.skin.is_some());
     }
     // The Cassette style's tape, likewise: the playing folder's `cassette.txt`, else the chosen one.
@@ -3820,7 +3820,7 @@ fn tape_follow(r: &mut Render, audio_path: Option<&str>) {
     let (folder_tape, folder_reel) = audio_path
         .and_then(tape_load::folder_choice)
         .unwrap_or((None, None));
-    let names = tape_load::names_in(tape_load::ROOT);
+    let names = tape_load::names_in(&tape_load::ROOTS);
     let want = folder_tape
         .or_else(|| names.iter().find(|n| **n == r.tape_pref).cloned())
         .or_else(|| names.first().cloned());
@@ -3838,7 +3838,7 @@ fn tape_follow(r: &mut Render, audio_path: Option<&str>) {
     {
         return;
     }
-    r.tape = tape_load::load(tape_load::ROOT, &want, folder_reel.as_deref());
+    r.tape = tape_load::load(&tape_load::ROOTS, &want, folder_reel.as_deref());
     if let (Some(t), Some(reel)) = (r.tape.as_mut(), folder_reel) {
         t.config.reel = reel;
     }
@@ -9774,10 +9774,10 @@ pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_in
 fn skin_names_now(r: &Render) -> (Vec<String>, String) {
     if r.app.style() == cinder_ui::style::Style::Cassette {
         let cur = r.tape.as_ref().map(|t| t.name.clone()).unwrap_or_default();
-        (tape_load::names_in(tape_load::ROOT), cur)
+        (tape_load::names_in(&tape_load::ROOTS), cur)
     } else {
         let cur = r.skin.as_ref().map(|s| s.name.clone()).unwrap_or_default();
-        (wsz::names_in("/contents"), cur)
+        (wsz::names_in(&wsz::DIRS), cur)
     }
 }
 
@@ -9791,12 +9791,12 @@ fn pick_skin(r: &mut Render, names: &[String], name: Option<String>) {
         None => r.app.notify("No skin: copy a .wsz to the top of the drive"),
         Some(n) => {
             if tapes {
-                r.tape = tape_load::load(tape_load::ROOT, &n, None);
+                r.tape = tape_load::load(&tape_load::ROOTS, &n, None);
                 r.tape_tried = true;
                 r.app.set_tape_loaded(r.tape.is_some());
                 r.tape_pref = n.clone();
             } else {
-                r.skin = wsz::find_in("/contents", &n);
+                r.skin = wsz::find_in(&wsz::DIRS, &n);
                 r.skin_tried = true;
                 r.app.set_winamp_skin(r.skin.is_some());
                 r.skin_pref = n.clone();

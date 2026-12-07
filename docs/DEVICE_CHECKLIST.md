@@ -1288,3 +1288,10 @@ For the NW-A36 owner, in this order, after a wbrt backup. Cinder's own A55 rows 
 | 54.5 | A55 regression (Cinder) | `tools/cinder-install.sh --full --keep-escape`, re-arm the escape | Log says `model: a50`; FM meter, Wi-Fi and playback as before | **Pass 12-07** (dev build over adb, which does not run `install_cinderhome.sh`): its model-block run on the player by hand read `NW-A50Series` → `a50`; after the reboot cinder-home up, bootcount 0, escape back, the new cinder-fm loaded `radio_si4708icx` and opened both regmon nodes 0666, no `cinder_a30fm` installed. Not checked: a full `.UPG` install log |
 | 54.6 | A55 refuses the FM fix (Cinder) | insmod `cinder_a30fm.ko` by hand | **Pass 12-07**: `No such device`; the 19 I2C devices, 2-0010 `Si4708icx`, regmon and dmesg unchanged | — |
 
+## 55 — 2026-12-07 — Tapes and skins from Wampy's folders (#70)
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 55.1 | A Wampy-built tape and a Winamp skin show | On a player with Wampy's tapes in `wampy/skins/cassette/` (a `tape.pkm`, a reel as `atlas.pkm` + `atlas.txt`) and a `.wsz` in `wampy/skins/winamp/`: Display ▸ Style ▸ Cassette, play; tap Cassette again; then Winamp, tap it again | Log `tape <name> loaded from /contents/wampy/skins/cassette/tape/<name>, reel <reel>: 57 frame(s)` (Wampy's reels have 57); the tape fills the screen on its side and the reel turns; both lists show Wampy's names; the skin draws | The log lines with `tape`, `reel` and `Winamp skin`, and a photo |
+| 55.2 | A .pkm test tape on the A55 (Cinder) | A test tape made on the PC (our own picture saved as `.pkm`) in `/contents/wampy/skins/cassette/tape/test/`, then the same steps | The log names the Wampy folder; the tape draws | **Pass 12-07** (dev build, devset + devctl): `tape test loaded from /contents/wampy/skins/cassette/tape/test, reel testreel: 4 frame(s)`; the tape drew on its side with the text where `config.txt` put it and an atlas frame at the reel's place. Test files removed, state `run-2026-12-07b` loaded |
+

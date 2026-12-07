@@ -265,6 +265,7 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
         [0xFF, 0xD8, ..] => decode_jpeg(bytes),
         [0x89, b'P', b'N', b'G', ..] => decode_png(bytes),
         [b'B', b'M', ..] => decode_bmp(bytes),
+        [b'P', b'K', b'M', b' ', b'1', b'0', ..] => decode_pkm(bytes),
         _ => None,
     }
 }
@@ -441,9 +442,149 @@ fn decode_bmp(b: &[u8]) -> Option<Image> {
     Some(Image { w, h, rgb })
 }
 
+/// ETC1 modifier pairs, by table codeword (Khronos OES_compressed_ETC1_RGB8_texture).
+const ETC1_TABLES: [[i32; 2]; 8] = [
+    [2, 8],
+    [5, 17],
+    [9, 29],
+    [13, 42],
+    [18, 60],
+    [24, 80],
+    [33, 106],
+    [47, 183],
+];
+
+/// A `.pkm` file: a 16-byte header ("PKM 10", type 0 = ETC1 RGB without mipmaps, then the padded
+/// and the real width and height, big-endian) and ETC1 blocks in rows. Wampy's cassette tapes and
+/// reels are stored this way (etc1tool's output). Other versions, ETC2 among them, are refused.
+fn decode_pkm(b: &[u8]) -> Option<Image> {
+    let u16be = |o: usize| u16::from_be_bytes([b[o], b[o + 1]]) as usize;
+    if b.len() < 16 || &b[0..6] != b"PKM 10" || u16be(6) != 0 {
+        return None;
+    }
+    let (ew, eh, w, h) = (u16be(8), u16be(10), u16be(12), u16be(14));
+    // Padded to the next multiple of 4 and no further (etc1tool), so a header cannot ask for
+    // more blocks than the picture needs.
+    if w == 0 || h == 0 || w > MAX_DIM || h > MAX_DIM || ew != (w + 3) & !3 || eh != (h + 3) & !3 {
+        return None;
+    }
+    let (bw, bh) = (ew / 4, eh / 4);
+    let data = b.get(16..16 + bw * bh * 8)?;
+    let mut rgb = vec![0u8; w * h * 3];
+    for (n, blk) in data.as_chunks::<8>().0.iter().enumerate() {
+        let (bx, by) = (n % bw * 4, n / bw * 4);
+        if bx >= w || by >= h {
+            continue;
+        }
+        let hi = u32::from_be_bytes(blk[0..4].try_into().unwrap());
+        let lo = u32::from_be_bytes(blk[4..8].try_into().unwrap());
+        let field = |shift: u32, bits: u32| ((hi >> shift) & ((1 << bits) - 1)) as i32;
+        let (base1, base2) = if hi & 2 == 0 {
+            let c = |s: u32| field(s, 4) * 17;
+            ([c(28), c(20), c(12)], [c(24), c(16), c(8)])
+        } else {
+            let five = |v: i32| (v << 3) | (v >> 2);
+            let pair = |s: u32| {
+                let v = field(s, 5);
+                let d = (field(s - 3, 3) << 29) >> 29; // 3-bit two's complement
+                (five(v), five((v + d) & 31))
+            };
+            let ((r1, r2), (g1, g2), (b1, b2)) = (pair(27), pair(19), pair(11));
+            ([r1, g1, b1], [r2, g2, b2])
+        };
+        let (cw1, cw2, flip) = (field(5, 3), field(2, 3), hi & 1 == 1);
+        for y in 0..4 {
+            for x in 0..4 {
+                let (px, py) = (bx + x, by + y);
+                if px >= w || py >= h {
+                    continue;
+                }
+                let second = if flip { y >= 2 } else { x >= 2 };
+                let (base, cw) = if second { (base2, cw2) } else { (base1, cw1) };
+                let i = x * 4 + y;
+                let idx = (((lo >> (i + 16)) & 1) << 1 | ((lo >> i) & 1)) as usize;
+                let [a, bb] = ETC1_TABLES[cw as usize];
+                let m = [a, bb, -a, -bb][idx];
+                let d = (py * w + px) * 3;
+                for c in 0..3 {
+                    rgb[d + c] = (base[c] + m).clamp(0, 255) as u8;
+                }
+            }
+        }
+    }
+    Some(Image { w, h, rgb })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `.pkm` of `ew`×`eh` blocks area, real size `w`×`h`, from 64-bit blocks (hi, lo).
+    fn pkm(ew: u16, eh: u16, w: u16, h: u16, blocks: &[(u32, u32)]) -> Vec<u8> {
+        let mut b = b"PKM 10".to_vec();
+        for v in [0, ew, eh, w, h] {
+            b.extend_from_slice(&v.to_be_bytes());
+        }
+        for (hi, lo) in blocks {
+            b.extend_from_slice(&hi.to_be_bytes());
+            b.extend_from_slice(&lo.to_be_bytes());
+        }
+        b
+    }
+    fn px(img: &Image, x: usize, y: usize) -> [u8; 3] {
+        let d = (y * img.w + x) * 3;
+        [img.rgb[d], img.rgb[d + 1], img.rgb[d + 2]]
+    }
+
+    #[test]
+    fn etc1_individual_mode_splits_left_and_right_then_top_and_bottom() {
+        // R1=15 R2=0, G 0/0, B1=0 B2=15; both tables 0 (2, 8); every index 0 = +2.
+        let hi = 0xF000_0F00;
+        let img = decode(&pkm(4, 4, 4, 4, &[(hi, 0)])).unwrap();
+        assert_eq!(px(&img, 0, 3), [255, 2, 2], "left half: the first colour");
+        assert_eq!(px(&img, 3, 0), [2, 2, 255], "right half: the second");
+        let img = decode(&pkm(4, 4, 4, 4, &[(hi | 1, 0)])).unwrap(); // flip
+        assert_eq!(px(&img, 3, 1), [255, 2, 2], "top half: the first colour");
+        assert_eq!(px(&img, 0, 2), [2, 2, 255], "bottom half: the second");
+    }
+
+    #[test]
+    fn etc1_differential_mode_and_the_pixel_index_layout() {
+        // R=16, dR=-1 (0b111): 132 and 123. G, B 0. Table 7 (47, 183) for the first half.
+        let hi = (16 << 27) | (0b111 << 24) | (7 << 5) | 2;
+        // Pixel (1,0) is index 4: its msb at bit 20, lsb at bit 4 -> 3 = -183.
+        let lo = (1 << 20) | (1 << 4);
+        let img = decode(&pkm(4, 4, 4, 4, &[(hi, lo)])).unwrap();
+        assert_eq!(px(&img, 0, 0), [179, 47, 47], "index 0: +47 on 132");
+        assert_eq!(px(&img, 1, 0), [0, 0, 0], "index 3: -183, clamped");
+        assert_eq!(px(&img, 2, 0), [125, 2, 2], "second half: 123 with table 0");
+    }
+
+    #[test]
+    fn etc1_padding_is_cropped_and_bad_files_are_refused() {
+        let img = decode(&pkm(8, 4, 5, 3, &[(0, 0), (0, 0)])).unwrap();
+        assert_eq!((img.w, img.h, img.rgb.len()), (5, 3, 45));
+        assert!(
+            decode(&pkm(8, 4, 5, 3, &[(0, 0)])).is_none(),
+            "a block short"
+        );
+        assert!(
+            decode(&pkm(4, 4, 8, 4, &[(0, 0)])).is_none(),
+            "real size over the padded one"
+        );
+        assert!(
+            decode(&pkm(6, 4, 6, 4, &[(0, 0), (0, 0)])).is_none(),
+            "padding not a multiple of 4"
+        );
+        assert!(
+            decode(&pkm(8, 4, 4, 4, &[(0, 0), (0, 0)])).is_none(),
+            "padding past the next 4"
+        );
+        let mut v2 = pkm(4, 4, 4, 4, &[(0, 0)]);
+        v2[4..6].copy_from_slice(b"20");
+        assert!(decode(&v2).is_none(), "ETC2 is not read");
+        assert!(decode(b"PKM 10").is_none(), "a header cut short");
+    }
 
     #[test]
     fn the_folder_cover_is_the_front_not_any_image() {
