@@ -526,14 +526,20 @@ int main() {
         double worst = 0;
         int worst_snd = 0;
         for (int snd = 1; snd < SS_COUNT; snd++) {
-            ss_state s;
-            ss_init(&s, 77);
-            ss_set(&s, snd, 1.0f);
-            std::vector<uint8_t> buf(4 * 1024, 0);
-            const auto t0 = std::chrono::steady_clock::now();
-            const int secs = 20;
-            for (int i = 0; i < secs * 48000 / 1024; i++) ss_mix(&s, buf.data(), 1024, SS_FMT_S16_LE, 2, 48000);
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / secs;
+            // Best of three: a wall clock on a busy host measures the host too (one release build
+            // read 12.5 ms for storm, then 5.4 ms on the next run of the same binary).
+            double ms = 1e9;
+            for (int trial = 0; trial < 3; trial++) {
+                ss_state s;
+                ss_init(&s, 77);
+                ss_set(&s, snd, 1.0f);
+                std::vector<uint8_t> buf(4 * 1024, 0);
+                const auto t0 = std::chrono::steady_clock::now();
+                const int secs = 20;
+                for (int i = 0; i < secs * 48000 / 1024; i++) ss_mix(&s, buf.data(), 1024, SS_FMT_S16_LE, 2, 48000);
+                const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / secs;
+                if (t < ms) ms = t;
+            }
             if (verbose) std::printf("     %-6s %.2f ms per second of audio\n", NAMES[snd], ms);
             if (ms > worst) { worst = ms; worst_snd = snd; }
         }
