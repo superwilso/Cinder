@@ -1264,7 +1264,7 @@ interface once it can.
 | 52.2 | Windows: the page starts and collects | Run the installer as administrator, **Survey your player** > **Start the survey** | The player restarts by itself; the page saves `cinder-survey.zip` when the drive is back | Copy the page's Details |
 | 52.3 | Nothing personal got through | Read `cinder-survey-summary.txt` in the zip; search the unzipped files for the serial and a MAC | None | Do not publish; report which file |
 | 52.4 | The first other model: an NW-A36 on Walkman One (#68) | Their run; they attach the zip | A fit report; `cpu_hardware` settles MT8590 or MT8127 | An updater that drops the package (the key differs): the player boots as it was; send `cinder-survey.txt` |
-| 52.5 | The installer refuses a player that is not A50-series (#68) | From the A36's survey: find what tells A30/A40 from A50 under Walkman One (it rewrites `kas` and NVP `mid` on all of them; `icx_modelid` follows `mid`). Then a check in `install_cinderhome.sh` before any write, and in the installer's plan | A real install on an A36 stops with a message; the A55 (stock and W1) still installs | No marker found: keep the warning in `MAP_YOUR_PLAYER.md` |
+| 52.5 | The installer refuses a player that is not A50-series (#68) | — | **Done 12-07 the new way**: the A36 survey showed `ro.model.number=NW-A30Series` (stock A50: `NW-A50Series`). `install_cinderhome.sh` reads it before any write: A50 or no value installs as before, A30 installs without the kernel and llusbdac, anything else stops (`cinder-home/tools/test_model.sh`, 6 cases). `cinder-kernel.sh` checks again before writing the boot partition (`test_kernel.sh`) | — |
 
 ## 53 — 2026-12-06 — GitHub fixes (#67, #69)
 
@@ -1274,4 +1274,17 @@ interface once it can.
 | 53.2 | Sony's fonts read lazily (#69) | `cinder-probe --fontchain 0x65E5` from `/tmp` with `LD_LIBRARY_PATH=/system/vendor/sony/lib:/system/vendor/cinder/lib:/system/lib` | **Pass 12-06**: font id 17, VmRSS +5,588 kB (was +82 MB) | — |
 | 53.3 | Korean next to Japanese on the player | A Korean-tagged song and a Japanese one in the library; open both in Songs, then Now Playing for each | Both names drawn, no boxes; no pause opening the first one | A photo, and the `stall:` lines of the log |
 | 53.4 | Receiver: audio sticks then stops, restart needed (#64) | Cable OUT (on the cable it never happened in 25 min, 12-06). Receiver on, iPhone over AAC; let the screen go dark; when it sticks, plug the cable in BEFORE restarting and pull `logcat -d`, `cinderhome.log` | Plays on; tapping the status bar's left no longer ends it (fixed 12-06) | 12-06 run: not reproduced; the three "disconnects" were status-bar taps. hagodaemon ~5% CPU, clock ≥1040 MHz off the cable |
+
+## 54 — 2026-12-07 — NW-A30 series on Walkman One (#68), tester rows
+
+For the NW-A36 owner, in this order, after a wbrt backup. Cinder's own A55 rows are 54.5 and 54.6.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 54.1 | Install on the A36 | The pre-release installer, FM ticked, Wi-Fi not ticked | The install log (`cinder_home_install.log` on the drive) says `model: a30` and `fm: NW-A30 tuner fix installed`; Cinder starts | Send `cinder_home_install.log`; the player falls back to Walkman One by itself after failed starts |
+| 54.2 | FM tuner registers | Headphones in (they are the aerial). `adb shell ls /proc/regmon/Si4708icx` and `dmesg \| grep -i -e a30fm -e si4708` | The folder exists; dmesg has `cinder_a30fm: 2-0010 holds mkl17z32vda4_fw` and no `-16` after it | Send the dmesg lines; FM keeps the slow audio scan, nothing else changes |
+| 54.3 | FM works | Cinder ▸ FM: scan, then play a station; watch the signal meter | Scan takes seconds, the meter moves, a station plays | Note which part fails: no stations (chip or aerial), stations but no sound (audio path) |
+| 54.4 | Wi-Fi, as a separate step | Install again with Wi-Fi ticked; Settings ▸ Wi-Fi, scan, join a network | Networks listed; connects | Send the log (Fix a problem ▸ Save a report) |
+| 54.5 | A55 regression (Cinder) | `tools/cinder-install.sh --full --keep-escape`, re-arm the escape | Log says `model: a50`; FM meter, Wi-Fi and playback as before | **Pass 12-07** (dev build over adb, which does not run `install_cinderhome.sh`): its model-block run on the player by hand read `NW-A50Series` → `a50`; after the reboot cinder-home up, bootcount 0, escape back, the new cinder-fm loaded `radio_si4708icx` and opened both regmon nodes 0666, no `cinder_a30fm` installed. Not checked: a full `.UPG` install log |
+| 54.6 | A55 refuses the FM fix (Cinder) | insmod `cinder_a30fm.ko` by hand | **Pass 12-07**: `No such device`; the 19 I2C devices, 2-0010 `Si4708icx`, regmon and dmesg unchanged | — |
 

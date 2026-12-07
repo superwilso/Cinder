@@ -57,6 +57,9 @@ pub fn connected(exe: &Path) -> bool {
 #[derive(Default)]
 struct Secrets {
     serial: String,
+    /// `mmc_core.emmc_boot_serial` from the kernel command line: the eMMC's own serial, which is
+    /// not `ro.serialno` and turns up in dmesg and /proc/cmdline (an NW-A36 map, #68).
+    emmc: String,
     bt_hex: Vec<String>,
     bt_names: Vec<String>,
 }
@@ -91,6 +94,11 @@ fn secrets(exe: &Path, scratch: &Path) -> Result<Secrets, String> {
         got.unwrap_or_default()
     };
     let serial = shell(exe, "getprop ro.serialno")?.trim().to_string();
+    let emmc = shell(exe, "cat /proc/cmdline")?
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("mmc_core.emmc_boot_serial="))
+        .unwrap_or_default()
+        .to_string();
     let bt_hex = bt_addresses(&pull("/data/BT_Addr"));
     let devdb = shell(exe, "ls /data/Bluetooth/devdb 2>/dev/null")?;
     let own: Vec<String> = shell(exe, "getprop")?
@@ -111,6 +119,7 @@ fn secrets(exe: &Path, scratch: &Path) -> Result<Secrets, String> {
     }
     Ok(Secrets {
         serial,
+        emmc,
         bt_hex,
         bt_names,
     })
@@ -196,6 +205,7 @@ const SENSITIVE_PROP: [&str; 22] = [
 
 fn scrub(text: &str, sec: &Secrets) -> String {
     let mut text = replace_ci(text, &sec.serial, "<serial>");
+    text = replace_ci(&text, &sec.emmc, "<serial>");
     for h in sec.bt_hex.iter().filter(|h| h.len() == 12) {
         let pairs: Vec<&str> = (0..6).map(|i| &h[i * 2..i * 2 + 2]).collect();
         let back: Vec<&str> = pairs.iter().rev().copied().collect();
@@ -214,17 +224,34 @@ fn scrub(text: &str, sec: &Secrets) -> String {
                     return format!("{k}]: [<redacted>]");
                 }
             }
-            match l.split_once(':') {
-                Some((k, _)) if k.trim() == "Serial" => format!("{k}: <redacted>"),
-                _ => l,
+            // sysctl: `kernel.random.boot_id = <id>`. Per boot, but still nothing to send.
+            if let Some((k, _)) = l.split_once(" = ") {
+                if k.ends_with(".boot_id") || k.ends_with(".uuid") {
+                    return format!("{k} = <redacted>");
+                }
             }
+            let l = match l.split_once(':') {
+                Some((k, _)) if k.trim() == "Serial" => return format!("{k}: <redacted>"),
+                _ => l,
+            };
+            // Kernel command line, in /proc/cmdline and dmesg: `mmc_core.emmc_boot_serial=<id>`.
+            l.split(' ')
+                .map(|w| match w.split_once('=') {
+                    Some((k, _)) if k.to_ascii_lowercase().contains("serial") => {
+                        format!("{k}=<redacted>")
+                    }
+                    _ => w.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
         })
         .collect();
     lines.join("\n")
 }
 
 fn leaks(files: &Files, sec: &Secrets) -> Vec<String> {
-    let terms: Vec<String> = std::iter::once(&sec.serial)
+    let terms: Vec<String> = [&sec.serial, &sec.emmc]
+        .into_iter()
         .chain(&sec.bt_hex)
         .chain(&sec.bt_names)
         .filter(|t| !t.is_empty())
@@ -343,6 +370,7 @@ mod tests {
     fn identifiers_are_scrubbed_and_a_survivor_is_caught() {
         let sec = Secrets {
             serial: "ABC123SER".into(),
+            emmc: "0x1b2c3d4e".into(),
             bt_hex: bt_addresses(b"112233445566"),
             bt_names: vec!["Kim's buds".into()],
         };
@@ -358,6 +386,25 @@ mod tests {
         );
         let files = vec![("a".into(), b"paired: KIM'S BUDS".to_vec())];
         assert_eq!(leaks(&files, &sec), ["a"]);
+
+        // Lines from the NW-A36 map (#68), the value put back where its owner had hidden it.
+        let a36 = "[    0.000000]-(0)[0:swapper]Kernel command line: console=/dev/null root=/dev/ram \
+                   icx_pm_helper.icx_modelid=0x21000008 mmc_core.emmc_boot_serial=0x1b2c3d4e icx_pm_helper.ic\n\
+                   kernel.random.boot_id = 3f1c2a9e-7b4d-4e2a-9c1f-5d6e7f809a1b\n\
+                   kernel.random.uuid = 8a7b6c5d-4e3f-4a2b-8c1d-0e9f8a7b6c5d\n\
+                   kernel.random.entropy_avail = 128";
+        let out = scrub(a36, &Secrets::default());
+        assert!(
+            out.contains("mmc_core.emmc_boot_serial=<redacted> icx_pm_helper.ic"),
+            "{out}"
+        );
+        assert!(out.contains("icx_modelid=0x21000008"), "{out}");
+        assert!(
+            out.contains("kernel.random.boot_id = <redacted>\nkernel.random.uuid = <redacted>\n")
+        );
+        assert!(out.ends_with("entropy_avail = 128"));
+        let files = vec![("dmesg".into(), a36.as_bytes().to_vec())];
+        assert_eq!(leaks(&files, &sec), ["dmesg"]);
     }
 
     /// `CINDER_MAP_ZIP=<file> cargo test live_map_device -- --ignored --nocapture`, player on adb.

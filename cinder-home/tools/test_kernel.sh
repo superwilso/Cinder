@@ -44,7 +44,7 @@ check "copy takes the image's own length" "$(cmp -s "$T/copy.img" "$T/sony.img" 
 
 echo "== cinder-kernel.sh"
 printf '#!/bin/sh\nexec "$@"\n' > "$T/bb"; chmod +x "$T/bb"
-run() { BB="$T/bb" CINDER_BOOTIMG="$H" CINDER_BOOT_DEV="$T/dev" CINDER_BOOT_SAVED="$T/saved.img" \
+run() { BB="$T/bb" CINDER_BUILD_PROP="$T/build.prop" CINDER_BOOTIMG="$H" CINDER_BOOT_DEV="$T/dev" CINDER_BOOT_SAVED="$T/saved.img" \
         CINDER_BOOT_NEW="$T/new.img" sh "$HERE/deploy/cinder-kernel.sh" "$@"; }
 check "status: Sony's in place" "$(run status | sed -n 's/^in place: //p')" sony
 run install "$T/zImage" >/dev/null
@@ -66,6 +66,12 @@ head -c 16777216 /dev/zero > "$T/dev"
 rm -f "$T/saved.img"
 check "an empty partition: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
 check "...and writes nothing" "$(cmp -s "$T/dev" <(head -c 16777216 /dev/zero) && echo untouched)" untouched
+cp "$T/sony.img" "$T/dev"
+printf 'ro.product.board=BBDMP2_linux\nro.model.number=NW-A30Series\n' > "$T/build.prop"  # the NW-A36 survey (#68)
+check "an NW-A30: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
+check "...and Sony's image stays" "$("$H" same "$T/dev" "$T/sony.img"; echo $?)" 0
+printf 'ro.model.number=NW-A50Series\n' > "$T/build.prop"
+check "an NW-A50 by name: install goes ahead" "$(run install "$T/zImage" >/dev/null; echo $?)" 0
 
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

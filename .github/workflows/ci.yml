@@ -315,6 +315,11 @@ jobs:
       - name: Install mount lifecycle
         run: bash cinder-home/tools/test_install_mounts.sh
 
+      # Which player the install is on: an A30 gets Cinder without the A50-only kernel and
+      # llusbdac, any other model is refused before a write (the NW-A36 survey, #68).
+      - name: Install model check
+        run: bash cinder-home/tools/test_model.sh
+
       # The read-only survey the installer's "Survey this player" runs in the updater: it must
       # change nothing, scrub identifiers, and write the facts the fit report reads.
       - name: Player survey

@@ -40,6 +40,18 @@ part() {
     [ "$(cat /sys/block/mmcblk0/mmcblk0p8/size 2>/dev/null)" = 32768 ] && echo /dev/block/mmcblk0p8
 }
 
+# The kernel is built for the NW-A50's board (BBDMP5). An NW-A30 has its codec and I2C devices on
+# other buses (the NW-A36 survey, #68), and Walkman One gives both the same package key, so the
+# player says which it is here, at the only place the boot partition is written. Read as
+# install_cinderhome.sh's model-block does; no value at all is taken as an A50, as before.
+board_ok() {
+    m="$("$BB" sed -n 's/^ro\.model\.number=//p' "${CINDER_BUILD_PROP:-/system/build.prop}" 2>/dev/null \
+        | "$BB" head -1 | "$BB" tr -cd 'A-Za-z0-9-')"
+    case "$m" in NW-A50Series|'') return 0 ;; esac
+    say "this kernel is built for the NW-A50 series, and this player is an $m — nothing changed"
+    return 1
+}
+
 # write IMG to DEV, then read it back
 put() {
     "$BB" dd if="$1" of="$2" bs=4096 2>/dev/null
@@ -54,6 +66,7 @@ whose() {  # cinder | sony | none
 
 install() {
     z="$1"
+    board_ok || return 1
     [ -s "$z" ] || { say "no kernel file at $z — nothing changed"; return 1; }
     P="$(part)"
     [ -n "$P" ] || { say "the boot partition was not found — nothing changed"; return 1; }

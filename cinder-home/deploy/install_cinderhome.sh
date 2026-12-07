@@ -327,6 +327,37 @@ else
 fi
 # <<< mount-block
 
+# ── WHICH PLAYER ─────────────────────────────────────────────────────────────────────────────
+# Walkman One answers every A30, A40 and A50 with the same package key, so Sony's updater accepts
+# this package on all of them; this is the first point that can tell them apart. Walkman One leaves
+# `ro.model.number` as the player's own: NW-A50Series on an A55, NW-A30Series on an A36 (the first
+# A30 survey, #68). The A30 runs Cinder for testing without the two parts built for the A50's board:
+# the `kernel` option (its I2C layout differs: the codec sits on bus 2) and `llusbdac` (made for
+# the A50's USB setup). Anything else is refused before a single write. A missing value is read as
+# an A50, which is what every install before this check did.
+# >>> model-block — cinder-home/tools/test_model.sh runs these lines as they are
+MODEL_NUMBER="$("$BB" sed -n 's/^ro\.model\.number=//p' /system/build.prop 2>/dev/null | "$BB" head -1 | "$BB" tr -cd 'A-Za-z0-9-')"
+case "$MODEL_NUMBER" in
+    NW-A50Series|'') MODEL=a50 ;;
+    NW-A30Series) MODEL=a30 ;;
+    *) MODEL=other ;;
+esac
+# <<< model-block
+echo "model: $MODEL (${MODEL_NUMBER:-ro.model.number not read: taken as an NW-A50})"
+if [ "$MODEL" = other ]; then
+    echo "ERROR: this is an $MODEL_NUMBER. Cinder installs on the NW-A50 series, and on the NW-A30"
+    echo "       series for testing; nothing on this player was changed."
+    sync; cleanup_mounts
+    echo "== install ABORTED (player model not supported yet); nothing changed. =="
+    exit 0
+fi
+if [ "$MODEL" = a30 ]; then
+    [ "$WANT_KERNEL" = 1 ] && echo "components: kernel is built for the NW-A50's board — skipped on this NW-A30"
+    [ "$WANT_LLUSBDAC" = 1 ] && echo "components: llusbdac is built for the NW-A50's USB setup — skipped on this NW-A30"
+    WANT_KERNEL=0
+    WANT_LLUSBDAC=0
+fi
+
 # the staged binary must be present (user copies 'cinder-home' to the storage root first)
 if [ ! -f "$SRC" ]; then
     echo "ERROR: $SRC not found — copy the 'cinder-home' binary to the storage root"
@@ -855,6 +886,22 @@ if "$BB" grep -q cinder-hagowrap "$SONYBIN/hagodaemon" 2>/dev/null && [ -s "$SRC
         || { echo "WARN: btwatch — the library did not copy whole; not installed."; "$BB" rm -f "$BTWATCH_LIB"; }
 else
     "$BB" rm -f "$BTWATCH_LIB" 2>/dev/null
+fi
+
+# 1g6b) NW-A30 series: cinder_a30fm.ko (kernel/modules/), which cinder-fm loads when Sony's board code
+#        has left a driverless WM1 microcontroller client on the tuner's I2C address (2-0010). Only on
+#        an A30, only with FM on; on an A50 it would refuse to load anyway.
+A30FM_KO=$VENDOR/lib/modules/cinder_a30fm.ko
+if [ "$WANT_FM" = 1 ] && [ "$MODEL" = a30 ] && [ -s /contents/cinder_a30fm.ko ]; then
+    "$BB" mkdir -p "$VENDOR/lib/modules" 2>/dev/null
+    "$BB" chmod 755 "$VENDOR/lib/modules" 2>/dev/null
+    if btaac_put /contents/cinder_a30fm.ko "$A30FM_KO"; then
+        echo "fm: NW-A30 tuner fix installed ($A30FM_KO)"
+    else
+        echo "WARN: cinder_a30fm.ko did not copy whole — FM on this player keeps the slow audio scan."
+    fi
+else
+    "$BB" rm -f "$A30FM_KO" 2>/dev/null
 fi
 
 # 1g7) Low-latency USB DAC: the `llusbdac` component. The PC installer downloads cinder-llusbdac's

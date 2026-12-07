@@ -55,7 +55,8 @@ it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STA
 | Model | Firmware| Status |
 |---|---|---|
 |NW-A50| Stock, Walkman One and Wampy| **Supported.** Cinder will install over the top of any combination of the three. Specific tested version are 1.02 stock and 3.02 W1. See ([Walkman One](#walkman-one)) for any quirks.
-|A40, A30, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** Untested. The installer does **not** block them yet: a player running Walkman One answers with the same key whatever its model, so the key cannot tell an A36 from an A55 (#68). Please do not install on one; run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#Help-Wanted)).
+|NW-A30 series (A35, A36, A37)| Walkman One | **Testing (pre-release).** One NW-A36 has been surveyed (#68): same chip, screen, touch, buttons and Sony software as the A50. The installer leaves out the two parts built for the A50's board (the faster kernel and the low-latency USB DAC) and adds a fix that lets the FM tuner register. Not yet run on one: please send the install log. Stock A30 firmware uses another package key, so the installer only reaches an A30 that runs Walkman One.
+|A40, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** The installer stops before it changes anything. Run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#Help-Wanted)).
 
 A [device report](../../issues/new/choose) for a row marked "should work" or "not tried" helps,
 whether it works or not.

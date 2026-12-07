@@ -63,6 +63,9 @@ def device_bytes(path):
 def secrets():
     """Raw identifiers, read into memory only, so the scrubber and the leak check know them."""
     s = {"serial": adb("shell", "getprop ro.serialno").strip()}
+    # The eMMC's own serial, on the kernel command line (so in dmesg too): not ro.serialno (#68).
+    m = re.search(r"mmc_core\.emmc_boot_serial=(\S+)", adb("shell", "cat /proc/cmdline"))
+    s["emmc"] = m.group(1) if m else ""
     bt = device_bytes("/data/BT_Addr")
     hexes = re.findall(rb"[0-9A-Fa-f]{12}", bt) or [bt[:6].hex().encode()] if bt else []
     s["bt_hex"] = sorted({h.decode().lower() for h in hexes if h.strip(b"0")})
@@ -78,8 +81,9 @@ def secrets():
 
 
 def scrub(text, sec):
-    if sec["serial"]:
-        text = re.sub(re.escape(sec["serial"]), "<serial>", text, flags=re.I)
+    for k in ("serial", "emmc"):
+        if sec.get(k):
+            text = re.sub(re.escape(sec[k]), "<serial>", text, flags=re.I)
     for h in sec["bt_hex"]:
         pairs = [h[i:i + 2] for i in range(0, 12, 2)]
         for spelling in (h, ":".join(pairs), "".join(reversed(pairs)), ":".join(reversed(pairs))):
@@ -88,13 +92,16 @@ def scrub(text, sec):
     text = re.sub(r"^(\[[^\]]*(?:%s)[^\]]*\]: )\[.*\]$" % SENSITIVE_PROP.pattern,
                   r"\1[<redacted>]", text, flags=re.I | re.M)
     text = re.sub(r"^(Serial\s*:\s*)\S+", r"\1<redacted>", text, flags=re.M)
+    # Kernel command line (`mmc_core.emmc_boot_serial=<id>`) and sysctl's per-boot ids.
+    text = re.sub(r"(?<!\S)([\w.]*serial\w*=)\S+", r"\1<redacted>", text, flags=re.I)
+    text = re.sub(r"^(kernel\.random\.(?:boot_id|uuid) = ).*$", r"\1<redacted>", text, flags=re.M)
     text = USER_PATH.sub(r"\1<user file>", text)
     return text
 
 
 def leaks(root, sec):
     found = []
-    terms = [sec["serial"]] + sec["bt_hex"] + [n for n in sec["bt_names"] if len(n) >= 6]
+    terms = [sec["serial"], sec.get("emmc", "")] + sec["bt_hex"] + [n for n in sec["bt_names"] if len(n) >= 6]
     for dirpath, _, files in os.walk(root):
         for f in files:
             p = os.path.join(dirpath, f)

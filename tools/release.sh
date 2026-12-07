@@ -368,6 +368,7 @@ PAYLOAD_FILES=(
     cinder-home/dist/stable/libcinder_fmrec.so
     cinder-home/dist/stable/libcinder_btwatch.so
     cinder-home/dist/stable/cinder-wifi
+    cinder-home/dist/stable/cinder_a30fm.ko
     cinder-home/dist/stable/wifi-compat.ko
     cinder-home/dist/stable/wifi-cfg80211.ko
     cinder-home/dist/stable/wifi-mtk_wmt_wifi_soc.ko

@@ -38,6 +38,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -66,9 +67,15 @@ static const char *const nodes[] = {
 static const char *const MODULE_PATH = "/system/lib/modules/radio-si4708icx.ko";
 static const char *const REGMON_DIR = "/proc/regmon/Si4708icx";
 
-/* Load the tuner module if its regmon directory is not already there.
+/* NW-A30 series only: Sony's board code leaves a driverless WM1 microcontroller client
+ * (mkl17z32vda4_fw) on the tuner's I2C address, 2-0010, so the tuner is never registered. Cinder's
+ * cinder_a30fm.ko (kernel/modules/) swaps the two; on any other board it refuses to load. */
+static const char *const A30FM_PATH = "/system/vendor/cinder/lib/modules/cinder_a30fm.ko";
+static const char *const A30FM_CLIENT = "/sys/bus/i2c/devices/2-0010/name";
+
+/* Load one module from a hard-coded path.
  *
- * Deliberately narrow, and checked before it is trusted: ONE hard-coded path, no argv, no
+ * Deliberately narrow, and checked before it is trusted: hard-coded paths only, no argv, no
  * environment. The file must be a regular file owned by root and not writable by group or other —
  * loading a module is the most privileged thing in this binary, so a .ko that anyone else could
  * have replaced is refused rather than loaded. O_NOFOLLOW means a symlink planted at the path
@@ -77,16 +84,12 @@ static const char *const REGMON_DIR = "/proc/regmon/Si4708icx";
  * Silent and best-effort: a kernel without the module, or one that already has it, both leave the
  * chmod loop below to do its job. Returns nothing because nothing here should stop that.
  */
-static void load_tuner_module(void)
+static void load_module(const char *path)
 {
     struct stat st;
     int fd;
 
-    /* Already loaded (or the driver is built in) — nothing to do. */
-    if (stat(REGMON_DIR, &st) == 0 && S_ISDIR(st.st_mode))
-        return;
-
-    fd = open(MODULE_PATH, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0)
         return;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 022)) {
@@ -131,6 +134,29 @@ static void load_tuner_module(void)
     }
 #endif
     close(fd);
+}
+
+/* Load the tuner module if its regmon directory is not already there, first freeing its address
+ * on an NW-A30. Both loads are best-effort: an already-loaded module fails with EEXIST, and the
+ * driver then binds the new client by itself. */
+static void load_tuner_module(void)
+{
+    struct stat st;
+    char name[32] = "";
+    int fd;
+
+    /* Already loaded (or the driver is built in) — nothing to do. */
+    if (stat(REGMON_DIR, &st) == 0 && S_ISDIR(st.st_mode))
+        return;
+
+    fd = open(A30FM_CLIENT, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ssize_t n = read(fd, name, sizeof name - 1);
+        close(fd);
+        if (n == 16 && memcmp(name, "mkl17z32vda4_fw\n", 16) == 0)
+            load_module(A30FM_PATH);
+    }
+    load_module(MODULE_PATH);
 }
 
 int main(void)

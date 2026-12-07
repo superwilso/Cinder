@@ -448,12 +448,20 @@ cp -f "$HERE/deploy/cinder-fastboot.sh" "$DIST/cinder-fastboot.sh"
 # builds only where Sony's tree is (cinder-llusbdac's work/), so a build without it offers no kernel.
 cp -f "$HERE/cinder-bootimg" "$DIST/cinder-bootimg"
 cp -f "$HERE/deploy/cinder-kernel.sh" "$DIST/cinder-kernel.sh"
-[ -s "$REPO/kernel/out/zImage" ] || bash "$REPO/kernel/build.sh" >/dev/null 2>&1 || true
+{ [ -s "$REPO/kernel/out/zImage" ] && [ -s "$REPO/kernel/out/cinder_a30fm.ko" ]; } \
+    || bash "$REPO/kernel/build.sh" >/dev/null 2>&1 || true
 if [ -s "$REPO/kernel/out/zImage" ]; then
     cp -f "$REPO/kernel/out/zImage" "$DIST/cinder-kernel"
 else
     rm -f "$DIST/cinder-kernel"
     echo "WARN: kernel/out/zImage is missing (needs Sony's kernel tree and lzop) — no kernel in this build."
+fi
+# The NW-A30 FM fix (kernel/modules/cinder_a30fm.c), built by the same kernel/build.sh; ships with
+# `fm`, installed on an A30 only. Not required: no kernel tree, no module, and an A30 keeps the slow scan.
+if [ -s "$REPO/kernel/out/cinder_a30fm.ko" ]; then
+    cp -f "$REPO/kernel/out/cinder_a30fm.ko" "$DIST/cinder_a30fm.ko"
+else
+    rm -f "$DIST/cinder_a30fm.ko"
 fi
 cp -f "$AAC_DIR/build/libcinder_aac.so" "$DIST/libcinder_aac.so"
 cp -f "$AAC_DIR/build/libfdk-aac-enc.so" "$DIST/libfdk-aac-enc.so"

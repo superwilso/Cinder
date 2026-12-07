@@ -289,6 +289,21 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
     let present = |k: &str| get(k) == "present";
     let mut rows = Vec::new();
 
+    // `ro.model.number`, which Walkman One leaves as the player's own (an A36 reads NW-A30Series).
+    // install_cinderhome.sh reads the same property through cinder-model.sh.
+    let model = get("model_number");
+    let a30 = model == "NW-A30Series";
+    rows.push(match model {
+        "NW-A50Series" => row("Model", Verdict::Pass, "an NW-A50 series player, what Cinder is built for"),
+        "NW-A30Series" => row(
+            "Model",
+            Verdict::Differs,
+            "NW-A30 series: installs for testing; the kernel and low-latency USB DAC options are skipped",
+        ),
+        "" => row("Model", Verdict::Unknown, "the survey did not read one"),
+        other => row("Model", Verdict::Differs, format!("{other}: the installer refuses this model for now")),
+    });
+
     let soc = format!("{} {}", get("cpu_hardware"), get("board_platform")).to_lowercase();
     rows.push(if soc.contains("8590") {
         row("SoC", Verdict::Pass, "MT8590, the A50/A55 chip")
@@ -395,6 +410,12 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
             Verdict::Differs,
             format!("missing: {}", dac_missing.join(", ")),
         )
+    } else if a30 {
+        row(
+            "USB DAC, low latency",
+            Verdict::Differs,
+            "cinder-llusbdac is built for the NW-A50's USB setup; the installer skips it here",
+        )
     } else if get("kernel").contains(LLUSBDAC_KERNEL) {
         row(
             "USB DAC, low latency",
@@ -410,6 +431,11 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
     });
 
     rows.push(match get("boot_p8_sectors") {
+        _ if a30 => row(
+            "Kernel (boot partition)",
+            Verdict::Differs,
+            "the kernel option is built for the NW-A50's board; the installer skips it here",
+        ),
         "" => row("Kernel (boot partition)", Verdict::Unknown, "partition 8 was not read"),
         BOOT_SECTORS => row("Kernel (boot partition)", Verdict::Pass, "mmcblk0p8 is 32768 sectors, how Cinder finds it"),
         other => row(
@@ -439,7 +465,12 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
     rows.push(row(
         "FM radio, Wi-Fi, charger details, sound output",
         Verdict::Unknown,
-        "need the running player: the live map over adb (not part of this report)",
+        if a30 {
+            "need the running player. FM: the A30 kernel gives the tuner's address to another part; \
+             Cinder's FM option moves it back (not yet proven on an A30)"
+        } else {
+            "need the running player: the live map over adb (not part of this report)"
+        },
     ));
     rows
 }
@@ -448,7 +479,7 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
 pub fn report_text(facts: &BTreeMap<String, String>, found: &[(String, String)]) -> String {
     let get = |k: &str| facts.get(k).map(String::as_str).unwrap_or("?");
     let mut r = format!(
-        "Cinder survey (installer {})\n\n  model: {} ({})\n  firmware: {}   Wampy: {}   Cinder: {}\n  SoC: {}   kernel: {}\n  key: {}\n\n",
+        "Cinder survey (installer {})\n\n  model: {} ({})\n  firmware: {}   Wampy: {}   Cinder: {}\n  SoC: {}   kernel (updater mode): {}\n  key: {}\n\n",
         crate::VERSION,
         get("product_model"),
         get("model_number"),
@@ -716,7 +747,7 @@ mod tests {
              lib_libSoundServiceFw=present\nlib_libAudioAnalyzerService=present\n\
              lib_libBtTransmitterService=present\nlib_libUsbDeviceAudioPlayerService=present\n\
              lib_libaudiohal-uacalsasingletrack=present\nkernel=Linux version 3.10.26\n\
-             boot_p8_sectors=32768\ncontents_free_kb=900000\n",
+             boot_p8_sectors=32768\ncontents_free_kb=900000\nmodel_number=NW-A50Series\n",
             stage::W1_KAS
         ));
         let rows = fit(&f);
@@ -727,8 +758,21 @@ mod tests {
             "{:?}",
             rows.iter().map(|r| (r.what, r.verdict)).collect::<Vec<_>>()
         );
+        // The A36's own line (#68): it installs for testing, without the two A50-only parts.
+        f.insert("model_number".into(), "NW-A30Series".into());
+        let differs: Vec<&str> = fit(&f)
+            .into_iter()
+            .filter(|r| r.verdict == Verdict::Differs)
+            .map(|r| r.what)
+            .collect();
+        assert_eq!(
+            differs,
+            ["Model", "USB DAC, low latency", "Kernel (boot partition)"]
+        );
+        f.insert("model_number".into(), "NW-A40Series".into());
+        assert!(fit(&f)[0].why.contains("refuses"));
         f.insert("cpu_hardware".into(), "MT8127".into());
-        assert_eq!(fit(&f)[0].verdict, Verdict::Differs);
+        assert_eq!(fit(&f)[1].verdict, Verdict::Differs);
     }
 
     #[test]

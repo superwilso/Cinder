@@ -112,8 +112,20 @@ printf 'obj-m := czram.o\nczram-objs := zram_drv.o zram_sysfs.o\nccflags-y += -I
 "${MK[@]}" M="$Z" modules >"$W/czram.log" 2>&1 || { tail -20 "$W/czram.log"; exit 1; }
 arm-linux-gnueabihf-strip --strip-debug -o "$OUT/czram.ko" "$Z/czram.ko"
 
+# cinder_a30fm.ko: frees the NW-A30 series' FM tuner address (modules/cinder_a30fm.c says how).
+# Built against this tree: the A30 kernel's configuration differs only in the project name,
+# compression and NFC, none of which touches the I2C core, and MODVERSIONS is off on both.
+echo "== cinder_a30fm.ko"
+F="$W/a30fm"; rm -rf "$F"; mkdir -p "$F"
+cp "$HERE/modules/cinder_a30fm.c" "$F/"
+echo 'obj-m := cinder_a30fm.o' >"$F/Makefile"
+"${MK[@]}" M="$F" modules >"$W/a30fm.log" 2>&1 || { tail -20 "$W/a30fm.log"; exit 1; }
+arm-linux-gnueabihf-strip --strip-debug -o "$OUT/cinder_a30fm.ko" "$F/cinder_a30fm.ko"
+grep -q 'vermagic=3.10.26 SMP preempt mod_unload ARMv7 ' <(strings "$OUT/cinder_a30fm.ko") \
+    || { echo "cinder_a30fm.ko: wrong vermagic" >&2; exit 1; }
+
 if [ $# -ge 1 ]; then
     python3 "$HERE/bootimg.py" unpack "$1" "$W/stock"
     python3 "$HERE/bootimg.py" pack "$OUT/zImage" "$W/stock/ramdisk.cpio.gz" "$OUT/boot.img"
 fi
-( cd "$OUT" && sha256sum zImage czram.ko ${1:+boot.img} )
+( cd "$OUT" && sha256sum zImage czram.ko cinder_a30fm.ko ${1:+boot.img} )

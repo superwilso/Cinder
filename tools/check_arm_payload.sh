@@ -123,9 +123,9 @@ else
 fi
 done
 
-# The Wi-Fi kernel modules: ARM relocatable objects built for the player's exact kernel, or the
+# The kernel modules (Wi-Fi, and the NW-A30 FM fix): ARM relocatable objects built for the player's exact kernel, or the
 # kernel refuses them (and an insmod of the wrong one can take the radio's WMT core down with it).
-for b in wifi-compat.ko wifi-cfg80211.ko wifi-mtk_wmt_wifi_soc.ko wifi-wlan_mt.ko; do
+for b in wifi-compat.ko wifi-cfg80211.ko wifi-mtk_wmt_wifi_soc.ko wifi-wlan_mt.ko cinder_a30fm.ko; do
     f="$DIR/$b"
     [ -f "$f" ] || continue
     if ! file -b "$f" | grep -q 'ELF 32-bit LSB relocatable, ARM'; then

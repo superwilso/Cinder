@@ -37,6 +37,9 @@ const FILES: &[(&str, &str, &str, bool)] = &[
     // a channel difference. cinder-fm backs the FM signal meter / fast scan / hardware seek;
     // cinder-voltable installs the chosen output volume table on every boot.
     ("dist/{ch}/cinder-fm", "cinder-fm", "fm", true),
+    // The NW-A30 series' FM fix (kernel/modules/, GPL-2.0): frees the tuner's I2C address. Only
+    // the A30 installs it; not `required`, because it builds only where Sony's kernel tree is.
+    ("dist/{ch}/cinder_a30fm.ko", "cinder_a30fm.ko", "fm", false),
     // Empty id = always staged, same as cinder-signature.sh: `voltable` is an ENUM component
     // (stock/wm1a/w1), so there is no "off" that should skip the helper — the curve can be changed
     // on-device later by editing /contents/cinder_voltable.conf, and that needs the binary present.

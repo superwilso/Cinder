@@ -16,32 +16,13 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
-### Added
-- **v0.5 matches the live player on the design board** (*device-unverified*; previews only, progress
-  in the Feature map of [`docs/PLAN_v0.5.md`](docs/PLAN_v0.5.md)):
-  - album, artist and playlist pages name what they are, carry two data lines under the title
-    (year, songs, length, format and bit depth, genre), end with a STATS strip, and have a "+"
-    button that adds the page's songs to Up Next; albums end with "More <genre>";
-  - tapping a page's cover opens Album, Artist or Playlist info: size, format and bit depth, Hi-Res,
-    ReplayGain, when a playlist was updated, an artist's years; dates read "today", "3 days ago";
-  - smart playlists: rules for when a song was added, its rating, when it was played, its format and
-    the order, made from "New playlist" and changed with "Rules". They are saved views in
-    `/contents/cinder_views.conf`, so v0.4 shows them too;
-  - Library ▸ Folders switch (on by default): off takes Folders out of Places;
-  - the A–Z rail in every Library layout, round artists, search results under ARTISTS / ALBUMS /
-    SONGS, a liked mark on song rows, the live volume readout, outline icons in Settings;
-  - Up Next shows Previously played above Now Playing and opens at Now Playing.
-- `tools/live_compare/`: pictures each screen of v0.4, v0.5 and the live player side by side.
-
-### Changed
-- v0.5 text, switches, rows and sheets use the live player's sizes: page titles shrink when long
-  instead of being cut, settings rows keep one height, sheets have a kicker and a title, Sort ticks
-  its choice and says "A to Z, newest, most" or "Reversed".
-
 ## [0.4.5] — 2026-11-25
 
 ### Fixed
 
+- Survey this player: the live map now removes the storage chip's serial (`emmc_boot_serial`, in the
+  kernel command line and the kernel log) and the kernel's random boot and install IDs. The NW-A36
+  survey's owner had to take them out by hand.
 - **A Wi-Fi speaker stays chosen after the queue ends (#67).** When the last song finished on a
   speaker, the cast ended, so the next album played on the player and Wi-Fi went off two minutes
   after the screen. For ten minutes after the end, songs you play go to the same speaker, and Wi-Fi
@@ -128,6 +109,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Changed
 
+- The installer stops, before it changes anything, on a player that is neither NW-A50 nor NW-A30
+  series (an A40, say, on Walkman One, which gives every model the same key). `cinder-kernel.sh`
+  also refuses to write its kernel to anything but an NW-A50.
+- v0.5 text, switches, rows and sheets use the live player's sizes: page titles shrink when long
+  instead of being cut, settings rows keep one height, sheets have a kicker and a title, Sort ticks
+  its choice and says "A to Z, newest, most" or "Reversed".
 - Releases 0.1 to 0.3 are in [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 - The Bluetooth and NFC code is out of `main.cpp`, in five files (`bt_radio.h`, `bt_volume.h`,
   `bt_link.h`, `bt_nfc.h`, `bt_connect.h`).
@@ -146,6 +133,27 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Added
 
+- **v0.5 matches the live player on the design board** (*device-unverified*; previews only, progress
+  in the Feature map of [`docs/PLAN_v0.5.md`](docs/PLAN_v0.5.md)):
+  - album, artist and playlist pages name what they are, carry two data lines under the title
+    (year, songs, length, format and bit depth, genre), end with a STATS strip, and have a "+"
+    button that adds the page's songs to Up Next; albums end with "More <genre>";
+  - tapping a page's cover opens Album, Artist or Playlist info: size, format and bit depth, Hi-Res,
+    ReplayGain, when a playlist was updated, an artist's years; dates read "today", "3 days ago";
+  - smart playlists: rules for when a song was added, its rating, when it was played, its format and
+    the order, made from "New playlist" and changed with "Rules". They are saved views in
+    `/contents/cinder_views.conf`, so v0.4 shows them too;
+  - Library ▸ Folders switch (on by default): off takes Folders out of Places;
+  - the A–Z rail in every Library layout, round artists, search results under ARTISTS / ALBUMS /
+    SONGS, a liked mark on song rows, the live volume readout, outline icons in Settings;
+  - Up Next shows Previously played above Now Playing and opens at Now Playing.
+- `tools/live_compare/`: pictures each screen of v0.4, v0.5 and the live player side by side.
+- **NW-A30 series on Walkman One, for testing** (#68; *device-unverified*: surveyed on one NW-A36,
+  not yet installed on one). The installer reads the model from `ro.model.number`, leaves out the
+  faster kernel and the low-latency USB DAC (both built for the A50's board), and installs
+  `cinder_a30fm.ko` with FM: on the A30, Sony's board code leaves a dead WM1 microcontroller on the
+  FM tuner's I2C address, and the module gives the address back so the signal meter and fast scan
+  work. On an A50 the module refuses to load and changes nothing (checked on the A55).
 - **Survey this player**, in the installer's page and as `cinder-installer --survey`, for a model
   Cinder does not run on yet (#68). A read-only package reads the player's firmware files in Sony's
   updater; with adb, a second step maps the running player (processes, sockets, sound devices,
