@@ -22,6 +22,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   without restarting the song.** Up Next becomes that list; the toast says how many songs play next
   and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
   *Device-verified.*
+- **v0.5 Settings are laid out as designed:** Size, Look, Sound, Playback, Library, Controls,
+  Power and System, each setting in one place. Sound is reachable from Settings and gains an
+  Equalizers page (Equalizer, Tone control, Clear Bass) and an Output section (Volume limit,
+  Native DSD); the Edge bar moves to Look and Start on to Playback. Choice rows are equal columns.
 
 ### Fixed
 

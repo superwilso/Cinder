@@ -849,28 +849,37 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let home = |v: &str, g| Kind::Entry(v.to_string(), g);
     let groups = [
         row("Size", "Text, rows and buttons", home("Big", Glyph::Size)),
-        row("Look", "Brightness, theme, colours", home("", Glyph::Look)),
-        row("Playback", "Volume limit, DSD", home("", Glyph::Playback)),
+        row(
+            "Look",
+            "Brightness, theme, colours, edge bar",
+            home("", Glyph::Look),
+        ),
+        row(
+            "Sound",
+            "Equalizers, effects, output",
+            home("", Glyph::Sound),
+        ),
+        row(
+            "Playback",
+            "Start screen, the Shelf",
+            home("", Glyph::Playback),
+        ),
         row(
             "Library",
-            "Sorting, rebuild the library",
+            "Folders, sorting, rebuild",
             home("", Glyph::Library),
         ),
         row(
-            "Buttons and gestures",
-            "Toolbar, where to start, Hold",
+            "Controls",
+            "Toolbar, pull-down, Hold",
             home("", Glyph::Gestures),
         ),
         row(
-            "Power and device",
-            "Screen off, auto off, battery care",
+            "Power",
+            "Battery care, screen off, idle",
             home("", Glyph::Power),
         ),
-        row(
-            "System",
-            "Restart, power off, about",
-            home("", Glyph::System),
-        ),
+        row("System", "Device, about, restart", home("", Glyph::System)),
     ];
     let look = [
         row("Brightness", "", Kind::Steps(5, 3)),
@@ -886,6 +895,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             words(&["Day", "Night", "Auto"], 0),
         ),
         row(
+            "Night starts",
+            "For Auto",
+            words(&["20:00", "21:00", "22:00", "23:00"], 2),
+        ),
+        row(
             "Theme at night",
             "Changes with Night, and back",
             nav("Same"),
@@ -896,9 +910,9 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(false),
         ),
         row(
-            "Night starts",
-            "For Auto",
-            words(&["20:00", "21:00", "22:00", "23:00"], 2),
+            "Edge bar",
+            "Letters to jump by, a scroll bar, or nothing at the list’s right edge",
+            words(&["A–Z", "Scroll bar", "Off"], 0),
         ),
     ];
     // Look ▸ Theme ▸ Adjust (owner 12-03): Cinder with Crop and Track number changed.
@@ -941,16 +955,38 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     ];
     let power = [
         row(
+            "Battery care",
+            "Stops charging at 90 %, so the battery ages slower",
+            Kind::Toggle(false),
+        ),
+        row(
             "Screen off after",
             "",
             words(&["Never", "15 s", "30 s", "1 min", "2 min"], 2),
+        ),
+        row(
+            "Turn off when idle",
+            "With nothing playing",
+            words(&["Never", "15 min", "30 min", "1 h"], 0),
         ),
         row(
             "Bluetooth off when idle",
             "After ten minutes with the screen off and nothing playing",
             Kind::Toggle(true),
         ),
-        row("Restart", "Tap again to do it", Kind::Act(true)),
+    ];
+    let library = [
+        row(
+            "Folders",
+            "Browse the music folders as a Library view",
+            Kind::Toggle(true),
+        ),
+        row(
+            "Ignore “The” when sorting",
+            "The Beatles under B",
+            Kind::Toggle(false),
+        ),
+        row("Rebuild the library", "Tap again to do it", Kind::Act(true)),
         row("Songs", "", Kind::Info("4,985".into())),
     ];
     let bt = [
@@ -965,7 +1001,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     ];
     let slide = |lo, hi, v, w: &str| Kind::Slider(lo, hi, v, w.to_string());
     let sound = [
-        row("Equalizer", "Ten bands", nav("Rock")),
+        row("Equalizers", "Ten bands, tone, Clear Bass", nav("")),
         row(
             "ClearAudio+",
             "Sony’s own setting for everything below",
@@ -976,12 +1012,23 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Restores detail in compressed files",
             Kind::Toggle(true),
         ),
-        row("Balance", "", slide(0, 100, 50, "Centre")),
-        row("Mono", "Both ears hear everything", Kind::Toggle(false)),
         row(
             "More effects",
             "Vinyl, VPT, DC Phase, DSEE types, amplifier",
             nav(""),
+        ),
+        row("Balance", "", slide(0, 100, 50, "Centre")),
+        row("Mono", "Both ears hear everything", Kind::Toggle(false)),
+        row("OUTPUT", "", Kind::Sec),
+        row(
+            "Volume limit",
+            "Holds the volume to a level that is safe for long listening",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Native DSD",
+            "Sends DSD files to the jack as they are",
+            Kind::Toggle(false),
         ),
     ];
     let eq = [
@@ -1062,7 +1109,8 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("bt-quality", "Sound quality", &quality[..]),
         ("look", "Look", &look[..]),
         ("adjust", "Adjust", &adjust[..]),
-        ("power", "Power and device", &power[..]),
+        ("power", "Power", &power[..]),
+        ("library", "Library", &library[..]),
         ("rules", "Smart playlist", &rules[..]),
     ] {
         let mut c = Canvas::new();

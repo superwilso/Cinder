@@ -457,17 +457,19 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | missing | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
-### Settings (six groups and the Size sheet)
+### Settings (eight groups and the Size sheet)
+Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works; Clock and alarm, Database, Visualiser, Storage, Language, Updates, Installed options, Shuffle mixes, Even the volume, swipe choices and the toolbar slot tiles wait on their settings. Pick rows are equal columns of 56 px chips.
+
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | same | partial: the Size sheet does not grow at Huge | merge: one choice sets text, rows, bar and icons |
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
-| Playback: shuffle default, volume limit, line out, native DSD | Playback | same | partial: Playback page (B4) | keep |
-| Pull-down panel switch, Hold buttons | Buttons and gestures | same | unchecked | keep |
-| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power and device | same | partial: no alarm | keep |
-| Battery, Device (vital signs), Storage, USB mode, clock | Power and device | same | partial: Device done; storage, clock, battery detail missing | keep |
+| Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | partial (12-07): Start on, the Shelf, Volume limit, Native DSD; shuffle mixes and line out missing | keep |
+| Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07); the toolbar slot tiles and swipe choices missing | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial: no alarm, no cable choice | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial: Device done; storage, clock, battery detail missing | keep |
 | Restart, power off | System | same | done | keep |
 | Language, boot to stock, reset | System | same | missing | keep |
 | Firmware and Model rows | System ▸ About | same | done | merge: one row |

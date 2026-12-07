@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Main,
+    Eqs,
     Eq,
     Tone,
     More,
@@ -23,6 +24,10 @@ pub enum Page {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {
     Open(Page),
+    /// A heading: nothing to do.
+    None,
+    /// A plain on/off key (Output's rows): key, default, the shell's action.
+    Flag(&'static str, bool, i32),
     /// A bit of `sound`, or of `adv`.
     Fx(u8),
     Adv(u8),
@@ -92,6 +97,7 @@ fn eq_for_dsp() -> [i8; 10] {
 pub fn title(p: Page) -> &'static str {
     text(match p {
         Page::Main => "Sound",
+        Page::Eqs => "Equalizers",
         Page::Eq => "Equalizer",
         Page::Tone => "Tone control",
         Page::More => "More effects",
@@ -158,10 +164,10 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
     match p {
         Page::Main => {
             put(
-                text("Equalizer"),
-                text("Ten bands"),
-                Kind::Nav(preset_name().to_string()),
-                Do::Open(Page::Eq),
+                text("Equalizers"),
+                text("Ten bands, tone, Clear Bass"),
+                nav(),
+                Do::Open(Page::Eqs),
             );
             if ca {
                 put(
@@ -183,6 +189,12 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(on(fx, NORM)),
                 Do::Fx(NORM),
             );
+            put(
+                text("More effects"),
+                text("Vinyl, VPT, DC Phase, DSEE types, amplifier"),
+                nav(),
+                Do::Open(Page::More),
+            );
             let balance = settings::num("balance100", 50).clamp(0, 100);
             let word = match balance {
                 50 => text("Centre").to_string(),
@@ -201,18 +213,38 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(settings::flag("mono", false)),
                 Do::Mono,
             );
+            put(text("OUTPUT"), "", Kind::Sec, Do::None);
+            put(
+                text("Volume limit"),
+                text("Holds the volume to a level that is safe for long listening"),
+                Kind::Toggle(settings::flag("volume_limit", false)),
+                Do::Flag("volume_limit", false, 0),
+            );
+            put(
+                text("Native DSD"),
+                text("Sends DSD files to the jack as they are"),
+                Kind::Toggle(settings::flag("dsd_native", false)),
+                Do::Flag("dsd_native", false, 0),
+            );
+        }
+        Page::Eqs => {
+            put(
+                text("Equalizer"),
+                text("Ten bands"),
+                Kind::Nav(preset_name().to_string()),
+                Do::Open(Page::Eq),
+            );
             put(
                 text("Tone control"),
                 text("Bass, middle, treble"),
                 nav(),
                 Do::Open(Page::Tone),
             );
-            put(
-                text("More effects"),
-                text("Vinyl, VPT, DC Phase, DSEE types, amplifier"),
-                nav(),
-                Do::Open(Page::More),
-            );
+            if CLEAR_BASS.load(Ordering::SeqCst) {
+                let v = settings::num("clear_bass", 0).clamp(0, 10);
+                let kind = Kind::Slider(0, 10, v, v.to_string());
+                put(text("Clear Bass"), "", kind, Do::ClearBass);
+            }
         }
         Page::Eq => {
             let words = EQ_PRESETS.iter().map(|p| nice(p.0)).collect();
@@ -285,11 +317,6 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(on(adv, 5)),
                 Do::Adv(5),
             );
-            if CLEAR_BASS.load(Ordering::SeqCst) {
-                let v = settings::num("clear_bass", 0).clamp(0, 10);
-                let kind = Kind::Slider(0, 10, v, v.to_string());
-                put(text("Clear Bass"), "", kind, Do::ClearBass);
-            }
         }
     }
     out.into_iter().unzip()
@@ -331,7 +358,8 @@ pub fn choose(d: Do, k: i32) -> (Vec<Save>, i32) {
         save(key, list(&all))
     };
     match d {
-        Do::Open(_) => (vec![], 0),
+        Do::Open(_) | Do::None => (vec![], 0),
+        Do::Flag(key, d, act) => crate::prefs::flip(key, d, act),
         Do::Fx(bit) => (flip("sound", bit), ACT_SOUND),
         Do::Adv(bit) => (flip("adv", bit), ACT_SOUND),
         Do::FxType(bit, key, n) => (typed("sound", bit, key, n), ACT_SOUND),
@@ -493,10 +521,10 @@ mod tests {
         assert_eq!((eq_for_dsp()[0], preset()), (-20, None));
         choose(Do::Balance, 52);
         assert_eq!(settings::cinder_get_balance(), 50, "the middle holds");
-        for p in [Page::Main, Page::Eq, Page::Tone, Page::More] {
+        for p in [Page::Main, Page::Eqs, Page::Eq, Page::Tone, Page::More] {
             let (rows, acts) = rows(p);
             assert_eq!(rows.len(), acts.len());
-            assert!(rows.len() > 3);
+            assert!(rows.len() > 1);
         }
     }
 }

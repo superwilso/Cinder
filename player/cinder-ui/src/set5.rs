@@ -55,6 +55,7 @@ pub enum Glyph {
     Size,
     Look,
     Playback,
+    Sound,
     Library,
     Gestures,
     Power,
@@ -123,6 +124,7 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Size => icons::eq,
         Glyph::Look => icons::half_circle,
         Glyph::Playback => icons::play,
+        Glyph::Sound => icons::sound,
         Glyph::Library => icons::library,
         Glyph::Gestures => icons::phone,
         Glyph::Power => icons::battery,
@@ -197,26 +199,6 @@ impl Laid {
 pub fn top(size: Size) -> i32 {
     let g = lib5::geo(size);
     g.top + g.head_h + g.gap()
-}
-
-/// Each line of boxes spread to `end`, its slack shared out. One box alone on a line keeps its size.
-pub(crate) fn stretch(opts: &mut [(i32, i32, i32)], end: i32) {
-    let mut a = 0;
-    while a < opts.len() {
-        let y = opts[a].1;
-        let b = a + opts[a..].iter().take_while(|o| o.1 == y).count();
-        let n = (b - a) as i32;
-        let slack = end - (opts[b - 1].0 + opts[b - 1].2);
-        // Every line fills the width, a lone box too, as the live player's flex options do.
-        let mut x = opts[a].0;
-        for (k, o) in opts[a..b].iter_mut().enumerate() {
-            // The last box takes what does not divide.
-            let more = slack / n + if k as i32 == n - 1 { slack % n } else { 0 };
-            *o = (x, y, o.2 + more);
-            x += o.2 + 8;
-        }
-        a = b;
-    }
 }
 
 const BANDS: usize = 6;
@@ -398,17 +380,23 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         let text_h = label.len() as i32 * lh + sub.len() as i32 * sh;
         let mut h = (text_h + 2 * PAD).max(s.min);
         let mut opts = Vec::new();
-        let mut ox = SIDE;
-        let mut oy = PAD + text_h + 10;
+        let oy = PAD + text_h + 10;
         let n = match &r.kind {
             Kind::Pick(words, _) => {
-                for word in words {
-                    let w = text::measure(f, word, &chip_st(t, &s, false)).ceil() as i32 + 26;
-                    if ox > SIDE && ox + w > W as i32 - SIDE {
-                        (ox, oy) = (SIDE, oy + CHIP_H + 8);
-                    }
-                    opts.push((ox, oy, w));
-                    ox += w + 8;
+                // The canvas rule: equal columns. Up to 3, or up to 5 short words, one line;
+                // four with a long one 2x2; else 3 columns.
+                let k = words.len().max(1);
+                let cols = if k <= 3 || (k <= 5 && words.iter().all(|w| w.chars().count() <= 7)) {
+                    k
+                } else if k == 4 {
+                    2
+                } else {
+                    3
+                };
+                let w = (W as i32 - 2 * SIDE - 8 * (cols as i32 - 1)) / cols as i32;
+                for i in 0..words.len() {
+                    let (c, l) = ((i % cols) as i32, (i / cols) as i32);
+                    opts.push((SIDE + c * (w + 8), oy + l * (CHIP_H + 8), w));
                 }
                 0
             }
@@ -416,9 +404,6 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             Kind::Colours(c, _) => c.len(),
             _ => 0,
         };
-        if let Kind::Pick(..) = r.kind {
-            stretch(&mut opts, W as i32 - SIDE);
-        }
         for k in 0..n as i32 {
             let w = (W as i32 - 2 * SIDE - 8 * (n as i32 - 1)) / n as i32;
             opts.push((SIDE + k * (w + 8), oy, w));
@@ -759,7 +744,8 @@ pub fn draw_rows(
                     crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, state);
                     let st = chip_st(t, &s, on);
                     let base = (y + oy + CHIP_H / 2) as f32 + st.size * 0.35;
-                    center(c, f, (x + w / 2) as f32, base, word, &st);
+                    let word = crate::widgets::fit(f, word, &st, (w - 16) as f32);
+                    center(c, f, (x + w / 2) as f32, base, &word, &st);
                 }
             }
             Kind::Slider(lo, hi, v, words) => {
@@ -915,6 +901,46 @@ mod tests {
             for (i, r) in l.rows.iter().enumerate() {
                 let y = top(size) + r.y + r.h - 3;
                 assert_eq!(hit(size, &rows, &l, 0, 240, y), Some(SetHit::Row(i)));
+            }
+        }
+    }
+
+    /// Pick chips sit in equal columns, 56 px tall, inside the page margins and clear of each other.
+    #[test]
+    fn pick_chips_are_an_equal_grid() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let short = |n: usize| (0..n).map(|i| format!("O{i}")).collect::<Vec<_>>();
+        let mut four_long = short(4);
+        four_long[2] = "A long option".into();
+        for size in [Size::Big, Size::Huge] {
+            for (words, cols) in [
+                (short(2), 2),
+                (short(3), 3),
+                (short(4), 4),
+                (four_long.clone(), 2),
+                (short(5), 5),
+                (short(7), 3),
+            ] {
+                let n = words.len();
+                let rows = [Row {
+                    label: "Pick".into(),
+                    sub: String::new(),
+                    kind: Kind::Pick(words, 0),
+                }];
+                let l = lay(&f, &t, size, &rows);
+                let o = &l.rows[0].opts;
+                assert_eq!((o.len(), l.rows[0].opt_h), (n, CHIP_H));
+                assert!(o.iter().all(|c| c.2 == o[0].2), "{n} chips share a width");
+                assert_eq!(o.iter().filter(|c| c.1 == o[0].1).count(), cols);
+                for (k, &(x, y, w)) in o.iter().enumerate() {
+                    assert!(x >= SIDE && x + w <= W as i32 - SIDE, "chip {k} in bounds");
+                    for &(x2, y2, w2) in &o[k + 1..] {
+                        let apart =
+                            x + w <= x2 || x2 + w2 <= x || y + CHIP_H <= y2 || y2 + CHIP_H <= y;
+                        assert!(apart, "chips overlap");
+                    }
+                }
             }
         }
     }

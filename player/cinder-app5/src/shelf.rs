@@ -45,13 +45,14 @@ const GROUPS: [(&str, Group); 8] = [
     ("look", Group::Look),
     ("playback", Group::Playback),
     ("library", Group::Library),
-    ("gestures", Group::Gestures),
+    ("gestures", Group::Controls),
     ("power", Group::Power),
     ("system", Group::System),
     ("about", Group::About),
 ];
-const SOUNDS: [(&str, sound::Page); 4] = [
+const SOUNDS: [(&str, sound::Page); 5] = [
     ("main", sound::Page::Main),
+    ("eqs", sound::Page::Eqs),
     ("eq", sound::Page::Eq),
     ("tone", sound::Page::Tone),
     ("more", sound::Page::More),
@@ -339,7 +340,7 @@ mod tests {
             Place::UpNext,
             Place::Lyrics,
             Place::Bt,
-            Place::Settings(Group::Gestures),
+            Place::Settings(Group::Controls),
             Place::Sound(sound::Page::Tone),
         ];
         for p in all {

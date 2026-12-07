@@ -123,6 +123,7 @@ impl Ui {
                         .extend(settings::set("v5_colours", &id).map(Cmd::Save));
                 }
             }
+            What::OpenSound => self.go(Screen::Sound(crate::sound::Page::Main)),
             What::Size => self.sheet = Some(Sheet::Size),
             // It cannot be taken back, so it asks: the second tap does it.
             What::Do(_, true) if self.asking != Some(i) || self.sure.is_none() => {

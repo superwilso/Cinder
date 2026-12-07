@@ -691,7 +691,7 @@ fn settings_change_the_player() {
     u.tap(240, 790);
     u.go(Screen::Settings(Group::System));
     draw(&mut u, &s);
-    let (x, y) = find(&u, Group::System, SetHit::Row(0));
+    let (x, y) = find(&u, Group::System, SetHit::Row(2));
     assert_eq!(u.tap(x, y), ACT_NONE, "Restart asks");
     assert_eq!(u.tap(x, y), 24, "and then does it");
     u.tap(400, 20);

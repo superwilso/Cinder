@@ -15,7 +15,7 @@ pub enum Group {
     Look,
     Playback,
     Library,
-    Gestures,
+    Controls,
     Power,
     System,
     About,
@@ -37,6 +37,8 @@ pub enum Group {
 pub enum What {
     Sec,
     Open(Group),
+    /// The root's Sound row: the Sound screen itself.
+    OpenSound,
     Size,
     /// A key that is 0 or 1, its default, and the shell's action (0: none).
     Flag(&'static str, bool, i32),
@@ -101,24 +103,25 @@ fn lines(g: Group) -> &'static [Line] {
     match g {
         Group::All => &[
             ("Size", "Text, rows and buttons", Size),
-            ("Look", "Brightness, theme, colours", Open(Group::Look)),
-            ("Playback", "Volume limit, DSD", Open(Group::Playback)),
             (
-                "Library",
-                "Sorting, rebuild the library",
-                Open(Group::Library),
+                "Look",
+                "Brightness, theme, colours, edge bar",
+                Open(Group::Look),
+            ),
+            ("Sound", "Equalizers, effects, output", OpenSound),
+            ("Playback", "Start screen, the Shelf", Open(Group::Playback)),
+            ("Library", "Folders, sorting, rebuild", Open(Group::Library)),
+            (
+                "Controls",
+                "Toolbar, pull-down, Hold",
+                Open(Group::Controls),
             ),
             (
-                "Buttons and gestures",
-                "Toolbar, where to start, Hold",
-                Open(Group::Gestures),
-            ),
-            (
-                "Power and device",
-                "Screen off, auto off, battery care",
+                "Power",
+                "Battery care, screen off, idle",
                 Open(Group::Power),
             ),
-            ("System", "Restart, power off, about", Open(Group::System)),
+            ("System", "Device, about, restart", Open(Group::System)),
         ],
         Group::Look => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
@@ -129,16 +132,6 @@ fn lines(g: Group) -> &'static [Line] {
                 Open(Group::Colours),
             ),
             ("Day or night", "Auto turns Night on by the clock", Theme),
-            (
-                "Theme at night",
-                "Changes with Night, and back",
-                Open(Group::ThemesNight),
-            ),
-            (
-                "Top bar",
-                "Clock, battery, Places and the Shelf above every screen",
-                Flag("v5_top_bar", false, 0),
-            ),
             (
                 "Night starts",
                 "For Auto",
@@ -164,34 +157,15 @@ fn lines(g: Group) -> &'static [Line] {
                     super::ui::ACT_THEME,
                 ),
             ),
-        ],
-        Group::Playback => &[
             (
-                "Keep Up Next on the Shelf",
-                "Playing something else sets it aside",
-                Flag("v5_park", true, 0),
+                "Theme at night",
+                "Changes with Night, and back",
+                Open(Group::ThemesNight),
             ),
             (
-                "Volume limit",
-                "Holds the volume to a level that is safe for long listening",
-                Flag("volume_limit", false, 0),
-            ),
-            (
-                "Native DSD",
-                "Sends DSD files to the jack as they are",
-                Flag("dsd_native", false, 0),
-            ),
-        ],
-        Group::Library => &[
-            (
-                "Ignore “The” when sorting",
-                "The Beatles under B",
-                Flag("ignore_the", false, 0),
-            ),
-            (
-                "Folders",
-                "Browse the music folders as a Library view",
-                Flag("v5_folders", true, 0),
+                "Top bar",
+                "Clock, battery, Places and the Shelf above every screen",
+                Flag("v5_top_bar", false, 0),
             ),
             (
                 "Edge bar",
@@ -203,14 +177,8 @@ fn lines(g: Group) -> &'static [Line] {
                     0,
                 ),
             ),
-            (
-                "Rebuild the library",
-                "Reads every file again. About two minutes for 5,000 songs",
-                Do(ACT_RESCAN, true),
-            ),
-            ("Songs", "", Songs),
         ],
-        Group::Gestures => &[
+        Group::Playback => &[
             (
                 "Start on",
                 "What the player opens on",
@@ -226,6 +194,39 @@ fn lines(g: Group) -> &'static [Line] {
                 ),
             ),
             (
+                "Keep Up Next on the Shelf",
+                "Playing something else sets it aside",
+                Flag("v5_park", true, 0),
+            ),
+        ],
+        Group::Library => &[
+            (
+                "Folders",
+                "Browse the music folders as a Library view",
+                Flag("v5_folders", true, 0),
+            ),
+            (
+                "Ignore “The” when sorting",
+                "The Beatles under B",
+                Flag("ignore_the", false, 0),
+            ),
+            (
+                "Rebuild the library",
+                "Reads every file again. About two minutes for 5,000 songs",
+                Do(ACT_RESCAN, true),
+            ),
+            ("Songs", "", Songs),
+        ],
+        Group::Controls => &[
+            ("NOW PLAYING TOOLBAR", "", Sec),
+            ("How many buttons", "", Tools),
+            ("Button 1", "", Tool(0)),
+            ("Button 2", "", Tool(1)),
+            ("Button 3", "", Tool(2)),
+            ("Button 4", "", Tool(3)),
+            ("Button 5", "", Tool(4)),
+            ("TOUCH AND BUTTONS", "", Sec),
+            (
                 "Pull-down panel",
                 "Pull down from the top: brightness, Night, sleep, Bluetooth",
                 Flag("v5_quick", true, 0),
@@ -235,15 +236,13 @@ fn lines(g: Group) -> &'static [Line] {
                 "",
                 Flag("hold_buttons", false, 0),
             ),
-            ("NOW PLAYING TOOLBAR", "", Sec),
-            ("How many buttons", "", Tools),
-            ("Button 1", "", Tool(0)),
-            ("Button 2", "", Tool(1)),
-            ("Button 3", "", Tool(2)),
-            ("Button 4", "", Tool(3)),
-            ("Button 5", "", Tool(4)),
         ],
         Group::Power => &[
+            (
+                "Battery care",
+                "Stops charging at 90 %, so the battery ages slower",
+                Flag("battery_care_now", false, ACT_BATTERY_CARE),
+            ),
             (
                 "Screen off after",
                 "",
@@ -280,13 +279,14 @@ fn lines(g: Group) -> &'static [Line] {
                 "After ten minutes with the screen off and nothing playing",
                 Flag("bt_idle_off", false, 0),
             ),
-            (
-                "Battery care",
-                "Stops charging at 90 %, so the battery ages slower",
-                Flag("battery_care_now", false, ACT_BATTERY_CARE),
-            ),
         ],
         Group::System => &[
+            (
+                "Device",
+                "Battery, temperatures, storage",
+                Open(Group::Device),
+            ),
+            ("About", "", Open(Group::About)),
             ("Restart", "", Do(ACT_RESTART, true)),
             ("Power off", "", Do(ACT_POWER_OFF, true)),
             (
@@ -294,12 +294,6 @@ fn lines(g: Group) -> &'static [Line] {
                 "Restarts into Sony’s player once",
                 Do(ACT_BOOT_STOCK, true),
             ),
-            (
-                "Device",
-                "Battery, temperatures, storage",
-                Open(Group::Device),
-            ),
-            ("About", "", Open(Group::About)),
         ],
         Group::Quick => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
@@ -328,8 +322,8 @@ pub fn title(g: Group) -> &'static str {
         Group::Look => "Look",
         Group::Playback => "Playback",
         Group::Library => "Library",
-        Group::Gestures => "Buttons and gestures",
-        Group::Power => "Power and device",
+        Group::Controls => "Controls",
+        Group::Power => "Power",
         Group::System => "System",
         Group::About => "About",
         Group::Device => "Device",
@@ -637,7 +631,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => text("Same").to_string(),
             }),
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
-            Open(_) => Kind::Nav(String::new()),
+            Open(_) | OpenSound => Kind::Nav(String::new()),
             Size => Kind::Nav(
                 text(match size() {
                     cinder_ui::np5::Size::Big => "Big",
@@ -721,10 +715,18 @@ fn glyph(what: &What) -> Glyph {
         Open(Group::Look) => Glyph::Look,
         Open(Group::Playback) => Glyph::Playback,
         Open(Group::Library) => Glyph::Library,
-        Open(Group::Gestures) => Glyph::Gestures,
+        OpenSound => Glyph::Sound,
+        Open(Group::Controls) => Glyph::Gestures,
         Open(Group::Power) => Glyph::Power,
         _ => Glyph::System,
     }
+}
+
+/// A flag row tapped: the other way round, and the shell's action (Sound's Output rows too).
+pub(crate) fn flip(key: &str, default: bool, act: i32) -> (Vec<settings::Save>, i32) {
+    let on = !settings::flag(key, default);
+    let saves = settings::set(key, if on { "1" } else { "0" });
+    (saves.into_iter().collect(), act)
 }
 
 /// Option `k` of a row was tapped, or the row itself. The files to write, and the shell's action.
@@ -737,10 +739,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             settings::remember("battery_care_now", if on { "1" } else { "0" });
             (vec![], act)
         }
-        Flag(key, d, act) => {
-            let on = !settings::flag(key, d);
-            (save(key, if on { "1" } else { "0" }), act)
-        }
+        Flag(key, d, act) => flip(key, d, act),
         Choice(key, opts, _, act) => match opts.get(k) {
             Some(o) => (save(key, o.0), act),
             None => (vec![], 0),
@@ -811,7 +810,9 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             saves.extend(save("v5_theme_trial", ""));
             (saves, 0)
         }
-        Sec | Open(_) | Size | Version | Songs | ThemeTile | NightTile | ColourTile => (vec![], 0),
+        Sec | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile | ColourTile => {
+            (vec![], 0)
+        }
     }
 }
 
@@ -831,7 +832,7 @@ mod tests {
         Group::Look,
         Group::Playback,
         Group::Library,
-        Group::Gestures,
+        Group::Controls,
         Group::Power,
         Group::System,
         Group::About,
@@ -861,7 +862,11 @@ mod tests {
                 for k in 0..n {
                     choose(*what, k, &s);
                     let (now, _) = super::rows(g, &s, None);
-                    let got = match &now[i].kind {
+                    // A shorter bar drops its last slots: find the row again by its words.
+                    let Some(j) = now.iter().position(|r| r.label == rows[i].label) else {
+                        continue;
+                    };
+                    let got = match &now[j].kind {
                         Kind::Pick(_, sel) | Kind::Colours(_, sel) => *sel,
                         Kind::Steps(_, at) => at - 1,
                         other => panic!("{other:?}"),
@@ -876,7 +881,8 @@ mod tests {
                 if let Kind::Toggle(was) = rows[i].kind {
                     choose(*what, 0, &s);
                     let (now, _) = super::rows(g, &s, None);
-                    assert_eq!(now[i].kind, Kind::Toggle(!was), "{}", rows[i].label);
+                    let j = now.iter().position(|r| r.label == rows[i].label).unwrap();
+                    assert_eq!(now[j].kind, Kind::Toggle(!was), "{}", rows[i].label);
                 }
             }
         }
@@ -896,5 +902,55 @@ mod tests {
         assert_eq!(tools().len(), 2);
         let _ = settings::set("v5_toolbar", "junk,library");
         assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");
+    }
+
+    /// Every setting is reached from one page only (the Quick panel and Power's menu repeat
+    /// brightness and Bluetooth by design), and the ones that moved are where they belong.
+    #[test]
+    fn every_settings_key_is_on_one_page() {
+        use crate::sound::{self, Do as D, Page};
+        let mut seen: std::collections::HashMap<&str, String> = Default::default();
+        let mut note = |key: &'static str, page: String| {
+            let was = seen.insert(key, page.clone());
+            assert!(was.is_none() || was == Some(page), "{key} is on two pages");
+        };
+        for g in ALL
+            .into_iter()
+            .filter(|g| !matches!(g, Group::Quick | Group::Power2))
+        {
+            for (_, _, what) in lines(g) {
+                if let Flag(k, ..) | Choice(k, ..) | Steps(k, ..) = what {
+                    note(k, format!("{g:?}"));
+                }
+            }
+        }
+        for p in [Page::Main, Page::Eqs, Page::Eq, Page::Tone, Page::More] {
+            for d in sound::rows(p).1 {
+                if let D::Flag(k, ..) | D::FxType(_, k, _) | D::AdvType(_, k, _) = d {
+                    note(k, format!("{p:?}"));
+                }
+            }
+        }
+        for k in [
+            "brightness",
+            "v5_top_bar",
+            "v5_edge",
+            "night_from",
+            "night_until",
+            "home_screen",
+            "v5_park",
+            "volume_limit",
+            "dsd_native",
+            "ignore_the",
+            "v5_folders",
+            "v5_quick",
+            "hold_buttons",
+            "screen_off",
+            "auto_off",
+            "bt_idle_off",
+            "battery_care_now",
+        ] {
+            assert!(seen.contains_key(k), "{k} is on no page");
+        }
     }
 }
