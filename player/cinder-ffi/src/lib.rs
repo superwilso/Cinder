@@ -1051,14 +1051,10 @@ impl ProfileLoad {
 
 /// The installer's Language checkboxes (`install_cinderhome.sh`): the ticked tags, one per line,
 /// e.g. `EN` and `ZH_CN`. No file, or nothing in it that names a language, means English only.
-const LANGUAGES_PATH: &str = "/data/cinder/languages";
+const LANGUAGES_PATH: &str = cinder_ui::i18n::INSTALLED_PATH;
 
 fn installed_languages(path: &str) -> Vec<cinder_ui::i18n::Language> {
-    std::fs::read_to_string(path)
-        .unwrap_or_default()
-        .split_whitespace()
-        .filter_map(cinder_ui::i18n::Language::parse)
-        .collect()
+    cinder_ui::i18n::installed(path)
 }
 
 /// Where the saved views live, beside the liked list and the playlists.

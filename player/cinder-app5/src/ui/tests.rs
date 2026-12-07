@@ -691,7 +691,7 @@ fn settings_change_the_player() {
     u.tap(240, 790);
     u.go(Screen::Settings(Group::System));
     draw(&mut u, &s);
-    let (x, y) = find(&u, Group::System, SetHit::Row(2));
+    let (x, y) = find(&u, Group::System, SetHit::Row(4));
     assert_eq!(u.tap(x, y), ACT_NONE, "Restart asks");
     assert_eq!(u.tap(x, y), 24, "and then does it");
     u.tap(400, 20);
@@ -1560,4 +1560,21 @@ fn tapping_the_playing_song_does_not_restart_it() {
     });
     assert_eq!(u.play(&[2, 3], 0), ACT_PLAYPAUSE, "paused: it plays");
     assert_eq!(u.play(&[3, 4], 0), ACT_PLAY_INDEX, "another song starts");
+}
+
+/// Controls' swipes on Now Playing: up opens the Shelf unless told otherwise, down is off, and a
+/// short drag is not a swipe.
+#[test]
+fn now_playings_swipes_open_what_controls_picked() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    assert!(!u.np_swipe(-79), "too short");
+    assert!(!u.np_swipe(200), "down is off");
+    assert!(u.np_swipe(-200) && u.sheet == Some(Sheet::Shelf));
+    u.sheet = None;
+    let _ = crate::settings::set("np_swipe_up", "upnext");
+    let _ = crate::settings::set("np_swipe_down", "menu");
+    assert!(u.np_swipe(-200) && u.screen == Screen::UpNext);
+    u.screen = Screen::NowPlaying;
+    assert!(u.np_swipe(200) && u.sheet == Some(Sheet::Places));
 }

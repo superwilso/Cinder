@@ -26,6 +26,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   Power and System, each setting in one place. Sound is reachable from Settings and gains an
   Equalizers page (Equalizer, Tone control, Clear Bass) and an Output section (Volume limit,
   Native DSD); the Edge bar moves to Look and Start on to Playback. Choice rows are equal columns.
+- **v0.5 Settings gain Storage, Language and Reset settings** (System), **Shuffle** (what the
+  Shuffle button mixes: songs, albums, artists or spread; v0.4's setting) and **swipe up / swipe
+  down on Now Playing** (Controls). Language switches the words at once; Reset keeps the library,
+  what is playing and the Shelf.
 
 ### Fixed
 

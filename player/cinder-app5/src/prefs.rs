@@ -4,7 +4,7 @@
 
 use crate::backend::Snapshot;
 use crate::settings;
-use cinder_ui::i18n::text;
+use cinder_ui::i18n::{text, Language};
 use cinder_ui::np5::Tool;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::theme::Accent;
@@ -20,6 +20,9 @@ pub enum Group {
     System,
     About,
     Device,
+    /// System ▸ Storage, and System ▸ Language.
+    Storage,
+    Language,
     /// The pull-down panel, and the menu a long Power press opens.
     Quick,
     Power2,
@@ -62,6 +65,8 @@ pub enum What {
     Do(i32, bool),
     Version,
     Songs,
+    /// The installed languages, one chosen (`language`).
+    Lang,
     /// Tile `k` of the themes (then the refused ones), of the colours.
     ThemeTile,
     /// Theme at night: the first tile is the day's theme.
@@ -83,6 +88,8 @@ const ACT_RESTART: i32 = 24;
 const ACT_POWER_OFF: i32 = 25;
 const ACT_BT_TOGGLE: i32 = 26;
 const ACT_RESCAN: i32 = 45;
+/// Re-applies the whole sound and screen chain from the settings (cinder.h `SETTINGS_RESET`).
+pub const ACT_SETTINGS_RESET: i32 = 37;
 
 /// The buttons the toolbar can hold so far.
 pub const TOOLS: [Tool; 9] = [
@@ -194,6 +201,21 @@ fn lines(g: Group) -> &'static [Line] {
                 ),
             ),
             (
+                "Shuffle",
+                "What the Shuffle button mixes",
+                Choice(
+                    "shuffle_by",
+                    &[
+                        ("songs", "Songs"),
+                        ("albums", "Albums"),
+                        ("artists", "Artists"),
+                        ("spread", "Spread"),
+                    ],
+                    0,
+                    0,
+                ),
+            ),
+            (
                 "Keep Up Next on the Shelf",
                 "Playing something else sets it aside",
                 Flag("v5_park", true, 0),
@@ -226,6 +248,30 @@ fn lines(g: Group) -> &'static [Line] {
             ("Button 4", "", Tool(3)),
             ("Button 5", "", Tool(4)),
             ("TOUCH AND BUTTONS", "", Sec),
+            (
+                "Swipe up on Now Playing",
+                "",
+                Choice(
+                    "np_swipe_up",
+                    &[
+                        ("shelf", "Shelf"),
+                        ("upnext", "Up Next"),
+                        ("library", "Library"),
+                    ],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Swipe down on Now Playing",
+                "",
+                Choice(
+                    "np_swipe_down",
+                    &[("off", "Off"), ("menu", "Places"), ("library", "Library")],
+                    0,
+                    0,
+                ),
+            ),
             (
                 "Pull-down panel",
                 "Pull down from the top: brightness, Night, sleep, Bluetooth",
@@ -281,6 +327,12 @@ fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::System => &[
+            ("Language", "", Open(Group::Language)),
+            (
+                "Storage",
+                "Free space on the player and the card",
+                Open(Group::Storage),
+            ),
             (
                 "Device",
                 "Battery, temperatures, storage",
@@ -294,7 +346,13 @@ fn lines(g: Group) -> &'static [Line] {
                 "Restarts into Sony’s player once",
                 Do(ACT_BOOT_STOCK, true),
             ),
+            (
+                "Reset settings",
+                "Keeps the library, what is playing and the Shelf",
+                Do(ACT_SETTINGS_RESET, true),
+            ),
         ],
+        Group::Language => &[("Language", "", Lang)],
         Group::Quick => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Night", "", Night),
@@ -308,6 +366,7 @@ fn lines(g: Group) -> &'static [Line] {
         ],
         Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
         Group::Device
+        | Group::Storage
         | Group::Themes
         | Group::ThemesNight
         | Group::Colours
@@ -327,6 +386,8 @@ pub fn title(g: Group) -> &'static str {
         Group::System => "System",
         Group::About => "About",
         Group::Device => "Device",
+        Group::Storage => "Storage",
+        Group::Language => "Language",
         Group::Quick => "Quick panel",
         Group::Power2 => "Power",
         Group::Themes => "Theme",
@@ -334,6 +395,32 @@ pub fn title(g: Group) -> &'static str {
         Group::Colours => "Colours",
         Group::Adjust | Group::AdjustNight => "Adjust",
     })
+}
+
+/// The languages the installer put on the player; English when it names none. Read once: only a
+/// reinstall changes it.
+pub fn installed() -> &'static [Language] {
+    static L: std::sync::OnceLock<Vec<Language>> = std::sync::OnceLock::new();
+    L.get_or_init(|| {
+        let mut all = cinder_ui::i18n::installed(cinder_ui::i18n::INSTALLED_PATH);
+        all.sort_by_key(|l| Language::ALL.iter().position(|a| a == l));
+        if all.is_empty() {
+            all.push(Language::English);
+        }
+        all
+    })
+}
+
+/// The language chosen (`language`, v0.4's key and tags), if it is installed; else the first
+/// installed.
+pub fn language() -> Language {
+    let want = Language::from_token(&settings::get("language").unwrap_or_default());
+    let all = installed();
+    if all.contains(&want) {
+        want
+    } else {
+        all[0]
+    }
 }
 
 /// The theme in force: the one on trial, else Night's in Night, else the day's.
@@ -602,6 +689,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         let acts = vec![Sec; r.len()];
         return (r, acts);
     }
+    if g == Group::Storage {
+        let r = crate::device::storage_rows(s);
+        let acts = vec![Sec; r.len()];
+        return (r, acts);
+    }
     if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
         return looks_rows(g, s);
     }
@@ -631,6 +723,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => text("Same").to_string(),
             }),
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
+            Open(Group::Language) => Kind::Nav(language().name().to_string()),
             Open(_) | OpenSound => Kind::Nav(String::new()),
             Size => Kind::Nav(
                 text(match size() {
@@ -680,6 +773,13 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Do(..) => Kind::Act(asking == Some(out.len())),
             Version => Kind::Info(crate::device::VERSION.into()),
             Songs => Kind::Info(s.library.songs.len().to_string()),
+            Lang => Kind::Pick(
+                installed().iter().map(|l| l.name().to_string()).collect(),
+                installed()
+                    .iter()
+                    .position(|l| *l == language())
+                    .unwrap_or(0),
+            ),
         };
         // The root's rows carry an icon.
         let kind = match (g, kind) {
@@ -802,7 +902,12 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             }
             (save_tools(&now).into_iter().collect(), 0)
         }
+        Do(ACT_SETTINGS_RESET, _) => (settings::reset(), ACT_SETTINGS_RESET),
         Do(act, _) => (vec![], act),
+        Lang => match installed().get(k) {
+            Some(l) => (save("language", l.token()), 0),
+            None => (vec![], 0),
+        },
         What::Adjust(key, night) => (crate::adjust::choose(&adjusted(s, night), key, k), 0),
         UseCinder => {
             let mut saves = save("v5_theme", "cinder");
@@ -820,7 +925,9 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 mod tests {
     use super::*;
 
-    const ALL: [Group; 16] = [
+    const ALL: [Group; 18] = [
+        Group::Storage,
+        Group::Language,
         Group::Adjust,
         Group::AdjustNight,
         Group::Themes,
@@ -888,6 +995,37 @@ mod tests {
         }
     }
 
+    /// System lists Language, Storage and Reset settings; choosing a language keeps v0.4's token;
+    /// Reset settings clears the settings and answers the shell's reset action.
+    #[test]
+    fn system_has_language_storage_and_reset() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        let (rows, acts) = rows(Group::System, &s, None);
+        let at = |l: &str| rows.iter().position(|r| r.label == l).unwrap();
+        assert!(at("Language") < at("Storage") && at("Storage") < at("Device"));
+        assert_eq!(rows[at("Reset settings")].kind, Kind::Act(false));
+        assert_eq!(acts[at("Language")], Open(Group::Language));
+        let (rows, acts) = rows_of_language(&s);
+        assert_eq!(rows[0].kind, Kind::Pick(vec!["English".into()], 0));
+        choose(acts[0], 0, &s);
+        assert_eq!(settings::get("language").as_deref(), Some("en"));
+        let _ = settings::set("brightness", "5");
+        let (saves, act) = choose(acts_of(Group::System, "Reset settings", &s), 0, &s);
+        assert_eq!(act, ACT_SETTINGS_RESET);
+        assert!(saves.is_empty(), "no file in a test");
+        assert_eq!(settings::get("brightness"), None);
+    }
+
+    fn rows_of_language(s: &Snapshot) -> (Vec<Row>, Vec<What>) {
+        rows(Group::Language, s, None)
+    }
+
+    fn acts_of(g: Group, label: &str, s: &Snapshot) -> What {
+        let (rows, acts) = rows(g, s, None);
+        acts[rows.iter().position(|r| r.label == label).unwrap()]
+    }
+
     /// Picking a button another slot holds swaps them; the bar is never left with two the same.
     #[test]
     fn the_toolbar_never_holds_a_button_twice() {
@@ -945,6 +1083,9 @@ mod tests {
             "v5_folders",
             "v5_quick",
             "hold_buttons",
+            "shuffle_by",
+            "np_swipe_up",
+            "np_swipe_down",
             "screen_off",
             "auto_off",
             "bt_idle_off",

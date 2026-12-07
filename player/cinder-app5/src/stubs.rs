@@ -342,10 +342,6 @@ pub unsafe extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_np_swipe(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
     0
 }

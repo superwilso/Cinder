@@ -975,6 +975,33 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(true),
         ),
     ];
+    let storage = [
+        row("Player", "", Kind::Bar("11.2 of 14.6 GB".into(), vec![77])),
+        row("SD card", "", Kind::Bar("88 of 119 GB".into(), vec![74])),
+        row(
+            "Music by format",
+            "",
+            Kind::Bar("FLAC 82, MP3 15, other 3 %".into(), vec![82, 15, 3]),
+        ),
+    ];
+    let system = [
+        row("Language", "", nav("English")),
+        row("Storage", "", nav("")),
+        row("Device", "Battery, temperatures, storage", nav("")),
+        row("About", "", nav("")),
+        row("Restart", "", Kind::Act(false)),
+        row("Power off", "", Kind::Act(false)),
+        row(
+            "Boot to stock",
+            "Restarts into Sony’s player once",
+            Kind::Act(false),
+        ),
+        row(
+            "Reset settings",
+            "Keeps the library, what is playing and the Shelf",
+            Kind::Act(true),
+        ),
+    ];
     let library = [
         row(
             "Folders",
@@ -1111,6 +1138,8 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("adjust", "Adjust", &adjust[..]),
         ("power", "Power", &power[..]),
         ("library", "Library", &library[..]),
+        ("storage", "Storage", &storage[..]),
+        ("system", "System", &system[..]),
         ("rules", "Smart playlist", &rules[..]),
     ] {
         let mut c = Canvas::new();

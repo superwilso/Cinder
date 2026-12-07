@@ -73,6 +73,7 @@ pub fn set(key: &str, value: &str) -> Option<Save> {
         file,
         key: key.to_string(),
         value: value.to_string(),
+        gone: vec![],
     })
 }
 
@@ -96,6 +97,8 @@ pub struct Save {
     file: String,
     key: String,
     value: String,
+    /// Keys whose lines the write takes out (a reset); `key` and `value` are then unused.
+    gone: Vec<String>,
 }
 
 impl Save {
@@ -114,13 +117,90 @@ impl Save {
                 return;
             }
         };
-        let new = with_line(&body, &self.key, &self.value);
+        let new = if self.gone.is_empty() {
+            with_line(&body, &self.key, &self.value)
+        } else {
+            without_lines(&body, &self.gone)
+        };
         if new != body {
             if let Err(e) = cinder_core::write_atomic(&self.file, &new) {
                 eprintln!("cinder-app5: settings not saved: {e}");
             }
         }
     }
+}
+
+fn without_lines(body: &str, keys: &[String]) -> String {
+    let mut out: Vec<&str> = body
+        .lines()
+        .filter(|l| {
+            !l.split_once('=')
+                .is_some_and(|(k, _)| keys.iter().any(|g| g == k.trim()))
+        })
+        .collect();
+    out.push("");
+    out.join("\n")
+}
+
+/// What Settings ▸ System ▸ Reset settings leaves alone: the Shelf's pins, the volume, what is
+/// playing (shuffle, repeat), the intro already seen, the FM dial and its scanned stations, the
+/// saved sounds (presets and the album sounds), the device's battery care and the Adjust carry
+/// mark. Those are things the owner made or the device holds, not preferences.
+fn kept_by_reset(key: &str) -> bool {
+    // pin0, v5_pin2: a pin's number ends it.
+    let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    let pin = stem != key && stem.ends_with("pin");
+    pin || key.starts_with("preset")
+        || key.starts_with("album_prev_")
+        || key.ends_with("_carried")
+        || [
+            "volume",
+            "bt_volume127",
+            "shuffle",
+            "repeat",
+            "onboarding",
+            "fm_khz",
+            "fm_stations",
+            "album_sound",
+            "battery_care_now",
+        ]
+        .contains(&key)
+}
+
+/// Reset settings: every setting not in [`kept_by_reset`] goes back to its default, which is its
+/// line taken out of `cinder_settings.conf` and `cinder_v5.conf` (a missing key reads as its
+/// default). The library, Up Next, the Shelf and the playing queue are other files and are not
+/// touched. The answer is the file writes for the backend.
+#[must_use = "the writes go to the backend"]
+pub fn reset() -> Vec<Save> {
+    let mut s = STORE.lock().unwrap();
+    let Some(s) = s.as_mut() else {
+        return vec![];
+    };
+    let gone: Vec<String> = s
+        .map
+        .keys()
+        .filter(|k| !kept_by_reset(k))
+        .cloned()
+        .collect();
+    for k in &gone {
+        s.map.remove(k);
+    }
+    REV.fetch_add(1, Ordering::SeqCst);
+    if s.path.is_empty() {
+        return vec![];
+    }
+    let (v5, v4): (Vec<String>, Vec<String>) = gone.into_iter().partition(|k| k.starts_with("v5_"));
+    [(own(&s.path), v5), (s.path.clone(), v4)]
+        .into_iter()
+        .filter(|(_, g)| !g.is_empty())
+        .map(|(file, gone)| Save {
+            file,
+            key: String::new(),
+            value: String::new(),
+            gone,
+        })
+        .collect()
 }
 
 fn with_line(body: &str, key: &str, value: &str) -> String {
@@ -257,6 +337,7 @@ pub fn save_of(key: &str) -> Option<Save> {
         file: s.path.clone(),
         key: key.to_string(),
         value,
+        gone: vec![],
     })
 }
 
@@ -419,6 +500,46 @@ mod tests {
             missing.is_empty(),
             "cinder_settings.example.conf lacks: {missing:?}"
         );
+    }
+
+    /// Reset takes every setting out of both files and the store, and keeps the Shelf's pins, the
+    /// volume, the dial and the saved sounds.
+    #[test]
+    fn reset_clears_settings_and_keeps_what_is_not_one() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-reset-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cinder_settings.conf");
+        std::fs::write(
+            &path,
+            "brightness=5\nvolume=70\npin0=album|x\neq=1,2\npreset1_eq=3\nlanguage=zh-CN\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("cinder_v5.conf"),
+            "v5_size=huge\nv5_pin2=fm|97.3\nv5_theme=slate\n",
+        )
+        .unwrap();
+        load(path.to_str().unwrap());
+        let rev = rev();
+        let saves = reset();
+        assert_ne!(rev, self::rev(), "the UI is told");
+        assert_eq!(saves.len(), 2);
+        for s in &saves {
+            s.write();
+        }
+        assert_eq!(get("brightness"), None);
+        assert_eq!(get("volume").as_deref(), Some("70"));
+        assert_eq!(cinder_get_brightness(), 3, "back to v0.4's default");
+        let v4 = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(v4, "volume=70\npin0=album|x\npreset1_eq=3\n");
+        let v5 = std::fs::read_to_string(dir.join("cinder_v5.conf")).unwrap();
+        assert_eq!(v5, "v5_pin2=fm|97.3\n");
+        // A start after it reads the same.
+        load(path.to_str().unwrap());
+        assert_eq!(get("v5_size"), None);
+        assert_eq!(get("pin0").as_deref(), Some("album|x"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

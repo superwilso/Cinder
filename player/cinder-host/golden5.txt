@@ -39,6 +39,8 @@ dce1781a1dbd02ff v5/cinder-look-big
 a5465bccd958ced9 v5/cinder-adjust-big
 bb3252713723d40f v5/cinder-power-big
 703822a4a7e7eb4d v5/cinder-library-big
+346be070623b9d38 v5/cinder-storage-big
+19d53d03bf82b760 v5/cinder-system-big
 c3d97701042bb139 v5/cinder-rules-big
 b2b18238216267a9 v5/cinder-lyrics-big
 95a132004b224c0d v5/cinder-quick-big
@@ -95,6 +97,8 @@ d310d5a73ab7d4c2 v5/cinder-look-huge
 556adea777185354 v5/cinder-adjust-huge
 ffdbbf2ec6155231 v5/cinder-power-huge
 ceda430ffd218f94 v5/cinder-library-huge
+c248524168a7aa0a v5/cinder-storage-huge
+ffa6198e0f7b67bf v5/cinder-system-huge
 5ff1f03540d3215c v5/cinder-rules-huge
 d219b405586480fb v5/cinder-lyrics-huge
 ee6ef371fe100922 v5/cinder-quick-huge
@@ -159,6 +163,8 @@ eae7298fec3b93c0 v5/zz-picks-bt-quality-big
 644ff4f4835a9dd0 v5/zz-picks-adjust-big
 8635524e7342c5dc v5/zz-picks-power-big
 b67477df4c6e2598 v5/zz-picks-library-big
+a81eed93c8ebf041 v5/zz-picks-storage-big
+d5278a4134c61aa9 v5/zz-picks-system-big
 99205bbe11eef899 v5/zz-picks-rules-big
 28a04e36cc47680c v5/zz-picks-lyrics-big
 a2e48e9cc50a380e v5/zz-picks-quick-big
@@ -215,6 +221,8 @@ fffae8a7e152b78b v5/zz-picks-sound-huge
 a6ee3f0e4a76887b v5/zz-picks-adjust-huge
 c82f1c8c8c079922 v5/zz-picks-power-huge
 5aa8688f07632b99 v5/zz-picks-library-huge
+d77492afc75e94cf v5/zz-picks-storage-huge
+54730c9d7d3cd996 v5/zz-picks-system-huge
 84dd0c94f4178929 v5/zz-picks-rules-huge
 27896497b9798162 v5/zz-picks-lyrics-huge
 861acda7a42dfa38 v5/zz-picks-quick-huge
@@ -279,6 +287,8 @@ eae7298fec3b93c0 v5/zz-picks-pill-bt-quality-big
 644ff4f4835a9dd0 v5/zz-picks-pill-adjust-big
 8635524e7342c5dc v5/zz-picks-pill-power-big
 b67477df4c6e2598 v5/zz-picks-pill-library-big
+a81eed93c8ebf041 v5/zz-picks-pill-storage-big
+d5278a4134c61aa9 v5/zz-picks-pill-system-big
 99205bbe11eef899 v5/zz-picks-pill-rules-big
 28a04e36cc47680c v5/zz-picks-pill-lyrics-big
 a2e48e9cc50a380e v5/zz-picks-pill-quick-big
@@ -335,6 +345,8 @@ fffae8a7e152b78b v5/zz-picks-pill-sound-huge
 a6ee3f0e4a76887b v5/zz-picks-pill-adjust-huge
 c82f1c8c8c079922 v5/zz-picks-pill-power-huge
 5aa8688f07632b99 v5/zz-picks-pill-library-huge
+d77492afc75e94cf v5/zz-picks-pill-storage-huge
+54730c9d7d3cd996 v5/zz-picks-pill-system-huge
 84dd0c94f4178929 v5/zz-picks-pill-rules-huge
 27896497b9798162 v5/zz-picks-pill-lyrics-huge
 861acda7a42dfa38 v5/zz-picks-pill-quick-huge
@@ -399,6 +411,8 @@ e0645d8b48f5b4c8 v5/zz-topbar-bluetooth-big
 554c84f360531b7b v5/zz-topbar-adjust-big
 903148b320d4b4b0 v5/zz-topbar-power-big
 139ebe36d420066e v5/zz-topbar-library-big
+972ff30e7ce1b9ff v5/zz-topbar-storage-big
+7f3f795b9b726d5f v5/zz-topbar-system-big
 d61f4c075412177f v5/zz-topbar-rules-big
 9ad259903ff8055a v5/zz-topbar-lyrics-big
 bc272c78d67f40b1 v5/zz-topbar-quick-big
@@ -455,6 +469,8 @@ f9680fa20d613bf0 v5/zz-topbar-look-huge
 6191a06fa38d1d81 v5/zz-topbar-adjust-huge
 c9129bacd6b601bb v5/zz-topbar-power-huge
 4577c20c2b7f5452 v5/zz-topbar-library-huge
+b6d05c6ed8baa0b8 v5/zz-topbar-storage-huge
+4bb98e8005308269 v5/zz-topbar-system-huge
 8a44976a76f642c5 v5/zz-topbar-rules-huge
 8306b67b7e83630b v5/zz-topbar-lyrics-huge
 efc435bd4a86dbda v5/zz-topbar-quick-huge
@@ -519,6 +535,8 @@ b0d3293982d7fde5 v5/zz-slots-look-big
 a9ea9efa1cf14bf7 v5/zz-slots-adjust-big
 868c54297117b155 v5/zz-slots-power-big
 ba8ce9a0ac52f127 v5/zz-slots-library-big
+e56e27d3aeb88bf6 v5/zz-slots-storage-big
+e959e0b63dd0afee v5/zz-slots-system-big
 8685af9a05ad7ff7 v5/zz-slots-rules-big
 5aa0b5569000ccd7 v5/zz-slots-lyrics-big
 5ec92951eae86295 v5/zz-slots-quick-big
@@ -575,6 +593,8 @@ a35da19e475bf937 v5/zz-slots-look-huge
 2433ee96b6c211e7 v5/zz-slots-adjust-huge
 6ed6a3f17b52d238 v5/zz-slots-power-huge
 6429f46189669849 v5/zz-slots-library-huge
+715d2f7bed3f2ecf v5/zz-slots-storage-huge
+312afe52ee6dfa16 v5/zz-slots-system-huge
 d0413c2fcfe5ca61 v5/zz-slots-rules-huge
 6a4ff171cc218fa2 v5/zz-slots-lyrics-huge
 219cfadf3bd1113b v5/zz-slots-quick-huge

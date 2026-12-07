@@ -60,6 +60,8 @@ fn queue() -> MutexGuard<'static, queue::Queue> {
 
 /// Run an input on the UI and send the backend what it asked for.
 fn with_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
+    // The words in the chosen language: rows are built (and tapped) in it.
+    let _language = cinder_ui::i18n::enter(prefs::language());
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return 0 };
     let act = f(u);
@@ -99,6 +101,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
 /// never waits for it.
 #[no_mangle]
 pub extern "C" fn cinder_render_tick() {
+    let _language = cinder_ui::i18n::enter(prefs::language());
     let s = backend().snapshot();
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return };
@@ -755,6 +758,12 @@ pub extern "C" fn cinder_sbar_release() {
 #[no_mangle]
 pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int) -> libc::c_int {
     with_ui(|u| u.swipe(dir, x, y))
+}
+
+/// A vertical drag ended `dy` px down on Now Playing: what Controls picked. 1: it took it.
+#[no_mangle]
+pub extern "C" fn cinder_np_swipe(dy: libc::c_int) -> libc::c_int {
+    with_ui(|u| u.np_swipe(dy) as i32)
 }
 
 /// A swipe up from the bottom edge: the Shelf. 0: not here.

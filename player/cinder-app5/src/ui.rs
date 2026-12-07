@@ -350,6 +350,7 @@ impl Ui {
     pub fn draw(&mut self, s: &std::sync::Arc<Snapshot>) {
         self.snap = s.clone();
         self.apply_prefs();
+        self.q().sync_keys(&s.library.songs);
         self.settle_bt();
         if let Screen::Page(kind) = &self.screen {
             self.page.update(kind, s);
@@ -1111,7 +1112,7 @@ impl Ui {
                 .map(|t| t.object_id)
                 .collect(),
         };
-        self.q().fisher(&mut ids);
+        self.q().deal_ids(&mut ids);
         ids
     }
 
@@ -1760,7 +1761,7 @@ impl Ui {
                 match act {
                     Some(Do::Play) => return self.play(&songs, 0),
                     Some(Do::Shuffle) => {
-                        self.q().fisher(&mut songs);
+                        self.q().deal_ids(&mut songs);
                         return self.play(&songs, 0);
                     }
                     Some(Do::AddUp) => {

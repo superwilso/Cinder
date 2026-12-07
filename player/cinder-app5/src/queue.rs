@@ -6,10 +6,11 @@
 //! `owed` until the shell takes it ([`Queue::take_flush`]): handed over within a second while the
 //! song plays (the shell edits Sony's list in place), or, when that is refused, at the song's end.
 // ponytail: not kept across a restart yet (v0.4's resume files are its own until the switch-over),
-// and shuffle deals by songs only until Settings ▸ Shuffle by exists (P4).
+// and a glued run (v0.4 playlists) is not kept whole by a grouped shuffle.
 
 use crate::backend::Files;
 use crate::shelf::{Parked, Place, CARRY};
+use cinder_ui::shuffle::{self, Row as ShuffleRow, ShuffleBy};
 
 /// The most songs PlayerService is handed, as v0.4.
 pub const MAX: usize = 512;
@@ -76,6 +77,9 @@ pub struct Queue {
     dur_ms: i32,
     playing: bool,
     seed: u64,
+    /// What the Shuffle button mixes (`shuffle_by`), and the album/artist of each song it needs.
+    pub by: ShuffleBy,
+    keys: std::collections::HashMap<i64, ShuffleRow>,
 }
 
 impl Queue {
@@ -442,6 +446,9 @@ impl Queue {
             self.unshuffled = Some(self.list.clone());
         }
         let cur = self.idx.min(self.list.len() - 1);
+        if self.by != ShuffleBy::Songs {
+            return self.deal_grouped(cur);
+        }
         let mut heard = self.list[..cur].to_vec();
         let mut rest = self.list[cur + 1..].to_vec();
         self.fisher(&mut heard);
@@ -451,6 +458,72 @@ impl Queue {
             .chain(heard)
             .collect();
         self.idx = 0;
+    }
+
+    /// Learn each song's album and artist, so a shuffle by album or artist can group them.
+    pub fn sync_keys(&mut self, songs: &[cinder_ui::model::SongRow]) {
+        if self.by == ShuffleBy::Songs {
+            self.keys.clear();
+        } else if self.keys.len() != songs.len() {
+            self.keys = songs
+                .iter()
+                .map(|t| {
+                    let row = ShuffleRow {
+                        album: shuffle::album_key(t.album_id, t.object_id),
+                        artist: shuffle::artist_key(t.group_artist()),
+                        disc: t.disc,
+                        track: t.track,
+                    };
+                    (t.object_id, row)
+                })
+                .collect();
+        }
+    }
+
+    fn rng(&mut self) -> shuffle::Rng {
+        shuffle::Rng::new(self.random(usize::MAX >> 1) as u64)
+    }
+
+    /// `ids` dealt by [`Queue::by`], as v0.4's `queue_shuffle`: the playing song (`lead`) first
+    /// with its own album or artist behind it, then the rest, then what has played (`heard`
+    /// rows, `0..cur`), which a grouped deal still keeps whole.
+    fn dealt(&mut self, ids: &[i64], lead: Option<usize>, cur: usize) -> Vec<i64> {
+        let rows: Vec<ShuffleRow> = ids
+            .iter()
+            .map(|id| self.keys.get(id).copied().unwrap_or_default())
+            .collect();
+        let mut rng = self.rng();
+        let (order, by) = shuffle::deal(&rows, self.by, lead, &mut rng);
+        let own = lead.map(|l| match by {
+            ShuffleBy::Albums => rows[l].album,
+            _ => rows[l].artist,
+        });
+        let grouped = matches!(by, ShuffleBy::Albums | ShuffleBy::Artists);
+        let same = |i: usize| match (grouped, own, by) {
+            (true, Some(k), ShuffleBy::Albums) => rows[i].album == k,
+            (true, Some(k), _) => rows[i].artist == k,
+            _ => false,
+        };
+        let (mut head, heard): (Vec<usize>, Vec<usize>) = order
+            .into_iter()
+            .partition(|&i| Some(i) == lead || i >= cur || same(i));
+        head.extend(heard);
+        head.into_iter().map(|i| ids[i]).collect()
+    }
+
+    fn deal_grouped(&mut self, cur: usize) {
+        let ids = std::mem::take(&mut self.list);
+        self.list = self.dealt(&ids, Some(cur), cur);
+        self.idx = 0;
+    }
+
+    /// A list for the Shuffle buttons on pages: every song at random, or by [`Queue::by`].
+    pub fn deal_ids(&mut self, ids: &mut Vec<i64>) {
+        if self.by == ShuffleBy::Songs {
+            self.fisher(ids);
+        } else {
+            *ids = self.dealt(ids, None, 0);
+        }
     }
 
     /// Back to `order`, following the row that is playing. Ranks are per copy of a song.
@@ -833,6 +906,46 @@ mod tests {
         assert_eq!(q.now(), Some(5));
         q.position(1, 9, true, &f, &[]);
         assert!(q.take_flush());
+    }
+
+    /// Shuffle by album keeps each album's songs together and in order, the playing album carrying
+    /// on from the playing song (v0.4's `shuffle_by_album_*` rule).
+    #[test]
+    fn shuffle_by_album_keeps_albums_whole() {
+        let (mut q, _) = playing(9, 4);
+        q.by = ShuffleBy::Albums;
+        q.keys = (1..=9)
+            .map(|id| {
+                let (album, track) = ((id - 1) / 3 + 1, (id - 1) % 3);
+                let row = ShuffleRow {
+                    album: shuffle::album_key(album, id),
+                    artist: album as u64,
+                    disc: 1,
+                    track: track as i32,
+                };
+                (id, row)
+            })
+            .collect();
+        for _ in 0..20 {
+            q.shuffle = false;
+            q.unshuffled = None;
+            q.toggle_shuffle();
+            assert_eq!(q.now(), Some(5));
+            assert_eq!(q.list[..3], [5, 6, 4], "the playing album carries on");
+            let rest: Vec<i64> = q.list[3..].to_vec();
+            for album in rest.chunks(3) {
+                let first = album[0];
+                assert_eq!(first % 3, 1, "an album starts at its first track: {rest:?}");
+                assert_eq!(album, [first, first + 1, first + 2]);
+            }
+            let mut ids: Vec<i64> = (1..=9).collect();
+            ids.reverse();
+            q.deal_ids(&mut ids);
+            for album in ids.chunks(3) {
+                assert_eq!(album[1], album[0] + 1);
+                assert_eq!(album[2], album[0] + 2);
+            }
+        }
     }
 
     #[test]

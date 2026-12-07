@@ -36,6 +36,19 @@ impl Language {
     }
 }
 
+/// The installer's Language checkboxes (`install_cinderhome.sh`) write the ticked tags here.
+pub const INSTALLED_PATH: &str = "/data/cinder/languages";
+
+/// The ticked tags in the file at `path`, one per line, e.g. `EN` and `ZH_CN`. No file, or
+/// nothing in it that names a language, is an empty list: English only.
+pub fn installed(path: &str) -> Vec<Language> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(Language::parse)
+        .collect()
+}
+
 thread_local! {
     static CURRENT: Cell<Language> = const { Cell::new(Language::English) };
 }

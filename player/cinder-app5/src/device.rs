@@ -115,13 +115,73 @@ pub fn rows() -> Vec<Row> {
     ]
 }
 
+/// Settings ▸ System ▸ Storage: the player's and the card's use as bars, then what the music is
+/// made of by size. The card is read now (`/contents_ext`, as v0.4 does); the rest is the shell's.
+pub fn storage_rows(s: &crate::backend::Snapshot) -> Vec<Row> {
+    let (sd_total, sd_free) = cinder_core::library::statvfs_mb("/contents_ext");
+    let music = data().music;
+    let bar = |label: &str, (total, free): (i32, i32)| Row {
+        label: text(label).into(),
+        sub: String::new(),
+        kind: Kind::Bar(
+            d::size_pair(total, free),
+            if total > 0 {
+                vec![((total - free.max(0)).max(0) as i64 * 100 / total as i64) as u8]
+            } else {
+                vec![]
+            },
+        ),
+    };
+    let mut rows = vec![bar("Player", music)];
+    if sd_total > 0 {
+        rows.push(bar("SD card", (sd_total, sd_free)));
+    }
+    rows.extend(formats_row(s));
+    rows
+}
+
+/// "FLAC 82, MP3 15, other 3 %": each kind of file's share of the music's bytes, the two biggest
+/// named. Taken from what the scanner recorded; none when it recorded nothing.
+fn formats_row(s: &crate::backend::Snapshot) -> Option<Row> {
+    let mut by: std::collections::BTreeMap<String, u64> = Default::default();
+    for (id, path) in &s.files.path {
+        let bytes = s.files.file.get(id).map_or(0, |f| f.bytes);
+        *by.entry(cinder_ui::storage::format_of(path)).or_default() += bytes;
+    }
+    let total: u64 = by.values().sum();
+    if total == 0 {
+        return None;
+    }
+    let mut by: Vec<_> = by.into_iter().collect();
+    by.sort_by_key(|(_, b)| std::cmp::Reverse(*b));
+    let pct = |b: u64| (b * 100 / total) as u8;
+    let mut shares: Vec<u8> = by.iter().take(2).map(|(_, b)| pct(*b)).collect();
+    let mut words: Vec<String> = by
+        .iter()
+        .zip(&shares)
+        .map(|((n, _), p)| format!("{n} {p}"))
+        .collect();
+    shares.push(100 - shares.iter().sum::<u8>());
+    if by.len() > 2 {
+        words.push(format!("{} {}", text("other"), shares[2]));
+    } else {
+        shares.pop();
+    }
+    Some(Row {
+        label: text("Music by format").into(),
+        sub: String::new(),
+        kind: Kind::Bar(format!("{} %", words.join(", ")), shares),
+    })
+}
+
 /// The Device page is the screen: the shell reads the sensors only then.
 #[no_mangle]
 pub extern "C" fn cinder_device_wants_detail() -> libc::c_int {
     use crate::{prefs::Group, ui::Screen};
     let g = crate::ui().lock().unwrap_or_else(|e| e.into_inner());
     g.as_ref()
-        .is_some_and(|u| u.screen == Screen::Settings(Group::Device)) as libc::c_int
+        .is_some_and(|u| matches!(u.screen, Screen::Settings(Group::Device | Group::Storage)))
+        as libc::c_int
 }
 
 /// # Safety
@@ -263,6 +323,43 @@ mod tests {
         assert_eq!(val(&rows, "Uptime"), "11m");
         assert_eq!(val(&rows, "Kernel"), "3.10.26");
         assert_eq!(val(&rows, "Storage"), "12.4 / 58 GB");
+    }
+
+    #[test]
+    fn storage_bars_show_use_and_the_music_by_format() {
+        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        cinder_set_device_storage(467_512, 159_772, 56_320, 1_024, 13);
+        let mut files = crate::backend::Files::default();
+        for (id, path, bytes) in [
+            (1, "/contents/a.flac", 820),
+            (2, "/contents/b.mp3", 150),
+            (3, "/contents/c.m4a", 20),
+            (4, "/contents/d.ogg", 10),
+        ] {
+            files.path.insert(id, path.into());
+            files.file.insert(
+                id,
+                cinder_db::FileFacts {
+                    object_id: id,
+                    bytes,
+                    ..Default::default()
+                },
+            );
+        }
+        let snap = crate::backend::Snapshot {
+            files: files.into(),
+            ..Default::default()
+        };
+        let rows = storage_rows(&snap);
+        let bar = |label: &str| match &rows.iter().find(|r| r.label == label).unwrap().kind {
+            Kind::Bar(v, f) => (v.clone(), f.clone()),
+            k => panic!("{k:?}"),
+        };
+        assert_eq!(bar("Player"), ("54.0 GB / 55.0 GB".into(), vec![98]));
+        assert_eq!(
+            bar("Music by format"),
+            ("FLAC 82, MP3 15, other 3 %".into(), vec![82, 15, 3])
+        );
     }
 
     #[test]

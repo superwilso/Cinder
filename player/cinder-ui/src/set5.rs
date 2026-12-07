@@ -17,6 +17,8 @@ const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
 const PAD: i32 = 16;
+/// A [`Kind::Bar`]'s thickness.
+const BAR_H: i32 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -47,6 +49,9 @@ pub enum Kind {
     Swatches(Vec<crate::theme5::Swatch>, usize),
     /// The page's lead: an icon tile, the label large and the line under it (the live `hero`).
     Hero(Glyph),
+    /// A figure and a bar under the label (the live `bar`): the figure in words, then each
+    /// segment's share of the bar, in percent. The first is in the accent, the rest dimmer.
+    Bar(String, Vec<u8>),
 }
 
 /// The icon of a Settings root row.
@@ -224,7 +229,7 @@ fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
         Kind::Nav(v) if v.is_empty() => 36.0,
         Kind::Nav(v) => text::measure(f, v, &value_st(t, s)) + 52.0,
         Kind::Entry(v, _) => text::measure(f, &entry_value(v), &entry_value_st(t)) + 52.0,
-        Kind::Slider(_, _, _, v) => text::measure(f, v, &value_st(t, s)) + 20.0,
+        Kind::Slider(_, _, _, v) | Kind::Bar(v, _) => text::measure(f, v, &value_st(t, s)) + 20.0,
         Kind::Info(v) => {
             let w = text::measure(f, v, &sub_st(t, s)) + 20.0;
             // A long fact goes under its name instead.
@@ -411,8 +416,22 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         if let Kind::Slider(..) = r.kind {
             opts.push((SIDE, PAD + text_h + 2, W as i32 - 2 * SIDE));
         }
+        if let Kind::Bar(..) = r.kind {
+            opts.push((SIDE, PAD + text_h + 6, W as i32 - 2 * SIDE));
+        }
         if let Some(last) = opts.last() {
-            h = last.1 + CHIP_H + PAD;
+            h = last.1
+                + if matches!(r.kind, Kind::Bar(..)) {
+                    BAR_H
+                } else {
+                    CHIP_H
+                }
+                + PAD;
+        }
+        // A bar row is as tall as any other row: its label at the top, the bar as far from the foot.
+        if let (Kind::Bar(..), Some(bar)) = (&r.kind, opts.first_mut()) {
+            h = h.max(s.min);
+            bar.1 = h - PAD - BAR_H;
         }
         out.push(Laid1 {
             y,
@@ -540,7 +559,12 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
     let r = &l.rows[i];
     match rows.get(i)?.kind {
         // A slider is dragged (`slider_at`), not tapped.
-        Kind::Sec | Kind::Info(_) | Kind::Slider(..) | Kind::Note | Kind::Hero(_) => None,
+        Kind::Sec
+        | Kind::Info(_)
+        | Kind::Slider(..)
+        | Kind::Note
+        | Kind::Hero(_)
+        | Kind::Bar(..) => None,
         Kind::Pick(..)
         | Kind::Steps(..)
         | Kind::Colours(..)
@@ -748,6 +772,31 @@ pub fn draw_rows(
                     center(c, f, (x + w / 2) as f32, base, &word, &st);
                 }
             }
+            Kind::Bar(value, shares) => {
+                right(
+                    c,
+                    f,
+                    rx as f32,
+                    (y + PAD) as f32 + s.label * 0.92,
+                    value,
+                    &value_st(t, &s),
+                );
+                let (x, oy, w) = at.opts[0];
+                fill_rect(c, x, y + oy, w, BAR_H, t.line);
+                let mut from = x;
+                for (k, &p) in shares.iter().enumerate() {
+                    let to = (from + w * p.min(100) as i32 / 100).min(x + w);
+                    fill_rect(
+                        c,
+                        from,
+                        y + oy,
+                        to - from,
+                        BAR_H,
+                        [t.acc, t.dim, t.faint][k.min(2)],
+                    );
+                    from = to;
+                }
+            }
             Kind::Slider(lo, hi, v, words) => {
                 let st = value_st(t, &s);
                 let base = (y + PAD) as f32 + s.label * 0.92;
@@ -902,6 +951,28 @@ mod tests {
                 let y = top(size) + r.y + r.h - 3;
                 assert_eq!(hit(size, &rows, &l, 0, 240, y), Some(SetHit::Row(i)));
             }
+        }
+    }
+
+    /// A bar row is a label line and a thin bar: its segments stay in the bar and it is no tap.
+    #[test]
+    fn a_bar_row_holds_its_segments() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let rows = [Row {
+            label: "Player".into(),
+            sub: String::new(),
+            kind: Kind::Bar("11.2 GB / 14.6 GB".into(), vec![60, 30, 20]),
+        }];
+        for size in [Size::Big, Size::Huge] {
+            let l = lay(&f, &t, size, &rows);
+            let (x, oy, w) = l.rows[0].opts[0];
+            assert!(x >= SIDE && x + w <= W as i32 - SIDE);
+            assert_eq!(l.rows[0].h, oy + BAR_H + PAD);
+            let y = top(size) + l.rows[0].y + oy;
+            assert_eq!(hit(size, &rows, &l, 0, 240, y), None);
+            let mut c = Canvas::new();
+            draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
         }
     }
 

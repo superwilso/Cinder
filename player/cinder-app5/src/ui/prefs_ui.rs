@@ -4,6 +4,7 @@ use super::*;
 use crate::prefs::{self, Group, What};
 use crate::settings;
 use cinder_ui::set5::{self, SetHit};
+use cinder_ui::shuffle::ShuffleBy;
 
 impl Ui {
     /// Put the settings to use when one changed: size, toolbar, theme, sorting.
@@ -20,6 +21,7 @@ impl Ui {
         cinder_ui::rail5::set_edge(prefs::edge());
         self.tools = prefs::tools();
         self.q().no_park = !settings::flag("v5_park", true);
+        self.q().by = ShuffleBy::from_token(&settings::get("shuffle_by").unwrap_or_default());
         self.night = settings::night();
         self.restyle();
         // After restyle: the cover is the theme in force's (Adjust).
@@ -44,6 +46,29 @@ impl Ui {
                 _ => {}
             }
         }
+    }
+
+    /// A vertical swipe on Now Playing ended `dy` px down (up is negative): open what Controls
+    /// picked (v0.4's `np_swipe_up` / `np_swipe_down`, same words). True when it took the swipe.
+    pub fn np_swipe(&mut self, dy: i32) -> bool {
+        if self.screen != Screen::NowPlaying || self.sheet.is_some() || self.locked || dy.abs() < 80
+        {
+            return false;
+        }
+        let key = if dy < 0 {
+            "np_swipe_up"
+        } else {
+            "np_swipe_down"
+        };
+        match settings::get(key).as_deref() {
+            Some("shelf" | "off") | None if dy < 0 => return self.open_shelf(),
+            Some("upnext") => self.go(Screen::UpNext),
+            Some("library") => self.go(Screen::Library),
+            Some("menu") if dy > 0 => self.open_places(),
+            _ => return false,
+        }
+        self.dirty = true;
+        true
     }
 
     pub(super) fn set_rows(&self, g: Group) -> (Vec<set5::Row>, Vec<What>) {
@@ -133,6 +158,9 @@ impl Ui {
                 (self.asking, self.sure) = (None, None);
                 let (saves, act) = prefs::choose(what, k, &self.snap);
                 self.cmds.extend(saves.into_iter().map(Cmd::Save));
+                if matches!(what, What::Do(prefs::ACT_SETTINGS_RESET, _)) {
+                    self.say(cinder_ui::i18n::text("Settings reset"));
+                }
                 return act;
             }
         }

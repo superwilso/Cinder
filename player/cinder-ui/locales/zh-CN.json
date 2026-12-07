@@ -1260,5 +1260,15 @@
   "All": "全部",
   "No Hi-Res music": "没有 Hi-Res 音乐",
   "No music yet": "暂无音乐",
-  "Undo": "撤销"
+  "Undo": "撤销",
+  "Places": "位置",
+  "What the Shuffle button mixes": "随机播放按钮混合的内容",
+  "Swipe up on Now Playing": "在正在播放界面上滑",
+  "Swipe down on Now Playing": "在正在播放界面下滑",
+  "Player": "播放器",
+  "SD card": "SD 卡",
+  "Music by format": "按格式的音乐",
+  "other": "其他",
+  "Free space on the player and the card": "播放器和存储卡的剩余空间",
+  "Keeps the library, what is playing and the Shelf": "保留音乐库、正在播放的内容和书架"
 }
