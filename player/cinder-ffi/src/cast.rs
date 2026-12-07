@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +36,9 @@ pub struct Song {
     pub dur_ms: i64,
     /// The cover, served beside the song for the speaker's screen or app.
     pub cover: Option<cinder_core::art_load::CoverRef>,
+    /// Where the song and its cover are in the served list (`register` sets them).
+    pub slot: usize,
+    pub art_slot: usize,
 }
 
 // ── XML, just enough for device descriptions and SOAP answers ────────────────────────────────────
@@ -491,15 +494,38 @@ pub fn range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
 /// embedded in a track), or None for the whole file.
 type Served = (String, &'static str, Option<(u64, u64)>);
 
-/// The address a speaker fetches song `i`'s cover from, when it has one. Covers follow the songs
-/// in the served list.
+/// The address a speaker fetches song `i`'s cover from, when it has one.
 pub fn art_url(base: &str, songs: &[Song], i: usize) -> Option<String> {
-    let c = songs.get(i)?.cover.as_ref()?;
+    let s = songs.get(i)?;
+    let c = s.cover.as_ref()?;
     let ext = if c.mime == "image/png" { "png" } else { "jpg" };
-    Some(format!("{base}/{}.{ext}", songs.len() + i))
+    Some(format!("{base}/{}.{ext}", s.art_slot))
 }
 
-fn serve_file(mut c: TcpStream, token: &str, files: &[Served]) {
+/// The address a speaker fetches song `i` from.
+pub fn song_url(base: &str, songs: &[Song], i: usize) -> String {
+    let s = &songs[i];
+    let ext = s.path.rsplit_once('.').map_or("bin", |(_, e)| e);
+    format!("{base}/{}.{}", s.slot, ext.to_ascii_lowercase())
+}
+
+/// Add `songs` and their covers to the served list and give each its slots. Only ever appended
+/// to: a speaker re-reads the song it is playing by its address, so a slot never changes.
+// ponytail: grows with every Up Next edit during one cast (about 100 B a song); fine for an evening.
+fn register(files: &mut Vec<Served>, songs: &mut [Song]) {
+    let (base, n) = (files.len(), songs.len());
+    for (k, s) in songs.iter_mut().enumerate() {
+        (s.slot, s.art_slot) = (base + k, base + n + k);
+        let m = mime(&s.path).unwrap_or("application/octet-stream");
+        files.push((s.path.clone(), m, None));
+    }
+    files.extend(songs.iter().map(|s| match &s.cover {
+        Some(c) => (c.path.clone(), c.mime, Some((c.off, c.len))),
+        None => (String::new(), "image/jpeg", None),
+    }));
+}
+
+fn serve_file(mut c: TcpStream, token: &str, files: &RwLock<Vec<Served>>) {
     let Ok(read_half) = c.try_clone() else {
         return;
     };
@@ -515,7 +541,7 @@ fn serve_file(mut c: TcpStream, token: &str, files: &[Served]) {
         .and_then(|p| p.strip_prefix('/'))
         .and_then(|p| p.split('.').next())
         .and_then(|i| i.parse::<usize>().ok())
-        .and_then(|i| files.get(i));
+        .and_then(|i| files.read().ok()?.get(i).cloned());
     let bad = |c: &mut TcpStream, status: &str| {
         let _ = c.write_all(
             format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -528,7 +554,7 @@ fn serve_file(mut c: TcpStream, token: &str, files: &[Served]) {
     let Ok(mut f) = std::fs::File::open(path) else {
         return bad(&mut c, "404 Not Found");
     };
-    let (base, len) = match *window {
+    let (base, len) = match window {
         Some(w) => w,
         None => (0, f.metadata().map(|m| m.len()).unwrap_or(0)),
     };
@@ -610,6 +636,8 @@ pub enum Cmd {
     /// To this many ms into the song (a drag on Now Playing's bar).
     Seek(i64),
     Stop,
+    /// Up Next changed: the songs from here on, and where the song playing is in them.
+    Songs(Vec<Song>, usize),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -634,6 +662,24 @@ pub struct Status {
 static CMD: Mutex<Option<mpsc::Sender<Cmd>>> = Mutex::new(None);
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
 static GEN: AtomicU64 = AtomicU64::new(0);
+/// What the cast's web server hands out (see `register`).
+static SERVED: Mutex<Option<Arc<RwLock<Vec<Served>>>>> = Mutex::new(None);
+
+/// Up Next changed during a cast: the speaker goes on with `songs` after the song playing, which
+/// is `songs[index]`. False when no cast is on.
+pub fn replace(mut songs: Vec<Song>, index: usize) -> bool {
+    let Some(files) = SERVED.lock().unwrap().clone() else {
+        return false;
+    };
+    if songs.is_empty() || !active() {
+        return false;
+    }
+    register(&mut files.write().unwrap(), &mut songs);
+    let index = index.min(songs.len() - 1);
+    // Now, not when the session reads it: the screen must not look the old index up in the new list.
+    set_status(status().gen, |s| s.index = index);
+    send(Cmd::Songs(songs, index))
+}
 
 pub fn status() -> Status {
     STATUS.lock().unwrap().clone().unwrap_or_default()
@@ -730,7 +776,7 @@ pub fn didl(s: &Song, url: &str, mime: &str, art: Option<&str>) -> String {
 }
 
 /// Start playing `songs` from `start` (at `start_ms` into it) on `sp`, replacing any cast running.
-pub fn start(sp: Speaker, songs: Vec<Song>, start: usize, start_ms: i64) -> Result<(), String> {
+pub fn start(sp: Speaker, mut songs: Vec<Song>, start: usize, start_ms: i64) -> Result<(), String> {
     if songs.is_empty() {
         return Err("Nothing to play".into());
     }
@@ -739,19 +785,10 @@ pub fn start(sp: Speaker, songs: Vec<Song>, start: usize, start_ms: i64) -> Resu
     let listener = TcpListener::bind((ip, 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let token = random_token();
-    let files: Arc<Vec<Served>> = Arc::new(
-        songs
-            .iter()
-            .map(|s| {
-                let m = mime(&s.path).unwrap_or("application/octet-stream");
-                (s.path.clone(), m, None)
-            })
-            .chain(songs.iter().map(|s| match &s.cover {
-                Some(c) => (c.path.clone(), c.mime, Some((c.off, c.len))),
-                None => (String::new(), "image/jpeg", None),
-            }))
-            .collect(),
-    );
+    let mut served = Vec::new();
+    register(&mut served, &mut songs);
+    let files = Arc::new(RwLock::new(served));
+    *SERVED.lock().unwrap() = Some(files.clone());
     let run = Arc::new(AtomicBool::new(true));
     {
         let (run, token, files) = (run.clone(), token.clone(), files.clone());
@@ -807,9 +844,9 @@ pub fn start(sp: Speaker, songs: Vec<Song>, start: usize, start_ms: i64) -> Resu
         .spawn(move || {
             let first = start.min(songs.len() - 1);
             let note = if sp.av.starts_with(crate::chromecast::SCHEME) {
-                crate::chromecast::session(&sp, &songs, first, start_ms, &base, &rx, gen)
+                crate::chromecast::session(&sp, songs, first, start_ms, &base, &rx, gen)
             } else {
-                session(&sp, &songs, first, start_ms, &base, &rx, gen)
+                session(&sp, songs, first, start_ms, &base, &rx, gen)
             };
             run.store(false, Ordering::SeqCst);
             if note == PLAYED_TO_THE_END {
@@ -856,7 +893,7 @@ pub fn stop() {
 /// The cast itself; returns why it ended ("" = asked to stop).
 fn session(
     sp: &Speaker,
-    songs: &[Song],
+    mut songs: Vec<Song>,
     first: usize,
     start_ms: i64,
     base: &str,
@@ -883,7 +920,7 @@ fn session(
     });
     set_status(gen, |s| s.volume = volume);
     // Load song `i` (the next playable one from it, going `dir`), and play it.
-    let load = |from: usize, dir: i64| -> Result<usize, String> {
+    let load = |songs: &[Song], from: usize, dir: i64| -> Result<usize, String> {
         let mut i = from as i64;
         let mut last_err = String::from("Nothing here this speaker can play");
         let mut tries = 0;
@@ -891,7 +928,7 @@ fn session(
             let s = &songs[i as usize];
             if let Some(m) = mime(&s.path) {
                 let ext = s.path.rsplit_once('.').map_or("bin", |(_, e)| e);
-                let url = format!("{base}/{i}.{}", ext.to_ascii_lowercase());
+                let url = song_url(base, songs, i as usize);
                 let r = av(
                     "SetAVTransportURI",
                     &[
@@ -917,7 +954,7 @@ fn session(
         }
         Err(last_err)
     };
-    let mut index = match load(first, 1) {
+    let mut index = match load(&songs, first, 1) {
         Ok(i) => i,
         Err(e) => return e,
     };
@@ -965,6 +1002,10 @@ fn session(
                 }
             }
             Ok(Cmd::Next) => go_to = Some((index + 1, 1)),
+            Ok(Cmd::Songs(new, i)) => {
+                (songs, index) = (new, i);
+                set_status(gen, |s| s.index = index);
+            }
             Ok(Cmd::Prev) => {
                 if last_pos > 3000 || index == 0 {
                     let _ = av("Seek", &[("Unit", "REL_TIME"), ("Target", "0:00:00")]);
@@ -1031,11 +1072,21 @@ fn session(
                     } else if st == "PAUSED_PLAYBACK" {
                         paused = true;
                     }
-                    if let Some(r) = rel {
+                    let stopped = st == "STOPPED" || st == "NO_MEDIA_PRESENT";
+                    // A stopped speaker's position says nothing: a Sonos puts it back to 0:00:00
+                    // at a song's end, which read as "stopped near the start" and ended the cast
+                    // after every song (owner 12-07). Keep the last one heard while it played.
+                    if let Some(r) = rel.filter(|_| !stopped) {
                         last_pos = r;
                     }
-                    if st == "STOPPED" || st == "NO_MEDIA_PRESENT" {
-                        let near_end = dur > 0 && last_pos >= dur - 5000;
+                    if stopped {
+                        // No position ever heard: go by the time since the song was loaded.
+                        let heard = if last_pos > 1000 {
+                            last_pos
+                        } else {
+                            loaded_at.elapsed().as_millis() as i64
+                        };
+                        let near_end = dur > 0 && heard >= dur - 5000;
                         if playing_seen && (near_end || dur <= 0) {
                             go_to = Some((index + 1, 1));
                         } else if playing_seen {
@@ -1065,7 +1116,7 @@ fn session(
                 let _ = av("Stop", &[]);
                 return PLAYED_TO_THE_END.into();
             }
-            index = match load(to, dir) {
+            index = match load(&songs, to, dir) {
                 Ok(i) => i,
                 Err(e) => return e,
             };
@@ -1451,6 +1502,130 @@ pub(crate) mod tests {
                 "206 mp3 bytes".to_string()
             ]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A fake Sonos: each song gets one poll PLAYING near its end, then STOPPED with its position
+    /// back at 0:00:00, as a Sonos reports it. Counts the songs it is given; answers at the URL
+    /// returned.
+    fn fake_sonos(loads: Arc<AtomicUsize>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut playing = false;
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let Some(req) = crate::remote::read_head(&mut r) else {
+                    continue;
+                };
+                let n: usize = req
+                    .header("content-length")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                let mut body = vec![0u8; n];
+                let _ = r.read_exact(&mut body);
+                let action = req.header("soapaction").unwrap_or("").to_string();
+                let reply = if action.contains("SetAVTransportURI") {
+                    loads.fetch_add(1, Ordering::SeqCst);
+                    String::new()
+                } else if action.contains("GetTransportInfo") {
+                    playing = !playing;
+                    let st = if playing { "PLAYING" } else { "STOPPED" };
+                    format!("<CurrentTransportState>{st}</CurrentTransportState>")
+                } else if action.contains("GetPositionInfo") {
+                    let at = if playing { "0:00:58" } else { "0:00:00" };
+                    format!("<RelTime>{at}</RelTime><TrackDuration>0:01:00</TrackDuration>")
+                } else {
+                    String::new()
+                };
+                let xml = format!("<s:Envelope><s:Body><u:R>{reply}</u:R></s:Body></s:Envelope>");
+                let _ = c.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}",
+                        xml.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        format!("http://127.0.0.1:{port}/av")
+    }
+
+    fn fake_song(dir: &std::path::Path, id: i64) -> Song {
+        let p = dir.join(format!("{id}.mp3"));
+        std::fs::write(&p, b"mp3").unwrap();
+        Song {
+            object_id: id,
+            path: p.to_string_lossy().into(),
+            dur_ms: 60_000,
+            ..Song::default()
+        }
+    }
+
+    fn wait_for_the_end() {
+        let t0 = Instant::now();
+        while active() && t0.elapsed() < Duration::from_secs(30) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// A Sonos at a song's end: STOPPED, its position back at 0:00:00. The cast plays on to the
+    /// next song instead of reading it as stopped near the start (owner 12-07).
+    #[test]
+    fn a_speaker_that_resets_its_position_at_the_end_plays_on() {
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("cinder-sonos-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let loads = Arc::new(AtomicUsize::new(0));
+        let av = fake_sonos(loads.clone());
+        let sp = Speaker {
+            name: "Sonos".into(),
+            model: "fake".into(),
+            av,
+            rc: None,
+        };
+        start(sp, vec![fake_song(&dir, 1), fake_song(&dir, 2)], 0, 0).unwrap();
+        wait_for_the_end();
+        assert_eq!(loads.load(Ordering::SeqCst), 2, "both songs were loaded");
+        assert_eq!(status().note, PLAYED_TO_THE_END);
+        stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A song queued during a cast reaches the speaker after the one playing; the song playing
+    /// keeps its address (owner 12-07).
+    #[test]
+    fn a_song_queued_during_a_cast_plays_on_the_speaker() {
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("cinder-queued-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let loads = Arc::new(AtomicUsize::new(0));
+        let av = fake_sonos(loads.clone());
+        let sp = Speaker {
+            name: "Sonos".into(),
+            model: "fake".into(),
+            av,
+            rc: None,
+        };
+        let (a, b, c) = (fake_song(&dir, 1), fake_song(&dir, 2), fake_song(&dir, 3));
+        start(sp, vec![a.clone(), b.clone()], 0, 0).unwrap();
+        assert!(replace(vec![a.clone(), c, b], 0));
+        let files = SERVED.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            files.read().unwrap()[0].0,
+            a.path,
+            "the song playing keeps slot 0"
+        );
+        assert_eq!(files.read().unwrap().len(), 4 + 6, "appended, never moved");
+        wait_for_the_end();
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            3,
+            "the queued song played too"
+        );
+        assert_eq!(status().note, PLAYED_TO_THE_END);
+        stop();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

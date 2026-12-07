@@ -3472,6 +3472,14 @@ fn mark_queue_pending(r: &mut Render) {
     if r.resume_pending.is_some() {
         r.resume_stale = true;
     }
+    // Up Next changed during a cast: the speaker plays on with the new list after its song (owner
+    // 12-07: songs queued while casting never reached it).
+    if casting(r) {
+        let (songs, start) = cast_songs(r);
+        r.cast_ids = songs.iter().map(|s| s.object_id).collect();
+        r.cast_shown = None;
+        cast::replace(songs, start);
+    }
 }
 
 /// How close to 0:00 a fresh ordinary play must report before its handoff is confirmed.
@@ -4355,6 +4363,7 @@ fn cast_songs(r: &Render) -> (Vec<cast::Song>, usize) {
                 album: t.album.clone(),
                 dur_ms: t.duration_raw.unwrap_or(0),
                 cover,
+                ..Default::default()
             });
         }
     }

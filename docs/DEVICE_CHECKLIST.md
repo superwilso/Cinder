@@ -1295,3 +1295,11 @@ For the NW-A36 owner, in this order, after a wbrt backup. Cinder's own A55 rows 
 | 55.1 | A Wampy-built tape and a Winamp skin show | On a player with Wampy's tapes in `wampy/skins/cassette/` (a `tape.pkm`, a reel as `atlas.pkm` + `atlas.txt`) and a `.wsz` in `wampy/skins/winamp/`: Display ▸ Style ▸ Cassette, play; tap Cassette again; then Winamp, tap it again | Log `tape <name> loaded from /contents/wampy/skins/cassette/tape/<name>, reel <reel>: 57 frame(s)` (Wampy's reels have 57); the tape fills the screen on its side and the reel turns; both lists show Wampy's names; the skin draws | The log lines with `tape`, `reel` and `Winamp skin`, and a photo |
 | 55.2 | A .pkm test tape on the A55 (Cinder) | A test tape made on the PC (our own picture saved as `.pkm`) in `/contents/wampy/skins/cassette/tape/test/`, then the same steps | The log names the Wampy folder; the tape draws | **Pass 12-07** (dev build, devset + devctl): `tape test loaded from /contents/wampy/skins/cassette/tape/test, reel testreel: 4 frame(s)`; the tape drew on its side with the text where `config.txt` put it and an atlas frame at the reel's place. Test files removed, state `run-2026-12-07b` loaded |
 
+
+## 56 — 2026-12-07 — The playing song picked up; a Wi-Fi speaker plays on
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 56.1 | Tap the playing song in another list | Play a playlist; open the playing song's album; tap that song; then tap Undo on the toast | No restart; toast "Playing next — N songs" with Undo; Undo puts the playlist back as Up Next, song still playing | **Pass 12-07** (owner, dev build): log `pick up? … code Some(8)` for playlist → album and album → playlist, edit in place each time, no restart |
+| 56.2 | A Sonos plays on at a song's end | Settings ▸ Wi-Fi ▸ Speakers, play an album on a Sonos; screen off; let two songs end | The next song starts each time; no `cast: ended on <speaker> — <speaker> stopped` in the log | The log lines with `cast:` |
+| 56.3 | A song queued during a cast | While casting, swipe a song onto Up Next (plays next) | It plays on the speaker after the song playing; the song playing does not skip or restart | The log lines with `cast:` |

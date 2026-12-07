@@ -427,7 +427,7 @@ fn connect(addr: &str) -> Result<Link, String> {
 /// as `cast::session`.
 pub fn session(
     sp: &Speaker,
-    songs: &[Song],
+    songs: Vec<Song>,
     first: usize,
     start_ms: i64,
     base: &str,
@@ -475,7 +475,7 @@ pub fn session(
 #[allow(clippy::too_many_arguments)]
 fn run(
     sp: &Speaker,
-    songs: &[Song],
+    mut songs: Vec<Song>,
     first: usize,
     start_ms: i64,
     base: &str,
@@ -523,15 +523,10 @@ fn run(
     send(wr, &tid, NS_CONN, "{\"type\":\"CONNECT\"}");
     let pct = |v: Option<f64>| v.map(|l| (l * 100.0).round() as u32);
     set_status(gen, |s| s.volume = pct(volume));
-    let load = |wr: &mut dyn Write, i: usize, at_s: f64, req: u32| {
+    let load = |wr: &mut dyn Write, songs: &[Song], i: usize, at_s: f64, req: u32| {
         let s = &songs[i];
         let mime = crate::cast::mime(&s.path).unwrap_or("audio/mpeg");
-        let ext = s
-            .path
-            .rsplit_once('.')
-            .map_or("bin", |(_, e)| e)
-            .to_ascii_lowercase();
-        let url = format!("{base}/{i}.{ext}");
+        let url = crate::cast::song_url(base, songs, i);
         let art = crate::cast::art_url(base, songs, i);
         send(
             wr,
@@ -540,13 +535,15 @@ fn run(
             &load_json(s, &url, mime, art.as_deref(), at_s, req),
         )
     };
-    let next_playable =
-        |from: usize| (from..songs.len()).find(|&i| crate::cast::mime(&songs[i].path).is_some());
-    let Some(mut index) = next_playable(first) else {
+    let next_playable = |songs: &[Song], from: usize| {
+        (from..songs.len()).find(|&i| crate::cast::mime(&songs[i].path).is_some())
+    };
+    let Some(mut index) = next_playable(&songs, first) else {
         return "Nothing here this speaker can play".into();
     };
     load(
         wr,
+        &songs,
         index,
         if index == first {
             start_ms as f64 / 1000.0
@@ -661,6 +658,10 @@ fn run(
                 }
             }
             Ok(Cmd::Next) => go = Some(index + 1),
+            Ok(Cmd::Songs(new, i)) => {
+                (songs, index) = (new, i);
+                set_status(gen, |s| s.index = index);
+            }
             Ok(Cmd::Prev) => {
                 if last_pos > 3.0 || index == 0 {
                     if let Some(id) = session {
@@ -712,7 +713,7 @@ fn run(
             }
         }
         if let Some(to) = go {
-            let Some(i) = next_playable(to) else {
+            let Some(i) = next_playable(&songs, to) else {
                 if let Some(id) = session {
                     send(
                         wr,
@@ -726,7 +727,7 @@ fn run(
                 return crate::cast::PLAYED_TO_THE_END.into();
             };
             index = i;
-            load(wr, index, 0.0, req);
+            load(wr, &songs, index, 0.0, req);
             req += 1;
             session = None;
             paused = false;

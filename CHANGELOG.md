@@ -16,6 +16,22 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Changed
+
+- **Tapping the song that is playing, in an album, a playlist or any list, plays that list from it
+  without restarting the song.** Up Next becomes that list; the toast says how many songs play next
+  and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
+  *Device-verified.*
+
+### Fixed
+
+- **A Wi-Fi speaker stopped after every song.** Cinder read the position a stopped speaker reported
+  (0:00:00 on a Sonos, it seems) as "stopped near the start", so the cast ended instead of going on.
+  Only the position heard while it played counts now.
+  *Device-unverified.*
+- **Songs queued while playing on a Wi-Fi speaker never reached it.** The speaker now gets the new
+  Up Next after the song playing. *Device-unverified.*
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed
