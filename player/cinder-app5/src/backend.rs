@@ -45,8 +45,12 @@ pub enum Cmd {
     Rate(i64, u8),
     /// Song info opened: read the facts that take a moment (the file's size).
     Info(i64),
+    /// A page opened that needs a file's word: an album's ReplayGain, a playlist's date.
+    Extra(crate::pages::Kind),
     /// A playlist edit.
     List(crate::lists::Edit),
+    /// A smart playlist kept (with the id of the one it replaces), or the rules' list read again.
+    View(cinder_ui::views::SavedView, Option<i64>),
     /// Read the playlist files again: the card's were not there when the library opened.
     Playlists,
     /// Read the theme and palette folders in this folder (`/contents`).
@@ -109,6 +113,8 @@ pub struct Files {
     pub song: HashMap<i64, usize>,
     /// Files PlayerService cannot decode (FLAC wider than 24 bits); the shell leaves them out.
     pub undecodable: HashSet<String>,
+    /// object id -> the scanner's size, sample rate and bit depth of its file.
+    pub file: HashMap<i64, cinder_db::FileFacts>,
 }
 
 impl Files {
@@ -125,6 +131,12 @@ impl Files {
                 .collect(),
             song: rows_of(lib),
             undecodable: db.undecodable_paths().into_iter().collect(),
+            file: db
+                .file_facts()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|f| (f.object_id, f))
+                .collect(),
         }
     }
 
@@ -191,6 +203,8 @@ pub struct Snapshot {
     pub pos_at: Option<std::time::Instant>,
     /// Song info's facts, for this song.
     pub info: Option<Arc<(i64, Facts)>>,
+    /// What the last [`Cmd::Extra`] found, and for which page.
+    pub extra: Option<Arc<(crate::pages::Kind, crate::pages::Extra)>>,
     pub playlists: Arc<Vec<cinder_ui::model::PlaylistRow>>,
     pub thumbs: Arc<cinder_ui::lib5::Thumbs>,
     /// The grid's covers at its cell edge (`grid_edge`), only those it wants now.
@@ -325,6 +339,8 @@ struct Own {
     grid_keys: Arc<covers::GridKeys>,
     /// The albums the grid wants: covers for others are dropped.
     grid_want: Vec<i64>,
+    /// The smart playlists (`cinder_views.conf`).
+    views: Vec<cinder_ui::views::SavedView>,
 }
 
 impl Own {
@@ -344,6 +360,7 @@ impl Own {
             grid: None,
             grid_keys: Default::default(),
             grid_want: Vec::new(),
+            views: Vec::new(),
         }
     }
 
@@ -390,7 +407,7 @@ impl Own {
     }
 }
 
-fn now_unix() -> i64 {
+pub fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -485,6 +502,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::List(e) => {
             let words = crate::lists::apply(&mut own.store, s, e);
+            crate::smart::refresh(s, &own.views);
             if !words.is_empty() {
                 s.say = (s.say.0 + 1, words);
             }
@@ -503,6 +521,22 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 return false;
             }
             crate::lists::reread(&mut own.store, s, &own.path);
+            crate::smart::refresh(s, &own.views);
+        }
+        Cmd::View(v, old) => {
+            let saved = crate::smart::save(std::path::Path::new(crate::smart::PATH), v, old);
+            let words = match saved {
+                Ok((all, name)) => {
+                    own.views = all;
+                    crate::smart::refresh(s, &own.views);
+                    cinder_ui::ui_format!("Saved as {name}", name = name)
+                }
+                Err(e) => {
+                    eprintln!("cinder-app5: smart playlist: {e}");
+                    cinder_ui::i18n::text("Not saved: the storage is busy or full").to_string()
+                }
+            };
+            s.say = (s.say.0 + 1, words);
         }
         Cmd::Resume(seq, pos) => {
             let mut saved = crate::resume::parse(&seq, &pos);
@@ -613,6 +647,14 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             return false;
         }
         Cmd::Info(id) => s.info = Some(Arc::new((id, crate::pages::facts(s, id)))),
+        Cmd::Extra(k) => {
+            // A smart playlist is worked out again each time it is opened.
+            if matches!(k, crate::pages::Kind::Playlist(id) if cinder_ui::views::is_smart_id(id)) {
+                crate::smart::refresh(s, &own.views);
+            }
+            let e = crate::pages::extra(s, &own.store, &k);
+            s.extra = Some(Arc::new((k, e)));
+        }
         Cmd::LibLoading => s.lib = LoadState::Loading,
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
         Cmd::Library(Ok(b)) => {
@@ -636,6 +678,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if std::mem::take(&mut own.reread) {
                 crate::lists::reread(&mut own.store, s, &own.path);
             }
+            own.views = crate::smart::load(std::path::Path::new(crate::smart::PATH));
+            crate::smart::refresh(s, &own.views);
             name_playing(s);
             own.listen_to(s);
         }

@@ -23,6 +23,8 @@ const STAR: i32 = 44;
 pub struct Chip {
     pub word: String,
     pub main: bool,
+    /// "Add to Up Next": a plus in a square, no words.
+    pub plus: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,8 +37,12 @@ pub enum Item {
     Song(i64, Option<u32>),
     /// An album: id, name, what is under it.
     Album(i64, String, String),
-    /// A fact: its name and its value, wrapped.
+    /// A fact: its name and its value, wrapped; short ones share a line.
     Field(&'static str, String),
+    /// A fact that always has its own line (a path, a date, a rule).
+    Line(&'static str, String),
+    /// A strip of numbers, each a value over its label ("SONGS").
+    Stats(Vec<(String, String)>),
 }
 
 pub struct Page<'a> {
@@ -44,8 +50,18 @@ pub struct Page<'a> {
     pub head: &'a str,
     pub title: &'a str,
     pub sub: &'a str,
+    /// Up to two mono lines of data under `sub`.
+    pub facts: &'a [String],
+    /// The buttons go full width under the cover, as at Huge size on every page.
+    pub under: bool,
     /// `sub` opens something.
     pub links: bool,
+    /// An info screen: the data lines sit at the foot of the cover's box, not under the name.
+    pub bottom: bool,
+    /// An artist's: the cover is round.
+    pub round: bool,
+    /// A smart playlist's: no album cover, the live player's tile with an accent square.
+    pub smart: bool,
     /// The decoded cover at [`hero`] px, once there is one; else the album's thumbnail, else the
     /// gradient from `art`.
     pub cover: Option<&'a crate::art::Image>,
@@ -64,6 +80,8 @@ pub enum PageHit {
     Star(u8),
     /// The line under the title.
     Sub,
+    /// The cover: it opens the page's info.
+    Cover,
     Chip(usize),
     Item(usize),
     /// A song item's "…".
@@ -78,12 +96,29 @@ pub struct Laid {
     /// A title line's height, and where the line under it ends.
     lh: i32,
     sub_end: i32,
+    /// Where the data lines start, and each one's height.
+    facts_y: i32,
+    facts_lh: i32,
+    /// The title's size: smaller for a long one.
+    title_px: f32,
     stars_y: i32,
     /// (x, y, w)
     chips: Vec<(i32, i32, i32)>,
     /// (x, y, w, h)
     items: Vec<(i32, i32, i32, i32)>,
     h: i32,
+}
+
+/// The strip of numbers: padding, the value, the label.
+fn stat_h(g: &lib5::Geo) -> i32 {
+    28 + ((g.sub_px + 2.0) * 1.2) as i32 + 16
+}
+
+/// A smart playlist's cover: the live player's dark tile with an accent square in its middle.
+fn smart_tile(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
+    let tile = embedded_graphics::pixelcolor::Rgb888::new(0x47, 0x43, 0x3e);
+    fill_rect(c, x, y, size, size, tile);
+    fill_rect(c, x + size / 4, y + size / 4, size / 2, size / 2, t.acc);
 }
 
 /// The page's cover, px.
@@ -94,23 +129,73 @@ pub fn hero(size: Size) -> i32 {
     }
 }
 
-fn title_st(t: &Theme, g: &lib5::Geo) -> text::TextStyle {
-    sty(
-        Family::Sans,
-        Weight::ExtraBold,
-        g.title_px + 2.0,
-        t.ink,
-        0.0,
-    )
+/// The live player's rule: the size's title size, and 82 % of it for a long name.
+fn title_st(t: &Theme, g: &lib5::Geo, p: &Page) -> text::TextStyle {
+    let long = p.title.chars().count() > if p.size == Size::Huge { 22 } else { 34 };
+    let px = g.title_px * if long { 0.82 } else { 1.0 };
+    sty(Family::Sans, Weight::ExtraBold, px, t.ink, 0.0)
+}
+
+/// An info fact's name and value: the live player's `sS`, three px under the second line.
+fn field_px(g: &lib5::Geo) -> f32 {
+    g.sub_px - 3.0
 }
 
 fn field_st(t: &Theme, g: &lib5::Geo) -> text::TextStyle {
-    sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.ink, 0.0)
+    sty(Family::Sans, Weight::Regular, field_px(g), t.ink, 0.0)
 }
 
-const FIELD_X: i32 = SIDE + 136;
+/// A fact's height: its lines and the padding round them, 50 px at least.
+fn field_h(g: &lib5::Geo, lines: usize) -> i32 {
+    ((lines as f32 * field_px(g) * 1.4) as i32 + 23).max(50)
+}
+
+const FIELD_X: i32 = SIDE + 126;
 /// Half the width, for two short facts side by side.
 const HALF: i32 = (W as i32 - 2 * SIDE - 32) / 2;
+
+/// A row of buttons laid out as the live player's flex row (`avail` is net of the gaps): (basis, grows, shrinks, min width).
+/// Slack goes equally to the growers, a shortfall to the shrinkers by basis; a button that would
+/// pass its minimum is frozen at it and the rest share again.
+fn flex(it: &[(i32, bool, bool, i32)], avail: i32) -> Vec<i32> {
+    let mut w: Vec<f32> = it.iter().map(|o| o.0 as f32).collect();
+    let mut done = vec![false; it.len()];
+    loop {
+        let free = avail as f32 - w.iter().sum::<f32>();
+        let on = |i: usize| !done[i] && if free >= 0.0 { it[i].1 } else { it[i].2 };
+        let wt = |i: usize| if free >= 0.0 { 1.0 } else { it[i].0 as f32 };
+        let tot: f32 = (0..it.len()).filter(|&i| on(i)).map(wt).sum();
+        if tot <= 0.0 {
+            break;
+        }
+        let to: Vec<f32> = (0..it.len())
+            .map(|i| {
+                if on(i) {
+                    w[i] + free * wt(i) / tot
+                } else {
+                    w[i]
+                }
+            })
+            .collect();
+        let low: Vec<usize> = (0..it.len())
+            .filter(|&i| on(i) && to[i] < it[i].3 as f32)
+            .collect();
+        if low.is_empty() {
+            w = to;
+            break;
+        }
+        for i in low {
+            (w[i], done[i]) = (it[i].3 as f32, true);
+        }
+    }
+    // Whole pixels; the last takes what does not divide.
+    let mut out: Vec<i32> = w.iter().map(|&v| v.floor() as i32).collect();
+    let short = avail - out.iter().sum::<i32>();
+    if let (Some(l), true) = (out.last_mut(), short > 0) {
+        *l += short;
+    }
+    out
+}
 
 /// A numbered song: one line, so less height than a row with an artist under it.
 fn track_h(size: Size) -> i32 {
@@ -140,53 +225,85 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     let g = lib5::geo(p.size);
     let hero = hero(p.size);
     let tx = SIDE + hero + 16;
-    let st = title_st(t, g);
-    let title = lines(f, p.title, &st, (W as i32 - SIDE - tx) as f32, 2);
-    let lh = (st.size * 1.18) as i32;
-    let sub_h = if p.sub.is_empty() {
-        0
+    let st = title_st(t, g, p);
+    let two = !p.facts.is_empty() || p.bottom;
+    let title = lines(
+        f,
+        p.title,
+        &st,
+        (W as i32 - SIDE - tx) as f32,
+        3 - two as usize,
+    );
+    let lh = (st.size * 1.16).round() as i32;
+    let sub_h = if p.sub.is_empty() { 0 } else { 32 };
+    let sub_end = title.len() as i32 * lh + sub_h;
+    // Data lines: under the name, 6 px down and 20 px each; on an info screen 22 px each at the
+    // foot of the cover's box.
+    let n = p.facts.len().min(2) as i32;
+    let (facts_lh, facts_y) = if p.bottom {
+        (22, sub_end.max(hero - 22 * n))
     } else {
-        g.sub_px as i32 + 10
+        (20, sub_end + 6)
     };
-    let text_h = title.len() as i32 * lh + sub_h;
+    // One mono line takes 28 px, two 44, as the live player's header does.
+    let text_h = if p.bottom {
+        facts_y + 22 * n
+    } else {
+        sub_end + [0, 28, 44][n as usize]
+    };
     let word = chip_st(t, g, false);
     let end = W as i32 - SIDE;
-    let wide = |c: &Chip| 24 + text::measure(f, &c.word, &word).ceil() as i32;
-    let row: i32 = p.chips.iter().map(|c| wide(c) + 8).sum();
-    // The buttons sit beside the cover where they fit, so the list starts right under it.
-    let beside = p.stars.is_none() && row - 8 <= end - tx;
+    // The buttons sit beside the cover on a Big page, squeezed to fit, as on the live player's;
+    // else in one full-width row under it.
+    let beside = p.stars.is_none() && !p.under && p.size == Size::Big;
     let stars_y = text_h.max(hero - STAR);
-    let (x0, mut y) = match (beside, p.stars) {
-        (true, _) => (tx, (text_h + 8).max(hero - CHIP_H)),
+    let facts_h = text_h - sub_end;
+    let (x0, y) = match (beside, p.stars) {
+        (true, _) => (tx, (text_h + 8).max(hero + facts_h - CHIP_H)),
         (_, Some(_)) => (SIDE, (stars_y + STAR).max(hero) + 12),
         _ => (SIDE, hero.max(text_h) + 12),
     };
+    // Three word buttons (an Edit or Rules beside Play and Shuffle) keep their own widths and
+    // the "+" a square; otherwise every button shares the row equally.
+    let own = beside && p.chips.iter().filter(|c| !c.plus).count() >= 3;
+    let it: Vec<_> = p
+        .chips
+        .iter()
+        .map(|c| match (c.plus, own) {
+            (true, true) => (CHIP_H, false, false, CHIP_H),
+            (true, false) => (2, true, true, CHIP_H),
+            (_, true) => (
+                18 + text::measure(f, &c.word, &word).ceil() as i32,
+                true,
+                true,
+                0,
+            ),
+            _ => (18, true, true, 0),
+        })
+        .collect();
     let (mut x, mut chips) = (x0, Vec::new());
-    for c in p.chips {
-        let w = wide(c);
-        if x > x0 && x + w > end {
-            (x, y) = (x0, y + CHIP_H + 8);
-        }
+    for w in flex(&it, end - x0 - 8 * (it.len() as i32 - 1).max(0)) {
         chips.push((x, y, w));
         x += w + 8;
     }
-    crate::set5::stretch(&mut chips, end);
     let foot = chips.last().map_or(0, |c| c.1 + CHIP_H);
     let mut y = foot.max(hero).max(text_h) + 12;
     let fst = field_st(t, g);
-    let nst = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.dim, 0.0);
+    let nst = sty(Family::Sans, Weight::Regular, field_px(g), t.dim, 0.0);
     let mut items: Vec<(i32, i32, i32, i32)> = Vec::new();
     // A short fact waiting for another to share its line.
     let mut half = false;
     for it in p.items {
         let h = match it {
             Item::Sec(_) | Item::Head(_) => SEC_H,
+            Item::Stats(_) => stat_h(g),
             Item::Song(_, Some(_)) => track_h(p.size),
             Item::Song(..) | Item::Album(..) => g.row_h,
-            Item::Field(n, v) => {
+            Item::Field(n, v) | Item::Line(n, v) => {
                 let name = text::measure(f, crate::i18n::text(n), &nst);
-                let h = (fst.size * 1.25) as i32 + 24;
-                if name + 12.0 + text::measure(f, v, &fst) <= HALF as f32 {
+                let h = field_h(g, 1);
+                let short = name + 12.0 + text::measure(f, v, &fst) <= HALF as f32;
+                if short && matches!(it, Item::Field(..)) {
                     let x = if half { end - HALF } else { SIDE };
                     if half {
                         y -= h;
@@ -197,7 +314,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
                     continue;
                 }
                 let n = crate::track_info::wrap(f, v, &fst, (end - FIELD_X) as f32);
-                n.len() as i32 * (fst.size * 1.25) as i32 + 24
+                field_h(g, n.len())
             }
         };
         half = false;
@@ -210,7 +327,10 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     Laid {
         title,
         lh,
-        sub_end: text_h,
+        sub_end,
+        facts_y,
+        facts_lh,
+        title_px: st.size,
         stars_y,
         chips,
         items,
@@ -275,6 +395,9 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         return (y >= lib5::geo(p.size).top && x < lib5::BACK_W * 2).then_some(PageHit::Back);
     }
     let cy = y - tp + p.scroll;
+    if (SIDE..SIDE + hero(p.size)).contains(&x) && (0..hero(p.size)).contains(&cy) {
+        return Some(PageHit::Cover);
+    }
     if p.stars.is_some() && (l.stars_y..l.stars_y + STAR).contains(&cy) {
         let x0 = SIDE + hero(p.size) + 16;
         if let Some(n) = crate::kit::star_at(x0, STAR, x) {
@@ -328,31 +451,60 @@ pub fn render<'a>(
     if p.scroll < hero {
         match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
             Some(img) => crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op()),
+            None if p.smart => smart_tile(c, t, SIDE, sy(0), hero),
             None => lib5::cover(c, t, thumbs, p.album, p.art, SIDE, sy(0), hero),
+        }
+        if p.round {
+            lib5::round_corners(c, t, SIDE, sy(0), hero);
         }
     }
     let tx = SIDE + hero + 16;
-    let st = title_st(t, g);
-    let lh = (st.size * 1.18) as i32;
+    let st = sty(Family::Sans, Weight::ExtraBold, l.title_px, t.ink, 0.0);
+    let lh = l.lh;
     for (i, s) in l.title.iter().enumerate() {
         let y = sy(i as i32 * lh) + (st.size * 0.95) as i32;
         text::draw(c, f, tx as f32, y as f32, s.trim_end(), &st);
     }
     // On an album and a song the line under the title is its artist: it opens them.
     let ink = if p.links { t.acc } else { t.dim };
-    let sub = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, ink, 0.0);
-    let y = sy(l.title.len() as i32 * lh) + g.sub_px as i32;
+    let sub = sty(Family::Sans, Weight::Regular, g.sub_px, ink, 0.0);
+    // The line sits in a 32 px box, its text in the middle.
+    let y = sy(l.title.len() as i32 * lh) + (16.0 + g.sub_px * 0.35) as i32;
     let s = fit(f, p.sub, &sub, (W as i32 - SIDE - tx) as f32);
     text::draw(c, f, tx as f32, y as f32, &s, &sub);
+    let mono = sty(Family::Mono, Weight::Regular, 15.0, t.dim, 0.04);
+    let fy = sy(l.facts_y);
+    for (i, s) in p.facts.iter().enumerate() {
+        let base = (fy + i as i32 * l.facts_lh + (l.facts_lh - 20) / 2 + 15) as f32;
+        text::draw(
+            c,
+            f,
+            tx as f32,
+            base,
+            &fit(f, s, &mono, (W as i32 - SIDE - tx) as f32),
+            &mono,
+        );
+    }
     if let Some(n) = p.stars {
         crate::kit::stars(c, t, tx, sy(l.stars_y + STAR / 2), 30, STAR, n, true);
     }
     for (chip, &(x, y, w)) in p.chips.iter().zip(&l.chips) {
         let y = sy(y);
+        // A button scrolled nearly out of sight is gone, not a sliver under the title bar.
+        if y + CHIP_H - tp < CHIP_H / 2 {
+            continue;
+        }
         let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
         crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
-        let st = chip_st(t, g, chip.main);
-        let base = (y + CHIP_H / 2) as f32 + g.chip_px * 0.35;
+        if chip.plus {
+            crate::icons::plus(c, (x + w / 2) as f32, (y + CHIP_H / 2) as f32, 26.0, t.ink);
+            continue;
+        }
+        // A word wider than its button is set smaller, never cut: no label may truncate.
+        let mut st = chip_st(t, g, chip.main);
+        let room = (w - 8) as f32;
+        st.size *= (room / text::measure(f, &chip.word, &st)).min(1.0);
+        let base = (y + CHIP_H / 2) as f32 + st.size * 0.35;
         center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
     }
     for (it, &(x, y, w, h)) in p.items.iter().zip(&l.items) {
@@ -364,7 +516,8 @@ pub fn render<'a>(
             item(c, t, f, thumbs, row, g, p.size, now, it, (x, w), y, h);
         }
     }
-
+    // What scrolled up past the body's top edge is cut off: the gap under the header is bare.
+    fill_rect(c, 0, g.top, W as i32, tp - g.top, t.bg);
     lib5::header(c, t, f, p.size, p.head);
     crate::parts5::return_bar(c, t, f, thumbs, p.size, tp, now);
 }
@@ -390,7 +543,7 @@ fn item<'a>(
     let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
     match it {
         Item::Sec(_) | Item::Head(_) => {
-            let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
+            let st = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.14);
             let s = match it {
                 Item::Sec(words) => crate::i18n::text(words),
                 Item::Head(s) => s,
@@ -432,11 +585,27 @@ fn item<'a>(
             text::draw(c, f, x, base, &fit(f, sub, &sub_st, w), &sub_st);
             line(c);
         }
-        Item::Field(name, value) => {
+        Item::Stats(cells) => {
+            let (vs, ls) = (
+                sty(Family::Sans, Weight::Bold, g.sub_px + 2.0, t.ink, 0.0),
+                sty(Family::Mono, Weight::Regular, 12.0, t.faint, 0.12),
+            );
+            let cw =
+                (W as i32 - 2 * SIDE - 8 * (cells.len() as i32 - 1)) / cells.len().max(1) as i32;
+            for (i, (v, l)) in cells.iter().enumerate() {
+                let x = (SIDE + i as i32 * (cw + 8)) as f32;
+                let base = y + 14 + (vs.size * 0.95) as i32;
+                text::draw(c, f, x, base as f32, &fit(f, v, &vs, cw as f32), &vs);
+                let l = crate::i18n::text(l);
+                text::draw(c, f, x, (base + 18) as f32, &fit(f, l, &ls, cw as f32), &ls);
+            }
+            line(c);
+        }
+        Item::Field(name, value) | Item::Line(name, value) => {
             let st = field_st(t, g);
-            let nst = sty(Family::Sans, Weight::Regular, g.sub_px - 1.0, t.dim, 0.0);
-            let lh = (st.size * 1.25) as i32;
-            let base = y + 12 + (st.size * 0.95) as i32;
+            let nst = sty(Family::Sans, Weight::Regular, field_px(g), t.dim, 0.0);
+            let lh = (st.size * 1.4) as i32;
+            let base = y + 11 + (st.size * 0.95) as i32 + (lh - st.size as i32) / 4;
             if w0 == HALF {
                 let name = crate::i18n::text(name);
                 text::draw(c, f, x0 as f32, base as f32, name, &nst);
@@ -473,6 +642,7 @@ mod tests {
         let chip = |w: &str| Chip {
             word: w.into(),
             main: false,
+            plus: false,
         };
         let chips = ["Like", "Add to playlist", "Album", "Artist"].map(chip);
         let mut items = vec![
@@ -490,7 +660,12 @@ mod tests {
                 head: "Song info",
                 title: "A title that takes two lines at this width",
                 sub: "Artist",
+                facts: &[],
+                under: false,
                 links: true,
+                bottom: false,
+                round: false,
+                smart: false,
                 cover: None,
                 album: 0,
                 art: "x",
@@ -523,6 +698,58 @@ mod tests {
         }
     }
 
+    /// Play, Shuffle, "+" and Edit stay in one row at both sizes (beside the cover at Big, under it
+    /// at Huge, the live player's flex rule) and a tap on each one's centre lands on it.
+    #[test]
+    fn chip_row_is_one_flex_row() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let chip = |w: &str, plus| Chip {
+            word: w.into(),
+            main: w == "Play",
+            plus,
+        };
+        for size in [Size::Big, Size::Huge] {
+            for n in [3, 4] {
+                let all = [
+                    chip("Play", false),
+                    chip("Shuffle", false),
+                    chip("", true),
+                    chip("Rules", false),
+                ];
+                let p = Page {
+                    size,
+                    head: "Playlist",
+                    title: "Walk home",
+                    sub: "",
+                    facts: &[],
+                    under: false,
+                    links: false,
+                    bottom: false,
+                    round: false,
+                    smart: false,
+                    cover: None,
+                    album: 0,
+                    art: "x",
+                    stars: None,
+                    chips: &all[..n],
+                    items: &[],
+                    scroll: 0,
+                };
+                let l = lay(&f, &t, &p);
+                let (y0, x0) = (l.chips[0].1, l.chips[0].0);
+                let right = l.chips.last().map(|c| c.0 + c.2);
+                assert!(l.chips.iter().all(|c| c.1 == y0), "one row");
+                assert_eq!(right, Some(W as i32 - SIDE), "fills the row");
+                assert_eq!(x0 == SIDE, size == Size::Huge, "beside at Big only");
+                for (i, &(x, y, w)) in l.chips.iter().enumerate() {
+                    let at = hit(&p, &l, x + w / 2, top(size) + y + CHIP_H / 2);
+                    assert_eq!(at, Some(PageHit::Chip(i)));
+                }
+            }
+        }
+    }
+
     /// A page shorter than the screen grows its rows to fill it, none past `row_max`, and a tap
     /// lands on the row as drawn; a page that already fills the screen keeps its heights.
     #[test]
@@ -538,7 +765,12 @@ mod tests {
                     head: "Album",
                     title: "T",
                     sub: "",
+                    facts: &[],
+                    under: false,
                     links: false,
+                    bottom: false,
+                    round: false,
+                    smart: false,
                     cover: None,
                     album: 0,
                     art: "x",
@@ -564,7 +796,12 @@ mod tests {
                 head: "",
                 title: "T",
                 sub: "",
+                facts: &[],
+                under: false,
                 links: false,
+                bottom: false,
+                round: false,
+                smart: false,
                 cover: None,
                 album: 0,
                 art: "x",

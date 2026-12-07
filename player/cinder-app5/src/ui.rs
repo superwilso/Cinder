@@ -21,6 +21,7 @@ use cinder_ui::sheet5::{self, SheetHit, Tile};
 use cinder_ui::theme::Theme;
 use cinder_ui::type5::{self, Typed};
 use cinder_ui::up5::{self, UpHit};
+use cinder_ui::views::is_smart_id;
 use cinder_ui::{Canvas, FontSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -29,6 +30,7 @@ mod bt_ui;
 mod hold;
 mod layout_ui;
 mod prefs_ui;
+mod rules_ui;
 mod shelf_ui;
 mod sound_ui;
 mod theme_ui;
@@ -104,6 +106,8 @@ pub enum Screen {
     /// A playlist being edited.
     EditList(i64),
     Settings(crate::prefs::Group),
+    /// A smart playlist's rules (`Ui::rules`).
+    Rules,
     Bt(crate::bt::Page),
     Sound(crate::sound::Page),
     Lyrics,
@@ -114,6 +118,8 @@ pub enum Screen {
 pub enum Naming {
     New(Vec<i64>),
     Rename(i64),
+    /// The name of the smart playlist on the rules page.
+    Smart,
 }
 
 /// A row of the song sheet.
@@ -163,6 +169,8 @@ pub struct Ui {
     about: i64,
     page: Built,
     page_scroll: i32,
+    /// The smart playlist's rules page.
+    rules: crate::smart::Draft,
     typed: Typed,
     /// Search's results, for this library and these words.
     found: ((usize, String), Vec<cinder_ui::search::Hit>),
@@ -262,6 +270,7 @@ impl Ui {
             about: 0,
             page: Built::default(),
             page_scroll: 0,
+            rules: Default::default(),
             typed: Typed::default(),
             found: Default::default(),
             type_scroll: 0,
@@ -498,6 +507,13 @@ impl Ui {
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::bt::title(p);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+        } else if self.screen == Screen::Rules {
+            let (rows, _) = crate::smart::rows(&self.rules);
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            self.page_scroll = self.page_scroll.clamp(0, l.max_scroll(self.size));
+            let (z, at) = (self.size, self.page_scroll);
+            let title = crate::smart::title();
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if let Screen::Settings(g) = self.screen {
             let (rows, _) = crate::prefs::rows(g, s, self.sure.and(self.asking));
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
@@ -524,6 +540,7 @@ impl Ui {
             let (title, hint) = match what {
                 Naming::New(_) => ("New playlist", "Its name"),
                 Naming::Rename(_) => ("Rename playlist", "Its name"),
+                Naming::Smart => ("Smart playlist", "Its name"),
             };
             let text = cinder_ui::i18n::text;
             type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
@@ -584,9 +601,10 @@ impl Ui {
                 let subs = tile_subs(s, &self.queue.lock().unwrap());
                 let none = String::new();
                 let subs = subs.iter().chain(std::iter::repeat(&none));
+                let list = places_list();
                 let tiles: Vec<Tile> = TILES
                     .iter()
-                    .chain(&LIST)
+                    .chain(&list)
                     .zip(subs)
                     .map(|(&(name, icon), sub)| Tile {
                         name,
@@ -620,7 +638,7 @@ impl Ui {
                     &names,
                     sel,
                     self.lib.desc,
-                    Some(dir_words(v, self.lib.sort)),
+                    Some(dir_words()),
                 );
             }
             Some(Sheet::Filter) => {
@@ -629,11 +647,18 @@ impl Ui {
                 let g = genre_name(&s.library, self.lib.genre);
                 let on = |b| Some(b);
                 let rows = match self.lib.view {
-                    View::Playlists => vec![sheet5::Switch {
-                        label: "Yours",
-                        sub: "Playlists you can change on the player",
-                        on: on(self.lib.own),
-                    }],
+                    View::Playlists => vec![
+                        sheet5::Switch {
+                            label: "Yours",
+                            sub: "Playlists you can change on the player",
+                            on: on(self.lib.own),
+                        },
+                        sheet5::Switch {
+                            label: "Smart",
+                            sub: "Playlists made from rules",
+                            on: on(self.lib.smart),
+                        },
+                    ],
                     _ => vec![
                         sheet5::Switch {
                             label: "Liked",
@@ -727,11 +752,11 @@ impl Ui {
             None => {}
         }
         if self.vol_at.is_some() {
-            let (level, bt) = (crate::volume::shown(), crate::volume::on_bt());
+            let level = crate::volume::shown();
             if crate::adjust::on(crate::adjust::Key::Hud) {
                 cinder_ui::overlay::volume_minimal(c, t, level)
             } else {
-                cinder_ui::overlay::volume_trimmed(c, t, f, level, 0, bt)
+                cinder_ui::overlay::volume5(c, t, f, level)
             }
         }
         if let Some((words, _)) = &self.toast {
@@ -772,7 +797,7 @@ impl Ui {
     fn play(&mut self, ids: &[i64], start: usize) -> i32 {
         let place = self.source();
         let (ok, aside) = self.q().play_from(place, ids, start, &self.snap.files);
-        self.up_scroll = 0;
+        self.up_scroll = UP_HOME;
         self.say_aside(aside);
         if ok {
             ACT_PLAY_INDEX
@@ -823,9 +848,10 @@ impl Ui {
             }
         }
         match &self.screen {
-            Screen::UpNext | Screen::EditList(_) => self.up_scroll = 0,
+            Screen::UpNext | Screen::EditList(_) => self.up_scroll = UP_HOME,
             Screen::Lyrics => self.follow = true,
             Screen::Page(Kind::Info(id)) => self.cmds.push(Cmd::Info(*id)),
+            Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
             _ => {}
         }
         self.page_scroll = 0;
@@ -883,8 +909,10 @@ impl Ui {
     fn back(&mut self) {
         (self.screen, self.page_scroll, self.sheet) =
             self.trail.pop().unwrap_or((Screen::NowPlaying, 0, None));
-        if let Screen::Page(Kind::Info(id)) = self.screen {
-            self.cmds.push(Cmd::Info(id));
+        match &self.screen {
+            Screen::Page(Kind::Info(id)) => self.cmds.push(Cmd::Info(*id)),
+            Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
+            _ => {}
         }
         (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
         self.dirty = true;
@@ -903,6 +931,9 @@ impl Ui {
             Some(ids) => list_view(self.size, ids, &name, self.up_scroll, None),
             None => up_view(self.size, &q, self.up_scroll, None, ""),
         };
+        if self.up_scroll == UP_HOME {
+            u.scroll = u.home();
+        }
         if let Some(d) = self.up_drag {
             u.scroll = (u.scroll + u.edge_scroll(d.y)).clamp(0, u.max_scroll());
             self.up_drag = (d.from < u.next.len()).then(|| u.drag_to(d, d.y));
@@ -1058,7 +1089,7 @@ impl Ui {
             return;
         }
         if self.sheet == Some(Sheet::Places) {
-            let max = sheet5::places_max_scroll(self.size, TILES.len() + LIST.len());
+            let max = sheet5::places_max_scroll(self.size, TILES.len() + places_list().len());
             self.places_scroll = (self.places_scroll + dy).clamp(0, max);
             self.dirty = true;
             return;
@@ -1100,6 +1131,13 @@ impl Ui {
         }
         if let (Screen::Bt(p), None) = (&self.screen, self.sheet) {
             let (rows, _) = self.bt_rows(*p);
+            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
+            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            self.dirty = true;
+            return;
+        }
+        if (&self.screen, self.sheet) == (&Screen::Rules, None) {
+            let (rows, _) = crate::smart::rows(&self.rules);
             let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
             self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
             self.dirty = true;
@@ -1224,9 +1262,14 @@ impl Ui {
                 Sheet::Actions => {
                     sheet5::song_actions_hit(self.size, acts(&self.snap, self.about).len(), y)
                 }
-                Sheet::Places => {
-                    sheet5::places_hit(self.size, TILES.len(), LIST.len(), self.places_scroll, x, y)
-                }
+                Sheet::Places => sheet5::places_hit(
+                    self.size,
+                    TILES.len(),
+                    places_list().len(),
+                    self.places_scroll,
+                    x,
+                    y,
+                ),
                 Sheet::Views => sheet5::sort_hit(View::ALL.len(), false, x, y),
                 Sheet::Sort => {
                     let avail = self.lib.view.sorts_for(&self.snap.library);
@@ -1244,9 +1287,13 @@ impl Ui {
                 }
                 Sheet::Filter => {
                     let lists = self.lib.view == View::Playlists;
-                    match sheet5::filter_hit(if lists { 1 } else { 3 }, y) {
+                    match sheet5::filter_hit(if lists { 2 } else { 3 }, y) {
                         SheetHit::Item(0) if lists => {
                             self.lib.own = !self.lib.own;
+                            self.lib.scroll_px = 0;
+                        }
+                        SheetHit::Item(1) if lists => {
+                            self.lib.smart = !self.lib.smart;
                             self.lib.scroll_px = 0;
                         }
                         SheetHit::Item(0) => {
@@ -1389,7 +1436,10 @@ impl Ui {
                     }
                     View::Playlists => {
                         let id = self.snap.playlists[self.order.rows[k]].id;
-                        self.go(Screen::Page(Kind::Playlist(id)));
+                        match id {
+                            cinder_ui::lib5::NEW_LIST => self.open_rules(None),
+                            _ => self.go(Screen::Page(Kind::Playlist(id))),
+                        }
                         ACT_NONE
                     }
                 },
@@ -1429,6 +1479,7 @@ impl Ui {
                 let p = *p;
                 return self.tap_sound(p, x, y);
             }
+            Screen::Rules => return self.tap_rules(x, y),
             Screen::Bt(p) => {
                 let p = *p;
                 return self.tap_bt(p, x, y);
@@ -1640,6 +1691,17 @@ impl Ui {
             Some(PageHit::Back) => self.back(),
             Some(PageHit::Return) => self.go(Screen::NowPlaying),
             Some(PageHit::PlayPause) => return self.play_pause(),
+            Some(PageHit::Cover) => {
+                let info = match &kind {
+                    Kind::Album(id, name) => Some(Kind::AlbumInfo(*id, name.clone())),
+                    Kind::Artist(name) => Some(Kind::ArtistInfo(name.clone())),
+                    Kind::Playlist(id) => Some(Kind::PlaylistInfo(*id)),
+                    _ => None,
+                };
+                if let Some(k) = info {
+                    self.go(Screen::Page(k));
+                }
+            }
             // The same star again clears the rating, as v0.4.
             Some(PageHit::Star(n)) => {
                 if let Kind::Info(id) = kind {
@@ -1659,12 +1721,20 @@ impl Ui {
                         self.q().fisher(&mut songs);
                         return self.play(&songs, 0);
                     }
-                    Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
-                    Some(Do::Edit) => {
-                        if let Kind::Playlist(id) = kind {
-                            self.go(Screen::EditList(id));
-                        }
+                    Some(Do::AddUp) => {
+                        self.q().insert(&songs, false);
+                        self.say(added(false));
                     }
+                    Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
+                    Some(Do::Edit) => match kind {
+                        Kind::Playlist(id) | Kind::PlaylistInfo(id) if is_smart_id(id) => {
+                            self.open_rules(Some(id))
+                        }
+                        Kind::Playlist(id) | Kind::PlaylistInfo(id) => {
+                            self.go(Screen::EditList(id))
+                        }
+                        _ => {}
+                    },
                     Some(Do::Album | Do::Artist) => {
                         let album = act == Some(Do::Album);
                         let r = songs.first().and_then(|id| self.snap.song(*id));
@@ -1672,11 +1742,13 @@ impl Ui {
                             let kind = match (album, &kind) {
                                 (true, _) => pages::album_of(r),
                                 // An album's own artist, not its first song's guest.
-                                (false, Kind::Album(id, name)) => Kind::Artist(
-                                    pages::find_album(&self.snap, *id, name)
-                                        .map_or(r.group_artist(), |a| &a.artist)
-                                        .to_string(),
-                                ),
+                                (false, Kind::Album(id, name) | Kind::AlbumInfo(id, name)) => {
+                                    Kind::Artist(
+                                        pages::find_album(&self.snap, *id, name)
+                                            .map_or(r.group_artist(), |a| &a.artist)
+                                            .to_string(),
+                                    )
+                                }
                                 _ => Kind::Artist(r.group_artist().into()),
                             };
                             self.go(Screen::Page(kind));
@@ -1793,6 +1865,7 @@ impl Ui {
             Screen::Search
             | Screen::Name(_)
             | Screen::Settings(_)
+            | Screen::Rules
             | Screen::Bt(_)
             | Screen::Sound(_)
             | Screen::Lyrics => {}
@@ -1935,13 +2008,9 @@ fn left_text(s: &Snapshot, next: &[i64]) -> String {
     }
 }
 
-/// The Sort sheet's direction pair for sort `i` of `v`: words that fit what is sorted.
-fn dir_words(v: View, i: usize) -> [&'static str; 2] {
-    match v.sorts()[i.min(v.sorts().len() - 1)].0 {
-        "Title" | "Name" | "Artist" | "Album" => ["A–Z", "Z–A"],
-        "Most played" => ["Most first", "Least first"],
-        _ => ["Newest first", "Oldest first"],
-    }
+/// The Sort sheet's direction pair: one wording for every sort, as the live player's.
+fn dir_words() -> [&'static str; 2] {
+    ["A to Z, newest, most", "Reversed"]
 }
 
 /// The genre picker's items: (filter, name, songs), "Any genre" first, then most songs first.
@@ -1964,13 +2033,30 @@ fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
         )
 }
 
+/// `up_scroll` before the first frame: the list opens on the playing song (`Up::home`).
+const UP_HOME: i32 = -1;
+
 fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
     Page {
         size,
         head: &b.head,
         title: &b.title,
         sub: &b.sub,
-        links: matches!(b.kind(), Some(Kind::Album(..) | Kind::Info(_))),
+        facts: &b.facts,
+        under: matches!(
+            b.kind(),
+            Some(Kind::AlbumInfo(..) | Kind::ArtistInfo(_) | Kind::PlaylistInfo(_))
+        ),
+        links: matches!(
+            b.kind(),
+            Some(Kind::Album(..) | Kind::Info(_) | Kind::AlbumInfo(..))
+        ),
+        bottom: matches!(
+            b.kind(),
+            Some(Kind::Info(_) | Kind::AlbumInfo(..) | Kind::ArtistInfo(_) | Kind::PlaylistInfo(_))
+        ),
+        round: matches!(b.kind(), Some(Kind::Artist(_) | Kind::ArtistInfo(_))),
+        smart: b.smart,
         cover: None,
         album: b.album,
         art: &b.art,
@@ -2108,6 +2194,15 @@ const LIST: [(&str, sheet5::Icon); 6] = [
     ("Audiobooks", cinder_ui::icons::book),
     ("Help", cinder_ui::icons::help),
 ];
+
+/// [`LIST`], without Folders when Settings ▸ Library ▸ Folders is off.
+fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
+    let on = crate::settings::flag("v5_folders", true);
+    LIST.iter()
+        .copied()
+        .filter(|l| on || l.0 != "Folders")
+        .collect()
+}
 
 fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     NowPlaying {

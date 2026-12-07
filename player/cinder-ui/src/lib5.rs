@@ -171,6 +171,8 @@ pub struct State {
     pub liked: bool,
     /// Filter: only playlists this player owns (Playlists).
     pub own: bool,
+    /// Filter: only smart playlists (Playlists).
+    pub smart: bool,
     /// Filter: only this genre (`genres.id`).
     pub genre: Option<i64>,
     pub scroll_px: i32,
@@ -191,6 +193,7 @@ impl State {
             + self.hires as usize
             + self.genre.is_some() as usize
             + self.own as usize
+            + self.smart as usize
     }
 
     /// A new view starts at its own defaults; the app puts back the layout it remembers.
@@ -365,7 +368,11 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
         }
         View::Playlists => {
             let pl = src.playlists;
-            let mut r: Vec<usize> = (0..pl.len()).filter(|&i| !st.own || pl[i].user).collect();
+            // The "New playlist" row is always there.
+            let shown = |p: &crate::model::PlaylistRow| {
+                p.id == NEW_LIST || ((!st.own || p.user) && (!st.smart || p.smart))
+            };
+            let mut r: Vec<usize> = (0..pl.len()).filter(|&i| shown(&pl[i])).collect();
             let last = |i: usize| {
                 let ids = pl[i].track_list.iter().map(|t| t.object_id);
                 ids.map(|id| stat(id).last_played).max().unwrap_or(0)
@@ -380,6 +387,13 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
     };
     if st.desc {
         rows.reverse();
+    }
+    // "New playlist" stays first, whatever the order.
+    if let (View::Playlists, Some(n)) =
+        (st.view, src.playlists.iter().position(|p| p.id == NEW_LIST))
+    {
+        rows.retain(|&i| i != n);
+        rows.insert(0, n);
     }
     rows
 }
@@ -414,7 +428,6 @@ crate::sizes::size_table! {
         /// The most a page's row grows when the page is shorter than the screen (album, artist
         /// and playlist rows; Settings rows).
         row_max: i32 = 56..=240,
-        set_row_max: i32 = 56..=240,
     }
 }
 
@@ -445,7 +458,6 @@ pub(crate) const BIG: Geo = Geo {
     ret_sub_px: 18.0,
     play: 56,
     row_max: 120,
-    set_row_max: 120,
 };
 
 // Huge = 150 %, for more or for easier reading (board "Huge at 150 % · Library").
@@ -473,7 +485,6 @@ pub(crate) const HUGE: Geo = Geo {
     ret_sub_px: 20.0,
     play: 64,
     row_max: 136,
-    set_row_max: 136,
 };
 
 /// The active theme's numbers at size `s` (Cinder's unless it sets any), moved down under the
@@ -565,7 +576,9 @@ fn chip_words(st: &State) -> [(&'static str, &'static str); 3] {
         (
             crate::i18n::text(match (st.filters(), st.hires, st.liked) {
                 (0, ..) => "All",
+                _ if st.own && st.smart => "2 on",
                 _ if st.own => "Yours",
+                _ if st.smart => "Smart",
                 (1, true, _) => "Hi-Res",
                 (1, _, true) => "Liked",
                 (1, ..) => "Genre",
@@ -586,7 +599,7 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
 
 /// Each chip's (x, w): padding 16, the Shuffle icon and gap 8, the word, gap 8 and the caption.
 /// Measured with the fonts, so render and hit share it.
-fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, st: &State) -> Vec<(i32, i32)> {
+fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, size: Size, st: &State) -> Vec<(i32, i32)> {
     let (word, cap) = chip_styles(t, g);
     // Captions, then no captions, then Shuffle as its icon alone (Huge, long words).
     let row = |caps: bool, shuffle_word: bool| {
@@ -610,7 +623,13 @@ fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, st: &State) -> Vec<(i32, i32)> {
         }
         (out, x)
     };
-    for (caps, shuffle_word) in [(true, true), (false, true)] {
+    // Huge is the live player's: Shuffle is its icon alone.
+    let words = if size == Size::Huge {
+        &[][..]
+    } else {
+        &[(true, true), (false, true)][..]
+    };
+    for &(caps, shuffle_word) in words {
         let (out, end) = row(caps, shuffle_word);
         if end <= squares_x(g) {
             return out;
@@ -770,12 +789,27 @@ pub fn hit(
             return Some(LibHit::Layout);
         }
         let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
-        return chip_rects(f, t, g, st)
+        return chip_rects(f, t, g, size, st)
             .iter()
             .position(|&(cx, w)| (cx..cx + w).contains(&x))
             .map(|i| hits[i]);
     }
     Some(LibHit::View)
+}
+
+/// Makes the square cover just drawn at (x, y) round: the corners go back to the page colour.
+/// Artists are round everywhere.
+pub(crate) fn round_corners(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
+    let r = size as f32 / 2.0;
+    for py in 0..size {
+        for px in 0..size {
+            let (dx, dy) = (px as f32 + 0.5 - r, py as f32 + 0.5 - r);
+            let out = (dx * dx + dy * dy).sqrt() - r + 0.5;
+            if out > 0.0 {
+                c.blend(x + px, y + py, t.bg, (out.min(1.0) * 255.0) as u8);
+            }
+        }
+    }
 }
 
 /// What the return bar shows: the song playing now.
@@ -820,6 +854,9 @@ pub(crate) fn playing_bars(c: &mut Canvas, t: &Theme, cx: i32, cy: i32) {
     }
 }
 
+/// The id of the Playlists view's first row, which makes a new playlist (no real one has it).
+pub const NEW_LIST: i64 = 0;
+
 /// What one row or cell shows.
 struct Item<'a> {
     title: &'a str,
@@ -830,6 +867,8 @@ struct Item<'a> {
     art: &'a str,
     /// The song playing now.
     on: bool,
+    /// The "New playlist" row: no cover, the accent colour.
+    new: bool,
 }
 
 impl<'a> Item<'a> {
@@ -841,6 +880,7 @@ impl<'a> Item<'a> {
             album,
             art,
             on: false,
+            new: false,
         }
     }
 }
@@ -909,6 +949,9 @@ fn grid<'a>(
         let x = k.x0 + (n % l.per) as i32 * (k.cell + k.gap);
         let it = item(i);
         grid_cover(c, t, src, &it, x, y, k.cell);
+        if st.view == View::Artists {
+            round_corners(c, t, x, y, k.cell);
+        }
         let ink = if it.on { t.acc } else { t.ink };
         let tst = sty(Family::Sans, Weight::SemiBold, k.title_px, ink, 0.0);
         let tb = y + k.cell + 8 + k.title_px as i32;
@@ -952,6 +995,7 @@ pub fn render(
                     trail: &s.dur,
                     album: s.album_id,
                     art: &s.art,
+                    new: false,
                     on: now.id == Some(s.object_id),
                 }
             }
@@ -959,7 +1003,7 @@ pub fn render(
                 let a = flat.as_ref().unwrap()[i];
                 let sub = match a.year.trim() {
                     "" | "0" => a.artist.clone(),
-                    y => format!("{y} · {}", a.artist),
+                    y => format!("{} · {y}", a.artist),
                 };
                 Item::plain(&a.name, sub, a.album_id, &a.art)
             }
@@ -971,12 +1015,19 @@ pub fn render(
             }
             View::Playlists => {
                 let p = &src.playlists[i];
-                Item::plain(
-                    &p.name,
-                    n_songs(p.tracks as usize),
-                    p.cover_album_id,
-                    &p.art,
-                )
+                let text = crate::i18n::text;
+                let (name, sub) = match p.id {
+                    NEW_LIST => (
+                        text("New playlist"),
+                        text("Or a smart one, from rules").into(),
+                    ),
+                    _ if p.smart => (&*p.name, p.rules.clone()),
+                    _ => (&*p.name, n_songs(p.tracks as usize)),
+                };
+                Item {
+                    new: p.id == NEW_LIST,
+                    ..Item::plain(name, sub, p.cover_album_id, &p.art)
+                }
             }
         }
     };
@@ -1011,7 +1062,15 @@ pub fn render(
                     bars: true,
                     gap: 14,
                 };
-                crate::rows5::song_row(c, t, f, src.thumbs, size, &r);
+                crate::rows5::song_row_liked(
+                    c,
+                    t,
+                    f,
+                    src.thumbs,
+                    size,
+                    &r,
+                    src.liked.contains(&s.object_id),
+                );
                 continue;
             }
             let mut it = item(i);
@@ -1029,12 +1088,15 @@ pub fn render(
             if mark == Some(crate::rows5::Mark::Bar) {
                 fill_rect(c, 0, y, 4, l.h, t.acc);
             }
-            if !compact {
+            if !compact && !it.new {
                 let cy = y + (l.h - g.cover) / 2;
                 cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
+                if st.view == View::Artists {
+                    round_corners(c, t, SIDE, cy, g.cover);
+                }
             }
             let mut bx = W as i32 - SIDE - inset(rows.len(), size, st);
-            let (mut tx, cy) = (tx, y + l.h / 2);
+            let (mut tx, cy) = (if it.new { SIDE } else { tx }, y + l.h / 2);
             if let Some((s, ly)) = &rs {
                 (tx, bx) = (ly.text, ly.end);
                 if let Some(m) = ly.more {
@@ -1058,7 +1120,7 @@ pub fn render(
                 right(c, f, bx as f32, (cy + 5) as f32, it.trail, &dur_st);
                 w -= text::measure(f, it.trail, &dur_st) + 14.0;
             }
-            let ink = if it.on { t.acc } else { t.ink };
+            let ink = if it.on || it.new { t.acc } else { t.ink };
             let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
             if compact {
                 // One line: the name, then the second line's words after a dot, dimmer.
@@ -1117,7 +1179,7 @@ pub fn render(
     crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
     layout_icon(c, t, st.layout, x + g.chip_h / 2, cy + g.chip_h / 2);
     let base = (cy + g.chip_h / 2) as f32 + g.chip_px * 0.35;
-    for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, st)
+    for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, size, st)
         .into_iter()
         .zip(chip_words(st))
         .enumerate()
@@ -1333,7 +1395,7 @@ mod tests {
                 assert_eq!(at(40, g.top + 10), Some(LibHit::View));
                 assert_eq!(at(440, g.chips_top() + 10), Some(LibHit::Search));
                 assert!(!clock_hit(size, 300, 20) && clock_hit(size, 400, 20));
-                let rects = chip_rects(&f, &t, g, &st);
+                let rects = chip_rects(&f, &t, g, size, &st);
                 assert_eq!(rects.len(), v.chips());
                 assert_eq!(
                     at(rects[0].0 + 4, g.chips_top() + 30),
@@ -1350,7 +1412,7 @@ mod tests {
                 assert_eq!(at(240, g.list_top() + 1), Some(LibHit::Row(0)));
                 assert_eq!(at(240, g.list_top() + g.row_h), Some(LibHit::Row(1)));
                 let more = [LibHit::Row(0), LibHit::More(0)][(v == View::Songs) as usize];
-                assert_eq!(at(450, g.list_top() + 1), Some(more));
+                assert_eq!(at(440, g.list_top() + 1), Some(more));
                 assert_eq!(at(100, H as i32 - 2), Some(LibHit::Return));
                 assert_eq!(at(470, H as i32 - 2), Some(LibHit::PlayPause));
                 st.scroll_px = g.row_h;

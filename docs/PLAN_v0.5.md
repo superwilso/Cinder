@@ -8,7 +8,7 @@
 |---|---|
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
-| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Folders and smart playlists are left |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders is left |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
 | P6 Themes v2 | planned and drawn; T0 done |
@@ -306,7 +306,7 @@ Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5
 | FM, USB-DAC, BT receiver, line out | all |
 | Sound | noise cancelling, DAC EQ, volume curve, presets and compare, ReplayGain, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
 | Device | storage, battery detail, vital signs, clock, alarm, language, reset, boot to stock. **12-02:** Settings ▸ Device page and System ▸ About's version row read the shell's data (`cinder-app5/src/device.rs`, 12 calls); alarm, language, reset and boot to stock still to come |
-| Library | Folders, smart playlists, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
+| Library | Folders, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -416,13 +416,13 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | same | done | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
-| Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | partial: no smart playlists | merge |
+| Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | done 12-06: smart playlists are saved views (P8) | merge |
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | missing | keep |
 | A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | partial: G6 | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | same | partial: the row does not move with the finger | keep |
 | Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | partial: P1–P4 | keep |
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
-| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: no smart playlists, covers or glue | keep |
+| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists done 12-06 (P8); covers and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | partial: no delete | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial: Database page missing (B4) | keep |
@@ -479,20 +479,22 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | # | Live player | v0.5 built |
 |---|---|---|
 | G1 | Status bar: clock + battery number, no battery icon; the lock hides the clock | partial (wave 1, 12-06): the number is in; the lock still shows the clock |
-| G2 | Icons ~2 px strokes; toolbar icons and labels in ink, weight 600 | partial (wave 1): strokes and toolbar done; outline icons for the Settings root (Look, Gestures, Power, System) and the song sheet (lyrics, info, album, artist) still missing |
+| G2 | Icons ~2 px strokes; toolbar icons and labels in ink, weight 600 | done (12-06): outline icons for the Settings root (half circle, phone, battery, crosshair), lyrics and the check mark; Settings root's Size, Playback and Library icons still differ |
 | G3 | Switch 52×30, square (a pill when the theme says so), knob 22 | done (wave 1); the pill variant still square |
 | G4 | Settings rows a fixed height (80 Big, 92 Huge); Settings root rows 88/96 with accent icons and a mono caps value | done (wave 1); icons wait on G2 |
-| G5 | Sheets: a kicker and a title; rows 24/18 with a left icon; "Done" on pickers | partial (wave 1): heads, rows, Done/Close done; Sort's check mark and DIRECTION section, Filter's rows, and sheets without a kicker (16 px too tall) left |
-| G6 | A–Z rail on Songs, Albums and Artists; letters with songs in accent, 16/600 | partial |
-| G7 | Volume readout 438×64, bar 8, number 20 bold | partial |
-| G8 | Song rows: liked badge before the time; ••• smaller and dimmer; playing bars | partial: bars done |
-| G9 | Artists drawn round (list, page, search) | partial |
-| P1 | The page bar names the page (Album, Artist, Playlist, Smart playlist); two data lines under the name | missing |
-| P2 | STATS at the foot of album, artist and playlist pages: songs, length, plays and one of the page's own | missing |
-| P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | missing |
-| P4 | At Huge the page buttons run full width under the cover, on every page | missing |
-| P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | partial: the list is below |
-| P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | missing |
+| G5 | Sheets: a kicker and a title; rows 24/18 with a left icon; "Done" on pickers | done (12-06): Sort's check mark and DIRECTION section with the live wording; sheets without a kicker 16 px shorter. Left: the Filter sheet's rows; the direction buttons are equal halves where live sizes them by their words; at Huge v0.5 keeps 62 px rows so the Sort sheet fits (live overflows; the owner keeps the fitting one) |
+| G6 | A–Z rail on Songs, Albums and Artists; letters with songs in accent, 16/700 | done (12-06), grid too. v0.5 shows the rail only when the list is longer than the screen; live always shows it on an A–Z sort |
+| G7 | Volume readout 440×64, bar 8, number 24 bold | done (12-06) |
+| G8 | Song rows: liked badge before the time; ••• smaller and dimmer; playing bars | done (12-06) |
+| G9 | Artists drawn round (list, page, search) | done (12-06) |
+| P1 | The page bar names the page (Album, Artist, Playlist, Smart playlist); two data lines under the name | done (12-06): album "year · songs · min" + "FLAC 16/44 · genre", artist "genre · years" + "albums · songs", playlist "songs · min" + "Updated …"; the title uses live's size and shrinks when long |
+| P2 | STATS at the foot of album, artist and playlist pages: songs, length, plays and one of the page's own | done (12-06); dates are relative, as live (owner 12-06) |
+| P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | done (12-06), with size, format and bit depth, Hi-Res, ReplayGain, playlist Updated, artist years and first added (owner 12-06). The page header scrolls away with the list, where live pins it (owner 12-06) |
+| P4 | At Huge the page buttons run full width under the cover, on every page | done (12-06); the buttons share the width as live does, with "+" (add to Up Next) after Play and Shuffle |
+| P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | done (12-06) |
+| P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | partial (12-06): the switch and Places are done; v0.5 has no Folders view in Show yet (it is in the missing pages) |
+| P7 | "More <genre>" after an album's songs | done (12-06) |
+| P8 | Smart playlists: rules (Added, Rating, Played, Format, Sort), a Rules page, a Smart filter, the smart tile as the cover | done (12-06). They are saved views in `/contents/cinder_views.conf`, the file v0.4's saved views use, so both builds see them. A new one gets a Name row, which live does not have |
 
 ## Checks
 - **Moving code:**

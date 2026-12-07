@@ -19,7 +19,7 @@ use crate::widgets::{fill_rect, sty};
 /// it keeps scrolling.
 pub const HIT_W: i32 = 32;
 /// How much earlier rows end while a rail shows.
-pub const INSET: i32 = 28;
+pub const INSET: i32 = 34;
 /// The status/gesture band the rail never covers.
 const TOP_MIN: i32 = 44;
 
@@ -225,14 +225,22 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scr
         Rail::None => {}
         Rail::Letters { first } => {
             let step = ah as f32 / 27.0;
-            let px = (step * 0.78).min(20.0);
+            fill_rect(c, W as i32 - 34, ay, 1, ah, t.line);
+            let px = (step * 0.78).min(16.0);
             for (i, &ch) in AZ_LETTERS.iter().enumerate() {
-                let col = if first[i].is_some() { t.dim } else { t.faint };
-                let st = sty(Family::Sans, Weight::SemiBold, px, col, 0.0);
+                let col = if first[i].is_some() { t.acc } else { t.dim };
+                let st = sty(Family::Sans, Weight::Bold, px, col, 0.0);
                 let base = ay as f32 + step * (i as f32 + 0.5) + px * 0.35;
                 let g = (ch as char).to_string();
                 let w = crate::text::measure(f, &g, &st);
-                crate::text::draw(c, f, W as f32 - 14.0 - w / 2.0, base, &g, &st);
+                crate::text::draw(
+                    c,
+                    f,
+                    W as f32 - HIT_W as f32 / 2.0 - 1.0 - w / 2.0,
+                    base,
+                    &g,
+                    &st,
+                );
             }
         }
         Rail::Bar { rows, page, row_h } => {

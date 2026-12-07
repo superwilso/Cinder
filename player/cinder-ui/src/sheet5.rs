@@ -399,13 +399,30 @@ fn kicker_head(
     text::draw(c, f, SIDE as f32, y as f32 + 38.0 + st.size * 0.35, &s, &st);
 }
 
-/// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
-fn sort_top(n: usize, dir: bool) -> i32 {
-    let pair = if dir { 16 + SEG_H + 16 } else { 0 };
-    CLOSE_TOP - (20 + HEAD + n as i32 * OPT_H + pair)
+/// The head's height: a sheet with no kicker (the view picker, Size) is 16 px shorter.
+fn head_h(dir: bool) -> i32 {
+    HEAD - if dir { 0 } else { 16 }
 }
 
-/// The Sort sheet: one radio row per choice (`sel` marked), then the direction pair
+/// A choice's height: the live player squeezes seven plus the direction pair to 62.
+fn opt_h(dir: bool) -> i32 {
+    if dir {
+        62
+    } else {
+        80
+    }
+}
+
+/// From the last choice's foot to the direction pair: its kicker and "Order", then a gap.
+const DIR_HEAD: i32 = 76;
+
+/// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
+fn sort_top(n: usize, dir: bool) -> i32 {
+    let pair = if dir { DIR_HEAD + 16 + SEG_H + 19 } else { 0 };
+    CLOSE_TOP - (16 + head_h(dir) + n as i32 * opt_h(dir) + pair)
+}
+
+/// The Sort sheet: one row per choice (`sel` ticked), then the direction pair
 /// (`dir[1]` is the reversed order, shown on when `desc`). No pair: the view picker.
 pub fn sort(
     c: &mut Canvas,
@@ -418,30 +435,60 @@ pub fn sort(
     desc: bool,
     dir: Option<[&str; 2]>,
 ) {
-    let top = sort_top(opts.len(), dir.is_some());
+    let (top, oh) = (sort_top(opts.len(), dir.is_some()), opt_h(dir.is_some()));
     let y0 = panel_with(c, t, f, top, "Done");
-    kicker_head(c, t, f, size, y0, kicker, title);
-    let word = sty(Family::Sans, Weight::SemiBold, px(size).0, t.ink, 0.0);
-    let mut y = y0 + HEAD;
+    kicker_head(
+        c,
+        t,
+        f,
+        size,
+        y0 - (HEAD - head_h(dir.is_some())),
+        kicker,
+        title,
+    );
+    let mut y = y0 + head_h(dir.is_some());
     for (i, o) in opts.iter().enumerate() {
+        let word = sty(
+            Family::Sans,
+            Weight::SemiBold,
+            px(size).0,
+            if i == sel { t.acc } else { t.ink },
+            0.0,
+        );
+        let cy = y + oh / 2;
         if i == sel {
-            crate::parts5::chosen_row(c, t, 0, y, W as i32, OPT_H);
-        }
-        let (cx, cy) = (SIDE + 13, y + OPT_H / 2);
-        crate::widgets::disc(c, cx, cy, 26, if i == sel { t.acc } else { t.ctrl() });
-        crate::widgets::disc(c, cx, cy, 22, if i == sel { t.row_sel } else { t.panel });
-        if i == sel {
-            crate::widgets::disc(c, cx, cy, 12, t.acc);
+            crate::icons::check(c, (W as i32 - SIDE - 10) as f32, cy as f32, 24.0, t.acc);
         }
         let s = fit(
             f,
             crate::i18n::text(o),
             &word,
-            (W as i32 - SIDE * 2 - 42) as f32,
+            (W as i32 - SIDE * 2 - 44) as f32,
         );
-        text::draw(c, f, (SIDE + 42) as f32, (cy + 8) as f32, &s, &word);
-        crate::parts5::row_rule(c, t, 0, y + OPT_H - 1, W as i32);
-        y += OPT_H;
+        text::draw(c, f, SIDE as f32, (cy + 8) as f32, &s, &word);
+        crate::parts5::row_rule(c, t, 0, y + oh - 1, W as i32);
+        y += oh;
+    }
+    if dir.is_some() {
+        let k = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
+        text::draw(
+            c,
+            f,
+            SIDE as f32,
+            (y + 31) as f32,
+            &crate::i18n::text("Direction").to_uppercase(),
+            &k,
+        );
+        let st = sty(Family::Sans, Weight::SemiBold, px(size).0, t.ink, 0.0);
+        text::draw(
+            c,
+            f,
+            SIDE as f32,
+            (y + 75) as f32,
+            crate::i18n::text("Order"),
+            &st,
+        );
+        y += DIR_HEAD;
     }
     for (i, d) in dir.iter().flatten().enumerate() {
         let (x, w) = seg_at(i);
@@ -461,6 +508,7 @@ pub fn sort(
     }
 }
 
+/// The direction pair: two equal buttons.
 fn seg_at(i: usize) -> (i32, i32) {
     let w = (W as i32 - 2 * SIDE - 8) / 2;
     (SIDE + i as i32 * (w + 8), w)
@@ -472,10 +520,10 @@ pub fn sort_hit(n: usize, dir: bool, x: i32, y: i32) -> SheetHit {
     if let Some(h) = common_hit(top, y) {
         return h;
     }
-    let first = top + 20 + HEAD;
-    let seg_y = first + n as i32 * OPT_H + 16;
-    if y >= first && y < first + n as i32 * OPT_H {
-        return SheetHit::Item(((y - first) / OPT_H) as usize);
+    let (first, oh) = (top + 16 + head_h(dir), opt_h(dir));
+    let seg_y = first + n as i32 * oh + DIR_HEAD + 16;
+    if y >= first && y < first + n as i32 * oh {
+        return SheetHit::Item(((y - first) / oh) as usize);
     }
     if dir && y >= seg_y && y < seg_y + SEG_H {
         return SheetHit::Item(n + (x >= seg_at(1).0 - 4) as usize);
@@ -652,18 +700,18 @@ mod tests {
     #[test]
     fn sort_filter_and_genre_answer_where_they_are_drawn() {
         for n in [4, 6, 7] {
-            let first = sort_top(n, true) + 20 + HEAD;
+            let (first, oh) = (sort_top(n, true) + 16 + HEAD, opt_h(true));
             assert!(
                 sort_top(n, true) > crate::chrome::STATUS_H,
                 "{n} choices fit"
             );
             for i in 0..n {
                 assert_eq!(
-                    sort_hit(n, true, 240, first + i as i32 * OPT_H + 30),
+                    sort_hit(n, true, 240, first + i as i32 * oh + 30),
                     SheetHit::Item(i)
                 );
             }
-            let seg = first + n as i32 * OPT_H + 16 + 20;
+            let seg = first + n as i32 * oh + DIR_HEAD + 16 + 20;
             assert_eq!(sort_hit(n, true, seg_at(0).0 + 10, seg), SheetHit::Item(n));
             assert_eq!(
                 sort_hit(n, true, seg_at(1).0 + 10, seg),

@@ -72,7 +72,7 @@ fn vbox(
         .ok();
 }
 
-fn disc(c: &mut Canvas, cx: i32, cy: i32, d: i32, col: Rgb888) {
+pub(crate) fn disc(c: &mut Canvas, cx: i32, cy: i32, d: i32, col: Rgb888) {
     embedded_graphics::primitives::Circle::new(Point::new(cx - d / 2, cy - d / 2), d as u32)
         .into_styled(PrimitiveStyle::with_fill(col))
         .draw(c)
@@ -782,4 +782,70 @@ pub fn moon(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let mut pts = arc_pts(12.0, 12.0, 8.5, 14.1, 263.6);
     pts.extend(arc_pts(16.0, 8.5, 7.0, 225.0, 52.7));
     polyline(c, cx, cy, s, col, w, &pts);
+}
+
+// The live player's outline icons (its ICON paths, 2 units of 24), for v0.5's Settings and Shelf.
+
+/// Look: a circle with a line down it.
+pub fn half_circle(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 8.0, col, w);
+    polyline(c, cx, cy, s, col, w, &[(12.0, 4.0), (12.0, 20.0)]);
+}
+
+/// Gestures: a phone.
+pub fn phone(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    vbox(c, cx, cy, s, col, w, 7.0, 2.0, 10.0, 20.0, false);
+    polyline(c, cx, cy, s, col, w, &[(11.0, 18.0), (13.0, 18.0)]);
+}
+
+/// Power: a battery.
+pub fn battery(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    vbox(c, cx, cy, s, col, w, 2.0, 7.0, 18.0, 10.0, false);
+    polyline(c, cx, cy, s, col, w, &[(22.0, 10.0), (22.0, 14.0)]);
+    vbox(c, cx, cy, s, col, w, 5.0, 10.0, 6.0, 4.0, false);
+}
+
+/// System: a crosshair.
+pub fn crosshair(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 3.5, col, w);
+    for (a, b) in [
+        ((12.0, 2.0), (12.0, 6.0)),
+        ((12.0, 18.0), (12.0, 22.0)),
+        ((2.0, 12.0), (6.0, 12.0)),
+        ((18.0, 12.0), (22.0, 12.0)),
+    ] {
+        polyline(c, cx, cy, s, col, w, &[a, b]);
+    }
+}
+
+/// Lyrics: three lines, the last short.
+pub fn lyrics(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    for (y, x1) in [(6.0, 20.0), (11.0, 20.0), (16.0, 14.0)] {
+        polyline(c, cx, cy, s, col, w, &[(4.0, y), (x1, y)]);
+    }
+}
+
+/// A tick (the chosen row of a pick sheet).
+pub fn check(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    polyline(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        w,
+        &[(4.0, 12.0), (9.0, 17.0), (20.0, 6.0)],
+    );
 }

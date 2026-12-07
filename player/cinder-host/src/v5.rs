@@ -361,7 +361,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                     ],
                     0,
                     false,
-                    Some(["A–Z", "Z–A"]),
+                    Some(["A to Z, newest, most", "Reversed"]),
                 );
                 save_png(&so, &format!("v5/{id}-lib-sort"));
                 let mut fi = base();
@@ -548,12 +548,15 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         sure: false,
         list: None,
     };
+    save("history", &u);
+    u.scroll = u.home();
     save("list", &u);
     let y = up5::list_top(size) + 200;
     u.drag = u.pick_up(20, y, false).map(|d| u.drag_to(d, y + 110));
     u.sure = true;
     save("drag", &u);
     (u.drag, u.sure, u.next, u.hist, u.left) = (None, false, &[], &[], "");
+    u.scroll = 0;
     save("empty", &u);
     (u.next, u.now, u.list, u.sure) = (&ids[..4], None, Some("Late favourites"), true);
     save("edit", &u);
@@ -580,6 +583,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         let chip = |w: &&str| Chip {
             word: w.to_string(),
             main: *w == "Play",
+            plus: *w == "+",
         };
         words.iter().map(chip).collect()
     };
@@ -600,31 +604,148 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     let items: Vec<Item> = songs
         .map(|(i, t)| Item::Song(t.object_id, Some(i as u32 + 1)))
         .collect();
+    let two = [
+        "2011 · 10 songs · 38 min".to_string(),
+        "FLAC 16/44 · Folk".into(),
+    ];
     let mut p = Page {
         size,
-        head: "2011, 10 songs, 38:12",
+        head: "Album",
         title: "Last Smoke Before the Snowstorm",
         sub: &a.artist,
+        facts: &two,
+        under: false,
         links: true,
+        bottom: false,
+        round: false,
+        smart: false,
         cover: None,
         album: 0,
         art: &a.art,
         stars: None,
-        chips: &chips(&["Play", "Shuffle"]),
+        chips: &chips(&["Play", "Shuffle", "+"]),
         items: &items,
         scroll: 0,
     };
     save("album", &p);
+    // The foot: the numbers.
+    let cell = |v: &str, l: &str| (v.to_string(), l.to_string());
+    let mut foot = items.clone();
+    foot.push(Item::Sec("STATS"));
+    foot.push(Item::Stats(vec![
+        cell("10", "SONGS"),
+        cell("38:12", "LENGTH"),
+        cell("75", "PLAYS"),
+        cell("Today", "PLAYED"),
+        cell("1 yr", "ADDED"),
+    ]));
+    let fld = |k, v: &str| Item::Field(k, v.to_string());
+    let line = |k, v: &str| Item::Line(k, v.to_string());
+    p.items = &foot;
+    p.scroll = page5::lay(f, t, &p).max_scroll(size);
+    save("album-foot", &p);
+    // Album info: the same header, the buttons under it, then the facts.
+    let btn = chips(&["Play", "Shuffle", "Artist"]);
+    let info = [
+        fld("Year", "2011"),
+        fld("Songs", "10"),
+        fld("Length", "38:12"),
+        fld("Plays", "75"),
+        fld("Format", "FLAC 16/44"),
+        fld("Genre", "Folk"),
+        fld("Size", "106 MB"),
+        fld("Added", "1 yr"),
+        line("Hi-Res", "No"),
+        line("Last played", "today"),
+        line("ReplayGain", "−5.8 dB album"),
+        line("Location", "/contents/MUSIC/Benjamin Francis Leftwich"),
+    ];
+    (p.head, p.chips, p.items, p.under, p.scroll) = ("Album info", &btn, &info, true, 0);
+    p.bottom = true;
+    save("album-info", &p);
+    (p.under, p.bottom) = (false, false);
+    p.items = &items;
     let mut items = vec![Item::Sec("ALBUMS")];
     for a in lib.albums_flat().iter().take(2) {
         items.push(Item::Album(0, a.name.clone(), "2011, 10 songs".into()));
     }
     items.push(Item::Sec("EVERY SONG"));
     items.extend(lib.songs.iter().map(|s| Item::Song(s.object_id, None)));
-    let c = chips(&["Play", "Shuffle"]);
-    (p.head, p.title, p.sub, p.links) = ("2 albums, 14 songs", &a.artist, "", false);
-    (p.chips, p.items) = (&c, &items);
+    let c = chips(&["Play", "Shuffle", "+"]);
+    let one = [
+        "Folk · 2011–2015".to_string(),
+        "2 albums · 14 songs".to_string(),
+    ];
+    (p.head, p.title, p.sub, p.links, p.round) = ("Artist", &a.artist, "", false, true);
+    (p.chips, p.items, p.facts) = (&c, &items, &one);
     save("artist", &p);
+    let btn = chips(&["Play", "Shuffle"]);
+    let info = [
+        fld("Albums", "2"),
+        fld("Songs", "14"),
+        fld("Length", "52:10"),
+        fld("Plays", "130"),
+        fld("Years", "2011–2015"),
+        fld("Size", "412 MB"),
+        line("Genres", "Folk"),
+        line("Last played", "today"),
+        line("First added", "1 year ago"),
+        line("Location", "/contents/MUSIC/Benjamin Francis Leftwich"),
+    ];
+    (p.head, p.chips, p.items, p.under) = ("Artist info", &btn, &info, true);
+    p.bottom = true;
+    save("artist-info", &p);
+    (p.under, p.round, p.bottom) = (false, false, false);
+    let pl = [
+        "14 songs · 52 min".to_string(),
+        "Updated 3 days ago".to_string(),
+    ];
+    let songs: Vec<Item> = lib
+        .songs
+        .iter()
+        .map(|s| Item::Song(s.object_id, None))
+        .collect();
+    let c = chips(&["Play", "Shuffle", "+", "Edit"]);
+    (p.head, p.title, p.facts, p.chips, p.items) = ("Playlist", "Walk home", &pl, &c, &songs);
+    save("playlist", &p);
+    let info = [
+        fld("Songs", "14"),
+        fld("Length", "52:10"),
+        fld("Plays", "130"),
+        fld("Artists", "6"),
+        fld("Albums", "8"),
+        fld("Size", "388 MB"),
+        fld("Type", "Yours"),
+        fld("Updated", "3 d"),
+    ];
+    let c = chips(&["Play", "Shuffle", "Edit"]);
+    (p.head, p.under, p.items, p.chips, p.bottom) = ("Playlist info", true, &info, &c, true);
+    save("playlist-info", &p);
+    // A smart playlist: the rules in words under the title, Rules where Edit was.
+    let (fresh, chips_smart) = (
+        ["37 songs · 2 h 4 min".to_string()],
+        chips(&["Play", "Shuffle", "+", "Rules"]),
+    );
+    let rule = "Added in the last 30 days";
+    (p.head, p.title, p.sub, p.facts) = ("Smart playlist", "Added this month", rule, &fresh);
+    (p.under, p.bottom, p.chips, p.items) = (false, false, &chips_smart, &songs);
+    p.smart = true;
+    save("playlist-smart", &p);
+    let info = [
+        fld("Songs", "37"),
+        fld("Length", "2:04:10"),
+        fld("Plays", "48"),
+        fld("Artists", "9"),
+        fld("Albums", "12"),
+        fld("Size", "1.1 GB"),
+        fld("Type", "Smart"),
+    ];
+    let c = chips(&["Play", "Shuffle", "Rules"]);
+    (p.head, p.under, p.items, p.chips, p.bottom) = ("Playlist info", true, &info, &c, true);
+    save("playlist-smart-info", &p);
+    p.sub = "";
+    (p.under, p.bottom) = (false, true);
+    p.facts = &[];
     let f = |k, v: &str| Item::Field(k, v.to_string());
     let items = [
         f("Album", "Last Smoke Before the Snowstorm"),
@@ -900,6 +1021,38 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(true),
         ),
     ];
+    // The smart playlist's rules, with a new one's name row (`cinder-app5/src/smart.rs`).
+    let rules = [
+        row(
+            "37 songs match",
+            "It keeps itself up to date",
+            Kind::Hero(cinder_ui::set5::Glyph::Rules),
+        ),
+        row(
+            "Added",
+            "",
+            words(&["Any", "7 days", "30 days", "90 days", "Year"], 2),
+        ),
+        row("Rating", "", words(&["Any", "2+", "3+", "4+", "5"], 3)),
+        row(
+            "Played",
+            "",
+            words(&["Any", "Recent", "Not lately", "Never"], 0),
+        ),
+        row(
+            "Format",
+            "",
+            words(&["Any", "FLAC", "MP3", "M4A", "Hi-Res"], 0),
+        ),
+        row(
+            "Sort",
+            "",
+            words(&["Title", "Plays", "Played", "Rating", "Added"], 4),
+        ),
+        row("Name", "", nav("Smart playlist")),
+        row("Play", "", Kind::Act(false)),
+        row("Save", "", Kind::Act(false)),
+    ];
     let tag = if bar { "huge" } else { "big" };
     for (name, title, rows) in [
         ("settings", "Settings", &groups[..]),
@@ -910,6 +1063,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("look", "Look", &look[..]),
         ("adjust", "Adjust", &adjust[..]),
         ("power", "Power and device", &power[..]),
+        ("rules", "Smart playlist", &rules[..]),
     ] {
         let mut c = Canvas::new();
         c.fill(t.bg);
@@ -1207,7 +1361,7 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     );
     save_png(&c, &format!("v5/{id}-lock-{tag}"));
     let mut c = copy();
-    cinder_ui::overlay::volume_trimmed(&mut c, t, f, 64, 0, false);
+    cinder_ui::overlay::volume5(&mut c, t, f, 64);
     save_png(&c, &format!("v5/{id}-volume-{tag}"));
 }
 

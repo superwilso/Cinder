@@ -106,7 +106,7 @@ impl Ui {
             Screen::Sound(p) => Place::Sound(*p),
             Screen::Settings(g) => Place::Settings(*g),
             Screen::EditList(id) => Place::Playlist(*id, list_name(&self.snap, *id)),
-            Screen::Search | Screen::Name(_) => return None,
+            Screen::Search | Screen::Name(_) | Screen::Rules => return None,
             Screen::Library | Screen::Page(_) => return self.source(),
         })
     }
@@ -116,12 +116,16 @@ impl Ui {
         Some(match &self.screen {
             Screen::Library => Place::View(self.lib.view),
             Screen::Search => Place::Search,
-            Screen::Page(Kind::Album(id, name)) => {
+            Screen::Page(Kind::Album(id, name) | Kind::AlbumInfo(id, name)) => {
                 let a = pages::find_album(&self.snap, *id, name);
                 Place::Album(*id, a.map_or(name, |a| &a.name).clone())
             }
-            Screen::Page(Kind::Artist(name)) => Place::Artist(name.clone()),
-            Screen::Page(Kind::Playlist(id)) => Place::Playlist(*id, list_name(&self.snap, *id)),
+            Screen::Page(Kind::Artist(name) | Kind::ArtistInfo(name)) => {
+                Place::Artist(name.clone())
+            }
+            Screen::Page(Kind::Playlist(id) | Kind::PlaylistInfo(id)) => {
+                Place::Playlist(*id, list_name(&self.snap, *id))
+            }
             Screen::Page(Kind::Info(id)) => Place::Moment(*id, 0),
             _ => return None,
         })

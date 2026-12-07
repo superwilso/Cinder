@@ -189,6 +189,11 @@ fn lines(g: Group) -> &'static [Line] {
                 Flag("ignore_the", false, 0),
             ),
             (
+                "Folders",
+                "Browse the music folders as a Library view",
+                Flag("v5_folders", true, 0),
+            ),
+            (
                 "Edge bar",
                 "Letters to jump by, a scroll bar, or nothing at the list’s right edge",
                 Choice(

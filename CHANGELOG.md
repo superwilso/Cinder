@@ -16,6 +16,28 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Added
+- **v0.5 matches the live player on the design board** (*device-unverified*; previews only, progress
+  in the Feature map of [`docs/PLAN_v0.5.md`](docs/PLAN_v0.5.md)):
+  - album, artist and playlist pages name what they are, carry two data lines under the title
+    (year, songs, length, format and bit depth, genre), end with a STATS strip, and have a "+"
+    button that adds the page's songs to Up Next; albums end with "More <genre>";
+  - tapping a page's cover opens Album, Artist or Playlist info: size, format and bit depth, Hi-Res,
+    ReplayGain, when a playlist was updated, an artist's years; dates read "today", "3 days ago";
+  - smart playlists: rules for when a song was added, its rating, when it was played, its format and
+    the order, made from "New playlist" and changed with "Rules". They are saved views in
+    `/contents/cinder_views.conf`, so v0.4 shows them too;
+  - Library ▸ Folders switch (on by default): off takes Folders out of Places;
+  - the A–Z rail in every Library layout, round artists, search results under ARTISTS / ALBUMS /
+    SONGS, a liked mark on song rows, the live volume readout, outline icons in Settings;
+  - Up Next shows Previously played above Now Playing and opens at Now Playing.
+- `tools/live_compare/`: pictures each screen of v0.4, v0.5 and the live player side by side.
+
+### Changed
+- v0.5 text, switches, rows and sheets use the live player's sizes: page titles shrink when long
+  instead of being cut, settings rows keep one height, sheets have a kicker and a title, Sort ticks
+  its choice and says "A to Z, newest, most" or "Reversed".
+
 ## [0.4.5] — 2026-11-25
 
 ### Fixed

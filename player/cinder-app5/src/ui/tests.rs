@@ -5,7 +5,8 @@ use super::*;
 /// Draw, and leave the cover requests out of what a tap asked for.
 fn draw(u: &mut Ui, s: &Arc<Snapshot>) {
     u.draw(s);
-    u.cmds.retain(|c| !matches!(c, Cmd::Want(_)));
+    u.cmds
+        .retain(|c| !matches!(c, Cmd::Want(_) | Cmd::Extra(_)));
 }
 
 fn pending(u: &Ui) -> (Vec<String>, usize) {
@@ -228,8 +229,8 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     draw(&mut u, &s);
     assert_eq!(u.tap(240, row(0)), ACT_NONE, "an album opens its page");
     draw(&mut u, &s);
-    // Play sits beside the cover, at its foot.
-    let y = page5::top(u.size) + page5::hero(u.size) - 20;
+    // Play sits beside the cover, at its foot, under the data lines.
+    let y = page5::top(u.size) + page5::hero(u.size);
     assert_eq!(u.tap(240, y), ACT_PLAY_INDEX, "Play");
     u.back();
     let a = s.library.albums_flat()[u.order.rows[0]];
@@ -417,6 +418,38 @@ fn the_song_sheet_leads_to_its_pages() {
     assert_eq!(u.screen, Screen::NowPlaying);
 }
 
+/// The "+" under an album's name puts the album's songs at the end of Up Next and says so.
+#[test]
+fn the_plus_on_a_page_adds_its_songs_to_up_next() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let a = lib.albums_flat()[0].clone();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
+    draw(&mut u, &s);
+    let at = u.page.acts.iter().position(|d| *d == Do::AddUp).unwrap();
+    let (x, y) = (4..480)
+        .flat_map(|x| (44..800).step_by(4).map(move |y| (x, y)))
+        .find(|&(x, y)| u.page_hit(x, y) == Some(PageHit::Chip(at)))
+        .unwrap();
+    u.tap(x, y);
+    let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
+    assert_eq!(u.q().list, want);
+    assert_eq!(
+        u.toast.as_ref().map(|t| t.0.as_str()),
+        Some("Added to Up Next")
+    );
+}
+
 #[test]
 fn places_opens_from_the_bar_and_back_closes_it() {
     let mut u = test_ui();
@@ -498,7 +531,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     // Its page, and editing it.
     u.go(Screen::Page(Kind::Playlist(-5)));
     draw(&mut u, &s);
-    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::Edit]);
+    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::AddUp, Do::Edit]);
     u.go(Screen::EditList(-5));
     draw(&mut u, &s);
     let find = |u: &Ui, want: UpHit| {
@@ -521,6 +554,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     u.tap(x, y);
     assert!(u.cmds.is_empty(), "Delete asks");
     u.tap(x, y);
+    u.cmds.retain(|c| !matches!(c, Cmd::Extra(_)));
     assert!(matches!(u.cmds.pop(), Some(Cmd::List(Edit::Delete(-5)))));
     assert_eq!(u.screen, Screen::NowPlaying, "its page is gone too");
     // Search: typed, then a result plays.
@@ -545,7 +579,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     assert_eq!(
         u.tap(
             240,
-            page5::top(Size::Big) + 8 + 88 * at.unwrap() as i32 + 20
+            cinder_ui::type5::row_y(Size::Big, u.typed.keys, &u.found.1, at.unwrap()) + 20
         ),
         ACT_PLAY_INDEX
     );
@@ -1369,4 +1403,125 @@ fn a_held_up_next_row_opens_actions_unless_it_moves() {
     u.reorder_release();
     assert_eq!(u.sheet, None);
     assert_eq!(u.q().next()[..2], [ids[3], ids[2]]);
+}
+
+/// Up Next opens on the playing song with the history above it, and Folders leaves Places when
+/// Settings > Library > Folders is off.
+#[test]
+fn up_next_opens_on_now_and_folders_can_go() {
+    let _turn = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    let files = crate::backend::Files {
+        path: ids.iter().map(|i| (*i, format!("/m/{i}"))).collect(),
+        song: ids.iter().enumerate().map(|(k, i)| (*i, k)).collect(),
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.q().play(&ids, 3, &s.files);
+    u.q().hist = ids[..3].to_vec();
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    let hist = u.with_up(|v| v.home());
+    assert!(hist > 0, "three songs above");
+    assert_eq!(u.up_scroll, hist, "opens at Now Playing");
+    assert!(
+        places_list().iter().any(|l| l.0 == "Folders"),
+        "on by default"
+    );
+    let _ = crate::settings::set("v5_folders", "0");
+    assert!(places_list().iter().all(|l| l.0 != "Folders"));
+}
+
+/// A smart playlist opens as one: its rules in words, "Rules" in place of "Edit" (which opens the
+/// rules page, where a pick changes what matches), and Type: Smart on its info.
+#[test]
+fn a_smart_playlist_opens_with_rules() {
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let files = crate::backend::Files {
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let view = cinder_ui::views::SavedView::new("Fresh");
+    let id = view.id();
+    let smart = cinder_ui::model::PlaylistRow {
+        id,
+        name: "Fresh".into(),
+        smart: true,
+        rules: "Added in the last 30 days".into(),
+        tracks: 3,
+        track_list: lib.songs[..3].to_vec(),
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        playlists: Arc::new(vec![smart]),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.go(Screen::Page(Kind::Playlist(id)));
+    draw(&mut u, &s);
+    assert_eq!(u.page.head, "Smart playlist");
+    assert_eq!(u.page.sub, "Added in the last 30 days");
+    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::AddUp, Do::Edit]);
+    assert_eq!(u.page.chips[3].word, "Rules");
+    u.go(Screen::Page(Kind::PlaylistInfo(id)));
+    draw(&mut u, &s);
+    let ty = u.page.items.iter().find_map(|i| match i {
+        Item::Field("Type", v) => Some(v.as_str()),
+        _ => None,
+    });
+    assert_eq!(ty, Some("Smart"));
+    // The Rules button opens the rules page.
+    u.back();
+    draw(&mut u, &s);
+    let at = (44..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| matches!(u.page_hit(x, y), Some(PageHit::Chip(3))))
+        .unwrap();
+    u.tap(at.0, at.1);
+    assert_eq!(u.screen, Screen::Rules);
+    assert_eq!(u.rules.old, None, "the file has no such view on this host");
+    // A pick on it changes the rules; Save keeps them.
+    u.rules.view = view;
+    draw(&mut u, &s);
+    let (rows, _) = crate::smart::rows(&u.rules);
+    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    let hit = (0..800)
+        .flat_map(|y| (4..480).step_by(4).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            let h = cinder_ui::set5::hit(u.size, &rows, &l, 0, x, y);
+            h == Some(cinder_ui::set5::SetHit::Opt(1, 2))
+        })
+        .unwrap();
+    u.tap(hit.0, hit.1);
+    assert_eq!(u.rules.view.summary(), "Added in the last 30 days");
+    // Save is the last row: scroll down to it, as a person would.
+    let save = rows.len() - 1;
+    let (sc, x, y) = (0..2000)
+        .step_by(20)
+        .flat_map(|sc| (0..800).step_by(4).map(move |y| (sc, 240, y)))
+        .find(|&(sc, x, y)| {
+            cinder_ui::set5::hit(u.size, &rows, &l, sc, x, y)
+                == Some(cinder_ui::set5::SetHit::Row(save))
+        })
+        .expect("Save can be reached");
+    u.page_scroll = sc;
+    u.tap(x, y);
+    assert!(
+        u.cmds
+            .iter()
+            .any(|c| matches!(c, Cmd::View(v, None) if v.name == "Fresh")),
+        "Save sends the rules; screen {:?}, rules hit {:?}",
+        u.screen,
+        cinder_ui::set5::hit(u.size, &rows, &l, sc, x, y)
+    );
 }

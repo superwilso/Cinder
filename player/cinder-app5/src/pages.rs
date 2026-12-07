@@ -13,24 +13,75 @@ pub enum Kind {
     Artist(String),
     Info(i64),
     Playlist(i64),
+    /// The numbers behind an album, artist or playlist page: what tapping its cover opens.
+    AlbumInfo(i64, String),
+    ArtistInfo(String),
+    PlaylistInfo(i64),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {
     Play,
     Shuffle,
+    /// A "+": the page's songs go to the end of Up Next.
+    AddUp,
     Like,
     Album,
     Artist,
     Edit,
 }
 
+/// What the files say that the library does not: an album's ReplayGain, a playlist's date.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extra {
+    /// The album's gain in dB, when its files carry one.
+    pub gain: Option<f32>,
+    /// The playlist file's last change, unix seconds; 0 when there is none to read.
+    pub updated: i64,
+}
+
+/// Read what `k`'s page needs from the files, on the backend thread.
+pub fn extra(s: &Snapshot, store: &cinder_core::playlists::Store, k: &Kind) -> Extra {
+    let mut e = Extra::default();
+    match k {
+        Kind::AlbumInfo(id, name) => {
+            let first = find_album(s, *id, name).and_then(|a| a.track_list.first());
+            let path = first.and_then(|t| s.files.path.get(&t.object_id));
+            e.gain = path.and_then(|p| cinder_core::lyrics::replaygain(p).album_db);
+        }
+        Kind::Playlist(id) | Kind::PlaylistInfo(id) => {
+            let when = store
+                .get(*id)
+                .and_then(|p| std::fs::metadata(&p.file).ok()?.modified().ok())
+                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok());
+            e.updated = when.map_or(0, |d| d.as_secs() as i64);
+        }
+        _ => {}
+    }
+    e
+}
+
+/// The page's `Extra`, when the last one read was for it.
+fn extra_of(s: &Snapshot, same: impl Fn(&Kind) -> bool) -> Option<&Extra> {
+    s.extra.as_ref().filter(|e| same(&e.0)).map(|e| &e.1)
+}
+
+/// Does a page of this kind want [`Extra`] read when it opens?
+pub fn wants_extra(k: &Kind) -> bool {
+    matches!(
+        k,
+        Kind::AlbumInfo(..) | Kind::Playlist(_) | Kind::PlaylistInfo(_)
+    )
+}
+
 #[derive(Default)]
 pub struct Built {
-    key: Option<(Kind, [usize; 5])>,
+    key: Option<(Kind, [usize; 6])>,
     pub head: String,
     pub title: String,
     pub sub: String,
+    /// Mono data lines under `sub`, at most two.
+    pub facts: Vec<String>,
     pub album: i64,
     pub art: String,
     pub stars: Option<u8>,
@@ -39,6 +90,8 @@ pub struct Built {
     pub items: Vec<Item>,
     /// The page's songs, in play order.
     pub songs: Vec<i64>,
+    /// A smart playlist's page: its cover is the smart tile.
+    pub smart: bool,
 }
 
 pub fn find_album<'a>(s: &'a Snapshot, id: i64, name: &str) -> Option<&'a AlbumRow> {
@@ -54,6 +107,15 @@ pub fn album_of(r: &SongRow) -> Kind {
 
 use cinder_ui::lib5::n_songs;
 
+/// "N songs · M min" (no length when a duration is unknown).
+fn songs_min(l: &[SongRow]) -> String {
+    let n = n_songs(l.len());
+    match cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())) {
+        Some(secs) => format!("{n} · {}", cinder_ui::library::fmt_total(secs)),
+        None => n,
+    }
+}
+
 fn playlist(s: &Snapshot, id: i64) -> Built {
     let mut b = Built {
         head: text("Playlist").into(),
@@ -62,34 +124,53 @@ fn playlist(s: &Snapshot, id: i64) -> Built {
     let Some(p) = s.playlists.iter().find(|p| p.id == id) else {
         return b;
     };
+    if p.smart {
+        (b.head, b.sub, b.smart) = (text("Smart playlist").into(), p.rules.clone(), true);
+    }
     b.title = p.name.clone();
     (b.album, b.art) = (p.cover_album_id, p.art.clone());
     b.songs = p.track_list.iter().map(|t| t.object_id).collect();
-    b.sub = n_songs(p.track_list.len());
-    let durs = p.track_list.iter().map(|t| t.dur.as_str());
-    match cinder_ui::library::total_secs(durs) {
-        // A file that is gone is said, not passed over.
-        _ if (p.tracks as usize) > p.track_list.len() => {
-            b.sub = cinder_ui::ui_format!(
-                "{n} of {all} songs here",
-                n = p.track_list.len(),
-                all = p.tracks
-            );
-        }
-        Some(secs) => {
-            let time = cinder_core::library::fmt_time(secs as i64 * 1000);
-            b.sub = format!("{}, {time}", b.sub);
-        }
-        None => {}
+    b.facts = vec![songs_min(&p.track_list)];
+    // A file that is gone is said, not passed over.
+    if (p.tracks as usize) > p.track_list.len() {
+        b.facts[0] = cinder_ui::ui_format!(
+            "{n} of {all} songs here",
+            n = p.track_list.len(),
+            all = p.tracks
+        );
+    }
+    let updated = extra_of(
+        s,
+        |k| matches!(k, Kind::Playlist(i) | Kind::PlaylistInfo(i) if *i == id),
+    )
+    .map_or(0, |e| e.updated);
+    if updated > 0 {
+        let when = ago_long(updated);
+        b.facts
+            .push(cinder_ui::ui_format!("Updated {when}", when = when));
     }
     if !b.songs.is_empty() {
         b.chip("Play", Do::Play);
         b.chip("Shuffle", Do::Shuffle);
+        b.chip("Add to Up Next", Do::AddUp);
     }
     if p.user {
         b.chip("Edit", Do::Edit);
+    } else if p.smart {
+        b.chip("Rules", Do::Edit);
     }
     b.items = b.songs.iter().map(|id| Item::Song(*id, None)).collect();
+    let plays = p.track_list.iter().map(|t| s.stat(t.object_id).plays).sum();
+    let mut cells = stats(&p.track_list, plays);
+    if updated > 0 {
+        cells.push((ago(updated), "UPDATED".into()));
+    } else {
+        let artists: std::collections::HashSet<&str> =
+            p.track_list.iter().map(|t| t.artist.as_str()).collect();
+        cells.push((artists.len().to_string(), "ARTISTS".into()));
+    }
+    b.items.push(Item::Sec("STATS"));
+    b.items.push(Item::Stats(cells));
     b
 }
 
@@ -109,6 +190,9 @@ impl Built {
                 s.info
                     .as_ref()
                     .map_or(0, |i| std::sync::Arc::as_ptr(i) as *const u8 as usize),
+                s.extra
+                    .as_ref()
+                    .map_or(0, |e| std::sync::Arc::as_ptr(e) as *const u8 as usize),
             ],
         );
         if self.key.as_ref() == Some(&key) {
@@ -119,6 +203,9 @@ impl Built {
             Kind::Artist(name) => artist(s, name),
             Kind::Info(id) => info(s, *id),
             Kind::Playlist(id) => playlist(s, *id),
+            Kind::AlbumInfo(id, name) => album_info(s, *id, name),
+            Kind::ArtistInfo(name) => artist_info(s, name),
+            Kind::PlaylistInfo(id) => playlist_info(s, *id),
         };
         self.key = Some(key);
     }
@@ -127,6 +214,7 @@ impl Built {
         self.chips.push(Chip {
             word: text(word).to_string(),
             main: d == Do::Play,
+            plus: d == Do::AddUp,
         });
         self.acts.push(d);
     }
@@ -142,11 +230,11 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     };
     b.title = a.name.clone();
     b.songs = a.track_list.iter().map(|t| t.object_id).collect();
-    let total = cinder_ui::library::total_secs(a.track_list.iter().map(|t| t.dur.as_str()));
     b.sub = a.artist.clone();
     (b.album, b.art) = (a.album_id, a.art.clone());
     b.chip("Play", Do::Play);
     b.chip("Shuffle", Do::Shuffle);
+    b.chip("Add to Up Next", Do::AddUp);
     let discs = a.track_list.iter().any(|t| t.disc > 1);
     let mut disc = 0;
     for (i, t) in a.track_list.iter().enumerate() {
@@ -162,16 +250,166 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
         b.items.push(Item::Song(t.object_id, Some(n)));
     }
     more(s, a, &mut b.items);
-    // The page says its year and length at the top, not under the last song.
-    b.head = n_songs(a.track_list.len());
-    if !matches!(a.year.trim(), "" | "0") {
-        b.head = format!("{}, {}", a.year.trim(), b.head);
+    let mut first = a.year.trim().to_string();
+    if matches!(first.as_str(), "" | "0") {
+        first.clear();
     }
-    if let Some(secs) = total {
-        let time = cinder_core::library::fmt_time(secs as i64 * 1000);
-        b.head = format!("{}, {time}", b.head);
+    let counts = songs_min(&a.track_list);
+    b.facts = vec![if first.is_empty() {
+        counts
+    } else {
+        format!("{first} · {counts}")
+    }];
+    let line2 = [format_of(s, &a.track_list), genre_of(s, &a.track_list)];
+    let line2: Vec<&str> = line2
+        .iter()
+        .map(String::as_str)
+        .filter(|x| !x.is_empty())
+        .collect();
+    if !line2.is_empty() {
+        b.facts.push(line2.join(" · "));
     }
+    // The numbers at the foot; the details are on Album info.
+    b.items.push(Item::Sec("STATS"));
+    let plays: u32 = a.track_list.iter().map(|t| s.stat(t.object_id).plays).sum();
+    let last = a
+        .track_list
+        .iter()
+        .map(|t| s.stat(t.object_id).last_played)
+        .max()
+        .unwrap_or(0);
+    let mut cells = stats(&a.track_list, plays);
+    cells.push((ago(last), "PLAYED".into()));
+    cells.push((ago(a.added), "ADDED".into()));
+    b.items.push(Item::Stats(cells));
     b
+}
+
+/// SONGS, LENGTH and PLAYS cells.
+fn stats(l: &[SongRow], plays: u32) -> Vec<(String, String)> {
+    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let time = cinder_core::library::fmt_time(secs as i64 * 1000);
+    vec![
+        (l.len().to_string(), "SONGS".into()),
+        (time, "LENGTH".into()),
+        (plays.to_string(), "PLAYS".into()),
+    ]
+}
+
+/// "FLAC 16/44": the file's kind from its extension, then bit depth and sample rate in kHz when
+/// the scanner recorded them. Empty when the path has no extension.
+fn kind_of(path: &str, ff: Option<&cinder_db::FileFacts>) -> String {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_uppercase();
+    match ff {
+        _ if ext.is_empty() || ext.len() > 4 => String::new(),
+        Some(f) if f.bits > 0 && f.sample_rate > 0 => {
+            format!("{ext} {}/{}", f.bits, f.sample_rate / 1000)
+        }
+        _ => ext,
+    }
+}
+
+/// The first file's kind.
+fn format_of(s: &Snapshot, l: &[SongRow]) -> String {
+    let id = l.first().map_or(0, |t| t.object_id);
+    let path = s.files.path.get(&id).map_or("", String::as_str);
+    kind_of(path, s.files.file.get(&id))
+}
+
+/// The files' size in MB; empty when the scanner recorded none.
+fn size_of<'a>(s: &Snapshot, l: impl IntoIterator<Item = &'a SongRow>) -> String {
+    let bytes: u64 = l
+        .into_iter()
+        .filter_map(|t| s.files.file.get(&t.object_id))
+        .map(|f| f.bytes)
+        .sum();
+    match bytes {
+        0 => String::new(),
+        n => format!("{} MB", ((n as f64 / 1_048_576.0).round() as u64).max(1)),
+    }
+}
+
+fn genre_of(s: &Snapshot, l: &[SongRow]) -> String {
+    let id = l.first().map_or(0, |t| t.genre_id);
+    s.library
+        .genres
+        .iter()
+        .find(|g| g.id == id && id != 0)
+        .map_or_else(String::new, |g| g.name.clone())
+}
+
+/// "2011–2015", or the one year; empty when no album has a year.
+fn years_of(albums: &[&AlbumRow]) -> String {
+    let ys: Vec<i32> = albums
+        .iter()
+        .filter_map(|a| a.year.trim().parse().ok())
+        .filter(|&y| y > 0)
+        .collect();
+    match (ys.iter().min(), ys.iter().max()) {
+        (Some(a), Some(b)) if a != b => format!("{a}–{b}"),
+        (Some(a), _) => a.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The genres of these albums (each by its first song), each once, in order.
+fn genres_of(s: &Snapshot, albums: &[&AlbumRow]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in albums {
+        let g = genre_of(s, &a.track_list);
+        if !g.is_empty() && !out.contains(&g) {
+            out.push(g);
+        }
+    }
+    out
+}
+
+/// The folder of the first file.
+fn location(s: &Snapshot, l: &[SongRow]) -> String {
+    let path = l.first().and_then(|t| s.files.path.get(&t.object_id));
+    path.and_then(|p| p.rsplit_once('/'))
+        .map_or_else(String::new, |p| p.0.to_string())
+}
+
+fn days_since(t: i64) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(t, |d| d.as_secs() as i64);
+    ((now - t) / 86_400).max(0)
+}
+
+/// "Today", "12 d", "3 mo", "2 yr" since unix `t`; a dash for 0.
+fn ago(t: i64) -> String {
+    if t <= 0 {
+        return "–".into();
+    }
+    match days_since(t) {
+        0 => text("Today").into(),
+        d @ 1..=59 => cinder_ui::ui_format!("{d} d", d = d),
+        d @ 60..=364 => cinder_ui::ui_format!("{n} mo", n = (d + 15) / 30),
+        d => cinder_ui::ui_format!("{n} yr", n = (d + 182) / 365),
+    }
+}
+
+/// "today", "yesterday", "12 days ago", "3 months ago", "1 year ago", "2 years ago": the same
+/// moment as [`ago`], in words, for a page's lines and an info screen's facts.
+fn long_days(d: i64) -> String {
+    match d {
+        0 => text("today").into(),
+        1 => text("yesterday").into(),
+        2..=59 => cinder_ui::ui_format!("{n} days ago", n = d),
+        60..=364 => cinder_ui::ui_format!("{n} months ago", n = (d + 15) / 30),
+        _ if (d + 182) / 365 == 1 => text("1 year ago").into(),
+        _ => cinder_ui::ui_format!("{n} years ago", n = (d + 182) / 365),
+    }
+}
+
+/// [`long_days`] since unix `t`; empty for 0 (never).
+fn ago_long(t: i64) -> String {
+    match t {
+        t if t <= 0 => String::new(),
+        t => long_days(days_since(t)),
+    }
 }
 
 /// Most albums listed under each "More" heading.
@@ -251,13 +489,26 @@ fn artist(s: &Snapshot, name: &str) -> Built {
         .filter(|&i| lib.songs[i].group_artist() == name)
         .map(|i| lib.songs[i].object_id)
         .collect();
-    b.head = format!(
-        "{}, {}",
+    // "Folk · 2011–2015", then "2 albums · 14 songs", as the live player's header.
+    let years = years_of(&albums);
+    let genres = genres_of(s, &albums);
+    let line1 = [genres.join(" · "), years.clone()];
+    let line1: Vec<&str> = line1
+        .iter()
+        .map(String::as_str)
+        .filter(|x| !x.is_empty())
+        .collect();
+    if !line1.is_empty() {
+        b.facts.push(line1.join(" · "));
+    }
+    b.facts.push(format!(
+        "{} · {}",
         cinder_ui::library::n_albums(albums.len() as u32),
         n_songs(b.songs.len())
-    );
+    ));
     b.chip("Play", Do::Play);
     b.chip("Shuffle", Do::Shuffle);
+    b.chip("Add to Up Next", Do::AddUp);
     if !albums.is_empty() {
         b.items.push(Item::Sec("ALBUMS"));
     }
@@ -271,6 +522,212 @@ fn artist(s: &Snapshot, name: &str) -> Built {
     b.items.push(Item::Sec("EVERY SONG"));
     b.items
         .extend(b.songs.iter().map(|id| Item::Song(*id, None)));
+    let rows: Vec<SongRow> = b
+        .songs
+        .iter()
+        .filter_map(|id| s.song(*id).cloned())
+        .collect();
+    let plays = rows.iter().map(|r| s.stat(r.object_id).plays).sum();
+    let mut cells = stats(&rows, plays);
+    cells.push((albums.len().to_string(), "ALBUMS".into()));
+    b.items.push(Item::Sec("STATS"));
+    b.items.push(Item::Stats(cells));
+    b
+}
+
+/// The facts grid under an info page's buttons; short ones share a line.
+fn fields(b: &mut Built, rows: Vec<(&'static str, String)>) {
+    for (k, v) in rows {
+        if !v.trim().is_empty() {
+            b.items.push(Item::Field(k, v));
+        }
+    }
+}
+
+/// Facts that each take a line of their own (a date, a path); none without a value.
+fn lines(b: &mut Built, rows: Vec<(&'static str, String)>) {
+    for (k, v) in rows {
+        if !v.trim().is_empty() {
+            b.items.push(Item::Line(k, v));
+        }
+    }
+}
+
+fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
+    let mut b = album(s, id, name);
+    let Some(a) = find_album(s, id, name) else {
+        return b;
+    };
+    b.head = text("Album info").into();
+    b.items.clear();
+    b.chips.truncate(2);
+    b.acts.truncate(2);
+    b.chip("Artist", Do::Artist);
+    let l = &a.track_list;
+    let plays: u32 = l.iter().map(|t| s.stat(t.object_id).plays).sum();
+    let last = l
+        .iter()
+        .map(|t| s.stat(t.object_id).last_played)
+        .max()
+        .unwrap_or(0);
+    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let year = a.year.trim();
+    let year = if year == "0" { "" } else { year };
+    let hires = text(if l.iter().any(|t| t.is_hires) {
+        "Yes"
+    } else {
+        "No"
+    });
+    let gain = extra_of(
+        s,
+        |k| matches!(k, Kind::AlbumInfo(i, n) if *i == id && n == name),
+    )
+    .and_then(|e| e.gain)
+    .map(|g| {
+        let db = format!("{}{:.1}", if g < 0.0 { '−' } else { '+' }, g.abs());
+        cinder_ui::ui_format!("{db} dB album", db = db)
+    });
+    fields(
+        &mut b,
+        vec![
+            ("Year", year.to_string()),
+            ("Songs", l.len().to_string()),
+            ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
+            ("Plays", plays.to_string()),
+            ("Format", format_of(s, l)),
+            ("Genre", genre_of(s, l)),
+            ("Size", size_of(s, l)),
+            (
+                "Added",
+                if a.added > 0 {
+                    ago(a.added)
+                } else {
+                    String::new()
+                },
+            ),
+        ],
+    );
+    lines(
+        &mut b,
+        vec![
+            ("Hi-Res", hires.to_string()),
+            ("Last played", ago_long(last)),
+            ("ReplayGain", gain.unwrap_or_default()),
+            ("Location", location(s, l)),
+        ],
+    );
+    b
+}
+
+fn artist_info(s: &Snapshot, name: &str) -> Built {
+    let mut b = artist(s, name);
+    b.head = text("Artist info").into();
+    b.items.clear();
+    b.chips.truncate(2);
+    b.acts.truncate(2);
+    let rows: Vec<SongRow> = b
+        .songs
+        .iter()
+        .filter_map(|id| s.song(*id).cloned())
+        .collect();
+    let plays: u32 = rows.iter().map(|r| s.stat(r.object_id).plays).sum();
+    let last = rows
+        .iter()
+        .map(|r| s.stat(r.object_id).last_played)
+        .max()
+        .unwrap_or(0);
+    let secs = cinder_ui::library::total_secs(rows.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let albums = s
+        .library
+        .albums_flat()
+        .iter()
+        .filter(|a| a.artist == name)
+        .count();
+    let mine: Vec<&AlbumRow> = s
+        .library
+        .albums_flat()
+        .into_iter()
+        .filter(|a| a.artist == name)
+        .collect();
+    let first = rows
+        .iter()
+        .map(|r| r.added)
+        .filter(|&t| t > 0)
+        .min()
+        .unwrap_or(0);
+    fields(
+        &mut b,
+        vec![
+            ("Albums", albums.to_string()),
+            ("Songs", rows.len().to_string()),
+            ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
+            ("Plays", plays.to_string()),
+            ("Years", years_of(&mine)),
+            ("Size", size_of(s, &rows)),
+        ],
+    );
+    lines(
+        &mut b,
+        vec![
+            ("Genres", genres_of(s, &mine).join(", ")),
+            ("Last played", ago_long(last)),
+            ("First added", ago_long(first)),
+            ("Location", location(s, &rows)),
+        ],
+    );
+    b
+}
+
+fn playlist_info(s: &Snapshot, id: i64) -> Built {
+    let mut b = playlist(s, id);
+    let Some(p) = s.playlists.iter().find(|p| p.id == id) else {
+        return b;
+    };
+    b.head = text("Playlist info").into();
+    b.items.clear();
+    // Play, Shuffle and Edit: the "+" is on the page.
+    if let Some(i) = b.acts.iter().position(|a| *a == Do::AddUp) {
+        b.acts.remove(i);
+        b.chips.remove(i);
+    }
+    let updated = extra_of(
+        s,
+        |k| matches!(k, Kind::Playlist(i) | Kind::PlaylistInfo(i) if *i == id),
+    )
+    .map_or(0, |e| e.updated);
+    let l = &p.track_list;
+    let plays: u32 = l.iter().map(|t| s.stat(t.object_id).plays).sum();
+    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let artists: std::collections::HashSet<&str> = l.iter().map(|t| t.artist.as_str()).collect();
+    let albums: std::collections::HashSet<i64> = l.iter().map(|t| t.album_id).collect();
+    fields(
+        &mut b,
+        vec![
+            ("Songs", l.len().to_string()),
+            ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
+            ("Plays", plays.to_string()),
+            ("Artists", artists.len().to_string()),
+            ("Albums", albums.len().to_string()),
+            ("Size", size_of(s, l)),
+            (
+                "Type",
+                text(match (p.smart, p.user) {
+                    (true, _) => "Smart",
+                    (_, true) => "Yours",
+                    _ => "Sony's",
+                })
+                .into(),
+            ),
+            (
+                "Updated",
+                if updated > 0 {
+                    ago(updated)
+                } else {
+                    String::new()
+                },
+            ),
+        ],
+    );
     b
 }
 
@@ -334,17 +791,7 @@ pub fn facts(s: &Snapshot, id: i64) -> Facts {
     }
     put("Length", r.dur.clone());
     let path = s.files.path.get(&id).cloned().unwrap_or_default();
-    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_uppercase();
-    if !ext.is_empty() && ext.len() <= 4 {
-        put(
-            "Format",
-            if r.is_hires {
-                format!("{ext}, Hi-Res")
-            } else {
-                ext
-            },
-        );
-    }
+    put("Format", kind_of(&path, s.files.file.get(&id)));
     if let Ok(md) = std::fs::metadata(&path) {
         let n = md.len();
         put(
@@ -358,22 +805,10 @@ pub fn facts(s: &Snapshot, id: i64) -> Facts {
     }
     let st = s.stat(id);
     put("Plays", st.plays.to_string());
-    put("Last played", date(st.last_played));
-    put("Added", date(r.added));
+    put("Last played", ago_long(st.last_played));
+    put("Added", ago_long(r.added));
     put("File", path);
     out
-}
-
-/// "3 Nov 2026", or nothing for 0.
-fn date(unix: i64) -> String {
-    if unix <= 0 {
-        return String::new();
-    }
-    const M: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let (y, m, d) = cinder_ui::clockset::civil_from_days(unix.div_euclid(86_400));
-    format!("{d} {} {y}", M[(m - 1).clamp(0, 11) as usize])
 }
 
 #[cfg(test)]
@@ -398,6 +833,41 @@ mod tests {
             files: Arc::new(files),
             ..Default::default()
         }
+    }
+
+    /// Dates read as the live player's: words for a page, a short form for the stats.
+    #[test]
+    fn dates_are_relative() {
+        let long = [0, 1, 2, 59, 60, 364, 365, 547, 548, 1100].map(long_days);
+        let want = [
+            "today",
+            "yesterday",
+            "2 days ago",
+            "59 days ago",
+            "2 months ago",
+            "12 months ago",
+            "1 year ago",
+            "1 year ago",
+            "2 years ago",
+            "3 years ago",
+        ];
+        assert_eq!(long, want);
+        assert_eq!(ago_long(0), "");
+        assert_eq!(ago(0), "–");
+        let day = 86_400;
+        let t = |d: i64| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs() as i64
+                - d * day
+                - 60
+        };
+        assert_eq!(
+            [ago(t(0)), ago(t(5)), ago(t(100)), ago(t(800))],
+            ["Today", "5 d", "3 mo", "2 yr"]
+        );
+        assert_eq!(ago_long(t(3)), "3 days ago");
     }
 
     /// A song's page names it and has its facts; its album and artist pages hold it.
@@ -427,7 +897,6 @@ mod tests {
         let a = s.library.albums_flat()[0].clone();
         b.update(&Kind::Album(a.album_id, a.art.clone()), &s);
         assert_eq!(b.songs.len(), a.track_list.len());
-        assert_eq!(date(1_793_000_000), "26 Oct 2026");
     }
 
     /// An album page ends with the artist's other albums, then others of its genre; a section
@@ -498,7 +967,9 @@ mod tests {
         s.library = Arc::new(lib);
         b.update(&Kind::Album(a.album_id, a.name.clone()), &s);
         assert_eq!(heads(&b)[1], "MORE JAZZ");
-        let Some(Item::Album(_, _, who)) = b.items.last() else {
+        let Some(Item::Album(_, _, who)) =
+            b.items.iter().rev().find(|i| matches!(i, Item::Album(..)))
+        else {
             panic!("an album row last");
         };
         assert_ne!(*who, a.artist);

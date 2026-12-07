@@ -2186,7 +2186,7 @@ pub fn total_secs<'a>(durs: impl IntoIterator<Item = &'a str>) -> Option<u32> {
 }
 
 /// "48 min" / "1 h 12 min", to the nearest minute, in the UI's language.
-pub(crate) fn fmt_total(secs: u32) -> String {
+pub fn fmt_total(secs: u32) -> String {
     let m = ((secs + 30) / 60).max(1);
     if m < 60 {
         crate::ui_format!("{} min", m)

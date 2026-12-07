@@ -45,6 +45,8 @@ pub enum Kind {
     Themes(Vec<crate::theme5::Mini>, usize),
     /// The palettes as tiles; the one in use.
     Swatches(Vec<crate::theme5::Swatch>, usize),
+    /// The page's lead: an icon tile, the label large and the line under it (the live `hero`).
+    Hero(Glyph),
 }
 
 /// The icon of a Settings root row.
@@ -57,6 +59,8 @@ pub enum Glyph {
     Gestures,
     Power,
     System,
+    /// A smart playlist's rules.
+    Rules,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,16 +115,28 @@ fn entry_value_st(t: &Theme) -> TextStyle {
 }
 
 fn glyph(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, col: Rgb888) {
+    glyph_px(c, g, cx, cy, ICON_PX, col);
+}
+
+fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
     let f = match g {
         Glyph::Size => icons::eq,
-        Glyph::Look => icons::moon,
+        Glyph::Look => icons::half_circle,
         Glyph::Playback => icons::play,
         Glyph::Library => icons::library,
-        Glyph::Gestures => icons::grip,
-        Glyph::Power => icons::usb,
-        Glyph::System => icons::settings,
+        Glyph::Gestures => icons::phone,
+        Glyph::Power => icons::battery,
+        Glyph::System => icons::crosshair,
+        Glyph::Rules => icons::lyrics,
     };
-    f(c, cx, cy, ICON_PX, col);
+    f(c, cx, cy, px, col);
+}
+
+/// The hero's tile, its label's px and its line height: the live player's 88 px tile and `heroF`.
+const HERO_TILE: i32 = 88;
+fn hero_st(t: &Theme, size: Size) -> TextStyle {
+    let px = if size == Size::Huge { 35.0 } else { 30.0 };
+    sty(Family::Sans, Weight::ExtraBold, px, t.ink, 0.0)
 }
 
 fn style(size: Size) -> Style {
@@ -149,7 +165,8 @@ fn sub_st(t: &Theme, s: &Style) -> TextStyle {
 
 fn chip_st(t: &Theme, s: &Style, on: bool) -> TextStyle {
     let ink = if on { t.acc_ink } else { t.ink };
-    sty(Family::Sans, Weight::SemiBold, s.sub + 1.0, ink, 0.0)
+    // The live player's option: `sS` px at the row weight (600), 12 px each side plus its border.
+    sty(Family::Sans, Weight::SemiBold, s.sub, ink, 0.0)
 }
 
 /// Where a row is, its wrapped lines, and its options' boxes (x, y from the row's top, w).
@@ -190,14 +207,13 @@ pub(crate) fn stretch(opts: &mut [(i32, i32, i32)], end: i32) {
         let b = a + opts[a..].iter().take_while(|o| o.1 == y).count();
         let n = (b - a) as i32;
         let slack = end - (opts[b - 1].0 + opts[b - 1].2);
-        if n > 1 {
-            let mut x = opts[a].0;
-            for (k, o) in opts[a..b].iter_mut().enumerate() {
-                // The last box takes what does not divide.
-                let more = slack / n + if k as i32 == n - 1 { slack % n } else { 0 };
-                *o = (x, y, o.2 + more);
-                x += o.2 + 8;
-            }
+        // Every line fills the width, a lone box too, as the live player's flex options do.
+        let mut x = opts[a].0;
+        for (k, o) in opts[a..b].iter_mut().enumerate() {
+            // The last box takes what does not divide.
+            let more = slack / n + if k as i32 == n - 1 { slack % n } else { 0 };
+            *o = (x, y, o.2 + more);
+            x += o.2 + 8;
         }
         a = b;
     }
@@ -320,6 +336,28 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             y += h;
             continue;
         }
+        if let Kind::Hero(_) = r.kind {
+            let (st, sub_s) = (hero_st(t, size), style(size));
+            let tw = wide - (HERO_TILE + 20) as f32;
+            let label = crate::track_info::wrap(f, &r.label, &st, tw);
+            let sub = crate::track_info::wrap(f, &r.sub, &sub_st(t, &sub_s), tw);
+            let text_h = label.len() as i32 * (st.size * 1.1) as i32
+                + 6
+                + sub.len() as i32 * (sub_s.sub * 1.3) as i32;
+            let h = (text_h.max(HERO_TILE) + 36).min(190);
+            out.push(Laid1 {
+                y,
+                h,
+                label,
+                sub,
+                opts: vec![],
+                opt_h: CHIP_H,
+                grow_to: 0,
+                col: None,
+            });
+            y += h;
+            continue;
+        }
         if r.kind == Kind::Note {
             let lines = crate::track_info::wrap(f, &r.label, &sub_st(t, &s), wide);
             let h = lines.len() as i32 * sh + 28;
@@ -365,7 +403,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         let n = match &r.kind {
             Kind::Pick(words, _) => {
                 for word in words {
-                    let w = text::measure(f, word, &chip_st(t, &s, false)).ceil() as i32 + 32;
+                    let w = text::measure(f, word, &chip_st(t, &s, false)).ceil() as i32 + 26;
                     if ox > SIDE && ox + w > W as i32 - SIDE {
                         (ox, oy) = (SIDE, oy + CHIP_H + 8);
                     }
@@ -517,7 +555,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
     let r = &l.rows[i];
     match rows.get(i)?.kind {
         // A slider is dragged (`slider_at`), not tapped.
-        Kind::Sec | Kind::Info(_) | Kind::Slider(..) | Kind::Note => None,
+        Kind::Sec | Kind::Info(_) | Kind::Slider(..) | Kind::Note | Kind::Hero(_) => None,
         Kind::Pick(..)
         | Kind::Steps(..)
         | Kind::Colours(..)
@@ -587,6 +625,39 @@ pub fn draw_rows(
         if r.kind == Kind::Sec {
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
+            continue;
+        }
+        if let Kind::Hero(g) = r.kind {
+            let mid = y + 16 + (at.h - 36) / 2;
+            fill_rect(c, SIDE, mid - HERO_TILE / 2, HERO_TILE, HERO_TILE, t.panel);
+            glyph_px(c, g, (SIDE + HERO_TILE / 2) as f32, mid as f32, 46.0, t.acc);
+            let (st, sst2) = (hero_st(t, size), sub_st(t, &s));
+            let (lh2, sh2) = ((st.size * 1.1) as i32, (s.sub * 1.3) as i32);
+            let block = at.label.len() as i32 * lh2 + 6 + at.sub.len() as i32 * sh2;
+            let (tx2, mut base) = ((SIDE + HERO_TILE + 20) as f32, mid - block / 2);
+            for line in &at.label {
+                text::draw(
+                    c,
+                    f,
+                    tx2,
+                    (base as f32 + st.size * 0.9).round(),
+                    line.trim_end(),
+                    &st,
+                );
+                base += lh2;
+            }
+            base += 6;
+            for line in &at.sub {
+                text::draw(
+                    c,
+                    f,
+                    tx2,
+                    (base as f32 + s.sub).round(),
+                    line.trim_end(),
+                    &sst2,
+                );
+                base += sh2;
+            }
             continue;
         }
         match &r.kind {

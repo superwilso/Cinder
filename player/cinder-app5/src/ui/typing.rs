@@ -43,7 +43,7 @@ impl Ui {
     /// The list moved: the keyboard makes room for it.
     pub(super) fn drag_search(&mut self, dy: i32) {
         self.typed.keys &= dy == 0 || self.found.1.is_empty();
-        let max = type5::max_scroll(self.size, self.typed.keys, self.found.1.len());
+        let max = type5::max_scroll(self.size, self.typed.keys, &self.found.1);
         self.type_scroll = (self.type_scroll + dy).clamp(0, max);
         self.dirty = true;
     }
@@ -127,10 +127,11 @@ impl Ui {
             // An empty name is not saved: Done does nothing until there is one.
             Some(TypeHit::Key(k)) if self.key(k) => {
                 let name = self.typed.text.trim().to_string();
-                self.edit(match what {
-                    Naming::New(ids) => Edit::New(name, ids),
-                    Naming::Rename(id) => Edit::Rename(id, name),
-                });
+                match what {
+                    Naming::New(ids) => self.edit(Edit::New(name, ids)),
+                    Naming::Rename(id) => self.edit(Edit::Rename(id, name)),
+                    Naming::Smart => self.rules.view.name = name,
+                }
                 self.back();
             }
             _ => {}

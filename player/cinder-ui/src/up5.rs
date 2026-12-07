@@ -1,7 +1,7 @@
 //! v0.5's Up Next (`docs/PLAN_v0.5.md` P3), from the playable board: the playing song, what comes
 //! after it (drag the handle to reorder, the cross takes one out), and under that what has played,
-//! newest first. v0.4 put the past above the playing song and scrolled past it; here the list
-//! opens on the song you hear.
+//! oldest first, ABOVE the playing song as in v0.4 and the live player; the list opens scrolled
+//! to the song you hear ([`Up::home`]).
 //!
 //! Positions are arithmetic, not a list of slots: a shuffle of the whole library has thousands of
 //! rows. [`render`] and [`hit`] both read [`Up::span`] and [`Up::at`].
@@ -103,6 +103,20 @@ impl Up<'_> {
         }
     }
 
+    /// The history above the playing song: its heading and rows, or nothing.
+    fn hist_h(&self) -> i32 {
+        if self.hist.is_empty() {
+            0
+        } else {
+            SEC_H + self.hist.len() as i32 * self.row_h()
+        }
+    }
+
+    /// The scroll that puts the playing song at the top: where Up Next opens.
+    pub fn home(&self) -> i32 {
+        self.hist_h().min(self.max_scroll())
+    }
+
     /// The heading over `next`; a playlist's songs need none.
     fn next_head(&self) -> i32 {
         if self.list.is_some() {
@@ -114,17 +128,14 @@ impl Up<'_> {
 
     /// Content y where the rows of `next` start, and where they end.
     fn next_span(&self) -> (i32, i32) {
-        let top = self.now_h() + self.next_head();
+        let top = self.hist_h() + self.now_h() + self.next_head();
         (top, top + self.next.len().max(1) as i32 * self.row_h())
     }
 
+    /// Long enough that the playing song can reach the top, as the live player pads it.
     fn content_h(&self) -> i32 {
-        let end = self.next_span().1;
-        if self.hist.is_empty() {
-            end
-        } else {
-            end + SEC_H + self.hist.len() as i32 * self.row_h()
-        }
+        let body = lib5::ret_top(self.size) - list_top(self.size);
+        self.next_span().1.max(self.hist_h() + body)
     }
 
     pub fn max_scroll(&self) -> i32 {
@@ -134,13 +145,21 @@ impl Up<'_> {
     /// What is at content y `y`, and that thing's top.
     fn at(&self, y: i32) -> Option<(Slot, i32)> {
         let h = self.row_h();
-        if y < 0 || y >= self.content_h() {
+        let (a, b) = self.next_span();
+        if y < 0 || y >= b {
             return None;
         }
-        if y < self.now_h() {
-            return (y >= SEC_H).then_some((Slot::Now, SEC_H));
+        let hh = self.hist_h();
+        if y < hh {
+            if y < SEC_H {
+                return Some((Slot::HistHead, 0));
+            }
+            let k = (y - SEC_H) / h;
+            return Some((Slot::Heard(self.hist.len() - 1 - k as usize), SEC_H + k * h));
         }
-        let (a, b) = self.next_span();
+        if y < hh + self.now_h() {
+            return (y >= hh + SEC_H).then_some((Slot::Now, hh + SEC_H));
+        }
         if y < a {
             return Some((Slot::NextHead, a - self.next_head()));
         }
@@ -153,11 +172,7 @@ impl Up<'_> {
             };
             return Some((slot, a + k * h));
         }
-        if y < b + SEC_H {
-            return Some((Slot::HistHead, b));
-        }
-        let k = (y - b - SEC_H) / h;
-        Some((Slot::Heard(k as usize), b + SEC_H + k * h))
+        unreachable!()
     }
 
     /// A row picked up at screen (x, y): on its handle, or anywhere on it after a hold.
@@ -306,7 +321,7 @@ fn song(
         end: crate::rows5::End::None,
         on,
         past,
-        bars: true,
+        bars: false,
         gap: 18,
     };
     crate::rows5::song_row(c, t, f, thumbs, u.size, &r);
@@ -335,13 +350,27 @@ pub fn render<'a>(
     let (lt, rt, h) = (list_top(u.size), g.foot(), g.row_h);
     let sy = |content: i32| lt + content - u.scroll;
 
+    let hh = u.hist_h();
+    if !u.hist.is_empty() {
+        let words = crate::i18n::text("PREVIOUSLY PLAYED");
+        head(c, t, f, sy(0), words, crate::i18n::text("CLEAR"));
+        let first = ((u.scroll - SEC_H) / h).max(0) as usize;
+        for k in first..u.hist.len() {
+            let y = sy(SEC_H + k as i32 * h);
+            if y >= rt {
+                break;
+            }
+            let s = row(u.hist[k]);
+            song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (false, true));
+        }
+    }
     if u.now.is_some() {
-        head(c, t, f, sy(0), crate::i18n::text("NOW PLAYING"), "");
-        let y = sy(SEC_H);
+        head(c, t, f, sy(hh), crate::i18n::text("NOW PLAYING"), "");
+        let y = sy(hh + SEC_H);
         let s = u.now.and_then(row);
         song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (true, false));
     }
-    let (a, b) = u.next_span();
+    let a = u.next_span().0;
     if u.list.is_none() {
         let words = crate::i18n::text("NEXT UP");
         head(c, t, f, sy(a - SEC_H), words, "");
@@ -384,20 +413,6 @@ pub fn render<'a>(
         }
         let Some(k) = order(k) else { continue };
         next_row(c, t, f, thumbs, u, row(u.next[k]), y);
-    }
-    if !u.hist.is_empty() {
-        let words = crate::i18n::text("PREVIOUSLY PLAYED");
-        head(c, t, f, sy(b), words, crate::i18n::text("CLEAR"));
-        let top = b + SEC_H;
-        let first = ((u.scroll - top) / h).max(0) as usize;
-        for k in first..u.hist.len() {
-            let y = sy(top + k as i32 * h);
-            if y >= rt {
-                break;
-            }
-            let s = row(u.hist[u.hist.len() - 1 - k]);
-            song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (false, true));
-        }
     }
     if let Some(d) = u.drag {
         let y = (d.y - d.hold).clamp(lt - h / 2, rt - h / 2);
@@ -484,7 +499,15 @@ mod tests {
             let (h, lt) = (u.row_h(), list_top(size));
             let at = |u: &Up, x, y| hit(&f, &t, u, x, y);
             assert_eq!(at(&u, 30, lib5::geo(size).top + 20), Some(UpHit::Back));
-            assert_eq!(at(&u, 240, lt + SEC_H + 5), Some(UpHit::Now));
+            let hh = u.hist_h();
+            assert_eq!(at(&u, 240, lt + hh + SEC_H + 5), Some(UpHit::Now));
+            assert_eq!(
+                at(&u, 240, lt + SEC_H + 5),
+                Some(UpHit::Heard(1)),
+                "oldest on top"
+            );
+            assert_eq!(at(&u, 400, lt + 5), Some(UpHit::ClearHistory));
+            assert_eq!(u.home(), hh, "opens on the playing song");
             let a = lt + u.next_span().0;
             assert_eq!(at(&u, 240, a + 5), Some(UpHit::Row(0)));
             assert_eq!(at(&u, 240, a + h + 5), Some(UpHit::Row(1)));
@@ -502,12 +525,7 @@ mod tests {
             assert!(r.0 + r.1 <= W as i32 - SIDE, "the question fits");
             u.scroll = u.max_scroll();
             let last = lib5::ret_top(size) - h + 5;
-            assert_eq!(
-                at(&u, 240, last),
-                Some(UpHit::Heard(1)),
-                "oldest at the end"
-            );
-            assert_eq!(at(&u, 400, last - h - SEC_H), Some(UpHit::ClearHistory));
+            assert_eq!(at(&u, 240, last), Some(UpHit::Row(7)), "the last next song");
             u.next = &[];
             assert_eq!(at(&u, rects[2].0 + 5, cy), None, "nothing to clear");
             // A playlist being edited: its songs start at the list's top, and Delete always works.

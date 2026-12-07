@@ -103,7 +103,12 @@ fn items(s: &Snapshot, ids: &[i64]) -> Vec<(String, String)> {
 /// Ours from the files, and the read-only ones already shown, one row a name.
 fn merged(store: &Store, s: &Snapshot) -> Vec<PlaylistRow> {
     let ours = store.lists.iter().map(|l| row(l, s)).collect();
-    let sonys: Vec<PlaylistRow> = s.playlists.iter().filter(|p| !p.user).cloned().collect();
+    let sonys: Vec<PlaylistRow> = s
+        .playlists
+        .iter()
+        .filter(|p| !p.user && !p.smart)
+        .cloned()
+        .collect();
     let mut rows = cinder_core::playlists::merge(ours, &sonys);
     cinder_core::library::auto_playlist_covers(&mut rows);
     rows

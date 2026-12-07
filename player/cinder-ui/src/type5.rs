@@ -56,9 +56,46 @@ fn list_bottom(size: Size, keys: bool) -> i32 {
     }
 }
 
-pub fn max_scroll(size: Size, keys: bool, rows: usize) -> i32 {
+/// A section head's height (the live player's 20 + 8 padding and a 13 px line).
+const HEAD: i32 = 44;
+
+fn kind(h: &Hit) -> u8 {
+    match h {
+        Hit::Artist(_) => 0,
+        Hit::Album(_) => 1,
+        Hit::Song(_) => 2,
+        Hit::Book(_) => 3,
+    }
+}
+
+/// Each result with its top in the list and whether a head sits above it: one head before the
+/// first of each kind.
+fn places(rows: &[Hit], row_h: i32) -> impl Iterator<Item = (usize, i32, bool)> + '_ {
+    rows.iter().enumerate().scan(0, move |y, (k, h)| {
+        let head = k == 0 || kind(h) != kind(&rows[k - 1]);
+        if head {
+            *y += HEAD;
+        }
+        let at = *y;
+        *y += row_h;
+        Some((k, at, head))
+    })
+}
+
+/// Where result `i` starts on screen at scroll 0.
+pub fn row_y(size: Size, keys: bool, rows: &[Hit], i: usize) -> i32 {
+    let at = places(rows, lib5::geo(size).row_h)
+        .nth(i)
+        .map_or(0, |p| p.1);
+    list_top(size, keys) + at
+}
+
+pub fn max_scroll(size: Size, keys: bool, rows: &[Hit]) -> i32 {
     let view = list_bottom(size, keys) - list_top(size, keys);
-    (rows as i32 * lib5::geo(size).row_h - view).max(0)
+    let end = places(rows, lib5::geo(size).row_h)
+        .last()
+        .map_or(0, |(_, at, _)| at + lib5::geo(size).row_h);
+    (end - view).max(0)
 }
 
 /// The results for `q`, in v0.4's order: artists, albums, then songs (title, artist or album).
@@ -106,7 +143,10 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
             _ => TypeHit::Field,
         });
     }
-    let i = ((y - list_top(size, w.keys) + scroll) / g.row_h) as usize;
+    let ry = y - list_top(size, w.keys) + scroll;
+    let i = places(rows, g.row_h)
+        .find(|&(_, at, _)| (at..at + g.row_h).contains(&ry))?
+        .0;
     match rows.get(i)? {
         Hit::Song(_) if crate::rows5::more_hit(size, 0, x) => Some(TypeHit::More(i)),
         _ => Some(TypeHit::Row(i)),
@@ -198,24 +238,40 @@ pub fn search(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
     let (lt, bot) = (list_top(size, w.keys), list_bottom(size, w.keys));
     let flat = lib.albums_flat();
-    let first = (scroll / g.row_h).max(0) as usize;
-    for (k, hit) in rows.iter().enumerate().skip(first) {
-        let y = lt + k as i32 * g.row_h - scroll;
+    for (k, at, head) in places(rows, g.row_h) {
+        let (y, hit) = (lt + at - scroll, &rows[k]);
         if y >= bot {
             break;
+        }
+        if y + g.row_h <= lt {
+            continue;
+        }
+        if head {
+            let words = match hit {
+                Hit::Artist(_) => "ARTISTS",
+                Hit::Album(_) => "ALBUMS",
+                _ => "SONGS",
+            };
+            let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
+            let words = crate::i18n::text(words);
+            text::draw(c, f, SIDE as f32, (y - 12) as f32, words, &st);
         }
         let (name, sub, album, art, opens): (&str, Option<String>, i64, &str, bool) = match *hit {
             Hit::Artist(i) => {
                 let a = &lib.artists[i];
                 let id = a.album_ids.first().copied().unwrap_or(0);
                 let art = a.arts.first().map_or("", |s| s);
-                let sub = crate::i18n::text("Artist").to_string();
-                (&a.name, Some(sub), id, art, true)
+                (
+                    &a.name,
+                    Some(crate::library::n_albums(a.albums)),
+                    id,
+                    art,
+                    true,
+                )
             }
             Hit::Album(i) => {
                 let a = flat[i];
-                let sub = crate::ui_format!("Album by {}", a.artist);
-                (&a.name, Some(sub), a.album_id, &a.art, true)
+                (&a.name, Some(a.artist.clone()), a.album_id, &a.art, true)
             }
             Hit::Song(i) => {
                 let s = &lib.songs[i];
@@ -235,8 +291,9 @@ pub fn search(
             album,
             art,
             num: None,
+            // The live player's search rows have no chevron: an artist or album row just opens.
             end: if opens {
-                crate::rows5::End::Chevron
+                crate::rows5::End::None
             } else {
                 crate::rows5::End::Dots
             },
@@ -246,6 +303,9 @@ pub fn search(
             gap: 12,
         };
         crate::rows5::song_row(c, t, f, thumbs, size, &r);
+        if matches!(hit, Hit::Artist(_)) {
+            lib5::round_corners(c, t, SIDE, y + (g.row_h - g.cover) / 2, g.cover);
+        }
     }
     if rows.is_empty() {
         let s = if w.text.trim().is_empty() {
@@ -289,18 +349,21 @@ mod tests {
             assert_eq!(at(&w, 20, g.top + 20), Some(TypeHit::Back));
             assert_eq!(at(&w, 200, g.top + 20), Some(TypeHit::Field));
             assert_eq!(at(&w, 440, g.top + 20), Some(TypeHit::Clear));
-            assert_eq!(at(&w, 200, top + 5), Some(TypeHit::Row(0)));
+            assert_eq!(at(&w, 200, top + HEAD + 5), Some(TypeHit::Row(0)));
             let (x, y, kw, kh) = keyboard::key_rect(0, 0, 0).unwrap();
             let q = Some(TypeHit::Key(Key::Char('q')));
             assert_eq!(at(&w, x + kw / 2, y + kh / 2 + DY), q);
             let song = rows.iter().position(|h| matches!(h, Hit::Song(_))).unwrap();
-            let y = top + song as i32 * g.row_h + 5;
+            let y = row_y(size, true, &rows, song) + 5;
             if y < KEYS {
                 assert_eq!(at(&w, 470, y), Some(TypeHit::More(song)));
             }
             w.keys = false;
             assert_eq!(at(&w, 470, 790), Some(TypeHit::PlayPause));
-            assert!(max_scroll(size, true, 40) > max_scroll(size, false, 40));
+            assert!(
+                max_scroll(size, true, &[Hit::Song(0); 40])
+                    > max_scroll(size, false, &[Hit::Song(0); 40])
+            );
         }
     }
 }

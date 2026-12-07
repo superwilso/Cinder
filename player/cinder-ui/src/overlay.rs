@@ -187,6 +187,34 @@ pub fn volume_trimmed(
     }
 }
 
+/// v0.5's volume readout, the live player's: a 438 x 64 panel under the status bar with a 1 px
+/// edge, the speaker, an 8 px bar and the level in 20 px bold. v0.4 keeps [`volume_trimmed`].
+pub fn volume5(c: &mut Canvas, t: &Theme, f: &FontSet, level: u8) {
+    c.begin_layer(); // drawn over the screen on purpose (see `Canvas::begin_layer`)
+    let (x0, y0, w, h) = (21, crate::chrome::STATUS_H + 12, W as i32 - 42, 64);
+    fill_rect(c, x0 - 1, y0 - 1, w + 2, h + 2, t.ctrl());
+    fill_rect(c, x0, y0, w, h, t.panel);
+    let mid = y0 + h / 2;
+    let level = level.min(VOL_MAX);
+    icons::sound(c, (x0 + 19 + 14) as f32, mid as f32, 28.0, t.acc);
+    let val = level.to_string();
+    let st = sty(Family::Sans, Weight::Bold, 24.0, t.ink, 0.0);
+    let vw = text::measure(f, &val, &st);
+    let end = x0 + w - 20;
+    text::draw(c, f, end as f32 - vw, mid as f32 + 7.0, &val, &st);
+    let bx = x0 + 19 + 28 + 16;
+    let bw = end - vw as i32 - 16 - bx;
+    fill_rect(c, bx, mid - 4, bw, 8, t.line);
+    fill_rect(
+        c,
+        bx,
+        mid - 4,
+        bw * i32::from(level) / i32::from(VOL_MAX),
+        8,
+        t.acc,
+    );
+}
+
 /// The Minimal volume readout (design handoff 2e): a 3 px bar across the whole width, directly
 /// under the status bar — the track in `line`, the level in the accent. No icon, no number.
 ///

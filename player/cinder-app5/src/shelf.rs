@@ -198,7 +198,7 @@ impl Place {
             Place::View(v) => place(&all_of(*v), icons::books),
             Place::Search => place(text("Search"), icons::search),
             Place::UpNext => place(text("Up Next"), icons::queue),
-            Place::Lyrics => place(text("Lyrics"), icons::list_view),
+            Place::Lyrics => place(text("Lyrics"), icons::lyrics),
             Place::Bt => place(text("Bluetooth"), icons::bt),
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
             Place::Sound(p) => place(sound::title(*p), icons::eq),

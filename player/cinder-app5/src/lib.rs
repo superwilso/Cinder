@@ -24,6 +24,7 @@ mod resume;
 mod settings;
 mod shelf;
 mod sleep;
+mod smart;
 mod sound;
 mod stubs;
 mod ui;

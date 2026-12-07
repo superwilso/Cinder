@@ -25,7 +25,7 @@ use crate::parts5::ret::Side;
 use crate::slots::{done, put, within};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{fill_rect, fit, right, sty};
+use crate::widgets::{fill_rect, fit, right, stroke_rect, sty};
 
 /// The ••• cell's width (a touch target).
 pub const MORE_W: i32 = 60;
@@ -227,8 +227,6 @@ fn on_more(l: &Lay, x: i32) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum End {
     Dots,
-    /// Opens something (search's artists and albums).
-    Chevron,
     /// Nothing; the caller draws its own (Up Next's ×).
     None,
 }
@@ -265,6 +263,26 @@ pub(crate) fn song_row(
     size: Size,
     r: &Row,
 ) {
+    song_row_liked(c, t, f, thumbs, size, r, false)
+}
+
+/// The three small dots of a song row's menu (the live player's: 2 px discs, 7 px apart).
+fn small_dots(c: &mut Canvas, cx: i32, cy: i32, col: embedded_graphics::pixelcolor::Rgb888) {
+    for dx in [-7, 0, 7] {
+        crate::icons::disc(c, cx + dx, cy, 4, col);
+    }
+}
+
+/// [`song_row`], with a boxed heart before the time (or bars) for a liked song.
+pub(crate) fn song_row_liked(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    thumbs: &Thumbs,
+    size: Size,
+    r: &Row,
+    liked: bool,
+) {
     let (g, s) = (lib5::geo(size), slots(size));
     let l = lay(g, s, r.x, r.end != End::None, r.num.is_some());
     let (y, mid) = (r.y, r.y + r.h / 2);
@@ -276,20 +294,25 @@ pub(crate) fn song_row(
         fill_rect(c, 0, y, 4, r.h, t.acc);
     }
     if let Some(m) = l.more {
-        let cx = m + MORE_W / 2;
-        match r.end {
-            End::Dots => crate::page5::dots(c, cx, mid, t.dim),
-            _ => crate::icons::chevron(c, cx as f32, mid as f32, 20.0, t.dim),
-        }
+        small_dots(c, m + MORE_W / 2, mid, t.faint);
     }
     let mut end = l.end;
     if mark == Some(Mark::Bars) && r.bars {
-        lib5::playing_bars(c, t, end - 9, mid);
-        end -= 18 + r.gap;
+        // The live player's bars: 22 x 20, bottom-aligned, still.
+        for (dx, w, h) in [(0, 5, 18), (8, 6, 20), (17, 5, 15)] {
+            fill_rect(c, end - 22 + dx, mid + 10 - h, w, h, t.acc);
+        }
+        end -= 22 + r.gap;
     } else if s.time && !r.time.is_empty() {
         let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.06);
         right(c, f, end as f32, (mid + 5) as f32, r.time, &st);
         end -= text::measure(f, r.time, &st).ceil() as i32 + r.gap;
+    }
+    if liked {
+        let (bx, by) = (end - 22, mid - 10);
+        stroke_rect(c, bx, by, 22, 20, t.acc, 1);
+        crate::icons::heart(c, (bx + 11) as f32, (by + 10) as f32, 12.0, t.acc);
+        end -= 22 + r.gap;
     }
     let (ink, sub) = match (r.on, r.past) {
         (true, _) => (t.acc, t.dim),

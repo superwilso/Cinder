@@ -262,11 +262,22 @@ impl SavedView {
     /// The songs this view holds, as indices into `lib.songs`, in the view's order. Ties fall back
     /// to title, so the list is the same list on every build.
     pub fn tracks(&self, lib: &Library, now: i64) -> Vec<usize> {
+        self.tracks_with(lib, now, |id| lib.stat(id))
+    }
+
+    /// [`tracks`](SavedView::tracks) with the stats from `stat` (v0.5 keeps the ones counted since
+    /// the library was built beside it).
+    pub fn tracks_with(
+        &self,
+        lib: &Library,
+        now: i64,
+        stat: impl Fn(i64) -> TrackStat,
+    ) -> Vec<usize> {
         let mut out: Vec<usize> = lib
             .songs
             .iter()
             .enumerate()
-            .filter(|(_, s)| self.matches(s, lib.stat(s.object_id), now))
+            .filter(|(_, s)| self.matches(s, stat(s.object_id), now))
             .map(|(i, _)| i)
             .collect();
         let s = &lib.songs;
@@ -275,7 +286,7 @@ impl SavedView {
             Some(r) => r.title(a).cmp(&r.title(b)),
             None => crate::collate::cmp(&s[a].title, &s[b].title),
         };
-        let st = |i: usize| lib.stat(s[i].object_id);
+        let st = |i: usize| stat(s[i].object_id);
         match self.sort {
             ViewSort::Title => out.sort_by(|&a, &b| by_title(a, b)),
             ViewSort::Plays => {
