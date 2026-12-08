@@ -4371,6 +4371,12 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
         let mut c = Canvas::new();
         app.render(&mut c, &fonts, &np);
         save(&c, "wifi_options");
+        // Sharing the drive on a long address: it shows whole, beside the switch (#68).
+        app.set_drive_note("http://192.168.100.200:65535/k7m2qx9p(-sd)");
+        let mut c = Canvas::new();
+        app.render(&mut c, &fonts, &np);
+        save(&c, "wifi_options_drive");
+        app.set_drive_note("");
         app.go_for_preview(Screen::Wifi);
         app.set_wifi_status("state=on\n", "a WPA password is 8 to 63 characters");
         let mut c = Canvas::new();

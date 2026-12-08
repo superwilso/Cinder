@@ -41,6 +41,10 @@ pub enum Group {
     Database,
     /// Look ▸ Visualiser (`viz.rs`).
     Viz,
+    /// System ▸ Updates (`updates.rs`).
+    Updates,
+    /// Clock and alarm ▸ Time zone (`zone.rs`).
+    Zone,
 }
 
 /// What a row does.
@@ -93,6 +97,12 @@ pub enum What {
     VizStyle,
     /// The Wi-Fi switch (only where Wi-Fi is installed).
     WifiSwitch,
+    /// Clock and alarm ▸ Set from the internet (only where Wi-Fi is installed).
+    NetClock,
+    /// The time zones, one chosen.
+    Zone,
+    /// The Updates button: check, install or try again.
+    Update,
 }
 
 use What::*;
@@ -385,6 +395,8 @@ fn lines(g: Group) -> &'static [Line] {
                 "Writes it to the clock chip, so it keeps the time with the player off",
                 Do(crate::clock::ACT_CLOCK_SET, false),
             ),
+            ("Set from the internet", "", NetClock),
+            ("Time zone", "", Open(Group::Zone)),
             ("ALARM", "", Sec),
             (
                 "Alarm",
@@ -401,6 +413,7 @@ fn lines(g: Group) -> &'static [Line] {
                 "Free space on the player and the card",
                 Open(Group::Storage),
             ),
+            ("Updates", "", Open(Group::Updates)),
             (
                 "Device",
                 "Battery, temperatures, storage",
@@ -421,6 +434,7 @@ fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::Language => &[("Language", "", Lang)],
+        Group::Zone => &[("Time zone", "", Zone)],
         Group::Quick => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Night", "", Night),
@@ -441,6 +455,7 @@ fn lines(g: Group) -> &'static [Line] {
         | Group::Colours
         | Group::Adjust
         | Group::AdjustNight
+        | Group::Updates
         | Group::Database => &[],
     }
 }
@@ -459,6 +474,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Device => "Device",
         Group::Storage => "Storage",
         Group::Language => "Language",
+        Group::Zone => "Time zone",
         Group::Quick => "Quick panel",
         Group::Power2 => "Power",
         Group::Themes => "Theme",
@@ -467,6 +483,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Adjust | Group::AdjustNight => "Adjust",
         Group::Database => "Database",
         Group::Viz => "Visualiser",
+        Group::Updates => crate::updates::title(),
     })
 }
 
@@ -816,6 +833,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         let acts = vec![Sec; r.len()];
         return (r, acts);
     }
+    if g == Group::Updates {
+        return crate::updates::rows(asking.is_some());
+    }
     if g == Group::Database {
         return database_rows(s, asking);
     }
@@ -857,10 +877,14 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }),
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
             Open(Group::Language) => Kind::Nav(language().name().to_string()),
+            Open(Group::Zone) => Kind::Nav(crate::zone::summary()),
             Open(Group::Database) => Kind::Nav(cinder_ui::ui_format!(
                 "{n} songs",
                 n = s.library.songs.len()
             )),
+            Open(Group::Updates) if !crate::wifi::installed() => continue,
+            Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
+            Update => continue, // only `updates.rs` builds this row
             Open(Group::Viz) | VizStyle => Kind::Nav(crate::viz::current_name()),
             Open(_) | OpenSound => Kind::Nav(String::new()),
             Size => Kind::Nav(
@@ -883,6 +907,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Night => Kind::Toggle(settings::night()),
             WifiSwitch if !crate::wifi::installed() => continue,
             WifiSwitch => Kind::Toggle(crate::wifi::on()),
+            NetClock if !crate::wifi::installed() => continue,
+            NetClock => Kind::Toggle(settings::flag(crate::clock::NET_KEY, false)),
+            Zone => crate::zone::row(),
             Sleep => {
                 let words = ["Off", "15", "30", "45", "60", "Song end"];
                 let s = crate::sleep::Sleep::get();
@@ -943,6 +970,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 sub = cinder_ui::ui_format!("{name} is on", name = chosen.look.name);
             }
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
+            (NetClock, _) => sub = crate::clock::net_sub(),
             (Slot, _) => {
                 sub = cinder_ui::ui_format!("Button {n}", n = open_slot().unwrap_or(0) + 1);
             }
@@ -1069,6 +1097,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
         Do(ACT_SETTINGS_RESET, _) => (settings::reset(), ACT_SETTINGS_RESET),
         Do(act, _) => (vec![], act),
         WifiSwitch => (vec![], crate::wifi::choose(crate::wifi::Do::Switch).act),
+        NetClock => crate::clock::net_toggle(),
+        Zone => crate::zone::choose(k),
         Lang => match installed().get(k) {
             Some(l) => (save("language", l.token()), 0),
             None => (vec![], 0),
@@ -1080,8 +1110,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             saves.extend(save("v5_theme_trial", ""));
             (saves, 0)
         }
-        Sec | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile | ColourTile
-        | VizStyle => (vec![], 0),
+        Sec | Update | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile
+        | ColourTile | VizStyle => (vec![], 0),
     }
 }
 
@@ -1089,7 +1119,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 mod tests {
     use super::*;
 
-    const ALL: [Group; 21] = [
+    const ALL: [Group; 22] = [
+        Group::Zone,
         Group::Viz,
         Group::Database,
         Group::Storage,

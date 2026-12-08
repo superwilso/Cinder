@@ -6,6 +6,7 @@
 use crate::settings;
 use cinder_ui::alarm::{hhmm, parse_hhmm, DEFAULT_MIN, MIN_STEP};
 use cinder_ui::clockset::{fields_from_epoch, F_HOUR, F_MIN};
+use cinder_ui::i18n::text;
 use cinder_ui::set5::Kind;
 
 /// The shell's "set the clock" action (cinder.h `CINDER_ACT_CLOCK_SET`).
@@ -95,6 +96,73 @@ pub fn choose(p: Part, k: usize) -> Vec<settings::Save> {
         settings::set("alarm_at", &hhmm(m as u16))
             .into_iter()
             .collect()
+    }
+}
+
+/// v0.4's "Set the clock" Wi-Fi option (`wifi_clock`): the shell reads it through `cinder_wifi_clock`
+/// and asks a time server after every join; turning it on while joined asks at once (action 66).
+pub const ACT_WIFI_TIMESYNC: i32 = 66;
+pub const NET_KEY: &str = "wifi_clock";
+
+/// What the last tap on "Set from the internet" came to.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Net {
+    Idle,
+    Asking,
+    NoNetwork,
+    Set,
+    Failed(String),
+}
+static NET: std::sync::Mutex<Net> = std::sync::Mutex::new(Net::Idle);
+
+fn net() -> std::sync::MutexGuard<'static, Net> {
+    NET.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The row was tapped: flip the option; on, and joined, ask now.
+pub fn net_toggle() -> (Vec<settings::Save>, i32) {
+    let on = !settings::flag(NET_KEY, false);
+    let saves = settings::set(NET_KEY, if on { "1" } else { "0" });
+    let joined = on && crate::wifi::connected();
+    *net() = match (on, joined) {
+        (false, _) => Net::Idle,
+        (true, true) => Net::Asking,
+        (true, false) => Net::NoNetwork,
+    };
+    (
+        saves.into_iter().collect(),
+        if joined { ACT_WIFI_TIMESYNC } else { 0 },
+    )
+}
+
+/// The shell's status came back after the ask: the helper's complaint (v0.4's note), or none.
+pub fn net_done(note: &str) {
+    let mut n = net();
+    if *n == Net::Asking {
+        *n = if note.is_empty() {
+            Net::Set
+        } else {
+            Net::Failed(sentence(note))
+        };
+    }
+}
+
+/// A note starts with a capital like every other (as `cinder_ui::wifi` makes them).
+fn sentence(note: &str) -> String {
+    let mut c = note.trim().chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// The row's line: v0.4's words, or what the ask came to.
+pub fn net_sub() -> String {
+    match &*net() {
+        Net::Idle => text("From the internet; keeps your time zone").to_string(),
+        Net::Asking => text("Working…").to_string(),
+        Net::NoNetwork => text("No network").to_string(),
+        Net::Set => text("Clock set").to_string(),
+        Net::Failed(note) => note.clone(),
     }
 }
 

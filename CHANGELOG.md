@@ -54,6 +54,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Fixed
 
+- **Wi-Fi ▸ Options ▸ Share the drive shows the whole address.** At a bigger text size the address
+  was cut with "…", so it could not be typed into a computer (reported from an NW-A36). It now drops
+  `http://`, then the card's `(-sd)`, until it fits. *Device-unverified.*
 - **A Wi-Fi speaker stopped after every song.** Cinder read the position a stopped speaker reported
   (0:00:00 on a Sonos, it seems) as "stopped near the start", so the cast ended instead of going on.
   Only the position heard while it played counts now.

@@ -208,18 +208,7 @@ pub fn pct_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Every byte outside the unreserved set and `/` as `%XX`, for hrefs.
-pub fn pct_encode(s: &str) -> String {
-    let mut o = String::new();
-    for &c in s.as_bytes() {
-        if c.is_ascii_alphanumeric() || b"-._~/".contains(&c) {
-            o.push(c as char);
-        } else {
-            o.push_str(&format!("%{c:02X}"));
-        }
-    }
-    o
-}
+pub use crate::net::pct_encode;
 
 /// The share-relative path a request names: `/<code>/a/b` → `a/b` (segments checked: no `..`, no
 /// backslash, no NUL). Err(true) = the code is wrong; Err(false) = a bad path.

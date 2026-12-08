@@ -7,7 +7,10 @@
 #   tools/devctl.sh tap X Y                                screen coordinates, 480x800
 #   tools/devctl.sh swipe X0 Y0 X1 Y1                      one drag
 #   tools/devctl.sh holddrag X0 Y0 X1 Y1 [MS]              hold MS (700), then drag
-#   tools/devctl.sh shot [out.png]                         cinder-home/tools/screenshot.sh
+#   tools/devctl.sh shot [out.png]                         cinder-home/tools/screenshot.sh (~17 s: misses toasts)
+#   tools/devctl.sh fbshot [out.png]                       the visible framebuffer page as it is, ~1 s:
+#                                                          catches a 1.8 s toast; needs python3 + Pillow. A dark
+#                                                          screen keeps its last frame: `wake` first
 #   tools/devctl.sh state                                  playing?, codec, screen, suspend
 #   tools/devctl.sh log [N]                                last N lines of cinderhome.log
 #   tools/devctl.sh wait PATTERN [SECONDS] [AFTER]        block until cinderhome.log has a line matching
@@ -71,6 +74,19 @@ swipe|holddrag)
     done
     sh_ "$cmd sendevent $TOUCH 3 48 0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 1 330 0; sendevent $TOUCH 0 0 0" ;;
 shot) shift; exec bash cinder-home/tools/screenshot.sh "$@" ;;
+fbshot)
+    # fb0 page 0 is the page on screen (BGRA, 480x800); one dd, one pull, no app involved.
+    out="${2:-fbshot.png}" raw=$(mktemp)
+    sh_ "dd if=/dev/graphics/fb0 of=/data/local/tmp/fb.raw bs=1536000 count=1 2>/dev/null" &&
+        adb pull /data/local/tmp/fb.raw "$raw" >/dev/null 2>&1
+    sh_ "rm /data/local/tmp/fb.raw"
+    python3 - "$raw" "$out" <<'PY' || { rm -f "$raw"; exit 1; }
+import sys
+from PIL import Image
+d = open(sys.argv[1], 'rb').read()
+Image.frombytes('RGBA', (480, 800), d, 'raw', 'BGRA').convert('RGB').save(sys.argv[2])
+PY
+    rm -f "$raw"; echo "$out" ;;
 set) shift; exec bash tools/devset.sh "$@" ;;
 cmd) shift
      [ $# -gt 0 ] || { echo "cmd: state | play | pause | toggle | next | prev | next_album | prev_album | seek MS | repeat 0-3 | shuffle 0|1 | find TEXT | album ID|TEXT [SONG] | restore | reload | radio N (-1 stops) | fm 0|1 | wifi 0|1 (one quoted command per argument: cmd 'wifi 1')" >&2; exit 2; }

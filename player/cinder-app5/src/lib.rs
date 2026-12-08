@@ -19,6 +19,9 @@ mod dev;
 mod device;
 mod lists;
 mod looks;
+#[allow(dead_code)] // the lyrics, radio and scrobbling halves of v0.4's net.rs are not wired here yet
+#[path = "../../cinder-ffi/src/net.rs"]
+mod net;
 mod pages;
 mod prefs;
 mod queue;
@@ -31,10 +34,12 @@ mod smart;
 mod sound;
 mod stubs;
 mod ui;
+mod updates;
 mod usb;
 mod viz;
 mod volume;
 mod wifi;
+mod zone;
 
 use backend::{Backend, Cmd};
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};

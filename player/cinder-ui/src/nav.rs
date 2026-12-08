@@ -8390,11 +8390,7 @@ impl App {
     /// Under 30% with no cable in. A gauge that has not reported yet (no status) does not block,
     /// and "Not charging" is a cable in with the charge held (Battery care), which is fine.
     fn too_flat_to_update(&self) -> bool {
-        let on_cable = matches!(
-            self.batt_status.as_str(),
-            "Charging" | "Full" | "Not charging"
-        );
-        !self.batt_status.is_empty() && self.batt_pct < 30 && !on_cable
+        crate::wifi::too_flat_to_update(self.batt_pct, &self.batt_status)
     }
 
     fn update_offered(&self) -> bool {

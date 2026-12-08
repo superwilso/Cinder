@@ -53,6 +53,12 @@ fn data() -> std::sync::MutexGuard<'static, Data> {
     DATA.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The battery's percent and status word ("Charging", "Full"...; "" until the shell has reported).
+pub fn battery() -> (u8, String) {
+    let v = data();
+    (v.pct, v.status.clone())
+}
+
 /// Settings ▸ System ▸ Device, as v0.4's Device screen lists it (the battery-care switch is on
 /// Power and device).
 pub fn rows() -> Vec<Row> {
@@ -265,11 +271,24 @@ pub extern "C" fn cinder_set_clock_epoch(epoch: i64) {
 #[no_mangle]
 pub extern "C" fn cinder_get_clock_epoch() -> i64 {
     use cinder_ui::clockset::{epoch_from_fields, fields_from_epoch, F_HOUR, F_MIN};
-    let mut f = fields_from_epoch(clock_epoch());
-    if let Some(m) = crate::clock::take_draft() {
+    let shift = crate::zone::take_shift();
+    let draft = crate::clock::take_draft();
+    if shift != 0 && draft.is_none() {
+        // A zone move: the clock as it is now, seconds and all, moved by the difference.
+        return now_epoch() + shift;
+    }
+    let mut f = fields_from_epoch(clock_epoch() + shift);
+    if let Some(m) = draft {
         (f[F_HOUR], f[F_MIN]) = (m / 60, m % 60);
     }
     epoch_from_fields(&f)
+}
+
+/// The system clock now (the shell's pushed copy can be a second old).
+fn now_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or_else(|_| clock_epoch(), |d| d.as_secs() as i64)
 }
 
 /// The wall clock as last pushed (UTC seconds).
@@ -377,6 +396,11 @@ mod tests {
         let _turn = crate::settings::fresh();
         cinder_set_clock_epoch(e);
         assert_eq!(cinder_get_clock_epoch(), e - 42);
+        // A zone move keeps the seconds: it moves the clock as it is now.
+        crate::zone::shift_for_test(3600);
+        let now = now_epoch();
+        let got = cinder_get_clock_epoch();
+        assert!((got - now - 3600).abs() <= 1, "{got} vs {now}");
         let v = unsafe { CStr::from_ptr(cinder_version()) };
         assert_eq!(v.to_str().unwrap(), VERSION);
     }

@@ -287,6 +287,7 @@ macro_rules! getter {
 getter!(cinder_get_brightness, "brightness", 3, 1, 5);
 getter!(cinder_get_bt_on, "bt_on", 1, 0, 1);
 getter!(cinder_wifi_autostart, "wifi_autostart", 0, 0, 1);
+getter!(cinder_wifi_updates, "wifi_updates", 0, 0, 1);
 getter!(cinder_get_volume, "volume", 0, 0, 120);
 getter!(cinder_get_bt_volume, "bt_volume127", 0, 0, 127);
 getter!(cinder_get_balance, "balance100", 50, 0, 100);

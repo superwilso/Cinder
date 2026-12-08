@@ -11,7 +11,7 @@
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders is left |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
-| P6 Themes v2 | planned and drawn; T0 done |
+| P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 next, then T6–T8 |
 | P7 Switch-over | not started |
 
 Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and when other people first get
@@ -294,19 +294,19 @@ Rules for this work:
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code: of the 353 `cinder_*` calls the shell makes, `cinder-app5` answers 225 and stubs
-128 (`tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
+Counted from the code on 12-08: `cinder-app5` still stubs 95 of the shell's `cinder_*` calls (128 on
+12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
 |---|---|
-| Needed before anyone else runs it | USB storage screen, version line, first-run pages, Help |
+| Needed before anyone else runs it | version line, first-run pages, Help (USB storage screen built 12-08) |
 | Sizes | the Size sheet does not grow at Huge |
-| Now Playing | the visualiser (13 styles and its settings), live sources (radio, AirPlay, DLNA) |
-| Wi-Fi | all of it: networks, internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload |
-| FM, USB-DAC, BT receiver, line out | all |
-| Sound | noise cancelling, DAC EQ, volume curve, presets and compare, ReplayGain, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
-| Device | storage, battery detail, vital signs, clock, alarm, language, reset, boot to stock. **12-02:** Settings ▸ Device page and System ▸ About's version row read the shell's data (`cinder-app5/src/device.rs`, 12 calls); alarm, language, reset and boot to stock still to come |
-| Library | Folders, playlist covers and glue, Shuffle by, hold, live swipe drawing, likes import, CUE tracks, delete, audiobooks, SensMe, Preview |
+| Now Playing | live sources (radio, AirPlay, DLNA). The visualiser was built 12-08 |
+| Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
+| FM, USB-DAC, BT receiver | all (line out was built 12-07) |
+| Sound | noise cancelling, DAC EQ, volume curve, presets and compare, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
+| Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
+| Library | the Folders view, playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobooks, SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08 |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -371,13 +371,33 @@ How to read the Decision column:
 The cuts and merges below were agreed on 2026-12-01. An
 opt-in stays an opt-in: "if on" means the place shows only when its install option or switch is on.
 
+**Not drawn on the live player yet (checked 12-08).** v0.4 has these and the live player shows a toast or
+nothing, so each needs a board before it is built:
+
+| What | v0.4 | Live player |
+|---|---|---|
+| On-screen keyboard (search, rename, Wi-Fi password) | `keyboard.rs` | a browser text box |
+| Bluetooth pairing code (Pair new, Receiver) | `pairing.rs`, `receiver.rs` | none |
+| Preview while it plays (clip time, Keep, Skip, done) | `zappin.rs`, `retro_preview.rs` | the setup page only |
+| Internet radio: Find a station, a station's screen | `netradio.rs` | toasts |
+| Media servers: folders, then songs | `media_server.rs` | a toast |
+| Playlist cover: automatic, an album, a picture | `playlist_cover.rs` | none |
+| Wi-Fi: join failed, Wi-Fi off, nothing found | `wifi.rs` | none |
+| Live sources on Now Playing (radio, FM, AirPlay, media server, receiver, USB-DAC) | 51.45 | a toast |
+| Empty states: no music, no audiobooks, SensMe not analysed, no presets, no servers | various | search, filter and Up Next only |
+| CUE tracks on an album page | `album_cue` | none |
+
+Drawn 12-08: Updates (ready, downloading, failed, charge first; PlayIt cb09) and the charging sign
+(#71: a bolt before the battery number, pulsing while charging, steady when full or held at 90 %, on the
+status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the prototype ▸ Cable; PlayIt be2d), and empty states (no music, audiobooks, SensMe, presets, media servers; Help ▸ Empty player; PlayIt a4f7). On 81fa: Wi-Fi failures, the on-screen keyboard, the pairing code, live sources on Now Playing, Preview while it plays, radio find, server browsing, the playlist cover and CUE rows. Every row of the table above is now drawn.
+
 ### Getting around
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Menu screen (12 rows) | Places sheet: 6 tiles + a list | same (tiles scroll when they do not fit) | done; look differs (B3 Places) | merge: every Menu row is a tile or a list row |
 | Menu ▸ Start on (Library, Now Playing, Menu, Last screen) | Settings ▸ Buttons and gestures ▸ Start on | same | done | keep; "Menu" becomes "Places" |
 | Settings ▸ Menu icons (opt-in) | none | cut | — | cut: Places always draws icons |
-| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere but the lock screen, with Places (☰) and the Shelf (bookmark); built 12-02 (`v5_top_bar`, the Library table's `library_bar` copy) | clock + battery number beside the title, no battery icon; lock hides the clock | partial: G1 | keep (owner 12-01) |
+| Status bar (clock, format badge, battery, busy ring) | Now Playing and the lock screen. Elsewhere clock and battery sit beside the title; Look ▸ Top bar (off) puts the bar back everywhere but the lock screen, with Places (☰) and the Shelf (bookmark); built 12-02 (`v5_top_bar`, the Library table's `library_bar` copy) | clock + battery number beside the title, no battery icon; a bolt before the number on a cable (#71, 12-08); lock hides the clock | partial: G1 | keep (owner 12-01) |
 | Tap the clock: Now Playing | same | same | done | keep |
 | Swipe in from the left edge: back | same. Back is always the step before: it reopens the sheet a page came from, keeps the list's place, and from Now Playing (reached by the clock or the return bar) goes back to the screen left | same | done | keep, grown (owner 12-01) |
 | Swipe up: Shelf (pins, "this place") | Shelf: Carry on (the last three Up Nexts, with their place), six pins of anything, Pin this | same | done for what v0.5 has | keep, grown (owner 12-01): a music pin opens its page, v0.4's pins carry over. **Built** for what v0.5 has; folders, stations and other pages join with their screens |
@@ -386,8 +406,8 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Lock screen (a real keylock) | Lock | same | done; look differs (B3) | keep |
 | First-run onboarding | Onboarding | Welcome page | missing | keep |
 | Help & controls | Places list ▸ Help | same | missing | keep |
-| USB storage mode (modal) | same | same | missing | keep |
-| Keyboard (search, rename, Wi-Fi password) | same | same | partial: no Wi-Fi password (no Wi-Fi yet) | keep |
+| USB storage mode (modal) | same, plus Storage ▸ When a cable is in (Ask, USB storage, Charge only) | same | built 12-08 (rows 57.1–57.4 untested on the player) | keep |
+| Keyboard (search, rename, Wi-Fi password) | same | not drawn (a browser text box) | done (12-08: the Wi-Fi password, with a note under the title) | keep |
 | Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | partial: G7 | keep |
 | Side keys, Power, Hold | shell, unchanged | — | done (shell) | keep |
 
@@ -395,7 +415,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Transport, drag-to-seek, shuffle, repeat, like | Now Playing | same | done | keep |
-| Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | tap the cover to swap; a fading label | missing (no visualiser) | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
+| Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | tap the cover to swap; a fading label | built 12-08 with the visualiser | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
 | Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | same; icons ~2 px, labels ink 600 | partial: G2 | merge |
 | Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust; drawn between the times (12-03) | shown, does nothing yet (owner 12-03) | done | keep |
 | Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | same | done | keep |
@@ -412,12 +432,12 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Tabs: Songs, Albums, Artists, Playlists | View picker in the header | same | done | keep |
-| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | missing (view and switch) | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
+| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | partial: the switch (12-06) hides the Places row; the view is missing | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
 | Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | same | done | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | done 12-06: smart playlists are saved views (P8) | merge |
-| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | missing | keep |
+| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | partial (12-07): Playback ▸ Shuffle saves v0.4's `shuffle_by`; the hold on the chip is missing | keep |
 | A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | partial: G6 | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | same | partial: the row does not move with the finger | keep |
 | Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | partial: P1–P4 | keep |
@@ -428,7 +448,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
 | SensMe (opt-in) | Places list, if on | same | missing | replace: v0.5 gets a more modern alternative in its place; what it is is still to be chosen (owner 12-08) |
 | Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | missing | keep, grown (owner 12-01) |
-| Preview (opt-in) | Places list, if on | same | missing | keep |
+| Preview (opt-in) | Places list, if on | the setup page; the preview itself not drawn | missing | keep |
 
 ### Up Next
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -450,11 +470,11 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial: look differs (B3) | keep |
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3) | keep |
 | Bluetooth debug log | Advanced | same | missing | Advanced |
-| BT Receiver | Bluetooth ▸ Receiver | same | missing | keep |
+| BT Receiver | Bluetooth ▸ Receiver | same, without the pairing code | missing | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | same | missing | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | missing | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same | missing | keep, grown (owner 12-01) |
-| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | missing | keep |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-08): networks (scan, join with a password, forget); speakers, radio, servers, remote and AirPlay missing | keep, grown (owner 12-01) |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial (12-08): Join at start; art, lyrics, clock, updates and scrobbles missing | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
@@ -466,12 +486,12 @@ Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Libra
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
-| Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | partial (12-07): Start on, the Shelf, Volume limit, Native DSD; shuffle mixes and line out missing | keep |
+| Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | partial (12-07): Start on, the Shelf, Volume limit, Native DSD; Shuffle (12-07) and Line out (12-07) done | keep |
 | Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
 | Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial (12-07): alarm built under Clock and alarm; no cable choice | keep |
-| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); battery detail missing | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); USB mode (12-08, Storage ▸ When a cable is in); battery detail missing | keep |
 | Restart, power off | System | same | done | keep |
-| Language, boot to stock, reset | System | same | missing | keep |
+| Language, boot to stock, reset | System | same | done (12-07) | keep |
 | Firmware and Model rows | System ▸ About | same | done | merge: one row |
 
 ### Designed after v0.4 (live only so far)

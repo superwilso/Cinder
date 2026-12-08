@@ -1,0 +1,143 @@
+//! Settings ▸ Clock and alarm ▸ Time zone. v0.4 has no zone setting: the clock holds LOCAL time
+//! and `cinder-wifi timesync` keeps `utc_offset` (/data/cinder/wifi/utc_offset, seconds the clock
+//! is ahead of UTC, rounded to 15 min) so a sync keeps the zone. A pick moves the clock by the
+//! difference (the shell's set-the-clock action) and is kept in Cinder's own settings (`v5_zone`):
+//! the file is root's, so cinder-home cannot write it. The pick is kept with the file's value at
+//! that moment ("3600,0"): a sync measures the zone from the clock again and rewrites the file, and
+//! once the file differs from what the pick saw, the file wins (a summer-time change by hand, say).
+
+use crate::settings;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+const FILE: &str = "/data/cinder/wifi/utc_offset";
+const KEY: &str = "v5_zone";
+static SHIFT: AtomicI64 = AtomicI64::new(0);
+
+/// Every zone in use, in minutes east of UTC (all multiples of 15, inside v0.4's UTC−12..+14).
+const ZONES: [i32; 39] = [
+    -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120,
+    180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765,
+    780, 825, 840,
+];
+
+/// "UTC−5", "UTC", "UTC+5:30".
+fn label(m: i32) -> String {
+    if m == 0 {
+        return "UTC".into();
+    }
+    let (h, r) = (m.abs() / 60, m.abs() % 60);
+    let sign = if m < 0 { '−' } else { '+' };
+    if r == 0 {
+        format!("UTC{sign}{h}")
+    } else {
+        format!("UTC{sign}{h}:{r:02}")
+    }
+}
+
+/// v0.4's file: seconds ahead of UTC, or None.
+fn file() -> Option<i64> {
+    std::fs::read_to_string(FILE).ok()?.trim().parse().ok()
+}
+
+/// Seconds the clock is ahead of UTC: the pick while the file is as the pick saw it, else the
+/// file, else 0.
+fn current() -> i64 {
+    picked(settings::get(KEY).as_deref(), file()).unwrap_or(0)
+}
+
+/// The kept pick ("secs,file at the pick"; the file part empty when there was none) against the
+/// file now.
+fn picked(kept: Option<&str>, now: Option<i64>) -> Option<i64> {
+    let pick = kept.and_then(|v| {
+        let (secs, saw) = v.split_once(',')?;
+        Some((secs.parse::<i64>().ok()?, saw.parse::<i64>().ok()))
+    });
+    match pick {
+        Some((secs, saw)) if saw == now => Some(secs),
+        _ => now,
+    }
+}
+
+fn index() -> usize {
+    let m = current() / 60;
+    (0..ZONES.len())
+        .min_by_key(|&i| (ZONES[i] as i64 - m).abs())
+        .unwrap_or(0)
+}
+
+/// The row: every zone, the one in use chosen.
+pub fn row() -> cinder_ui::set5::Kind {
+    cinder_ui::set5::Kind::Pick(ZONES.iter().map(|&m| label(m)).collect(), index())
+}
+
+/// The Clock page's line and the picker's: the zone in use.
+pub fn summary() -> String {
+    label(ZONES[index()])
+}
+
+/// Zone `k` was tapped: the clock moves by the difference, which the shell writes, and the pick
+/// is kept.
+pub fn choose(k: usize) -> (Vec<settings::Save>, i32) {
+    let Some(&m) = ZONES.get(k) else {
+        return (vec![], 0);
+    };
+    let new = m as i64 * 60;
+    let by = new - current();
+    if by == 0 {
+        return (vec![], 0);
+    }
+    SHIFT.fetch_add(by, Ordering::SeqCst);
+    let saw = file().map_or(String::new(), |f| f.to_string());
+    let saves = settings::set(KEY, &format!("{new},{saw}"))
+        .into_iter()
+        .collect();
+    (saves, crate::clock::ACT_CLOCK_SET)
+}
+
+/// What the clock is moved by, once (`cinder_get_clock_epoch` adds it).
+pub fn take_shift() -> i64 {
+    SHIFT.swap(0, Ordering::SeqCst)
+}
+
+#[cfg(test)]
+pub fn shift_for_test(by: i64) {
+    SHIFT.store(by, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pick_moves_the_clock_by_the_difference_once() {
+        let _turn = crate::settings::fresh();
+        settings::remember(KEY, "");
+        take_shift();
+        settings::remember(KEY, "3600,");
+        assert_eq!(summary(), "UTC+1");
+        let k = ZONES.iter().position(|&m| m == 330).unwrap();
+        assert_eq!(choose(k).1, crate::clock::ACT_CLOCK_SET);
+        assert_eq!(summary(), "UTC+5:30");
+        assert_eq!(settings::get(KEY).as_deref(), Some("19800,"));
+        assert_eq!(take_shift(), 330 * 60 - 3600);
+        assert_eq!(take_shift(), 0);
+        assert_eq!(choose(k).1, 0);
+        assert_eq!(label(-300), "UTC−5");
+        assert_eq!(label(0), "UTC");
+        settings::remember(KEY, "");
+    }
+
+    #[test]
+    fn a_sync_that_rewrites_the_file_wins_over_the_pick() {
+        // Picked +1 with the file at 0: the pick holds until the file moves.
+        assert_eq!(picked(Some("3600,0"), Some(0)), Some(3600));
+        assert_eq!(picked(Some("3600,0"), Some(7200)), Some(7200));
+        // No file when picked; a sync then writes one.
+        assert_eq!(picked(Some("3600,"), None), Some(3600));
+        assert_eq!(picked(Some("3600,"), Some(0)), Some(0));
+        // Nothing kept, or the test build's bare "0": the file.
+        assert_eq!(picked(None, Some(-18000)), Some(-18000));
+        assert_eq!(picked(Some("0"), Some(3600)), Some(3600));
+        assert_eq!(picked(None, None), None);
+    }
+}

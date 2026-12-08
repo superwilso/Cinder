@@ -153,6 +153,20 @@ impl Ui {
             What::VizStyle => self.sheet = Some(Sheet::Viz),
             // Storage by hand: the same screen and act the sheet's row gives.
             What::Do(crate::usb::ACT_ENTER, _) => return self.enter_usb_storage(),
+            // An install cannot be taken back either: the first tap asks.
+            What::Update
+                if crate::updates::asks() && (self.asking != Some(i) || self.sure.is_none()) =>
+            {
+                (self.asking, self.sure) = (Some(i), Some(Instant::now()));
+            }
+            What::Update => {
+                (self.asking, self.sure) = (None, None);
+                match crate::updates::press() {
+                    crate::updates::Press::Say(words) => self.say(words),
+                    crate::updates::Press::Act(act) => return act,
+                    crate::updates::Press::Nothing => {}
+                }
+            }
             // It cannot be taken back, so it asks: the second tap does it.
             What::Do(_, true) if self.asking != Some(i) || self.sure.is_none() => {
                 (self.asking, self.sure) = (Some(i), Some(Instant::now()));

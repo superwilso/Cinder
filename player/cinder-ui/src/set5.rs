@@ -66,6 +66,9 @@ pub enum Kind {
     Card(Glyph, String),
     /// Tiles in two columns, each a name and a line (label, sub): a tap on one is that tile.
     Tiles(Vec<(String, String)>),
+    /// The label as a full-width button (the live `btns`): `On` is the main action, filled;
+    /// `Asking` was tapped once and waits for the second tap.
+    Button(crate::parts5::Chip),
 }
 
 /// The icon of a Settings root row.
@@ -363,6 +366,21 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 label,
                 sub,
                 opts: vec![],
+                opt_h: CHIP_H,
+                grow_to: 0,
+                col: None,
+            });
+            y += h;
+            continue;
+        }
+        if let Kind::Button(_) = r.kind {
+            let h = CHIP_H + 24;
+            out.push(Laid1 {
+                y,
+                h,
+                label: vec![r.label.clone()],
+                sub: vec![],
+                opts: vec![(SIDE, 12, wide as i32)],
                 opt_h: CHIP_H,
                 grow_to: 0,
                 col: None,
@@ -766,6 +784,15 @@ pub fn draw_rows(
                     let base = (y + at.opt_h - 20) as f32;
                     text::draw(c, f, (x + PAD) as f32, base, &sub, &sst2);
                 }
+                continue;
+            }
+            Kind::Button(state) => {
+                let (x, oy, w) = at.opts[0];
+                crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, *state);
+                let st = chip_st(t, &s, *state == crate::parts5::Chip::On);
+                let word = crate::widgets::fit(f, &at.label[0], &st, (w - 24) as f32);
+                let base = (y + oy + CHIP_H / 2) as f32 + st.size * 0.35;
+                center(c, f, (x + w / 2) as f32, base, &word, &st);
                 continue;
             }
             Kind::Swatches(sw, sel) => {

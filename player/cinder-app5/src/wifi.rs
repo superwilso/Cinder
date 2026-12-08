@@ -61,12 +61,16 @@ fn change(f: impl FnOnce(&mut Live)) {
     REV.fetch_add(1, Ordering::SeqCst);
 }
 
+/// Something a page shows changed (the update install's steps).
+pub fn touch() {
+    REV.fetch_add(1, Ordering::SeqCst);
+}
+
 pub fn installed() -> bool {
     w::installed()
 }
 
 /// The link is up (the last status said so).
-#[allow(dead_code)] // ponytail: read by the clock and the update check, which come in a later wave
 pub fn connected() -> bool {
     with(|s| s.status.state == State::Connected)
 }
@@ -371,6 +375,7 @@ pub extern "C" fn cinder_set_wifi_installed(on: libc::c_int) {
 /// Both are NUL-terminated strings or null.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_wifi_status(text: *const c_char, note: *const c_char) {
+    crate::clock::net_done(&words(note));
     let st = w::status_with_note(&words(text), &words(note));
     w::note_state(st.state);
     change(|s| {
@@ -382,6 +387,12 @@ pub unsafe extern "C" fn cinder_set_wifi_status(text: *const c_char, note: *cons
         s.target = None;
         s.joining = false;
     });
+}
+
+/// Settings ▸ Clock and alarm ▸ Set from the internet (1/0): run `cinder-wifi timesync` after a join.
+#[no_mangle]
+pub extern "C" fn cinder_wifi_clock() -> libc::c_int {
+    settings::flag(crate::clock::NET_KEY, false) as libc::c_int
 }
 
 /// `cinder-wifi scan` output.

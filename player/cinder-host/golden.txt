@@ -497,5 +497,6 @@ c4bc4539ec3c0006 media_servers_none
 d772b66e6d59b788 media_servers
 04c458a34e2292b1 media_servers_folder
 b786054cd19da9d3 wifi_options
+2a7df43901d126e2 wifi_options_drive
 fc8b35ce8b081cf7 wifi_failed
 3f1438ac0f9dc5b3 keyboard_more_symbols

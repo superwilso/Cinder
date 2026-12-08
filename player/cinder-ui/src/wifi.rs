@@ -32,6 +32,14 @@ pub fn installed() -> bool {
     INSTALLED.load(Ordering::Relaxed)
 }
 
+/// Under 30% with no cable in. A gauge that has not reported yet (no status) does not block, and
+/// "Not charging" is a cable in with the charge held (Battery care), which is fine. The install
+/// rewrites the system partition, and nothing below Cinder checks the battery.
+pub fn too_flat_to_update(pct: u8, status: &str) -> bool {
+    let on_cable = matches!(status, "Charging" | "Full" | "Not charging");
+    !status.is_empty() && pct < 30 && !on_cable
+}
+
 /// The last state the navigator heard, for the Settings row's value (which is drawn from a
 /// `SettingsView` that does not carry the Wi-Fi page's state).
 static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
@@ -523,8 +531,24 @@ pub struct OptionsView<'a> {
     pub drive_note: &'a str,
 }
 
+/// The shared drive's address as the row can show it whole, beside its switch: the full note
+/// ("http://192.168.1.20:8081/k7m2qx9p(-sd)"), else without "http://", else without the card's
+/// "(-sd)". An address cut with "…" cannot be typed into a computer (an NW-A36 owner, #68).
+pub fn drive_line(f: &FontSet, t: &Theme, note: &str) -> String {
+    let st = (kit::CINDER_ROW.sub)(t);
+    let room = (kit::RIGHT - kit::SWITCH_W - 14 - kit::LEFT) as f32;
+    let bare = note.strip_prefix("http://").unwrap_or(note);
+    let short = bare.strip_suffix("(-sd)").unwrap_or(bare);
+    [note, bare, short]
+        .into_iter()
+        .find(|s| crate::text::measure(f, s, &st) <= room)
+        .unwrap_or(short)
+        .to_string()
+}
+
 pub fn render_options(c: &mut Canvas, t: &Theme, f: &FontSet, v: &OptionsView) {
     c.fill(t.bg);
+    let drive = drive_line(f, t, v.drive_note);
     crate::chrome::header(c, t, f, crate::i18n::text("Wi-Fi options"), None);
     let rows: [(&str, &str); 8] = [
         (
@@ -572,7 +596,7 @@ pub fn render_options(c: &mut Canvas, t: &Theme, f: &FontSet, v: &OptionsView) {
             if v.drive_note.is_empty() {
                 crate::i18n::text("Map it on a computer, or sync with Flint")
             } else {
-                v.drive_note
+                &drive
             },
         ),
     ];
@@ -953,6 +977,30 @@ pub fn render_remote(c: &mut Canvas, t: &Theme, f: &FontSet, v: &RemoteView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_drive_address_is_never_cut() {
+        let _g = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let note = "http://192.168.100.200:65535/k7m2qx9p(-sd)";
+        let room = (kit::RIGHT - kit::SWITCH_W - 14 - kit::LEFT) as f32;
+        for pct in [80, 100, crate::nav::BIG_TEXT_PCT, 140] {
+            crate::text::set_scale_pct(pct);
+            let line = drive_line(&f, &t, note);
+            let st = (kit::CINDER_ROW.sub)(&t);
+            assert!(
+                crate::text::measure(&f, &line, &st) <= room,
+                "{pct}%: {line:?} is cut"
+            );
+            assert!(line.contains("192.168.100.200:65535/k7m2qx9p"), "{line}");
+        }
+        crate::text::set_scale_pct(100);
+        assert_eq!(
+            drive_line(&f, &t, "http://10.0.0.2:8081/k7m2qx9p(-sd)"),
+            "http://10.0.0.2:8081/k7m2qx9p(-sd)"
+        );
+        assert_eq!(drive_line(&f, &t, "Could not share"), "Could not share");
+    }
 
     #[test]
     fn the_join_is_the_name_then_the_password_on_two_lines() {

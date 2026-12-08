@@ -1073,6 +1073,12 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Writes it to the clock chip, so it keeps the time with the player off",
             Kind::Act(false),
         ),
+        row(
+            "Set from the internet",
+            "From the internet; keeps your time zone",
+            Kind::Toggle(true),
+        ),
+        row("Time zone", "", nav("UTC+1")),
         row("ALARM", "", Kind::Sec),
         row(
             "Alarm",
@@ -1172,6 +1178,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Storage", "", nav("")),
         row("Device", "Battery, temperatures, storage", nav("")),
         row("About", "", nav("")),
+        row("Updates", "", nav("Cinder 0.5.1 is ready")),
         row("Restart", "", Kind::Act(false)),
         row("Power off", "", Kind::Act(false)),
         row(
@@ -1372,8 +1379,85 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Play", "", Kind::Act(false)),
         row("Save", "", Kind::Act(false)),
     ];
+    // System ▸ Updates, one state each (cinder-app5/src/updates.rs), and Clock ▸ Time zone.
+    let hero = |l: &str, s: &str| row(l, s, Kind::Hero(Glyph::System));
+    let auto = row(
+        "Check when Wi-Fi connects",
+        "Looks for a newer Cinder each time the player joins a network",
+        Kind::Toggle(false),
+    );
+    let btn = |l: &str, c: cinder_ui::parts5::Chip| row(l, "", Kind::Button(c));
+    use cinder_ui::parts5::Chip::{Asking, Off, On};
+    let facts = |last: &str| {
+        vec![
+            auto.clone(),
+            row("This player", "", Kind::Sec),
+            row("Installed", "", Kind::Info("0.5.0".into())),
+            row("Channel", "", Kind::Info("Stable".into())),
+            row("Last checked", "", Kind::Info(last.into())),
+        ]
+    };
+    let page = |top: Vec<cinder_ui::set5::Row>, last: &str| {
+        let mut v = top;
+        v.extend(facts(last));
+        v
+    };
+    let ready = || {
+        hero(
+            "Cinder 0.5.1 is ready",
+            "You have 0.5.0. About 34 MB over Wi-Fi",
+        )
+    };
+    let upd_now = page(
+        vec![
+            hero("Cinder 0.5.0", "The newest. Checked today over Wi-Fi"),
+            btn("Check now", Off),
+        ],
+        "14:32",
+    );
+    let upd_ready = page(vec![ready(), btn("Install", On)], "14:32");
+    let upd_ask = page(vec![ready(), btn("Tap again to install", Asking)], "14:32");
+    let upd_going = page(
+        vec![
+            hero(
+                "Downloading Cinder 0.5.1…",
+                "Then the player restarts to install it. Keep it on",
+            ),
+            row("Downloaded", "", Kind::Bar("12 of 34 MB".into(), vec![35])),
+        ],
+        "14:32",
+    );
+    let upd_failed = page(
+        vec![
+            hero(
+                "Cinder 0.5.1 did not install",
+                "Nothing on the player changed",
+            ),
+            btn("Try again", On),
+        ],
+        "14:32",
+    );
+    let upd_low = page(
+        vec![
+            hero("Charge first", "Updating needs 30 % or a cable. Now 18 %"),
+            btn("Install", Off),
+        ],
+        "14:32",
+    );
+    let zones: Vec<String> = ["UTC−1", "UTC", "UTC+1", "UTC+2", "UTC+3", "UTC+3:30"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let zone = [row("Time zone", "", Kind::Pick(zones, 2))];
     let tag = if bar { "huge" } else { "big" };
     for (name, title, rows) in [
+        ("updates", "Updates", &upd_now[..]),
+        ("updates-ready", "Updates", &upd_ready[..]),
+        ("updates-ask", "Updates", &upd_ask[..]),
+        ("updates-going", "Updates", &upd_going[..]),
+        ("updates-failed", "Updates", &upd_failed[..]),
+        ("updates-low", "Updates", &upd_low[..]),
+        ("zone", "Time zone", &zone[..]),
         ("settings", "Settings", &groups[..]),
         ("sound", "Sound", &sound[..]),
         ("eq", "Equalizer", &eq[..]),

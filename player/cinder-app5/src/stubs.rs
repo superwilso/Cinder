@@ -141,15 +141,7 @@ pub unsafe extern "C" fn cinder_dev_fm(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_clock() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_wifi_lb() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_updates() -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -164,22 +156,6 @@ pub unsafe extern "C" fn cinder_lb_submit(
 ) -> libc::c_int {
     0
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_update_check(
-    _a0: *mut libc::c_char,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_update_stage(
-    _a0: *mut libc::c_char,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_update_failed(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_radio_stations(_a0: *const libc::c_char) {}
 #[no_mangle]

@@ -13,6 +13,19 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Every byte outside the unreserved set and `/` as `%XX`, for hrefs.
+pub fn pct_encode(s: &str) -> String {
+    let mut o = String::new();
+    for &c in s.as_bytes() {
+        if c.is_ascii_alphanumeric() || b"-._~/".contains(&c) {
+            o.push(c as char);
+        } else {
+            o.push_str(&format!("%{c:02X}"));
+        }
+    }
+    o
+}
+
 pub const WIFI_DIR: &str = "/system/vendor/cinder/wifi";
 /// The user's ListenBrainz token (listenbrainz.org/settings), one line, put on the drive by them.
 pub const LB_TOKEN: &str = "/contents/cinder_listenbrainz.txt";
@@ -365,7 +378,7 @@ fn md5_hex(cmd: &[&str], data: &str) -> Result<String, String> {
 
 /// application/x-www-form-urlencoded, byte by byte.
 fn form(params: &[(String, String)]) -> String {
-    let enc = |s: &str| crate::drive::pct_encode(s).replace('/', "%2F");
+    let enc = |s: &str| pct_encode(s).replace('/', "%2F");
     params
         .iter()
         .map(|(k, v)| format!("{}={}", enc(k), enc(v)))
@@ -504,6 +517,30 @@ pub fn lf_user() -> Option<String> {
 
 /// Ask GitHub for the latest release. Ok(Some(tag)) when it is newer than `version`.
 pub fn update_check(version: &str) -> Result<Option<String>, String> {
+    Ok(latest_release(version)?.map(|(tag, _)| tag))
+}
+
+/// The size in bytes the release JSON gives asset `name` (0 when it is not there). The asset's
+/// `"size"` follows its `"name"` inside the same object; the nested uploader has none.
+pub fn asset_size(body: &str, name: &str) -> u64 {
+    let Some(i) = body.find(&format!("\"name\":\"{name}\"")) else {
+        return 0;
+    };
+    let rest = &body[i..];
+    let end = rest.find("\"browser_download_url\"").unwrap_or(rest.len());
+    let Some(j) = rest[..end].find("\"size\":") else {
+        return 0;
+    };
+    let digits: String = rest[j + 7..]
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().unwrap_or(0)
+}
+
+/// [`update_check`] with the size of the release's payload in bytes (0 = not given).
+pub fn latest_release(version: &str) -> Result<Option<(String, u64)>, String> {
     let ua = format!("User-Agent: Cinder/{version}");
     let (code, body) = run_curl(&[
         "-H",
@@ -517,7 +554,10 @@ pub fn update_check(version: &str) -> Result<Option<String>, String> {
     }
     let tag = tag_name(&body).ok_or("no release found")?;
     match newer(&tag, version) {
-        Some(true) => Ok(Some(tag)),
+        Some(true) => {
+            let size = asset_size(&body, "cinder-payload.tar.gz");
+            Ok(Some((tag, size)))
+        }
         Some(false) => Ok(None),
         None => Err(format!("cannot read the release name {tag}")),
     }
@@ -1437,6 +1477,15 @@ mod tests {
 
     /// Every file installer/build.rs stages from dist/ goes to the drive under the same name here,
     /// so the player's update and the PC's install put down the same files.
+    #[test]
+    fn the_payload_size_comes_from_its_own_asset() {
+        // The shape GitHub's releases/latest gives (trimmed): the uploader object sits between.
+        let body = r#"{"tag_name":"v0.5.1","assets":[{"name":"SHA256SUMS","uploader":{"login":"x"},"size":512,"browser_download_url":"a"},{"name":"cinder-payload.tar.gz","label":null,"uploader":{"login":"x","id":1},"content_type":"application/gzip","size": 34567890,"browser_download_url":"b"}]}"#;
+        assert_eq!(asset_size(body, "cinder-payload.tar.gz"), 34_567_890);
+        assert_eq!(asset_size(body, "SHA256SUMS"), 512);
+        assert_eq!(asset_size(body, "missing.tar.gz"), 0);
+    }
+
     #[test]
     fn the_player_stages_what_the_installer_stages() {
         let build = include_str!("../../../installer/build.rs");
