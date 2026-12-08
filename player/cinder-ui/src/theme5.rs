@@ -7,7 +7,6 @@
 
 use crate::canvas::{Canvas, H, W};
 use crate::look::PlayV;
-use crate::now_playing::Hit;
 use crate::np5::{self, Size};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
@@ -20,6 +19,10 @@ pub struct Mini {
     pub name: String,
     pub look: Theme,
     pub play: PlayV,
+    /// Its own numbers and slots: the tile is laid out as the theme's Now Playing is.
+    pub sizes: crate::sizes::Sizes,
+    /// Its own `np.cover`: crop or whole.
+    pub crop: bool,
     /// It did not load: a dashed outline, and a tap says why.
     pub refused: bool,
 }
@@ -114,58 +117,80 @@ pub fn mini(
             ((bh as f32 * k) as i32).max(1),
         )
     };
-    let v = np5::shown(size, np5::Cover::BySize);
-    let l = np5::layout(v, false, 4);
-    let cover_h = l.page_bot - l.page_top;
-    let cw = if v.crop { W as i32 } else { cover_h };
-    let (cx, cy, cw, ch) = at((W as i32 - cw) / 2, l.page_top, cw, cover_h);
-    fill_rect(c, cx, cy, cw, ch, p.scale_color(dimmed(p.acc, 45)));
-    fill_rect(
-        c,
-        cx + cw / 4,
-        cy + ch / 4,
-        cw / 2,
-        ch / 2,
-        p.scale_color(dimmed(p.acc, 75)),
-    );
-    let rect = |hit| match l.at(hit) {
-        Some(crate::now_playing::Shape::Rect { x, y, w, h }) => Some((x, y, w, h)),
-        _ => None,
-    };
-    if let Some((bx, by, _, _)) = rect(Hit::Info) {
-        let (tx, ty, tw, th) = at(bx + 24, by + 14, 260, 26);
-        fill_rect(c, tx, ty, tw, th, p.ink);
-        let (_, ay, aw, ah) = at(0, by + 54, 180, 16);
-        fill_rect(c, tx, ay, aw, ah, p.dim);
-    }
-    let r = l.rail;
-    let (rx, ry, rw, rh) = at(r.x0, r.y - 4, r.w, 10);
-    fill_rect(c, rx, ry, rw, rh, p.line);
-    fill_rect(c, rx, ry, rw * 2 / 5, rh, p.acc);
-    if let Some((bx, by, bw, bh)) = rect(Hit::PlayPause) {
-        let (mx, my) = (bx + bw / 2, by + bh / 2);
-        let d = 120.min(bh);
-        let (px, py, pw, ph) = at(mx - d / 2, my - d / 2, d, d);
-        match m.play {
-            PlayV::Disc => disc(c, px + pw / 2, py + ph / 2, pw as u32, p.acc),
-            PlayV::Ring => {
-                disc(c, px + pw / 2, py + ph / 2, pw as u32, p.acc);
-                disc(c, px + pw / 2, py + ph / 2, (pw - 4).max(1) as u32, p.bg);
+    let v = np5::shown(size, [np5::Cover::Whole, np5::Cover::Crop][m.crop as usize]);
+    let col = np5::col(v);
+    let (g, sl) = (&m.sizes.now_playing[col], &m.sizes.np_slots[col]);
+    let tools = matches!(sl.extras, np5::slots::Extras::Toolbar) as i32 * 3 + 4;
+    for (part, (bx, by, bw, bh)) in np5::parts(g, sl, v) {
+        if bw <= 0 || bh <= 0 {
+            continue;
+        }
+        let (px, py, pw, ph) = at(bx, by, bw, bh);
+        match part {
+            "cover_h" => {
+                // A cover under the status bar starts at the tile's top, as on the screen.
+                fill_rect(c, px, py, pw, ph, p.scale_color(dimmed(p.acc, 45)));
+                let q = p.scale_color(dimmed(p.acc, 75));
+                fill_rect(c, px + pw / 4, py + ph / 4, pw / 2, ph / 2, q);
             }
-            PlayV::Square => fill_rect(c, px, py, pw, ph, p.acc),
-            PlayV::Text => fill_rect(c, px - pw / 4, py + ph / 3, pw * 3 / 2, ph / 3, p.acc),
-        }
-        for side in [-1, 1] {
-            let (sx, sy, sw, sh) = at(mx + side * 120 - 13, my - 12, 26, 24);
-            fill_rect(c, sx, sy, sw, sh, p.ink);
-        }
-    }
-    if let Some((_, by, _, _)) = rect(Hit::Toolbar(0)) {
-        let (_, ly, _, _) = at(0, by, 0, 0);
-        fill_rect(c, ox, ly, (W as f32 * k) as i32, 1, p.line);
-        for i in 0..4 {
-            let (bx, bly, bw, bh) = at(W as i32 / 4 * i + W as i32 / 8 - 22, by + 30, 44, 16);
-            fill_rect(c, bx, bly, bw, bh, p.dim);
+            "title_top" => {
+                fill_rect(c, px, py, pw * 3 / 5, (ph / 3).max(2), p.ink);
+                fill_rect(c, px, py + ph / 2, pw * 2 / 5, (ph / 5).max(1), p.dim);
+            }
+            "facts" => {
+                for i in 0..3 {
+                    let ly = py + ph * i / 3;
+                    fill_rect(c, px, ly, pw / 4, 1, p.faint);
+                    fill_rect(c, px, ly + 3, pw * 3 / 4, 2, p.ink);
+                }
+            }
+            "clock" | "elapsed" => {
+                fill_rect(c, px + pw / 6, py + ph / 6, pw * 2 / 3, ph / 2, p.ink);
+                fill_rect(c, px + pw / 3, py + ph * 3 / 4, pw / 3, 1, p.dim);
+            }
+            "codec" => fill_rect(c, px, py, pw / 2, 1, p.faint),
+            "rail_top" => {
+                let ry = py + ph / 2;
+                fill_rect(c, px, ry, pw, 2, p.line);
+                fill_rect(c, px, ry, pw * 2 / 5, 2, p.acc);
+            }
+            "row_top" => {
+                let (mx, my, d) = (px + pw / 2, py + ph / 2, ph.max(3));
+                match m.play {
+                    PlayV::Disc => disc(c, mx, my, d as u32, p.acc),
+                    PlayV::Ring => {
+                        disc(c, mx, my, d as u32, p.acc);
+                        disc(c, mx, my, (d - 4).max(1) as u32, p.bg);
+                    }
+                    PlayV::Square => fill_rect(c, mx - d / 2, my - d / 2, d, d, p.acc),
+                    PlayV::Text => {
+                        fill_rect(c, mx - d * 3 / 4, my - d / 6, d * 3 / 2, d / 3, p.acc)
+                    }
+                }
+                for sx in [px, px + pw - 5] {
+                    fill_rect(c, sx, my - 2, 5, 5, p.ink);
+                }
+            }
+            "extras" => {
+                for i in 0..3 {
+                    fill_rect(
+                        c,
+                        px + pw * (2 * i + 1) / 6 - 3,
+                        py + ph / 2 - 2,
+                        6,
+                        4,
+                        p.dim,
+                    );
+                }
+            }
+            "bar_top" => {
+                fill_rect(c, px, py, pw, 1, p.line);
+                for i in 0..tools {
+                    let bx = px + pw * (2 * i + 1) / (2 * tools) - 4;
+                    fill_rect(c, bx, py + ph / 2 - 1, 8, 3, p.dim);
+                }
+            }
+            _ => {}
         }
     }
     let edge = if sel { t.acc } else { t.line };

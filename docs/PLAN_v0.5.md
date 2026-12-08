@@ -14,8 +14,8 @@
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 next |
 | P7 Switch-over | not started |
 
-Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and when other people first get
-it has not been decided. v0.4 gets fixes only until v0.5 replaces it.
+Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and nobody else gets it before
+P7. v0.4 gets fixes only until v0.5 replaces it.
 
 **Size (owner 2026-11-30, after the first look on the player):** v0.4's 130 % text is v0.5's 100 %,
 as the Size sheet board already said: **Big, the default, is text 130 %** (built first at about

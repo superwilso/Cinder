@@ -627,6 +627,8 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             name: t.name.clone(),
             look: day(crate::looks::own_tokens(l, t).0),
             play: t.play,
+            sizes: t.sizes.clone(),
+            crop: t.np[0],
             refused: false,
         };
         let mut minis: Vec<Mini> = l.themes.iter().map(mini).collect();
@@ -644,6 +646,8 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             name: r.name.clone(),
             look: day(cinder_ui::theme::CINDER),
             play: Default::default(),
+            sizes: Default::default(),
+            crop: false,
             refused: true,
         }));
         out.push(row("", String::new(), Kind::Themes(minis, sel)));

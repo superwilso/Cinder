@@ -1643,6 +1643,8 @@ fn themes(
             name: d.name.clone(),
             look: day(own(d)),
             play: d.play,
+            sizes: d.sizes.clone(),
+            crop: d.np[0],
             refused: false,
         })
         .collect();
@@ -1650,6 +1652,8 @@ fn themes(
         name: "Neon Grid".into(),
         look: *t,
         play: Default::default(),
+        sizes: Default::default(),
+        crop: false,
         refused: true,
     });
     let mut tiles = vec![
