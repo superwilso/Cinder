@@ -9016,6 +9016,13 @@ static pid_t radio_spawn(const std::string& url, int* fd_out, bool live, bool wa
     return p;
 }
 
+// Why a station gave nothing. With the clock before 2020 (it was reset) every https station
+// fails its certificate check, so say what fixes it (#68).
+static const char* radio_fail_note() {
+    return ::time(nullptr) < 1577836800 ? "Set the clock first: secure stations need today's date"
+                                        : "The station did not answer";
+}
+
 static void radio_reap(pid_t p, int fd) {
     if (fd >= 0) ::close(fd);
     if (p > 0) { ::kill(p, SIGTERM); ::waitpid(p, nullptr, 0); }
@@ -9327,7 +9334,7 @@ static void* radio_thread(void*) {
         if (pid < 0) { note = "Could not start the download"; break; }
         ssize_t n = 0;
         for (int waited = 0; n == 0 && waited < 25 && g_radio_run; waited++) n = radio_read(fd, buf, sizeof buf);
-        if (n <= 0) { note = "The station did not answer"; break; }
+        if (n <= 0) { note = radio_fail_note(); break; }
         ctype = radio_header("content-type");
         for (char& c : ctype) c = (char)std::tolower((unsigned char)c);
         std::string head((const char*)buf, (size_t)n);
@@ -9341,7 +9348,7 @@ static void* radio_thread(void*) {
             for (int waited = 0; n == 0 && waited < 45 && g_radio_run; waited++) n = radio_read(fd, buf, sizeof buf);
             if (n <= 0) {
                 pthread_mutex_lock(&g_radio_mu);
-                note = hls_job->note.empty() ? "The station did not answer" : hls_job->note;
+                note = hls_job->note.empty() ? std::string(radio_fail_note()) : hls_job->note;
                 pthread_mutex_unlock(&g_radio_mu);
                 break;
             }
@@ -9566,7 +9573,7 @@ static void* radio_thread(void*) {
         }
         radio_out_close(out);
     } else if (note.empty() && g_radio_run) {
-        note = "The station did not answer";
+        note = radio_fail_note();
     }
     if (hls_job) hls_job->go = 0;
     radio_reap(pid, fd);

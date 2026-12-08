@@ -1330,3 +1330,13 @@ For the NW-A36 owner, in this order, after a wbrt backup. Cinder's own A55 rows 
 | 57.2 | Storage, v0.5 | Set it to Storage; plug in | The storage screen comes up at once and the drives appear, as v0.4 does | `usb-msc: PC host detected — auto-entering mass storage` |
 | 57.3 | Charge only, v0.5 | Set it to Charge only; plug in | Nothing happens, music plays on. Storage ▸ Use as USB storage still hands the drives over | A sheet or the storage screen coming up: the setting did not reach the shell |
 | 57.4 | v0.4 unchanged | On a v0.4 build, plug in a computer | The old TURN OFF screen and the drives at once, as before: no sheet, no setting | `usb-msc: PC host detected — asking` in a v0.4 log means `cinder_usb_cable_mode` is not 0 |
+
+## 58 — 2026-12-08 — v0.4.5-rc12, before v0.4.5 goes stable
+
+Install rc12 from its release (the real installer, not a dev build). 56.2 and 56.3 too, if a speaker is at hand.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 58.1 | The drive address fits | Settings ▸ Size = the biggest; Wi-Fi on; Wi-Fi ▸ Options ▸ Share the drive on | The whole address shows under the row, with no "…" (`http://` may be left off) | A photo of the row |
+| 58.2 | Radio with a wrong clock | Settings ▸ Clock: set the year to 2001 (any year before 2020); play an https internet radio station | It stops with "Set the clock first: secure stations need today's date". Set the clock back (or join Wi-Fi to sync), play again: it plays | The log lines with `radio` |
+| 58.3 | Radio with the right clock | Play a station whose address is wrong or down | "The station did not answer", as before | The log lines with `radio` |

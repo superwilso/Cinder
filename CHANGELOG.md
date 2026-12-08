@@ -14,14 +14,10 @@ a test suite. See [`cinder-home/STATUS.md`](cinder-home/STATUS.md) for the stand
 This file was backfilled from git history on 2026-09-01. Releases before then are summarised at the
 level the commit history supports; from `v0.1.6` onward, entries are written as changes land.
 
-## [Unreleased]
+## v0.5, in development (in no release yet)
 
-### Changed
+v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
-- **Tapping the song that is playing, in an album, a playlist or any list, plays that list from it
-  without restarting the song.** Up Next becomes that list; the toast says how many songs play next
-  and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
-  *Device-verified.*
 - **v0.5 has Wi-Fi:** a Wi-Fi place (switch, the joined network, Options), Networks (join, type a
   password, forget with a second tap, look again, add a network by name) and Join at start, all on
   v0.4's settings and the shell's own Wi-Fi worker.
@@ -36,8 +32,7 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   from the same settings.
 - **v0.5 can delete music:** Library ▸ "Delete music from the player" (v0.4's setting) adds
   "Delete from the player" to Song info and Album info; a second tap within 3 s deletes, then the
-  library rescans. When a delete fails, v0.4 and v0.5 now say how many files could not go
-  ("1 of 10 files could not be deleted").
+  library rescans.
 - **v0.5 Settings are laid out as designed:** Size, Look, Sound, Playback, Library, Controls,
   Power and System, each setting in one place. Sound is reachable from Settings and gains an
   Equalizers page (Equalizer, Tone control, Clear Bass) and an Output section (Volume limit,
@@ -52,8 +47,22 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   volume picks Off, Tags (ReplayGain, with Album gain) or Sony's normaliser; Line out locks the
   jack's volume; Controls shows the toolbar as tiles, and tapping one picks its button.
 
+## [Unreleased]
+
+### Changed
+
+- **Tapping the song that is playing, in an album, a playlist or any list, plays that list from it
+  without restarting the song.** Up Next becomes that list; the toast says how many songs play next
+  and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
+  *Device-verified.*
+- **When a delete fails, Cinder says how many files could not go** ("1 of 10 files could not be
+  deleted"), in v0.4 and v0.5.
+
 ### Fixed
 
+- **Internet radio says "Set the clock first" when the clock is wrong.** With the clock reset to
+  before 2020, every secure (https) station failed its certificate check and showed "The station
+  did not answer" (reported from an NW-A36). *Device-unverified.*
 - **Wi-Fi ▸ Options ▸ Share the drive shows the whole address.** At a bigger text size the address
   was cut with "…", so it could not be typed into a computer (reported from an NW-A36). It now drops
   `http://`, then the card's `(-sd)`, until it fits. *Device-unverified.*
