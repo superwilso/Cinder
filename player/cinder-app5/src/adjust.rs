@@ -118,9 +118,16 @@ pub fn rows(t: &DataLook) -> Vec<(Row, Option<Key>)> {
         ),
         None,
     )];
+    // A theme whose cover is already small has no Cover or night choices (owner 12-03).
+    let own = cinder_ui::np5::small_cover(&t.sizes);
     for k in Key::ALL {
+        if k == Cover {
+            out.push((row("NOW PLAYING", String::new(), Kind::Sec), None));
+        }
+        if own && matches!(k, Cover | NightCover | NightNext) {
+            continue;
+        }
         match k {
-            Cover => out.push((row("NOW PLAYING", String::new(), Kind::Sec), None)),
             NightCover => out.push((row("AT NIGHT", String::new(), Kind::Sec), None)),
             // Only the small cover leaves room for them.
             NightNext if on_for(t, NightCover) => continue,

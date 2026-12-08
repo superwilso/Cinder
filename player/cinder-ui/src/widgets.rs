@@ -19,9 +19,25 @@ pub fn fill_rect(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, col: Rgb888) {
     .ok();
 }
 
-/// Full-width 1px hairline at row `y`.
+/// Full-width hairline at row `y` (the theme's `shape.line`).
 pub fn hline(c: &mut Canvas, y: i32, col: Rgb888) {
-    fill_rect(c, 0, y, W as i32, 1, col);
+    rule(c, 0, y, W as i32, col);
+}
+
+/// A rule `w` wide from (`x`, `y`) down: the theme's width, solid or dashed (4 on, 4 off).
+pub fn rule(c: &mut Canvas, x: i32, y: i32, w: i32, col: Rgb888) {
+    let d = crate::look::active();
+    for k in 0..d.line_w {
+        if !d.line_dashed {
+            fill_rect(c, x, y + k, w, 1, col);
+            continue;
+        }
+        let mut dx = 0;
+        while dx < w {
+            fill_rect(c, x + dx, y + k, 4.min(w - dx), 1, col);
+            dx += 8;
+        }
+    }
 }
 
 /// Stroked (outline) rectangle.
@@ -44,6 +60,11 @@ pub fn disc(c: &mut Canvas, cx: i32, cy: i32, d: u32, col: Rgb888) {
 }
 
 pub fn sty(fam: Family, weight: Weight, size: f32, color: Rgb888, tracking: f32) -> TextStyle {
+    // `type.font = mono`: every Sans role takes the mono face.
+    let fam = match fam {
+        Family::Sans if crate::look::active().font == crate::look::FontV::Mono => Family::Mono,
+        f => f,
+    };
     TextStyle {
         fam,
         weight,

@@ -9,6 +9,12 @@
 //! layout.big.times     = split                              # remaining | none
 //! layout.big.transport = 640  pitch 120  ends shuffle,repeat
 //! layout.big.toolbar   = 724  places, library, upnext       # the buttons are a suggestion
+//! layout.big.codec     = 40,462                             # the file's kind; `brackets` for Terminal's
+//! layout.big.clock     = 0,52 480x250                       # the time and today, large (Clock)
+//! layout.big.veil      = 0,424 480x116                      # the cover darkens under the title (Big Art)
+//! layout.big.elapsed   = 18,240 456x122                     # the time played, largest (Ledger)
+//! layout.big.facts     = 212,56 244x176                     # TITLE, ARTIST, ALBUM in place of the title
+//! layout.big.extras    = 24,596 432x100                     # shuffle, like, repeat in a row; or `toolbar`
 //! ```
 //!
 //! `big`, `crop` and `huge` are the size table's columns. A line is resolved once, at load: its
@@ -21,7 +27,7 @@
 //! much"): any cover size, parts in any order, dead space allowed, the lyrics chip and the times
 //! can go. The contract refuses only what makes the player hard to use. A toolbar list is the bar
 //! a listener gets until they pick their own. Not yet: `spectrum` and `clock` pages (no visualiser
-//! in v0.5 yet).
+//! in v0.5 yet). The cover alone may run under the status bar (Big Art): its taps start below it.
 
 use super::Geo;
 use crate::canvas::{H, W};
@@ -48,6 +54,19 @@ pub enum Times {
     Hidden,
 }
 
+/// A box on the panel: x, y, w, h.
+pub(crate) type Rect = (i32, i32, i32, i32);
+
+/// Where shuffle, like and repeat go: in the transport row and beside the title (Cinder's), in a
+/// row of their own, or at the toolbar's right end as icons.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Extras {
+    #[default]
+    Row,
+    Band(Rect),
+    Toolbar,
+}
+
 /// What a theme's slots set that the size table has no number for. `None` is Cinder's own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Slots {
@@ -70,6 +89,27 @@ pub struct Slots {
     pub(crate) swap_ends: bool,
     /// The toolbar the theme suggests, until the listener picks one.
     pub(crate) tools: [Option<super::Tool>; 5],
+    /// The file's kind on one line: where it starts, and Terminal's `// NOW PLAYING [ ]`.
+    pub(crate) codec: Option<(i32, i32, bool)>,
+    pub(crate) clock: Option<Rect>,
+    pub(crate) veil: Option<Rect>,
+    pub(crate) elapsed: Option<Rect>,
+    /// TITLE, ARTIST and ALBUM, labelled: in place of the title block, and its tap.
+    pub(crate) facts: Option<Rect>,
+    pub(crate) extras: Extras,
+}
+
+/// `0,52 480x250`: a box on the panel, at least 44 px each way.
+fn boxed<'a>(w: &mut impl Iterator<Item = &'a str>, want: &str) -> Result<Rect, String> {
+    let (x, y) = at(w.next(), want)?;
+    let (bw, bh) = w
+        .next()
+        .and_then(|s| s.split_once('x'))
+        .and_then(|(a, b)| Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?)))
+        .ok_or_else(|| format!("wants {want}"))?;
+    let bw = within(bw, 44, W as i32 - x, "width")?;
+    let bh = within(bh, 44, H as i32 - y, "height")?;
+    Ok((x, y, bw, bh))
 }
 
 /// Set slot `slot` from its line `v`. Every word is checked; nothing is set from a bad line.
@@ -180,7 +220,51 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
                 Some("split") => Times::Split,
                 Some("remaining") => Times::Remaining,
                 Some("none") => Times::Hidden,
-                _ => return Err("wants split | remaining | none".into()),
+                _ => {
+                    return Err(
+                        "wants split | remaining | none, then the line's foot if you like".into(),
+                    )
+                }
+            };
+            // `remaining 380`: the line's foot, above the rail if a theme likes (Ledger).
+            if let Some(y) = w.next() {
+                let y: i32 = y
+                    .parse()
+                    .map_err(|_| format!("wants the line's foot as a number, got `{y}`"))?;
+                put(&mut g2, "times_base", y)?;
+            }
+            extra(&mut w)?;
+        }
+        "codec" => {
+            let (x, y) = at(w.next(), "`40,462`, then `brackets` if you like")?;
+            let brackets = match w.next() {
+                None => false,
+                Some("brackets") => true,
+                Some(x) => return Err(format!("does not know `{x}`")),
+            };
+            s2.codec = Some((x, y, brackets));
+        }
+        "clock" | "veil" | "elapsed" | "facts" => {
+            let r = boxed(&mut w, "`x,y` and `WxH`: `0,52 480x250`")?;
+            extra(&mut w)?;
+            *match slot {
+                "clock" => &mut s2.clock,
+                "veil" => &mut s2.veil,
+                "elapsed" => &mut s2.elapsed,
+                _ => &mut s2.facts,
+            } = Some(r);
+        }
+        "extras" => {
+            s2.extras = match words.first() {
+                Some(&"toolbar") => {
+                    w.next();
+                    Extras::Toolbar
+                }
+                Some(&"row") => {
+                    w.next();
+                    Extras::Row
+                }
+                _ => Extras::Band(boxed(&mut w, "`24,596 432x100`, `toolbar` or `row`")?),
             };
             extra(&mut w)?;
         }
@@ -240,7 +324,8 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
         }
         _ => {
             return Err(format!(
-                "has no slot `{slot}`: page | title | like | rail | times | transport | toolbar"
+                "has no slot `{slot}`: page | title | like | rail | times | transport | toolbar | \
+                 codec | clock | veil | elapsed | facts | extras"
             ))
         }
     }
@@ -308,6 +393,40 @@ mod tests {
             super::super::BIG.bar_top
         );
         assert_eq!(try_set("like", "400,498").unwrap().1.like, Some((400, 498)));
+        assert_eq!(
+            try_set("codec", "24,468 brackets").unwrap().1.codec,
+            Some((24, 468, true))
+        );
+        assert_eq!(
+            try_set("codec", "40,462").unwrap().1.codec,
+            Some((40, 462, false))
+        );
+        assert_eq!(
+            try_set("clock", "0,52 480x250").unwrap().1.clock,
+            Some((0, 52, 480, 250))
+        );
+        assert_eq!(
+            try_set("veil", "0,424 480x116").unwrap().1.veil,
+            Some((0, 424, 480, 116))
+        );
+        assert_eq!(
+            try_set("elapsed", "18,240 456x122").unwrap().1.elapsed,
+            Some((18, 240, 456, 122))
+        );
+        assert_eq!(
+            try_set("facts", "212,56 244x176").unwrap().1.facts,
+            Some((212, 56, 244, 176))
+        );
+        assert_eq!(
+            try_set("extras", "24,596 432x100").unwrap().1.extras,
+            Extras::Band((24, 596, 432, 100))
+        );
+        assert_eq!(
+            try_set("extras", "toolbar").unwrap().1.extras,
+            Extras::Toolbar
+        );
+        let (g, s) = try_set("times", "remaining 380").unwrap();
+        assert_eq!((g.times_base, s.times), (380, Times::Remaining));
     }
 
     #[test]
@@ -327,6 +446,13 @@ mod tests {
             ("toolbar", "places, places", "twice"),
             ("toolbar", "places", "2 to 5"),
             ("wat", "1", "page | title"),
+            ("codec", "40,462 loud", "`loud`"),
+            ("clock", "0,52", "480x250"),
+            ("clock", "0,52 480x20", "height 20 is outside"),
+            ("veil", "100,424 480x116", "width 480 is outside"),
+            ("extras", "beside", "toolbar"),
+            ("extras", "toolbar now", "`now`"),
+            ("times", "split soon", "foot as a number"),
         ] {
             let e = try_set(slot, v).unwrap_err();
             assert!(e.contains(want), "{slot} = {v}: {e}");

@@ -256,7 +256,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     } else {
         sub_end + [0, 28, 44][n as usize]
     };
-    let word = chip_st(t, g, false);
+    let word = chip_st(g, t.ink);
     let end = W as i32 - SIDE;
     // The buttons sit beside the cover on a Big page, squeezed to fit, as on the live player's;
     // else in one full-width row under it.
@@ -384,8 +384,8 @@ impl Laid {
     }
 }
 
-fn chip_st(t: &Theme, g: &lib5::Geo, main: bool) -> text::TextStyle {
-    let ink = if main { t.acc_ink } else { t.ink };
+/// `ink` is what `parts5::chip` answered: a chip's words take its style's ink.
+fn chip_st(g: &lib5::Geo, ink: embedded_graphics::pixelcolor::Rgb888) -> text::TextStyle {
     sty(Family::Sans, Weight::SemiBold, g.chip_px, ink, 0.0)
 }
 
@@ -502,13 +502,13 @@ pub fn render<'a>(
             continue;
         }
         let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
-        crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
+        let ink = crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
         if chip.plus {
             crate::icons::plus(c, (x + w / 2) as f32, (y + CHIP_H / 2) as f32, 26.0, t.ink);
             continue;
         }
         // A word wider than its button is set smaller, never cut: no label may truncate.
-        let mut st = chip_st(t, g, chip.main);
+        let mut st = chip_st(g, ink);
         let room = (w - 8) as f32;
         st.size *= (room / text::measure(f, &chip.word, &st)).min(1.0);
         let base = (y + CHIP_H / 2) as f32 + st.size * 0.35;
@@ -597,7 +597,7 @@ fn item<'a>(
             let r = crate::look::active().radius.min(DELETE_H / 2);
             crate::look::stroke_round(c, bx, by, bw, DELETE_H, r, t.acc, 1);
             // A word wider than the button is set smaller, never cut.
-            let mut st = chip_st(t, g, false);
+            let mut st = chip_st(g, t.ink);
             st.color = t.acc;
             st.size *= ((bw - 16) as f32 / text::measure(f, words, &st)).min(1.0);
             let base = (by + DELETE_H / 2) as f32 + st.size * 0.35;

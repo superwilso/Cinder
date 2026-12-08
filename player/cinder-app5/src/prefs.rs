@@ -567,10 +567,15 @@ pub fn theme_id() -> String {
         .unwrap_or_else(day_theme_id)
 }
 
-/// The theme kept, else Cinder's.
+/// The theme kept; else v0.4's Now Playing style where it is now a theme (Nocturne, Terminal,
+/// Clock), read and never written; else Cinder's.
 pub fn day_theme_id() -> String {
     settings::get("v5_theme")
         .filter(|t| !t.is_empty())
+        .or_else(|| {
+            settings::get("style")
+                .filter(|s| matches!(s.as_str(), "nocturne" | "terminal" | "clock"))
+        })
         .unwrap_or_else(|| cinder_ui::palette::BUILTIN_ID.to_string())
 }
 
@@ -1196,6 +1201,18 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn v0_4_s_nocturne_terminal_and_clock_carry_over() {
+        let _turn = crate::settings::fresh();
+        let _ = crate::settings::set("style", "terminal");
+        assert_eq!(super::day_theme_id(), "terminal");
+        let _ = crate::settings::set("style", "cassette");
+        assert_eq!(super::day_theme_id(), "cinder");
+        let _ = crate::settings::set("style", "clock");
+        let _ = crate::settings::set("v5_theme", "ledger");
+        assert_eq!(super::day_theme_id(), "ledger");
+    }
+
     use super::*;
 
     const ALL: [Group; 24] = [

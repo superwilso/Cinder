@@ -15,12 +15,14 @@
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
 use crate::lib5::{geo, Playing, Thumbs};
-use crate::look::{active, fill_round, stroke_round, ChipV, RailV, RowV, ToolbarV};
+use crate::look::{
+    active, fill_round, fill_round_top, stroke_round, ChipV, PlayV, RailV, RowV, ToolbarV,
+};
 use crate::np5::Size;
 use crate::sheet5::CLOSE_TOP;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, disc, fill_rect, fit, hline, stroke_rect, sty};
+use crate::widgets::{center, disc, fill_rect, fit, hline, rule, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
 pub(crate) mod ret;
@@ -136,7 +138,7 @@ pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
 /// The hairline under a list row, at `y` (the row's last line); `plain` draws none.
 pub fn row_rule(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32) {
     if active().row != RowV::Plain {
-        fill_rect(c, x, y, w, 1, t.line);
+        rule(c, x, y + 1 - active().line_w, w, t.line);
     }
 }
 
@@ -145,8 +147,9 @@ pub fn row_rule(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32) {
 pub fn sheet(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
     c.veil(0, top, t.bg, 200);
-    fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
-    hline(c, top, t.ctrl());
+    let r = active().sheet_radius;
+    fill_round_top(c, 0, top, W as i32, H as i32 - top, r, t.panel);
+    rule(c, r, top, W as i32 - 2 * r, t.ctrl());
     fill_rect(c, W as i32 / 2 - 24, top + 8, 48, 4, t.ctrl());
     sheet_foot(c, t, f, close);
     top + 20
@@ -200,6 +203,23 @@ pub fn seek_bar(
             fill_rect(c, x, ry, fw, 3, t.acc);
             fill_rect(c, x + fw - 2, y + h / 2 - thumb / 2, 4, thumb, t.acc);
         }
+        RailV::Cells => {
+            // v0.4 Terminal's rail: 27 cells, the played ones in the accent.
+            const CELLS: i32 = 27;
+            let (cell, filled) = (
+                w / CELLS,
+                (progress.clamp(0.0, 1.0) * CELLS as f32).round() as i32,
+            );
+            for i in 0..CELLS {
+                let col = if i < filled { t.acc } else { t.line };
+                fill_rect(c, x + i * cell, y, cell - 2, h, col);
+            }
+        }
+        RailV::Edge => {
+            // Flush: the slot's width exactly, square ends, no thumb.
+            fill_rect(c, x, y, w, h, t.line);
+            fill_rect(c, x, y, fw, h, t.acc);
+        }
     }
 }
 
@@ -209,6 +229,8 @@ pub fn toolbar(
     t: &Theme,
     f: &FontSet,
     tools: &[crate::np5::Tool],
+    x0: i32,
+    w: i32,
     top: i32,
     icon: f32,
     size: Size,
@@ -225,15 +247,15 @@ pub fn toolbar(
     let style = active().toolbar;
     let slot = |i: usize| {
         (
-            i as i32 * W as i32 / n as i32,
-            (i as i32 + 1) * W as i32 / n as i32,
+            x0 + i as i32 * w / n as i32,
+            x0 + (i as i32 + 1) * w / n as i32,
         )
     };
     match style {
         ToolbarV::Pill => {
             let (px, ph) = (12, (h - 20).min(64));
             let py = top + (h - ph) / 2;
-            fill_round(c, px, py, W as i32 - 2 * px, ph, ph / 2, t.panel);
+            fill_round(c, x0 + px, py, w - 2 * px, ph, ph / 2, t.panel);
             for (i, tool) in tools.iter().take(n).enumerate() {
                 let (x0, x1) = slot(i);
                 let mx = (x0 + x1) as f32 / 2.0;
@@ -242,9 +264,10 @@ pub fn toolbar(
                 center(c, f, mx, base, &label, &lst);
             }
         }
-        ToolbarV::Labels | ToolbarV::Icons => {
-            hline(c, top, t.line);
-            let icon_cy = if style == ToolbarV::Icons {
+        ToolbarV::Labels | ToolbarV::Icons | ToolbarV::Caps | ToolbarV::Text => {
+            rule(c, x0, top, w, t.line);
+            let words = matches!(style, ToolbarV::Caps | ToolbarV::Text);
+            let icon_cy = if style != ToolbarV::Labels {
                 top + h / 2
             } else {
                 top + h / 2 - (icon as i32 / 2) + 2
@@ -255,6 +278,18 @@ pub fn toolbar(
                     fill_rect(c, x0, top + 1, 1, h - 1, t.line);
                 }
                 let mx = (x0 + x1) as f32 / 2.0;
+                if words {
+                    let word = match style {
+                        ToolbarV::Caps => tool.label().to_uppercase(),
+                        _ => tool_word(tool).to_string(),
+                    };
+                    // Fitted to its own slot, not the screen's margin: the last word sits near it.
+                    let word = fit(f, &word, &lst, (x1 - x0 - 8) as f32);
+                    let ww = text::measure(f, &word, &lst);
+                    let base = icon_cy as f32 + lst.size * 0.35;
+                    text::draw(c, f, mx - ww / 2.0, base, &word, &lst);
+                    continue;
+                }
                 tool.icon(c, mx, icon_cy as f32, icon, t.ink);
                 if style == ToolbarV::Labels {
                     let label = fit(f, tool.label(), &lst, (x1 - x0 - 8) as f32);
@@ -266,13 +301,83 @@ pub fn toolbar(
     }
 }
 
+/// A tool's short bracket word (`toolbar = text`): ASCII, never translated.
+fn tool_word(t: &crate::np5::Tool) -> &'static str {
+    match t.token() {
+        "library" => "[LIB]",
+        "upnext" => "[QUEUE]",
+        "bluetooth" => "[BT]",
+        "places" => "[PLACES]",
+        "sound" => "[EQ]",
+        "sleep" => "[SLEEP]",
+        "lyrics" => "[LYRICS]",
+        "settings" => "[SET]",
+        "shelf" => "[SHELF]",
+        "radio" => "[RADIO]",
+        _ => "[?]",
+    }
+}
+
+/// True when the theme draws the transport as words (`play = text`): the screen calls
+/// [`transport_word`] for each control instead of its icon.
+pub fn words_transport() -> bool {
+    active().play == PlayV::Text
+}
+
+/// One transport control as its ASCII word, centred on (`cx`, `cy`); `on` is shuffle, repeat or
+/// like being on (accent), `playing` is the player's state. Play/Pause is always ink.
+#[allow(clippy::too_many_arguments)]
+pub fn transport_word(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    hit: crate::now_playing::Hit,
+    cx: i32,
+    cy: f32,
+    px: f32,
+    on: bool,
+    playing: bool,
+) {
+    use crate::now_playing::Hit;
+    let (word, col) = match hit {
+        Hit::Shuffle => ("[SHUF]", if on { t.acc } else { t.dim }),
+        Hit::Prev => ("[|<<]", t.ink),
+        Hit::PlayPause => (if playing { "|| PAUSE" } else { "> PLAY" }, t.ink),
+        Hit::Next => ("[>>]", t.ink),
+        Hit::Repeat => ("[RPT]", if on { t.acc } else { t.dim }),
+        Hit::Like => ("[LIKED]", if on { t.acc } else { t.dim }),
+        _ => return,
+    };
+    let st = sty(Family::Sans, Weight::SemiBold, px, col, 0.0);
+    // Whole, and moved in from the edge rather than cut: `[SHUF]` sits near it.
+    let w = text::measure(f, word, &st);
+    let x = (cx as f32 - w / 2.0).clamp(8.0, (W as f32 - 8.0 - w).max(8.0));
+    text::draw(c, f, x, cy + px * 0.35, word, &st);
+}
+
 /// Now Playing's Play/Pause: a disc `d` across at (cx, cy), the sign `icon` px.
 pub fn play(c: &mut Canvas, t: &Theme, cx: i32, cy: f32, d: i32, icon: f32, playing: bool) {
-    disc(c, cx, cy as i32, d as u32, t.acc);
+    // The theme's `play`: a disc, a ring (the icon in the accent), or a square.
+    let ink = match active().play {
+        PlayV::Ring => {
+            disc(c, cx, cy as i32, d as u32, t.acc);
+            disc(c, cx, cy as i32, (d - 6).max(1) as u32, t.bg);
+            t.acc
+        }
+        PlayV::Square => {
+            let s = d * 7 / 8;
+            fill_rect(c, cx - s / 2, cy as i32 - s / 2, s, s, t.acc);
+            t.acc_ink
+        }
+        PlayV::Disc | PlayV::Text => {
+            disc(c, cx, cy as i32, d as u32, t.acc);
+            t.acc_ink
+        }
+    };
     if playing {
-        icons::pause(c, cx as f32, cy, icon, t.acc_ink);
+        icons::pause(c, cx as f32, cy, icon, ink);
     } else {
-        icons::play(c, cx as f32, cy, icon, t.acc_ink);
+        icons::play(c, cx as f32, cy, icon, ink);
     }
 }
 

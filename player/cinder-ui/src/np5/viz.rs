@@ -45,7 +45,9 @@ pub fn cover_hit(v: Shown, showing: bool, x: i32, y: i32) -> bool {
     let at = |(bx, by, bw, bh): (i32, i32, i32, i32)| {
         (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
     };
-    at(cover_rect(v)) || (showing && viz_hit(v, x, y))
+    // Under the status bar is the bar's, wherever a theme puts the cover.
+    let below = y >= crate::chrome::STATUS_H;
+    below && (at(cover_rect(v)) || (showing && viz_hit(v, x, y)))
 }
 
 /// The drawing's own box: the cover's, less a margin; the band, less a little.

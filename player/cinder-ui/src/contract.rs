@@ -41,7 +41,13 @@ struct Check<'a> {
 
 impl Check<'_> {
     fn fail(&mut self, field: &str, why: String) {
-        let key = format!("size.{}.{}.{field}", self.table, self.size);
+        // Parts only a slot places are named by their slot line.
+        let key = match field {
+            "codec" | "clock" | "elapsed" | "facts" | "extras" => {
+                format!("layout.{}.{field}", self.size)
+            }
+            _ => format!("size.{}.{}.{field}", self.table, self.size),
+        };
         self.errs.push(format!("`{key}`: {why}"));
     }
 
@@ -82,7 +88,8 @@ pub fn check(s: &Sizes) -> Vec<String> {
             small: false,
         };
         now_playing(&mut c, g, &d.now_playing[i], sl, v);
-        np_overlaps(&mut c, g, sl, v);
+        // A theme with its own small cover keeps its layout at night (`np5::small_cover`).
+        np_overlaps(&mut c, g, sl, v, !np5::small_cover(s));
         errs.append(&mut c.errs);
     }
     for (i, size) in ["big", "huge"].iter().enumerate() {
@@ -142,9 +149,18 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
     }
     // No two parts on top of each other, in any order and with any space between them: where
     // they go is the theme's choice (owner 12-06). 2 px is the title's descender over the heart.
+    // A part on the theme's veil (Big Art) sits on the cover by design.
     let parts = np5::parts(g, sl, v);
+    let on_veil = |b: &(i32, i32, i32, i32)| {
+        sl.veil.is_some_and(|(x, y, w, h)| {
+            b.0 >= x && b.1 >= y && b.0 + b.2 <= x + w && b.1 + b.3 <= y + h
+        })
+    };
     for (i, (first, a)) in parts.iter().enumerate() {
         for (field, b) in &parts[i + 1..] {
+            if *first == "cover_h" && on_veil(b) {
+                continue;
+            }
             let ox = (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0);
             let oy = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
             if ox > 0 && oy > 2 {
@@ -158,12 +174,22 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
         }
         if x < 0 || y < 0 || x + w > W as i32 || y + ph > h {
             c.fail(field, format!("{w} × {ph} at {x},{y} runs off the screen"));
-        } else if y < crate::chrome::STATUS_H {
+        } else if y < crate::chrome::STATUS_H && field != "cover_h" {
+            // The cover alone may run under the bar (Big Art): it is a picture, and its taps
+            // start below the bar.
             c.fail(field, format!("starts at {y}, under the status bar"));
         }
     }
-    if g.cover_top < g.top {
-        c.fail("cover_top", "the cover starts under the status bar".into());
+    if let np5::slots::Extras::Band((_, _, w, bh)) = sl.extras {
+        if w / 3 < TARGET || bh < TARGET {
+            c.fail(
+                "extras",
+                format!(
+                    "shuffle, like and repeat get {} × {bh} px each; {TARGET} or more",
+                    w / 3
+                ),
+            );
+        }
     }
     if g.bar_top > h - BAND {
         c.fail(
@@ -176,9 +202,9 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
 /// No target covers another where a tap lands, and none sits in the seek bar's grab band. The
 /// band behind the title (this song's actions) is left out: the heart and lyrics sit on it on
 /// purpose, and a tap finds them first.
-fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown) {
+fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, night: bool) {
     use crate::now_playing::{Hit, Shape};
-    for small in [false, true] {
+    for small in [false, night] {
         let l = np5::layout_of(g, sl, np5::Shown { small, ..v }, true, 5);
         let rects: Vec<(Hit, i32, i32, i32, i32)> = l
             .regions()
@@ -397,8 +423,30 @@ mod tests {
             e.contains("`size.now_playing.huge.title_top`: at 24,382 overlaps cover_h"),
             "{e}"
         );
+        // The cover alone may run under the status bar (Big Art); the codec line may not.
         let e = all(&[("big.page", "cover 240 @ 24,20")]);
-        assert!(e.contains("under the status bar"), "{e}");
+        assert!(!e.contains("under the status bar"), "{e}");
+        let e = all(&[("big.codec", "24,20")]);
+        assert!(
+            e.contains("`layout.big.codec`: starts at 20, under the status bar"),
+            "{e}"
+        );
+        // A title on the veil sits on the cover by design; off it, it overlaps.
+        let on = [
+            ("big.page", "cover 480x540 @ 0,0"),
+            ("big.veil", "0,424 480x116"),
+            ("big.title", "24,434 w432"),
+            ("big.rail", "0,562 w480"),
+            ("big.extras", "toolbar"),
+        ];
+        assert!(!all(&on).contains("title_top"), "{}", all(&on));
+        let off = [on[0], on[2], on[3], on[4]];
+        assert!(all(&off).contains("title_top`: at 24,434 overlaps cover_h"));
+        let e = all(&[("big.extras", "24,596 120x100")]);
+        assert!(
+            e.contains("`layout.big.extras`: shuffle, like and repeat get 40"),
+            "{e}"
+        );
     }
 
     #[test]

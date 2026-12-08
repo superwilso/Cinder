@@ -197,8 +197,8 @@ fn sub_st(t: &Theme, s: &Style) -> TextStyle {
     sty(Family::Sans, Weight::Regular, s.sub, t.dim, 0.0)
 }
 
-fn chip_st(t: &Theme, s: &Style, on: bool) -> TextStyle {
-    let ink = if on { t.acc_ink } else { t.ink };
+/// `ink` is what `parts5::chip` answered: a chip's words take its style's ink.
+fn chip_st(s: &Style, ink: Rgb888) -> TextStyle {
     // The live player's option: `sS` px at the row weight (600), 12 px each side plus its border.
     sty(Family::Sans, Weight::SemiBold, s.sub, ink, 0.0)
 }
@@ -257,7 +257,7 @@ fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
         Kind::Nav(v) => text::measure(f, v, &value_st(t, s)) + 52.0,
         Kind::Entry(v, _) => text::measure(f, &entry_value(v), &entry_value_st(t)) + 52.0,
         Kind::Slider(_, _, _, v) | Kind::Bar(v, _) => text::measure(f, v, &value_st(t, s)) + 20.0,
-        Kind::Card(_, v) => text::measure(f, v, &chip_st(t, s, false)) + 2.0 * CARD_BTN_PAD + 20.0,
+        Kind::Card(_, v) => text::measure(f, v, &chip_st(s, t.ink)) + 2.0 * CARD_BTN_PAD + 20.0,
         Kind::Info(v) => {
             let w = text::measure(f, v, &sub_st(t, s)) + 20.0;
             // A long fact goes under its name instead.
@@ -788,8 +788,8 @@ pub fn draw_rows(
             }
             Kind::Button(state) => {
                 let (x, oy, w) = at.opts[0];
-                crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, *state);
-                let st = chip_st(t, &s, *state == crate::parts5::Chip::On);
+                let ink = crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, *state);
+                let st = chip_st(&s, ink);
                 let word = crate::widgets::fit(f, &at.label[0], &st, (w - 24) as f32);
                 let base = (y + oy + CHIP_H / 2) as f32 + st.size * 0.35;
                 center(c, f, (x + w / 2) as f32, base, &word, &st);
@@ -869,7 +869,7 @@ pub fn draw_rows(
             }
             Kind::Card(g, action) => {
                 glyph(c, *g, (SIDE + ICON_W / 2 - 8) as f32, mid as f32, t.acc);
-                let st = chip_st(t, &s, false);
+                let st = chip_st(&s, t.ink);
                 let w = text::measure(f, action, &st) as i32 + 2 * CARD_BTN_PAD as i32;
                 let x = rx - w;
                 let by = mid - CARD_BTN_H / 2;
@@ -884,8 +884,8 @@ pub fn draw_rows(
                 for (k, (word, &(x, oy, w))) in words.iter().zip(&at.opts).enumerate() {
                     let on = k == *sel;
                     let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][on as usize];
-                    crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, state);
-                    let st = chip_st(t, &s, on);
+                    let ink = crate::parts5::chip(c, t, x, y + oy, w, CHIP_H, state);
+                    let st = chip_st(&s, ink);
                     let base = (y + oy + CHIP_H / 2) as f32 + st.size * 0.35;
                     let word = crate::widgets::fit(f, word, &st, (w - 16) as f32);
                     center(c, f, (x + w / 2) as f32, base, &word, &st);

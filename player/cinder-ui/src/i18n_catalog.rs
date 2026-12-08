@@ -744,6 +744,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Now Playing" => Some("正在播放"),
         "Now: {name}" => Some("当前：{name}"),
         "Now: {name} — nothing in it yet" => Some("当前：{name}，尚无曲目"),
+        "OF {len}" => Some("共 {len}"),
         "OFF" => Some("关闭"),
         "OFF · TAP A SOUND TO START" => Some("已关闭 · 点按一种声音以开始"),
         "OLDEST" => Some("年份升序"),
@@ -1720,6 +1721,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("当前：{name}，尚无曲目" $(, $($args)*)?),
             _ => format!("Now: {name} — nothing in it yet" $(, $($args)*)?),
+        }
+    };
+    ("OF {len}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("共 {len}" $(, $($args)*)?),
+            _ => format!("OF {len}" $(, $($args)*)?),
         }
     };
     ("ON · PLAYS AT {time}" $(, $($args:tt)*)?) => {

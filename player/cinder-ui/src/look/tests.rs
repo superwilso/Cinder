@@ -270,7 +270,7 @@ fn the_folder_loads_what_is_good_and_names_what_is_not() {
         v.contains("mine\tok\n") && v.contains("broken\tline 3: `row` wants"),
         "{v}"
     );
-    assert_eq!(builtins().len(), 4);
+    assert_eq!(builtins().len(), 7);
     assert_eq!(builtins()[0], DataLook::default());
 }
 
@@ -451,4 +451,48 @@ fn a_random_theme_is_refused_or_loaded_never_a_crash() {
         loaded > 100,
         "only {loaded} of 4000 loaded: the generator is too hostile to test loads"
     );
+}
+
+#[test]
+fn the_look_wide_keys_parse() {
+    let d = DataLook::parse(
+        "p",
+        "format = 2\ntype.font = mono\ntype.title.case = upper\nshape.line = 2 dashed\nshape.sheet = 16\nheader = center\nrail = cells\ntoolbar = text\n",
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            d.font,
+            d.title_case,
+            d.line_w,
+            d.line_dashed,
+            d.sheet_radius
+        ),
+        (FontV::Mono, CaseV::Upper, 2, true, 16)
+    );
+    assert_eq!(
+        (d.header, d.rail, d.toolbar),
+        (HeaderV::Center, RailV::Cells, ToolbarV::Text)
+    );
+}
+
+#[test]
+fn the_look_wide_keys_refuse_bad_values() {
+    let e = DataLook::parse(
+        "p",
+        "format = 2\ntype.font = serif\ntype.title.case = lower\nshape.line = 3 solid\nshape.sheet = 30\nheader = left\nrail = bar\ntoolbar = word\n",
+    )
+    .unwrap_err()
+    .join("\n");
+    for k in [
+        "type.font",
+        "type.title.case",
+        "shape.line",
+        "shape.sheet",
+        "header",
+        "rail",
+        "toolbar",
+    ] {
+        assert!(e.contains(&format!("`{k}` wants")), "{k} in:\n{e}");
+    }
 }

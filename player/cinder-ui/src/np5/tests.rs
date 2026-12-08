@@ -49,14 +49,17 @@ fn a_tap_on_each_drawn_control_answers_that_control() {
         let g = geo(size);
         let l = layout(size, false, 4);
         let ty = g.row_top + g.row_h / 2;
-        let xs = button_cx(g, &Slots::default());
-        for (x, h) in xs.iter().zip([
+        let r = row(g, &Slots::default());
+        let want = [
             Hit::Shuffle,
             Hit::Prev,
             Hit::PlayPause,
             Hit::Next,
             Hit::Repeat,
-        ]) {
+        ];
+        assert_eq!(r.iter().map(|b| b.0).collect::<Vec<_>>(), want);
+        for (_, x, _, _) in &r {
+            let h = r.iter().find(|b| b.1 == *x).unwrap().0;
             assert_eq!(l.hit(*x, ty), Some(h), "{size:?}");
         }
         let (hx, hy, hw, hh) = heart_rect(g, &Slots::default());

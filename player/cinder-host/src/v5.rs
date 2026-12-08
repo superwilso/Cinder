@@ -25,7 +25,19 @@ pub fn hashes() -> Vec<(String, u64)> {
 /// Preview-only themes, drawn after the folders: every v0.5 part variant the owner picked on the
 /// parts board (12-02), so the goldens hold them too; Picks Pill also sets two size keys (T3).
 /// Not shipped.
-const PREVIEW: [(&str, &str); 4] = [
+const PREVIEW: [(&str, &str); 6] = [
+    // The look-wide keys (T5): mono, capitals, dashed rules, round sheets, cells and bracket words.
+    (
+        "zz-look-term",
+        "name = Look term\nformat = 2\ntype.font = mono\ntype.title.case = upper\n\
+         shape.line = 1 dashed\nshape.sheet = 16\nheader = caps\nrail = cells\n\
+         toolbar = text\nplay = text\n",
+    ),
+    (
+        "zz-look-wide",
+        "name = Look wide\nformat = 2\nshape.line = 2 dashed\nshape.sheet = 24\n\
+         header = center\nrail = edge\ntoolbar = caps\n",
+    ),
     (
         "zz-picks",
         "name = Picks\nformat = 2\nrow = plain\nchip = fill\nswitch = pill\nrail = thin\n\
@@ -157,9 +169,15 @@ fn draw(want: impl Fn(&str) -> bool) {
                 c.fill(t.bg);
                 cinder_ui::scale::set_big_bar(bar);
                 cinder_ui::chrome::status_bar(&mut c, &t, &f, np.clock, np.badge, np.battery, None);
-                cinder_ui::scale::set_big_bar(false);
                 let v = np5::shown(size, np5::Cover::BySize);
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
+                // As the app: a cover under the status bar (Big Art) gets the bar again on top.
+                if np5::cover_under_bar(v) {
+                    cinder_ui::chrome::status_bar(
+                        &mut c, &t, &f, np.clock, np.badge, np.battery, None,
+                    );
+                }
+                cinder_ui::scale::set_big_bar(false);
                 c
             };
             save_png(&base(), &format!("v5/{id}-{name}"));
@@ -445,6 +463,8 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
             cinder_ui::scale::set_big_bar(bar);
             cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
             cinder_ui::scale::set_big_bar(false);
+            // As the app: a theme whose cover is already small keeps its layout at night.
+            let small = small && !np5::small_cover(&cinder_ui::look::active().sizes);
             let v = np5::Shown {
                 small,
                 ..np5::shown(size, np5::Cover::BySize)
@@ -1876,7 +1896,12 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             save_png(&c, &format!("v5/{id}-{name}-{tag}"));
         }
     }
-    let mut c = copy();
+    // The lock starts from a cleared screen and the status bar, as on the player.
+    let mut c = Canvas::new();
+    c.fill(t.bg);
+    cinder_ui::scale::set_big_bar(huge);
+    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+    cinder_ui::scale::set_big_bar(false);
     let song = lock5::Song {
         title: np.title,
         artist: np.artist,
@@ -2018,14 +2043,23 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         elapsed: "1:47",
         progress: 0.4,
     };
+    // As the app: the cover comes baked at its edge, never drawn from scratch each frame.
+    let baked = [np5::Size::Big, np5::Size::Huge].map(|size| {
+        let e = np5::cover_edge(np5::shown(size, np5::Cover::BySize));
+        (size, cinder_ui::art::gradient_image(&t, e, e, np.art, 1.0))
+    });
     let mut best = f64::MAX;
     for _ in 0..5 {
         let t0 = std::time::Instant::now();
-        for size in [np5::Size::Big, np5::Size::Huge] {
+        for (size, img) in &baked {
+            let (size, v) = (*size, np5::shown(*size, np5::Cover::BySize));
+            let np = NowPlaying {
+                art_full: Some(img),
+                ..np
+            };
             for _ in 0..4 {
                 let mut c = Canvas::new();
                 c.fill(t.bg);
-                let v = np5::shown(size, np5::Cover::BySize);
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
             }

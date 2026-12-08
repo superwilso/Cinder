@@ -1770,6 +1770,8 @@ pub extern "C" fn cinder_render_tick() {
     r.canvas.clear_clip();
     let sig = r.feed.sig.view();
     let np = NowPlaying {
+        date: "",
+        album: "",
         skin: r.skin.as_ref(),
         tape: r.tape.as_ref(),
         title: &r.np.title,
@@ -1927,6 +1929,8 @@ pub extern "C" fn cinder_render_bench(frames: libc::c_int, scroll: libc::c_int) 
             }
         }
         let np2 = NowPlaying {
+            date: "",
+            album: "",
             skin: None,
             tape: None,
             title: &np.title,

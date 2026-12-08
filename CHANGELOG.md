@@ -18,6 +18,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Seven built-in themes, each a file.** v0.4's Nocturne, Terminal and Clock come back as themes,
+  and Big Art, Ledger and Paper Soft now look as designed: Big Art's cover runs to the top with the
+  title on it, Ledger shows the time played largest with the song's facts beside a small cover, and
+  Clock puts the time and date where the cover was. Themes can now use a mono font, dashed lines,
+  capital headers, a seek bar of cells, and words in place of icons. A listener on v0.4's Nocturne,
+  Terminal or Clock keeps it.
 - **v0.5 has a first start, Help and a charging sign.** A welcome page shows once (how much music was
   found, Size, Theme and four gestures); Places ▸ Help lists the gestures and opens it again. A bolt
   before the battery number pulses while charging and holds steady when full or held at 90 % by

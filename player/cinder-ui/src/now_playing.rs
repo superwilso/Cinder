@@ -650,6 +650,10 @@ pub fn cinder_layout(night: bool, lyrics: bool) -> Layout {
 pub struct NowPlaying<'a> {
     pub title: &'a str,
     pub artist: &'a str,
+    /// The album's name: only themes with a facts block show it (Ledger).
+    pub album: &'a str,
+    /// Today, as the lock says it: only themes with a clock band show it (Clock).
+    pub date: &'a str,
     pub codec: &'a str, // "FLAC · 24bit / 96.0 kHz"
     pub badge: &'a str, // status-bar badge "FLAC 24/96"
     pub clock: &'a str,
@@ -1408,6 +1412,8 @@ mod tests {
 
     fn np_with(page: u8, viz_size: u8, levels: &[f32]) -> NowPlaying<'_> {
         NowPlaying {
+            date: "",
+            album: "",
             skin: None,
             tape: None,
             title: "Atlas Hands",

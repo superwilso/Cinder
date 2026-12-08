@@ -482,13 +482,14 @@ pub fn block_cached(
     opacity: f32,
 ) {
     let op = opacity.clamp(0.0, 1.0);
-    if w != h || w > CACHE_MAX_EDGE || w <= 0 {
+    // A band (Crop, Big Art's tall cover) is cached too, within a square's bytes.
+    if w <= 0 || h <= 0 || w * h > CACHE_MAX_EDGE * CACHE_MAX_EDGE {
         block(c, t, x0, y0, w, h, name, op);
         return;
     }
     use embedded_graphics::prelude::RgbColor;
     let bg = ((t.bg.r() as u32) << 16) | ((t.bg.g() as u32) << 8) | t.bg.b() as u32;
-    let key: GradKey = (name_key(name), w, (op * 1000.0) as u16, bg);
+    let key: GradKey = (name_key(name), w * 1024 + h, (op * 1000.0) as u16, bg);
     GRAD_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         let img = cached(&mut cache, key, || gradient_image(t, w, h, name, op));
@@ -653,6 +654,7 @@ thread_local! {
 }
 
 /// (name hash, edge, opacity ×1000, background) — everything the baked pixels depend on.
+/// (name, w × 1024 + h, opacity, background).
 type GradKey = (u32, i32, u16, u32);
 
 /// (album id, edge, source edge, sample of the source's bytes) — see `scaled_cached`.

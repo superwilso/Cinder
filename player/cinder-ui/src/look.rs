@@ -21,8 +21,13 @@
 //! chip        = fill         # outline | fill | underline | bracket
 //! switch      = pill         # square | pill | check
 //! play        = ring         # disc | ring | square | text
-//! rail        = thin         # line | thin          (v0.5's seek bar)
-//! toolbar     = icons        # labels | icons | pill (v0.5's Now Playing toolbar)
+//! rail        = thin         # line | thin | cells | edge (v0.5's seek bar; edge is a flush bar)
+//! toolbar     = icons        # labels | icons | pill | caps | text (v0.5's Now Playing toolbar)
+//! type.font   = sans         # sans | mono: every text role in that family
+//! type.title.case = as-is    # as-is | upper: Now Playing's title and page headers
+//! shape.line  = 1 solid      # 1 | 2, then solid | dashed: rules and hairlines
+//! shape.sheet = 0            # 0–24: the top corners of a sheet
+//! header      = plain        # plain | caps | center: a v0.5 page header's title
 //! return      = slim         # mini | slim          (v0.5's return bar)
 //! size.now_playing.huge.title_px = 40   # any number in v0.5's size tables (`sizes`)
 //! layout.big.like = 400,498   # Now Playing's slots, in the canvas board's words (`np5::slots`)
@@ -94,12 +99,26 @@ variants!(
     PlayV { Disc = "disc", Ring = "ring", Square = "square", Text = "text" }
 );
 variants!(
-    /// v0.5's seek bar: `line` an 8 px rail and a round thumb, `thin` a 3 px rail and an upright mark.
-    RailV { Line = "line", Thin = "thin" }
+    /// v0.5's seek bar: `line` an 8 px rail and a round thumb, `thin` a 3 px rail and an upright mark,
+    /// `cells` 27 equal cells, `edge` a flush bar with no thumb.
+    RailV { Line = "line", Thin = "thin", Cells = "cells", Edge = "edge" }
 );
 variants!(
-    /// v0.5's Now Playing toolbar: icons over words, icons alone, or words in a round bar.
-    ToolbarV { Labels = "labels", Icons = "icons", Pill = "pill" }
+    /// v0.5's Now Playing toolbar: icons over words, icons alone, words in a round bar, words in
+    /// capitals, or short bracketed words (`[LIB]`).
+    ToolbarV { Labels = "labels", Icons = "icons", Pill = "pill", Caps = "caps", Text = "text" }
+);
+variants!(
+    /// The face of every text role.
+    FontV { Sans = "sans", Mono = "mono" }
+);
+variants!(
+    /// Now Playing's title and page headers: as written, or in capitals.
+    CaseV { AsIs = "as-is", Upper = "upper" }
+);
+variants!(
+    /// A v0.5 page header's title.
+    HeaderV { Plain = "plain", Caps = "caps", Center = "center" }
 );
 variants!(
     /// v0.5's return bar: cover, title and artist, or a slimmer bar with the title alone.
@@ -143,6 +162,13 @@ pub struct DataLook {
     pub rail: RailV,
     pub toolbar: ToolbarV,
     pub ret: ReturnV,
+    pub font: FontV,
+    pub title_case: CaseV,
+    pub header: HeaderV,
+    /// `shape.line`: width in px and whether it is dashed.
+    pub line_w: i32,
+    pub line_dashed: bool,
+    pub sheet_radius: i32,
     pub author: Option<String>,
     pub about: Option<String>,
     pub version: Option<String>,
@@ -172,6 +198,12 @@ impl Default for DataLook {
             rail: RailV::Line,
             toolbar: ToolbarV::Labels,
             ret: ReturnV::Mini,
+            font: FontV::Sans,
+            title_case: CaseV::AsIs,
+            header: HeaderV::Plain,
+            line_w: 1,
+            line_dashed: false,
+            sheet_radius: 0,
             author: None,
             about: None,
             version: None,
@@ -304,6 +336,20 @@ impl DataLook {
                     Some(r) => d.row_type = r,
                     None => errs.push(bad("a size from 16 to 28 and a weight: `19 / 600`")),
                 },
+                "type.font" => pick!(d.font, FontV),
+                "type.title.case" => pick!(d.title_case, CaseV),
+                "header" => pick!(d.header, HeaderV),
+                "shape.line" => match v.split_once(' ').map(|(w, s)| (w.trim(), s.trim())) {
+                    Some((w @ ("1" | "2"), s @ ("solid" | "dashed"))) => {
+                        d.line_w = if w == "1" { 1 } else { 2 };
+                        d.line_dashed = s == "dashed";
+                    }
+                    _ => errs.push(bad("a width 1 or 2 and solid or dashed: `1 dashed`")),
+                },
+                "shape.sheet" => match v.parse::<i32>() {
+                    Ok(r) if (0..=24).contains(&r) => d.sheet_radius = r,
+                    _ => errs.push(bad("a whole number from 0 to 24")),
+                },
                 "shape.radius" | "shape.cover" => match v.parse::<i32>() {
                     Ok(r) if (0..=24).contains(&r) => {
                         *if k == "shape.radius" {
@@ -402,6 +448,25 @@ pub fn active() -> &'static DataLook {
 }
 
 // ── Shapes ──────────────────────────────────────────────────────────────────────────────────
+
+/// `s` as the theme writes titles (`type.title.case`).
+pub fn cased(s: &str) -> std::borrow::Cow<'_, str> {
+    if active().title_case == CaseV::Upper {
+        s.to_uppercase().into()
+    } else {
+        s.into()
+    }
+}
+
+/// A box whose top corners are round (`r`), square below; `fill_rect` at `r == 0`.
+pub fn fill_round_top(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: i32, col: Rgb888) {
+    let r = r.min(w / 2).min(h);
+    for dy in 0..r {
+        let i = corner_inset(dy, h, r);
+        fill_rect(c, x + i, y + dy, w - 2 * i, 1, col);
+    }
+    fill_rect(c, x, y + r.max(0), w, h - r.max(0), col);
+}
 
 /// Inset of row `dy` (0 at the top) of a `h`-tall box with corner radius `r`.
 fn corner_inset(dy: i32, h: i32, r: i32) -> i32 {
@@ -719,7 +784,7 @@ pub fn kit_preview(t: &Theme, f: &FontSet) -> Canvas {
 pub const CINDER_CONF: &str = include_str!("../themes/cinder/theme.conf");
 
 /// The themes that ship inside Cinder, Cinder's first. The `--v5` previews draw the same files.
-const BUILTIN: [(&str, &str); 4] = [
+const BUILTIN: [(&str, &str); 7] = [
     ("cinder", CINDER_CONF),
     ("big-art", include_str!("../themes/big-art/theme.conf")),
     ("ledger", include_str!("../themes/ledger/theme.conf")),
@@ -727,6 +792,9 @@ const BUILTIN: [(&str, &str); 4] = [
         "paper-soft",
         include_str!("../themes/paper-soft/theme.conf"),
     ),
+    ("nocturne", include_str!("../themes/nocturne/theme.conf")),
+    ("terminal", include_str!("../themes/terminal/theme.conf")),
+    ("clock", include_str!("../themes/clock/theme.conf")),
 ];
 
 /// How many themes from the folder load: each is a tile on one page.

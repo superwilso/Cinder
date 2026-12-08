@@ -1415,5 +1415,6 @@
   "Found on the player and the SD card": "在播放器和 SD 卡中找到",
   "Build {b}": "编号 {b}",
   "Big": "大",
-  "Huge": "特大"
+  "Huge": "特大",
+  "OF {len}": "共 {len}"
 }

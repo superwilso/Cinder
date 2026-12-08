@@ -5,6 +5,8 @@ use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::{Canvas, FontSet};
 fn np_hostile() -> NowPlaying<'static> {
     NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "Sinfonia concertante for Violin, Viola and Orchestra in E-flat major, K. 364 — III. Presto",

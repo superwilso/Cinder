@@ -37,6 +37,8 @@ fn scale_lock(idx: usize) -> MutexGuard<'static, ()> {
 /// wide glyphs that a proportional font makes longest.
 fn np_hostile() -> NowPlaying<'static> {
     NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "Sinfonia concertante for Violin, Viola and Orchestra in E-flat major, K. 364 — III. Presto",

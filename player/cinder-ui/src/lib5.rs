@@ -1264,12 +1264,26 @@ pub fn title(
 ) -> f32 {
     let g = geo(size);
     let w = (W as i32 - clock_w(size) - x - room) as f32;
+    let look = crate::look::active();
+    let upper =
+        look.title_case == crate::look::CaseV::Upper || look.header == crate::look::HeaderV::Caps;
+    let words = &*if upper {
+        words.to_uppercase()
+    } else {
+        words.to_string()
+    };
     let mut st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
     while st.size > g.head_px * 0.7 && text::measure(f, words, &st) > w {
         st.size -= 1.0;
     }
     let base = ((g.top + g.head_h / 2) as f32 + st.size * 0.36).round();
-    text::draw(c, f, x as f32, base, &fit(f, words, &st, w), &st)
+    let words = fit(f, words, &st, w);
+    // `header = center`: about the screen's middle (a page header; the caret header keeps its place).
+    let x = match look.header == crate::look::HeaderV::Center && x == BACK_W {
+        true => ((W as f32 - text::measure(f, &words, &st)) / 2.0).max(x as f32),
+        false => x as f32,
+    };
+    text::draw(c, f, x, base, &words, &st)
 }
 
 /// A page's header: the way back, and its name.

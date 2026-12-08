@@ -436,6 +436,14 @@ impl Ui {
         (np.shuffle, np.repeat) = (q.shuffle, q.repeat);
         np.lyrics = LYRICS_CHIP && s.lyrics.is_some();
         np.liked = s.now_id.is_some_and(|id| s.liked.contains(&id));
+        // Only a theme with a facts block shows the album (Ledger): the lookup is skipped otherwise.
+        let album = (np5::shows_album() && now_album != 0)
+            .then(|| crate::pages::find_album(s, now_album, "").map(|a| a.name.as_str()))
+            .flatten();
+        np.album = album.unwrap_or("");
+        // Only a theme with a clock band shows today (Clock).
+        let date = np5::shows_date().then(today).unwrap_or_default();
+        np.date = &date;
         let now = lib5::Playing {
             id: s.now_id,
             title: &s.title,
@@ -504,16 +512,7 @@ impl Ui {
                 cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)),
             };
             let z = self.size;
-            let date = {
-                // Local time, as the status bar's clock is.
-                let mut now: libc::time_t = 0;
-                let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-                unsafe {
-                    libc::time(&mut now);
-                    libc::localtime_r(&now, &mut tm);
-                }
-                cinder_ui::lock5::date(tm.tm_wday as usize, tm.tm_mday, tm.tm_mon as usize)
-            };
+            let date = today();
             cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &date, &song);
         } else if self.screen == Screen::Library {
             let src = lib5::Src {
@@ -646,6 +645,10 @@ impl Ui {
             );
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
+            // A cover under the status bar (Big Art) was drawn over it: the bar goes on top again.
+            if np5::cover_under_bar(v) {
+                cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+            }
             if on(Key::Count) {
                 np5::render_count(c, t, f, v, q.idx + 1, q.list.len());
             }
@@ -886,7 +889,9 @@ impl Ui {
 
     /// How Now Playing is laid out.
     fn np(&self) -> np5::Shown {
-        let small = self.theme.night && !crate::adjust::on(crate::adjust::Key::NightCover);
+        let small = self.theme.night
+            && !crate::adjust::on(crate::adjust::Key::NightCover)
+            && !np5::small_cover(&cinder_ui::look::active().sizes);
         np5::Shown {
             small,
             ..np5::shown(self.size, self.np_cover)
@@ -2429,10 +2434,22 @@ fn pulse_dim() -> bool {
     T0.get_or_init(std::time::Instant::now).elapsed().as_secs() % 2 == 1
 }
 
+/// Today as the lock says it ("Saturday 6 December"), in local time as the status bar's clock is.
+fn today() -> String {
+    let mut now: libc::time_t = 0;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::time(&mut now);
+        libc::localtime_r(&now, &mut tm);
+    }
+    cinder_ui::lock5::date(tm.tm_wday as usize, tm.tm_mday, tm.tm_mon as usize)
+}
+
 fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     NowPlaying {
         title: &s.title,
         artist: &s.artist,
+        album: "",
         badge: &s.badge,
         clock: &s.clock,
         battery: s.battery,

@@ -224,6 +224,8 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
     let preview_paired_list = preview_paired();
 
     let np = now_playing::NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "Atlas Hands",

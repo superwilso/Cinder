@@ -14,6 +14,8 @@ use cinder_ui::Theme;
 
 fn np<'a>(page: u8, viz_size: u8, viz_kind: u8, levels: &'a [f32]) -> NowPlaying<'a> {
     NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "Atlas Hands",

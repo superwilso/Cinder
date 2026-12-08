@@ -367,6 +367,8 @@ fn the_palette_reaches_the_pixels() {
     let _scale = crate::text::scale_guard();
     let fonts = FontSet::load();
     let np = NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "",

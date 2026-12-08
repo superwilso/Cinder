@@ -4354,6 +4354,8 @@ fn books_lib(n: usize) -> Library {
 
 fn bare_np() -> NowPlaying<'static> {
     NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "t",
@@ -4868,6 +4870,8 @@ fn the_hour_comes_from_the_status_bar_clock() {
     let mut c = Canvas::new();
     let fonts = crate::text::FontSet::load();
     let np = NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "t",
@@ -10522,6 +10526,8 @@ fn library_play_pause_follows_the_player_after_its_optimistic_hold() {
 
     // The player says PLAYING and the UI agrees.
     let mut np = NowPlaying {
+        date: "",
+        album: "",
         skin: None,
         tape: None,
         title: "Atlas Hands",
