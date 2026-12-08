@@ -13,6 +13,7 @@ use crate::theme::Theme;
 use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
 
 pub(crate) mod grid;
+pub mod viz;
 use crate::np5::Size;
 use grid::GAP;
 pub use grid::{Grid, IconAt};
@@ -583,35 +584,40 @@ pub fn filter(
     let top = filter_top(rows.len());
     let y0 = panel_with(c, t, f, top, "Done");
     kicker_head(c, t, f, size, y0, kicker, title);
+    let mut y = y0 + HEAD;
+    for r in rows {
+        switch_row(c, t, f, size, y, r);
+        y += FILT_H;
+    }
+}
+
+/// One Filter row at `y`: its word, the line under it, a switch or a chevron, and the rule.
+pub(crate) fn switch_row(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: i32, r: &Switch) {
     let (lp, sp, _) = px(size);
     let word = sty(Family::Sans, Weight::SemiBold, lp, t.ink, 0.0);
     let sub = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
-    let mut y = y0 + HEAD;
     let room = (W as i32 - 2 * SIDE - kit::SWITCH_W - 16) as f32;
-    for r in rows {
-        let s = fit(f, crate::i18n::text(r.label), &word, room);
-        text::draw(c, f, SIDE as f32, (y + 36) as f32, &s, &word);
-        let s = fit(f, crate::i18n::text(r.sub), &sub, room);
-        text::draw(c, f, SIDE as f32, (y + 62) as f32, &s, &sub);
-        match r.on {
-            Some(on) => kit::switch(
-                c,
-                t,
-                W as i32 - SIDE - kit::SWITCH_W,
-                y + (FILT_H - kit::SWITCH_H) / 2,
-                on,
-            ),
-            None => crate::icons::chevron(
-                c,
-                (W as i32 - SIDE - 8) as f32,
-                (y + FILT_H / 2) as f32,
-                18.0,
-                t.dim,
-            ),
-        }
-        crate::parts5::row_rule(c, t, 0, y + FILT_H - 1, W as i32);
-        y += FILT_H;
+    let s = fit(f, crate::i18n::text(r.label), &word, room);
+    text::draw(c, f, SIDE as f32, (y + 36) as f32, &s, &word);
+    let s = fit(f, crate::i18n::text(r.sub), &sub, room);
+    text::draw(c, f, SIDE as f32, (y + 62) as f32, &s, &sub);
+    match r.on {
+        Some(on) => kit::switch(
+            c,
+            t,
+            W as i32 - SIDE - kit::SWITCH_W,
+            y + (FILT_H - kit::SWITCH_H) / 2,
+            on,
+        ),
+        None => crate::icons::chevron(
+            c,
+            (W as i32 - SIDE - 8) as f32,
+            (y + FILT_H / 2) as f32,
+            18.0,
+            t.dim,
+        ),
     }
+    crate::parts5::row_rule(c, t, 0, y + FILT_H - 1, W as i32);
 }
 
 pub fn filter_hit(n: usize, y: i32) -> SheetHit {

@@ -21,6 +21,7 @@ pub mod scrobble;
 pub mod series;
 pub mod shared;
 pub mod stats;
+pub mod viz_feed;
 
 /// Current wall-clock time as "HH:MM" in LOCAL time (libc localtime_r respects the device TZ).
 /// Empty on failure. (Y2038 caveat: on glibc-2.23 32-bit time_t this breaks in 2038 — the

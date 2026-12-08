@@ -1,6 +1,6 @@
 //! Deleting music from the player: Settings ▸ Delete music, then DELETE on Track information or an
-//! album page (`Action::DeleteMusic`). The files go here; the library catches up through the same
-//! rescan that drive and phone uploads trigger ([`crate::remote::note_uploaded`]).
+//! album page (`Action::DeleteMusic` in v0.4; Song info and Album info in v0.5). The files go here; the library catches up through the same
+//! rescan that drive and phone uploads trigger (`remote::note_uploaded` in v0.4, `cinder_remote_take_uploaded` in v0.5).
 //!
 //! Only files under the music roots are touched. After the songs go, a folder left holding only
 //! what came with them (cover art, a .cue, lyrics, a rip log, Windows and macOS litter) goes too,
@@ -74,7 +74,7 @@ pub fn delete(paths: &[String], roots: &[&str]) -> (u32, u32) {
         }
         let path = Path::new(p);
         let Some(root) = under_root(path, roots) else {
-            eprintln!("cinder-ffi: delete: not under a music root, kept: {p}");
+            eprintln!("cinder-ui: delete: not under a music root, kept: {p}");
             failed += 1;
             continue;
         };
@@ -95,7 +95,7 @@ pub fn delete(paths: &[String], roots: &[&str]) -> (u32, u32) {
                 }
             }
             Err(e) => {
-                eprintln!("cinder-ffi: delete {p}: {e}");
+                eprintln!("cinder-ui: delete {p}: {e}");
                 failed += 1;
             }
         }
@@ -104,6 +104,20 @@ pub fn delete(paths: &[String], roots: &[&str]) -> (u32, u32) {
         tidy(d, root);
     }
     (ok, failed)
+}
+
+/// What to tell the listener when `failed` of the files could not go, with the count; `None`
+/// when every file went.
+pub fn failed_words(ok: u32, failed: u32) -> Option<String> {
+    match (ok + failed, failed) {
+        (_, 0) => None,
+        (1, _) => Some(crate::i18n::text("Could not delete it").to_string()),
+        (all, n) => Some(crate::ui_format!(
+            "{n} of {all} files could not be deleted",
+            n = n,
+            all = all
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -180,5 +194,19 @@ mod tests {
 
         let _ = fs::remove_file(&outside);
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_failure_says_how_many() {
+        assert_eq!(failed_words(3, 0), None);
+        assert_eq!(failed_words(0, 1).as_deref(), Some("Could not delete it"));
+        assert_eq!(
+            failed_words(0, 4).as_deref(),
+            Some("4 of 4 files could not be deleted")
+        );
+        assert_eq!(
+            failed_words(9, 1).as_deref(),
+            Some("1 of 10 files could not be deleted")
+        );
     }
 }

@@ -120,7 +120,7 @@ impl Ui {
         ACT_NONE
     }
 
-    pub(super) fn tap_name(&mut self, what: Naming, x: i32, y: i32) {
+    pub(super) fn tap_name(&mut self, what: Naming, x: i32, y: i32) -> i32 {
         match type5::hit(self.size, &self.typed, &[], 0, x, y) {
             Some(TypeHit::Back) => self.back(),
             Some(TypeHit::Clear) => self.typed.text.clear(),
@@ -131,11 +131,24 @@ impl Ui {
                     Naming::New(ids) => self.edit(Edit::New(name, ids)),
                     Naming::Rename(id) => self.edit(Edit::Rename(id, name)),
                     Naming::Smart => self.rules.view.name = name,
+                    Naming::WifiName => {
+                        // The password comes next, and Back from it comes to the networks.
+                        self.back();
+                        self.name(Naming::WifiPassword(name.into_bytes()), "");
+                        return ACT_NONE;
+                    }
+                    Naming::WifiPassword(ssid) => {
+                        // The password is not trimmed: a space can be part of it.
+                        let pass = std::mem::take(&mut self.typed.text);
+                        self.back();
+                        return crate::wifi::join(ssid, pass);
+                    }
                 }
                 self.back();
             }
             _ => {}
         }
+        ACT_NONE
     }
 
     /// "Add to playlist": a new one, or one of the player's own.

@@ -13,10 +13,6 @@ pub unsafe extern "C" fn cinder_request_screenshot(_a0: *const libc::c_char) -> 
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_show_usb_storage() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_zappin_preview_ms() -> libc::c_uint {
     0
 }
@@ -145,27 +141,6 @@ pub unsafe extern "C" fn cinder_dev_fm(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_wifi_installed(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_wifi_status(
-    _a0: *const libc::c_char,
-    _a1: *const libc::c_char,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_wifi_scan(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_take_wifi_join(
-    _a0: *mut libc::c_uchar,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_autostart() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_wifi_clock() -> libc::c_int {
     0
 }
@@ -245,10 +220,6 @@ pub unsafe extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_airplay_note(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_toast_key(_a0: *const libc::c_char) {}
 #[no_mangle]
@@ -344,19 +315,7 @@ pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_viz_wants_analyzer() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_trim_half_db() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_viz_analyzer_rate_hz() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_viz_analyzer_window_ms() -> libc::c_int {
     0
 }
 #[no_mangle]
@@ -421,5 +380,3 @@ pub unsafe extern "C" fn cinder_set_usb_dac_ll_stats(_a0: *const libc::c_char) {
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_spectrum(_a0: *const libc::c_int, _a1: libc::c_int) {}

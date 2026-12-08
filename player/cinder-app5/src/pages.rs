@@ -210,6 +210,15 @@ impl Built {
         self.key = Some(key);
     }
 
+    /// The page's Delete button, last: `words` set, or taken away when `None`. Not part of the
+    /// key: the switch and the first tap change it between rebuilds.
+    pub fn set_delete(&mut self, words: Option<String>) {
+        if matches!(self.items.last(), Some(Item::Delete(_))) {
+            self.items.pop();
+        }
+        self.items.extend(words.map(Item::Delete));
+    }
+
     fn chip(&mut self, word: &str, d: Do) {
         self.chips.push(Chip {
             word: text(word).to_string(),

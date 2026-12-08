@@ -238,6 +238,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             settings(&id, &t, &f, &np, size, bar);
             lyrics(&id, &t, &f, &np, size, bar);
             overlays(&id, &t, &f, &np, size, &base());
+            viz_np(&id, &t, &f, size, bar);
             themes(&id, &t, &f, &np, size, bar, &base());
             if size == np5::Size::Big {
                 use cinder_ui::kit::Row;
@@ -302,7 +303,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                         },
                         sheet5::Tile {
                             name: "Wi-Fi",
-                            sub: "Home · radio · speakers",
+                            sub: "Home network",
                             icon: Some(cinder_ui::icons::wifi),
                         },
                         sheet5::Tile {
@@ -663,6 +664,18 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     (p.head, p.chips, p.items, p.under, p.scroll) = ("Album info", &btn, &info, true, 0);
     p.bottom = true;
     save("album-info", &p);
+    // With Delete on: its button at the foot, asking, then armed.
+    let mut del = info.to_vec();
+    del.push(Item::Delete("Delete the album from the player".into()));
+    p.items = &del;
+    p.scroll = page5::lay(f, t, &p).max_scroll(size);
+    save("album-info-delete", &p);
+    let mut armed = info.to_vec();
+    armed.push(Item::Delete("Tap again to delete 10 songs".into()));
+    p.items = &armed;
+    save("album-info-delete-armed", &p);
+    p.scroll = 0;
+    p.items = &info;
     (p.under, p.bottom) = (false, false);
     p.items = &items;
     let mut items = vec![Item::Sec("ALBUMS")];
@@ -746,18 +759,18 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     p.sub = "";
     (p.under, p.bottom) = (false, true);
     p.facts = &[];
-    let f = |k, v: &str| Item::Field(k, v.to_string());
+    let fld = |k, v: &str| Item::Field(k, v.to_string());
     let items = [
-        f("Album", "Last Smoke Before the Snowstorm"),
-        f("Track", "1"),
-        f("Year", "2011"),
-        f("Genre", "Folk"),
-        f("Length", "4:32"),
-        f("Format", "FLAC, Hi-Res"),
-        f("Size", "31.4 MB"),
-        f("Plays", "41"),
-        f("Last played", "29 Nov 2026"),
-        f(
+        fld("Album", "Last Smoke Before the Snowstorm"),
+        fld("Track", "1"),
+        fld("Year", "2011"),
+        fld("Genre", "Folk"),
+        fld("Length", "4:32"),
+        fld("Format", "FLAC, Hi-Res"),
+        fld("Size", "31.4 MB"),
+        fld("Plays", "41"),
+        fld("Last played", "29 Nov 2026"),
+        fld(
             "File",
             "/contents/MUSIC/Benjamin Francis Leftwich/Last Smoke Before the Snowstorm/01 Atlas Hands.flac",
         ),
@@ -766,6 +779,15 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     (p.head, p.title, p.sub, p.links) = ("Song info", &s.title, &s.artist, true);
     (p.stars, p.chips, p.items) = (Some(4), &c, &items);
     save("info", &p);
+    let mut del = items.to_vec();
+    del.push(Item::Delete("Delete from the player".into()));
+    p.items = &del;
+    p.scroll = page5::lay(f, t, &p).max_scroll(size);
+    save("info-delete", &p);
+    let mut armed = items.to_vec();
+    armed.push(Item::Delete("Tap again to delete the file".into()));
+    p.items = &armed;
+    save("info-delete-armed", &p);
 }
 
 /// Search (with the keyboard and without), naming a playlist.
@@ -822,8 +844,34 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         ..Default::default()
     };
     let mut c = base();
-    type5::name(&mut c, t, f, size, &w, "New playlist", "Its name");
+    type5::name(
+        &mut c,
+        t,
+        f,
+        size,
+        &w,
+        "New playlist",
+        "Its name",
+        "Done saves it. Back leaves it as it was.",
+    );
     save_png(&c, &format!("v5/{id}-name-{tag}"));
+    w = Typed {
+        text: "correct horse".into(),
+        keys: true,
+        ..Default::default()
+    };
+    let mut c = base();
+    type5::name(
+        &mut c,
+        t,
+        f,
+        size,
+        &w,
+        "Password",
+        "Its password",
+        "Done joins Home network",
+    );
+    save_png(&c, &format!("v5/{id}-wifi-password-{tag}"));
 }
 
 /// A settings page with every kind of row.
@@ -910,6 +958,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             nav("Same"),
         ),
         row(
+            "Visualiser",
+            "Tap the cover to show it, hold to choose",
+            nav("Cover"),
+        ),
+        row(
             "Top bar",
             "Clock, battery, Places and the Shelf above every screen",
             Kind::Toggle(false),
@@ -918,6 +971,33 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Edge bar",
             "Letters to jump by, a scroll bar, or nothing at the list’s right edge",
             words(&["A–Z", "Scroll bar", "Off"], 0),
+        ),
+    ];
+    // Look ▸ Visualiser (owner 12-08), at its defaults.
+    let viz = [
+        row(
+            "Choose a style",
+            "13 styles. Holding the cover opens this too",
+            nav("Bars"),
+        ),
+        row(
+            "Over the cover",
+            "The cover stays, dimmed, behind it",
+            Kind::Toggle(false),
+        ),
+        row("Peak markers", "", Kind::Toggle(false)),
+        row(
+            "Response",
+            "",
+            words(&["Raw", "Fast", "Normal", "Smooth"], 2),
+        ),
+        row("Bands", "", words(&["12", "24", "36", "48", "64"], 2)),
+        row("Level scale", "", words(&["Auto", "Fixed"], 0)),
+        row("Range", "", words(&["36 dB", "48 dB", "60 dB", "72 dB"], 2)),
+        row(
+            "Frame rate",
+            "Times a second. More costs more battery",
+            words(&["20", "30", "45"], 0),
         ),
     ];
     // Look ▸ Theme ▸ Adjust (owner 12-03): Cinder with Crop and Track number changed.
@@ -1071,6 +1151,21 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "",
             Kind::Bar("FLAC 82, MP3 15, other 3 %".into(), vec![82, 15, 3]),
         ),
+        row("Use as USB storage", "", Kind::Act(false)),
+        row(
+            "When a cable is in",
+            "From a computer. A charger only charges",
+            words(&["Ask", "Storage", "Charge only"], 0),
+        ),
+    ];
+    // The computer has the drives (`cinder-app5/src/usb.rs`).
+    let usb = [
+        row(
+            "Connected to a computer",
+            "Music is paused while the computer has the drives",
+            Kind::Hero(Glyph::Usb),
+        ),
+        row("Disconnect", "", Kind::Act(false)),
     ];
     let system = [
         row("Language", "", nav("English")),
@@ -1101,6 +1196,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "The Beatles under B",
             Kind::Toggle(false),
         ),
+        row(
+            "Delete music from the player",
+            "Adds Delete to Song info and Album info",
+            Kind::Toggle(true),
+        ),
         row("Rebuild the library", "Tap again to do it", Kind::Act(true)),
         row("Songs", "", Kind::Info("4,985".into())),
     ];
@@ -1114,6 +1214,48 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Sound quality", "Now LDAC", nav("")),
         row("Forget a device", "", nav("")),
     ];
+    let card = |g, action: &str| Kind::Card(g, action.to_string());
+    let wifi = [
+        row("Wi-Fi", "", Kind::Toggle(true)),
+        row(
+            "Home network",
+            "Joined, strong",
+            card(Glyph::Wifi, "Networks"),
+        ),
+        row(
+            "",
+            "",
+            Kind::Tiles(vec![("Options".into(), "Join at start".into())]),
+        ),
+    ];
+    let wifi_off = [
+        row("Wi-Fi", "", Kind::Toggle(false)),
+        row(
+            "Wi-Fi is off. It uses battery only while it is on.",
+            "",
+            Kind::Note,
+        ),
+    ];
+    let networks = [
+        row("Home network", "Joined", card(Glyph::Wifi, "Forget")),
+        row("Cafe guest", "Open", card(Glyph::Wifi, "Join")),
+        row(
+            "A neighbour with a very long network name",
+            "Locked",
+            card(Glyph::Lock, "Join"),
+        ),
+        row("Look again", "Scan for networks", Kind::Act(false)),
+        row(
+            "Add by name",
+            "For a network that does not show its name",
+            Kind::Act(false),
+        ),
+    ];
+    let wifi_options = [row(
+        "Join at start",
+        "Turns Wi-Fi on and joins when the player starts",
+        Kind::Toggle(true),
+    )];
     let slide = |lo, hi, v, w: &str| Kind::Slider(lo, hi, v, w.to_string());
     let sound = [
         row("Equalizers", "Ten bands, tone, Clear Bass", nav("")),
@@ -1237,7 +1379,12 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("eq", "Equalizer", &eq[..]),
         ("bluetooth", "Bluetooth", &bt[..]),
         ("bt-quality", "Sound quality", &quality[..]),
+        ("wifi", "Wi-Fi", &wifi[..]),
+        ("wifi-off", "Wi-Fi", &wifi_off[..]),
+        ("wifi-networks", "Networks", &networks[..]),
+        ("wifi-options", "Wi-Fi options", &wifi_options[..]),
         ("look", "Look", &look[..]),
+        ("viz", "Visualiser", &viz[..]),
         ("adjust", "Adjust", &adjust[..]),
         ("power", "Power", &power[..]),
         ("clock", "Clock and alarm", &clock[..]),
@@ -1245,6 +1392,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("database", "Database", &database[..]),
         ("library", "Library", &library[..]),
         ("storage", "Storage", &storage[..]),
+        ("usb", "USB storage", &usb[..]),
         ("system", "System", &system[..]),
         ("rules", "Smart playlist", &rules[..]),
     ] {
@@ -1258,6 +1406,52 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         set5::render(&mut c, t, f, &none, size, title, rows, &l, 0, &now);
         stat(&mut c, t, f, np, size);
         save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+    }
+}
+
+/// The visualiser on Now Playing (owner 12-08): in the cover's box, over the dimmed cover, with
+/// the style's name fading in, a sample style, Night's small-cover band, and the chooser sheet.
+fn viz_np(id: &str, t: &Theme, f: &FontSet, size: np5::Size, bar: bool) {
+    use cinder_ui::np5::viz;
+    use cinder_ui::sheet5::viz::Demo;
+    let tag = if bar { "huge" } else { "big" };
+    let demo = Demo::at(1.3);
+    let sig = demo.signal();
+    let scene = |kind: u8, over: bool, small: bool| {
+        let mut np = np5::sample();
+        np.viz_size = if over { viz::OVER } else { viz::ON };
+        np.viz_kind = kind;
+        np.viz_levels = Some(demo.levels());
+        np.viz_peaks = Some(demo.peaks());
+        np.viz_sig = Some(&sig);
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        cinder_ui::scale::set_big_bar(bar);
+        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::scale::set_big_bar(false);
+        let v = np5::Shown {
+            small,
+            ..np5::shown(size, np5::Cover::BySize)
+        };
+        np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
+        (c, v)
+    };
+    let (c, _) = scene(0, false, false);
+    save_png(&c, &format!("v5/{id}-viz-np-{tag}"));
+    let (c, _) = scene(1, true, false);
+    save_png(&c, &format!("v5/{id}-viz-over-{tag}"));
+    let (mut c, v) = scene(12, false, false);
+    viz::render_label(&mut c, t, f, v, 12, 255);
+    save_png(&c, &format!("v5/{id}-viz-label-{tag}"));
+    let (c, _) = scene(8, false, false);
+    save_png(&c, &format!("v5/{id}-viz-scope-{tag}"));
+    let (mut c, v) = scene(3, false, true);
+    viz::render_label(&mut c, t, f, v, 3, 255);
+    save_png(&c, &format!("v5/{id}-viz-small-{tag}"));
+    for (name, sel, over) in [("sheet", 3, true), ("sheet-cover", 0, false)] {
+        let (mut c, _) = scene(2, false, false);
+        cinder_ui::sheet5::viz::draw(&mut c, t, f, size, sel, over, 1.3);
+        save_png(&c, &format!("v5/{id}-viz-{name}-{tag}"));
     }
 }
 
@@ -1496,7 +1690,30 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Layout", pick(&["List", "Compact", "Grid"], 2)),
         row("Across", pick(&["1", "2", "3", "4", "5"], 2)),
     ];
+    // A computer was plugged in (`cinder-app5/src/usb.rs`).
+    let ask_row = |label: &str, sub: &str, g| cinder_ui::set5::Row {
+        label: label.into(),
+        sub: sub.into(),
+        kind: Kind::Entry(String::new(), g),
+    };
+    let ask = [
+        ask_row(
+            "Use as USB storage",
+            "Music pauses while the computer has the drives",
+            cinder_ui::set5::Glyph::Usb,
+        ),
+        ask_row(
+            "Charge only",
+            "Keep listening",
+            cinder_ui::set5::Glyph::Power,
+        ),
+    ];
     for (name, head, rows) in [
+        (
+            "usb-ask",
+            ("", "A computer is connected", "Close"),
+            &ask[..],
+        ),
         ("quick", ("", "Quick panel", "Close"), &quick[..]),
         ("power-menu", ("", "Power", "Close"), &power[..]),
         ("lib-layout", ("SONGS", "Layout", "Done"), &layout[..]),

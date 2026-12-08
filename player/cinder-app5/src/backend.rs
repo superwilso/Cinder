@@ -78,6 +78,8 @@ pub enum Cmd {
     Listen(bool, u64),
     /// Write a setting's line.
     Save(crate::settings::Save),
+    /// Delete these files (the song's, or an album's) and rescan; the title is for the toast.
+    Delete(Vec<String>, String),
     /// Sort as if a leading "The" were not there.
     IgnoreThe(bool),
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
@@ -476,6 +478,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.progress = progress;
             s.playing = playing;
             s.battery = battery;
+        }
+        Cmd::Delete(paths, title) => {
+            let words = crate::delete::run(&paths, &title, &cinder_ui::delete::ROOTS);
+            s.say = (s.say.0 + 1, words);
         }
         Cmd::Like(id) => {
             let liked = Arc::make_mut(&mut s.liked);

@@ -14,6 +14,7 @@ mod backend;
 mod bt;
 mod clock;
 mod covers;
+mod delete;
 mod dev;
 mod device;
 mod lists;
@@ -30,7 +31,10 @@ mod smart;
 mod sound;
 mod stubs;
 mod ui;
+mod usb;
+mod viz;
 mod volume;
+mod wifi;
 
 use backend::{Backend, Cmd};
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};

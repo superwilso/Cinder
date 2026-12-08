@@ -12,6 +12,9 @@ impl Ui {
         if self.locked || self.sheet.is_some() {
             return None;
         }
+        if self.viz_hold(x, y) {
+            return Some(ACT_NONE);
+        }
         let id = self.song_at(x, y)?;
         self.open_actions(id);
         self.dirty = true;

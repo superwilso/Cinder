@@ -405,7 +405,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Swipe up / swipe down destinations | Buttons and gestures | same | unchecked | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
 | Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | keep |
-| Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | missing | keep |
+| Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
 | Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | same | done | keep (new) |
 
 ### Library
@@ -424,8 +424,8 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
 | Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists done 12-06 (P8); covers and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
-| Rating, liked, delete (opt-in) | Song info page | same | partial: no delete | keep |
-| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes", no delete music | keep |
+| Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
+| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
 | SensMe (opt-in) | Places list, if on | same | missing | replace: v0.5 gets a more modern alternative in its place; what it is is still to be chosen (owner 12-08) |
 | Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | missing | keep, grown (owner 12-01) |
 | Preview (opt-in) | Places list, if on | same | missing | keep |
@@ -458,7 +458,7 @@ opt-in stays an opt-in: "if on" means the place shows only when its install opti
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
-Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works. 12-07: Storage, Language, Reset settings, Shuffle, swipe choices, Database, Even the volume, Line out, Clock and alarm and the toolbar slot tiles are built; Visualiser, Updates and Installed options wait on their settings. Waiting on what they control (owner 12-08: wanted, build when it lands): When a cable is in (Ask, Storage, Charge only) comes with USB storage mode; Time zone comes with Set from the internet (Wi-Fi time). Not built, as v0.5 has nowhere for them: Back arrow on Now Playing (Now Playing has no back), Delete music (no delete path). Pick rows are equal columns of 56 px chips.
+Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works. 12-07: Storage, Language, Reset settings, Shuffle, swipe choices, Database, Even the volume, Line out, Clock and alarm and the toolbar slot tiles are built; Updates and Installed options wait on their settings. Waiting on what they control (owner 12-08: wanted, build when it lands): When a cable is in (Ask, Storage, Charge only) is built with USB storage mode (12-08, on System ▸ Storage); Time zone comes with Set from the internet (Wi-Fi time). Wi-Fi's core is built (12-08: switch, Networks, join, forget, add by name, Join at start); Updates and Set from the internet are next, on top of it. Delete music (owner 12-08: wanted; built 12-08): v0.4's `cinder-ffi/src/delete.rs` moves to a shared crate and v0.5 wires it, as on the canvas (Library switch "Delete music from the player", key `delete_music`; "Delete from the player" at the foot of Song info and Album info, a second tap within 3 s deletes, then the rescan). The Visualiser is built (12-08): cover tap, swipe and hold, the chooser, Look ▸ Visualiser with v0.4's analyser options; on/off is v0.5's own `v5_viz_on`. Not built, as v0.5 has nowhere for it: Back arrow on Now Playing (Now Playing has no back). Pick rows are equal columns of 56 px chips.
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|

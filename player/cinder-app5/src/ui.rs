@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod bt_ui;
+mod delete_ui;
 mod hold;
 mod layout_ui;
 mod prefs_ui;
@@ -35,6 +36,9 @@ mod shelf_ui;
 mod sound_ui;
 mod theme_ui;
 mod typing;
+mod usb_ui;
+mod viz_ui;
+mod wifi_ui;
 
 /// A slider's last action, taken once.
 pub fn take_slid() -> i32 {
@@ -93,6 +97,10 @@ pub enum Sheet {
     Refused(u8),
     /// The Library's List / Compact / Grid choice.
     Layout,
+    /// "Show on Now Playing": the cover or one of the 13 visualisers.
+    Viz,
+    /// A computer was plugged in: use as USB storage, or only charge.
+    UsbAsk,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -109,8 +117,11 @@ pub enum Screen {
     /// A smart playlist's rules (`Ui::rules`).
     Rules,
     Bt(crate::bt::Page),
+    Wifi(crate::wifi::Page),
     Sound(crate::sound::Page),
     Lyrics,
+    /// The computer has the drives (`usb.rs`).
+    Usb,
 }
 
 /// What a typed name is for.
@@ -120,6 +131,10 @@ pub enum Naming {
     Rename(i64),
     /// The name of the smart playlist on the rules page.
     Smart,
+    /// A network's name, typed to add it; then its password.
+    WifiName,
+    /// The password of the network with this name.
+    WifiPassword(Vec<u8>),
 }
 
 /// A row of the song sheet.
@@ -221,6 +236,8 @@ pub struct Ui {
     held: bool,
     reorder_y: i32,
     sure: Option<Instant>,
+    /// Delete on Song info or Album info was tapped once and asks (for [`SURE`]).
+    del: Option<Instant>,
     toast: Option<(String, Instant)>,
     /// The toast carries Undo for the playing song's tap (owner 12-07).
     toast_undo: bool,
@@ -244,6 +261,7 @@ pub struct Ui {
     slide_saves: Vec<crate::settings::Save>,
     /// The Bluetooth change last drawn.
     bt_rev: u64,
+    wifi_rev: u64,
     /// Its search was opened here, and ends when its page is left.
     searching: bool,
     /// When the volume last moved: its readout shows for a moment.
@@ -264,6 +282,9 @@ pub struct Ui {
     /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
     /// cost ~30 ms a frame drawn fresh.
     cover: Option<(String, i32, cinder_ui::art::Image)>,
+    /// The style's name is showing since then (it changed), and when the visualiser last drew.
+    viz_label: Option<Instant>,
+    viz_at: Instant,
 }
 
 impl Ui {
@@ -312,6 +333,7 @@ impl Ui {
             held: false,
             reorder_y: 0,
             sure: None,
+            del: None,
             toast: None,
             toast_undo: false,
             lib: {
@@ -334,6 +356,7 @@ impl Ui {
             sliding: None,
             slide_saves: Vec::new(),
             bt_rev: 0,
+            wifi_rev: 0,
             searching: false,
             vol_at: None,
             scrub: None,
@@ -344,6 +367,8 @@ impl Ui {
             trial_shown: 0,
             looks_seen: Default::default(),
             cover: None,
+            viz_label: None,
+            viz_at: Instant::now(),
         }
     }
 
@@ -354,6 +379,8 @@ impl Ui {
         self.settle_bt();
         if let Screen::Page(kind) = &self.screen {
             self.page.update(kind, s);
+            let label = self.delete_label();
+            self.page.set_delete(label);
             let max = self.page_max();
             self.page_scroll = self.page_scroll.clamp(0, max);
         }
@@ -377,7 +404,21 @@ impl Ui {
             let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0);
             self.cover = Some((s.art.clone(), edge, img));
         }
+        // The visualiser's frame, held while Now Playing is drawn from it.
+        let vz = self.viz_shown().then(crate::viz::lock);
+        let vsig = vz.as_ref().map(|g| g.sig.view());
         let mut np = now_playing(s);
+        if let Some(g) = &vz {
+            np.viz_size = match crate::viz::over() {
+                true => np5::viz::OVER,
+                false => np5::viz::ON,
+            };
+            np.viz_kind = crate::viz::kind();
+            np.viz_levels = Some(&g.levels[..]).filter(|l| !l.is_empty());
+            np.viz_peaks = Some(&g.peaks[..]).filter(|l| !l.is_empty());
+            np.viz_sig = vsig.as_ref();
+        }
+        let vfade = vz.as_ref().and_then(|_| self.viz_label_fade());
         let real = s.covers[0].as_ref().filter(|c| Some(c.0) == self.asked[0]);
         np.art_full = match real {
             Some((_, img)) => Some(img),
@@ -526,6 +567,19 @@ impl Ui {
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::bt::title(p);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+        } else if self.screen == Screen::Usb {
+            let rows = crate::usb::rows();
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let (z, title) = (self.size, crate::usb::title());
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, 0, &now);
+        } else if let Screen::Wifi(p) = self.screen {
+            let (rows, _) = crate::wifi::rows(p, self.sure.and(self.asking));
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            let (z, at) = (self.size, self.page_scroll);
+            let title = crate::wifi::title(p);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if self.screen == Screen::Rules {
             let (rows, _) = crate::smart::rows(&self.rules);
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
@@ -556,23 +610,50 @@ impl Ui {
                 &now,
             );
         } else if let Screen::Name(what) = &self.screen {
-            let (title, hint) = match what {
-                Naming::New(_) => ("New playlist", "Its name"),
-                Naming::Rename(_) => ("Rename playlist", "Its name"),
-                Naming::Smart => ("Smart playlist", "Its name"),
-            };
             let text = cinder_ui::i18n::text;
-            type5::name(c, t, f, self.size, &self.typed, text(title), text(hint));
+            let saves = text("Done saves it. Back leaves it as it was.").to_string();
+            let (title, hint, note) = match what {
+                Naming::New(_) => ("New playlist", "Its name", saves),
+                Naming::Rename(_) => ("Rename playlist", "Its name", saves),
+                Naming::Smart => ("Smart playlist", "Its name", saves),
+                Naming::WifiName => (
+                    "Add a network",
+                    "Its name",
+                    text("Done asks for its password next").to_string(),
+                ),
+                Naming::WifiPassword(ssid) => (
+                    "Password",
+                    "Its password",
+                    cinder_ui::ui_format!(
+                        "Done joins {name}",
+                        name = String::from_utf8_lossy(ssid)
+                    ),
+                ),
+            };
+            type5::name(
+                c,
+                t,
+                f,
+                self.size,
+                &self.typed,
+                text(title),
+                text(hint),
+                &note,
+            );
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
             if on(Key::Count) {
                 np5::render_count(c, t, f, v, q.idx + 1, q.list.len());
             }
-            let line = sung(s);
+            if let Some(fade) = vfade {
+                np5::viz::render_label(c, t, f, v, np.viz_kind, fade);
+            }
+            // The visualiser has the small cover's band: no lyric line or next songs under it.
+            let line = sung(s).filter(|_| vz.is_none());
             if let Some(words) = line {
                 np5::render_line(c, t, f, v, words);
             }
-            if on(Key::NightNext) {
+            if on(Key::NightNext) && vz.is_none() {
                 let songs: Vec<(&str, &str)> = (q.next().iter())
                     .filter_map(|id| s.song(*id))
                     .take(3)
@@ -621,7 +702,7 @@ impl Ui {
                 let none = String::new();
                 let subs = subs.iter().chain(std::iter::repeat(&none));
                 let list = places_list();
-                let tiles: Vec<Tile> = TILES
+                let tiles: Vec<Tile> = tiles()
                     .iter()
                     .chain(&list)
                     .zip(subs)
@@ -698,6 +779,12 @@ impl Ui {
                 };
                 sheet5::filter(c, t, f, self.size, head, &rows);
             }
+            Some(Sheet::UsbAsk) => {
+                let rows = crate::usb::ask_rows();
+                let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
+                let head = ("", crate::usb::ask_title(), "Close");
+                sheet5::rows(c, t, f, self.size, head, &rows, &l);
+            }
             Some(Sheet::BtPrompt) => {
                 if let Some(p) = crate::bt::prompt() {
                     let (rows, _) = crate::bt::prompt_rows(&p);
@@ -734,6 +821,10 @@ impl Ui {
                 sheet5::rows(c, t, f, self.size, head, &rows, &l);
             }
             Some(Sheet::Layout) => layout_ui::draw_layout(c, t, f, self.size, &self.lib),
+            Some(Sheet::Viz) => {
+                let (sel, over) = (crate::viz::chosen(), crate::viz::over());
+                sheet5::viz::draw(c, t, f, self.size, sel, over, viz_ui::seed());
+            }
             Some(Sheet::Size) => {
                 let sel = (self.size == Size::Huge) as usize;
                 let text = cinder_ui::i18n::text;
@@ -876,7 +967,7 @@ impl Ui {
             _ => {
                 let sheet = self
                     .sheet
-                    .filter(|s| !matches!(s, Sheet::BtPrompt | Sheet::Refused(_)));
+                    .filter(|s| !matches!(s, Sheet::BtPrompt | Sheet::UsbAsk | Sheet::Refused(_)));
                 self.trail.push((from, self.page_scroll, sheet));
             }
         }
@@ -888,7 +979,7 @@ impl Ui {
             _ => {}
         }
         self.page_scroll = 0;
-        (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
+        (self.fling_v, self.up_drag, self.sure, self.del) = (0.0, None, None, None);
     }
 
     /// The Library's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
@@ -947,7 +1038,7 @@ impl Ui {
             Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
             _ => {}
         }
-        (self.fling_v, self.up_drag, self.sure) = (0.0, None, None);
+        (self.fling_v, self.up_drag, self.sure, self.del) = (0.0, None, None, None);
         self.dirty = true;
     }
 
@@ -1056,7 +1147,9 @@ impl Ui {
 
     /// Something other than the snapshot moved: the queue, a message, a held row.
     pub fn moved(&self) -> bool {
-        self.q().rev != self.drawn_rev || crate::bt::rev() != self.bt_rev
+        self.q().rev != self.drawn_rev
+            || crate::bt::rev() != self.bt_rev
+            || crate::wifi::rev() != self.wifi_rev
     }
 
     /// Show another view, with the sort and filter it had last.
@@ -1122,7 +1215,7 @@ impl Ui {
             return;
         }
         if self.sheet == Some(Sheet::Places) {
-            let max = sheet5::places_max_scroll(self.size, TILES.len() + places_list().len());
+            let max = sheet5::places_max_scroll(self.size, tiles().len() + places_list().len());
             self.places_scroll = (self.places_scroll + dy).clamp(0, max);
             self.dirty = true;
             return;
@@ -1164,6 +1257,13 @@ impl Ui {
         }
         if let (Screen::Bt(p), None) = (&self.screen, self.sheet) {
             let (rows, _) = self.bt_rows(*p);
+            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
+            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            self.dirty = true;
+            return;
+        }
+        if let (Screen::Wifi(p), None) = (&self.screen, self.sheet) {
+            let (rows, _) = self.wifi_rows(*p);
             let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
             self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
             self.dirty = true;
@@ -1234,11 +1334,15 @@ impl Ui {
             .map_or(16.7, |t| (now - t).as_secs_f32() * 1000.0)
             .min(100.0);
         self.trial_tick();
+        let viz_moved = self.viz_tick(dt as u32);
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
             self.vol_at = None;
             self.dirty = true;
         }
-        let timed = self.toast.is_some() || self.sure.is_some() || self.up_drag.is_some();
+        let timed = self.toast.is_some()
+            || self.sure.is_some()
+            || self.del.is_some()
+            || self.up_drag.is_some();
         let life = if self.toast_undo { TOAST_UNDO } else { TOAST };
         if self.toast.as_ref().is_some_and(|t| t.1.elapsed() > life) {
             self.toast = None;
@@ -1246,8 +1350,11 @@ impl Ui {
         if self.sure.is_some_and(|t| t.elapsed() > SURE) {
             self.sure = None;
         }
+        if self.del.is_some_and(|t| t.elapsed() > SURE) {
+            self.del = None;
+        }
         // The frame after the last change still draws, without the message.
-        if self.toast.is_none() && self.sure.is_none() && timed {
+        if self.toast.is_none() && self.sure.is_none() && self.del.is_none() && timed {
             self.dirty = true;
         }
         // The line being sung moved on: on Lyrics, and on Now Playing's Lyrics line.
@@ -1260,7 +1367,7 @@ impl Ui {
         }
         if self.fling_v == 0.0 {
             // A row held at the list's edge scrolls it on, so every frame draws.
-            return self.up_drag.is_some();
+            return self.up_drag.is_some() || viz_moved;
         }
         let at = |s: &Ui| (s.lib.scroll_px, s.up_scroll, s.page_scroll, s.type_scroll);
         let before = at(self);
@@ -1284,6 +1391,10 @@ impl Ui {
     }
 
     fn tapped(&mut self, x: i32, y: i32) -> i32 {
+        // Modal: the computer has the drives, and only Disconnect is live.
+        if self.screen == Screen::Usb {
+            return self.tap_usb(x, y);
+        }
         if self.toast.is_some()
             && self.toast_undo
             && sheet5::toast_action_hit(self.toast_bot(), x, y)
@@ -1307,7 +1418,7 @@ impl Ui {
                 }
                 Sheet::Places => sheet5::places_hit(
                     self.size,
-                    TILES.len(),
+                    tiles().len(),
                     places_list().len(),
                     self.places_scroll,
                     x,
@@ -1357,6 +1468,7 @@ impl Ui {
                     return ACT_NONE;
                 }
                 Sheet::BtPrompt => return self.tap_prompt(x, y),
+                Sheet::UsbAsk => return self.tap_usb_ask(x, y),
                 Sheet::Refused(_) => return ACT_NONE,
                 Sheet::Shelf => return self.tap_shelf(x, y),
                 Sheet::Quick | Sheet::Power => return self.tap_rows(sheet, x, y),
@@ -1366,6 +1478,10 @@ impl Ui {
                 }
                 Sheet::Layout => {
                     self.tap_layout(x, y);
+                    return ACT_NONE;
+                }
+                Sheet::Viz => {
+                    self.tap_viz_sheet(x, y);
                     return ACT_NONE;
                 }
                 Sheet::Pick => {
@@ -1406,7 +1522,18 @@ impl Ui {
                     self.sheet = None;
                     return act;
                 }
-                (Sheet::Places, SheetHit::Item(5)) => self.go(Screen::Settings(Group::All)),
+                (Sheet::Places, SheetHit::Item(i))
+                    if tiles().get(i).map(|t| t.0) == Some("Wi-Fi") =>
+                {
+                    let act = self.open_wifi(crate::wifi::Page::Main);
+                    self.sheet = None;
+                    return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if tiles().get(i).map(|t| t.0) == Some("Settings") =>
+                {
+                    self.go(Screen::Settings(Group::All))
+                }
                 _ => {}
             }
             // ponytail: the other items open screens v0.5 builds in P3-P5; until then they close.
@@ -1527,18 +1654,24 @@ impl Ui {
                 let p = *p;
                 return self.tap_bt(p, x, y);
             }
+            Screen::Wifi(p) => {
+                let p = *p;
+                return self.tap_wifi(p, x, y);
+            }
             Screen::Lyrics => return self.tap_lyrics(x, y),
             Screen::Search => return self.tap_search(x, y),
             Screen::Name(what) => {
                 let what = what.clone();
-                self.tap_name(what, x, y);
-                return ACT_NONE;
+                return self.tap_name(what, x, y);
             }
             Screen::EditList(id) => {
                 let id = *id;
                 return self.tap_edit(id, x, y);
             }
             _ => {}
+        }
+        if self.tap_cover(x, y) {
+            return ACT_NONE;
         }
         let line = crate::adjust::sung(&self.snap).is_some();
         let night_next = np5::next_rect(self.np(), line).filter(|_| {
@@ -1807,6 +1940,7 @@ impl Ui {
                     return self.play(&songs, at);
                 }
                 Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
+                Item::Delete(_) => return self.tap_delete(),
                 _ => {}
             },
             Some(PageHit::More(i)) => {
@@ -1876,6 +2010,9 @@ impl Ui {
         if self.sheet.is_some() || self.locked {
             return ACT_NONE;
         }
+        if self.screen == Screen::NowPlaying && self.viz_swipe(dir, x, y) {
+            return ACT_NONE;
+        }
         match self.screen {
             Screen::NowPlaying if dir < 0 => return ACT_NEXT,
             Screen::NowPlaying => return ACT_PREV,
@@ -1910,7 +2047,9 @@ impl Ui {
             | Screen::Settings(_)
             | Screen::Rules
             | Screen::Bt(_)
+            | Screen::Wifi(_)
             | Screen::Sound(_)
+            | Screen::Usb
             | Screen::Lyrics => {}
             Screen::EditList(id) => {
                 if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {
@@ -1949,6 +2088,8 @@ impl Ui {
                     ACT_VOLDOWN
                 }
             }
+            // The computer has the drives: Back (or the shell's unplug) gives them back.
+            BTN_BACK if self.screen == Screen::Usb => self.leave_usb_storage(),
             // Hold: the screen answers nothing, the side keys still do.
             _ if self.locked => ACT_NONE,
             BTN_BACK if self.sheet == Some(Sheet::BtPrompt) => {
@@ -2205,7 +2346,7 @@ fn act_sub(s: &Snapshot, id: i64, a: Act) -> String {
 }
 
 /// The Places tiles' second lines: what is there now.
-fn tile_subs(s: &Snapshot, queue: &Queue) -> [String; 6] {
+fn tile_subs(s: &Snapshot, queue: &Queue) -> Vec<String> {
     let text = cinder_ui::i18n::text;
     let albums = s.library.albums_flat().len() as u32;
     let bt = match crate::bt::connected() {
@@ -2213,14 +2354,18 @@ fn tile_subs(s: &Snapshot, queue: &Queue) -> [String; 6] {
         name if name.is_empty() => text("Not connected").to_string(),
         name => name,
     };
-    [
+    let mut subs = vec![
         cinder_ui::library::n_albums(albums),
         lib5::n_songs(queue.next().len() + queue.now().is_some() as usize),
         crate::sound::summary(),
         bt,
-        String::new(),
-        text("Look, playback, system").to_string(),
-    ]
+    ];
+    // In step with `tiles`: Wi-Fi is there only where it is installed.
+    if crate::wifi::installed() {
+        subs.push(crate::wifi::tile_sub());
+    }
+    subs.push(text("Look, playback, system").to_string());
+    subs
 }
 
 /// The Places tiles: name and icon.
@@ -2232,6 +2377,15 @@ const TILES: [(&str, sheet5::Icon); 6] = [
     ("Wi-Fi", cinder_ui::icons::wifi),
     ("Settings", cinder_ui::icons::settings),
 ];
+/// [`TILES`], without Wi-Fi where the shell says it is not installed.
+fn tiles() -> Vec<(&'static str, sheet5::Icon)> {
+    let on = crate::wifi::installed();
+    TILES
+        .iter()
+        .copied()
+        .filter(|t| on || t.0 != "Wi-Fi")
+        .collect()
+}
 /// The places after the tiles: a list row in Cinder's own grid, a tile if a theme asks for more.
 const LIST: [(&str, sheet5::Icon); 6] = [
     ("Folders", cinder_ui::icons::folder),

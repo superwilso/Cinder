@@ -21,6 +21,11 @@ const PAD: i32 = 16;
 const BAR_H: i32 = 8;
 /// A [`Kind::Slots`] tile's height.
 const SLOT_H: i32 = 100;
+/// A [`Kind::Tiles`] tile's height.
+const TILE_H: i32 = 112;
+/// A [`Kind::Card`] button's height, and what its word is padded by each side.
+const CARD_BTN_H: i32 = 48;
+const CARD_BTN_PAD: f32 = 18.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -56,6 +61,11 @@ pub enum Kind {
     Bar(String, Vec<u8>),
     /// The toolbar's buttons as tiles in one row (icon and name); the slot that is open.
     Slots(Vec<(crate::np5::Tool, String)>, Option<usize>),
+    /// A card: an icon, the label and the line under it, and the button word at its right. A tap
+    /// anywhere on it is the button.
+    Card(Glyph, String),
+    /// Tiles in two columns, each a name and a line (label, sub): a tap on one is that tile.
+    Tiles(Vec<(String, String)>),
 }
 
 /// The icon of a Settings root row.
@@ -72,6 +82,11 @@ pub enum Glyph {
     System,
     /// A smart playlist's rules.
     Rules,
+    Wifi,
+    /// A network that wants a password.
+    Lock,
+    /// A computer on the cable (USB storage).
+    Usb,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -141,6 +156,9 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Clock => icons::clock,
         Glyph::System => icons::crosshair,
         Glyph::Rules => icons::lyrics,
+        Glyph::Wifi => icons::wifi,
+        Glyph::Lock => icons::lock,
+        Glyph::Usb => icons::usb,
     };
     f(c, cx, cy, px, col);
 }
@@ -236,6 +254,7 @@ fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
         Kind::Nav(v) => text::measure(f, v, &value_st(t, s)) + 52.0,
         Kind::Entry(v, _) => text::measure(f, &entry_value(v), &entry_value_st(t)) + 52.0,
         Kind::Slider(_, _, _, v) | Kind::Bar(v, _) => text::measure(f, v, &value_st(t, s)) + 20.0,
+        Kind::Card(_, v) => text::measure(f, v, &chip_st(t, s, false)) + 2.0 * CARD_BTN_PAD + 20.0,
         Kind::Info(v) => {
             let w = text::measure(f, v, &sub_st(t, s)) + 20.0;
             // A long fact goes under its name instead.
@@ -374,7 +393,11 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             style(size)
         };
         let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
-        let lead = if entry { ICON_W } else { 0 };
+        let lead = if entry || matches!(r.kind, Kind::Card(..)) {
+            ICON_W
+        } else {
+            0
+        };
         let room = wide - lead as f32 - trail_w(f, t, &s, &r.kind);
         let wrap = |v: &str, st: &TextStyle| crate::track_info::wrap(f, v, st, room);
         let label = wrap(&r.label, &label_st(t, &s, t.ink));
@@ -500,6 +523,8 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
         Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
         Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
         Kind::Slots(t, _) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
+        // One tile takes the width: half a row of nothing is a dead band.
+        Kind::Tiles(t) => Some((t.len().clamp(1, 2) as i32, SIDE, TILE_H, t.len())),
         _ => None,
     }
 }
@@ -577,7 +602,8 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Colours(..)
         | Kind::Themes(..)
         | Kind::Swatches(..)
-        | Kind::Slots(..) => r
+        | Kind::Slots(..)
+        | Kind::Tiles(..) => r
             .opts
             .iter()
             .position(|&(ox, oy, w)| {
@@ -638,7 +664,12 @@ pub fn draw_rows(
             style(size)
         };
         let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
-        let tx = SIDE + if entry { ICON_W } else { 0 };
+        let tx = SIDE
+            + if entry || matches!(r.kind, Kind::Card(..)) {
+                ICON_W
+            } else {
+                0
+            };
         if r.kind == Kind::Sec {
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
@@ -721,6 +752,22 @@ pub fn draw_rows(
                 }
                 continue;
             }
+            Kind::Tiles(tiles) => {
+                let (nst, sst2) = (label_st(t, &s, t.ink), sub_st(t, &s));
+                for ((name, sub), &(x, oy, w)) in tiles.iter().zip(&at.opts) {
+                    let y = y + oy;
+                    fill_rect(c, x, y, w, at.opt_h, t.panel);
+                    stroke_rect(c, x, y, w, at.opt_h, t.line, 1);
+                    let room = (w - 2 * PAD) as f32;
+                    let name = crate::widgets::fit(f, name, &nst, room);
+                    let base = (y + 20) as f32 + s.label * 0.92;
+                    text::draw(c, f, (x + PAD) as f32, base, &name, &nst);
+                    let sub = crate::widgets::fit(f, sub, &sst2, room);
+                    let base = (y + at.opt_h - 20) as f32;
+                    text::draw(c, f, (x + PAD) as f32, base, &sub, &sst2);
+                }
+                continue;
+            }
             Kind::Swatches(sw, sel) => {
                 for (k, (p, &(x, oy, w))) in sw.iter().zip(&at.opts).enumerate() {
                     let at = (x, y + oy, w, at.opt_h);
@@ -792,6 +839,16 @@ pub fn draw_rows(
                     &entry_value(v),
                     &entry_value_st(t),
                 );
+            }
+            Kind::Card(g, action) => {
+                glyph(c, *g, (SIDE + ICON_W / 2 - 8) as f32, mid as f32, t.acc);
+                let st = chip_st(t, &s, false);
+                let w = text::measure(f, action, &st) as i32 + 2 * CARD_BTN_PAD as i32;
+                let x = rx - w;
+                let by = mid - CARD_BTN_H / 2;
+                crate::parts5::chip(c, t, x, by, w, CARD_BTN_H, crate::parts5::Chip::Off);
+                let base = mid as f32 + st.size * 0.35;
+                center(c, f, (x + w / 2) as f32, base, action, &st);
             }
             Kind::Info(v) if trail_w(f, t, &s, &r.kind) > 0.0 => {
                 right(c, f, rx as f32, mid as f32 + s.sub * 0.35, v, &sst);
@@ -1037,6 +1094,43 @@ mod tests {
                 let mut c = Canvas::new();
                 draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
             }
+        }
+    }
+
+    /// Cards answer a tap anywhere on them; two-column tiles are 112 px and a tap on one is that
+    /// tile.
+    #[test]
+    fn cards_and_tiles_lay_out_and_answer() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let tiles: Vec<(String, String)> =
+            (0..3).map(|i| (format!("T{i}"), "a line".into())).collect();
+        let rows = [
+            Row {
+                label: "A long network name that has to wrap or be cut".into(),
+                sub: "Joined, strong".into(),
+                kind: Kind::Card(Glyph::Wifi, "Networks".into()),
+            },
+            Row {
+                label: String::new(),
+                sub: String::new(),
+                kind: Kind::Tiles(tiles),
+            },
+        ];
+        for size in [Size::Big, Size::Huge] {
+            let l = lay(&f, &t, size, &rows);
+            let first = rows_hit(&rows, &l, 240, l.rows[0].y + 10);
+            assert_eq!(first, Some(SetHit::Row(0)));
+            assert_eq!(l.rows[1].opt_h, TILE_H);
+            let o = &l.rows[1].opts;
+            assert_eq!(o.iter().filter(|c| c.1 == o[0].1).count(), 2, "two columns");
+            for (k, &(x, y, w)) in o.iter().enumerate() {
+                assert!(x >= SIDE && x + w <= W as i32 - SIDE, "tile {k} in bounds");
+                let at = rows_hit(&rows, &l, x + w / 2, l.rows[1].y + y + TILE_H / 2);
+                assert_eq!(at, Some(SetHit::Opt(1, k)));
+            }
+            let mut c = Canvas::new();
+            draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
         }
     }
 

@@ -22,6 +22,22 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   without restarting the song.** Up Next becomes that list; the toast says how many songs play next
   and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
   *Device-verified.*
+- **v0.5 has Wi-Fi:** a Wi-Fi place (switch, the joined network, Options), Networks (join, type a
+  password, forget with a second tap, look again, add a network by name) and Join at start, all on
+  v0.4's settings and the shell's own Wi-Fi worker.
+- **v0.5 has USB storage and "When a cable is in":** the USB storage screen with Disconnect; System
+  ▸ Storage gains "Use as USB storage" and "When a cable is in" (Ask, Storage, Charge only). Ask
+  brings up "A computer is connected" once each time a computer is plugged in. v0.4 still enters
+  storage at once, as before.
+- **v0.5 has the visualiser:** tap the cover on Now Playing to swap it for the visualiser, swipe
+  it for the next of the 13 styles (its name fades in), hold it to choose. Look ▸ Visualiser has
+  the chooser, Over the cover (the cover dimmed behind it), Peak markers, and v0.4's analyser
+  settings with every option v0.4 has (Response, Bands, Level scale, Range, Frame rate), read
+  from the same settings.
+- **v0.5 can delete music:** Library ▸ "Delete music from the player" (v0.4's setting) adds
+  "Delete from the player" to Song info and Album info; a second tap within 3 s deletes, then the
+  library rescans. When a delete fails, v0.4 and v0.5 now say how many files could not go
+  ("1 of 10 files could not be deleted").
 - **v0.5 Settings are laid out as designed:** Size, Look, Sound, Playback, Library, Controls,
   Power and System, each setting in one place. Sound is reachable from Settings and gains an
   Equalizers page (Equalizer, Tone control, Clear Bass) and an Output section (Volume limit,

@@ -522,7 +522,11 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     let (g, sl) = (geo(v), slots(v));
     fill_rect(c, 0, g.top, W as i32, crate::canvas::H as i32 - g.top, t.bg);
     let (cx, cy, cw, ch) = cover_rect(v);
-    if np.title.is_empty() && np.artist.is_empty() {
+    // The visualiser takes the cover's place (or sits dimmed over it); Night's small cover stays.
+    let (showing, over) = (np.viz_size != viz::OFF, np.viz_size == viz::OVER);
+    let hides = showing && !over && !v.small;
+    if hides {
+    } else if np.title.is_empty() && np.artist.is_empty() {
         crate::widgets::center(
             c,
             f,
@@ -544,6 +548,12 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
             }
             _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, op),
         }
+    }
+    if showing {
+        if over && !v.small {
+            viz::veil(c, v);
+        }
+        viz::draw(c, t, f, np, v);
     }
     if np.lyrics && sl.lyrics != Corner::Hidden {
         let st = sty(Family::Mono, Weight::Regular, 13.0, t.ink, 0.14);
@@ -733,6 +743,7 @@ pub fn sample() -> NowPlaying<'static> {
 }
 
 mod extras;
+pub mod viz;
 pub use extras::{line_rect, render_count, render_line};
 pub(crate) mod slots;
 pub use slots::Slots;

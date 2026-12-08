@@ -1,0 +1,276 @@
+//! The visualiser on Now Playing: a tap on the cover swaps cover and visualiser, a swipe on it
+//! changes the style, a hold opens the chooser, and the chooser's taps. What it draws from and the
+//! settings are `viz.rs`; the drawing is `cinder-ui`'s.
+
+use super::*;
+use crate::viz;
+use cinder_ui::np5::viz as at;
+use cinder_ui::sheet5::viz as chooser;
+
+/// How long the style's name stays at the box's foot, and how long it takes to come in.
+const LABEL: Duration = Duration::from_millis(1500);
+const FADE_MS: u128 = 150;
+/// The chooser's tiles move at about this many frames a second.
+const TILES_MS: u128 = 66;
+
+/// The chooser's tiles move with this.
+pub(super) fn seed() -> f32 {
+    static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_secs_f32() * 2.0
+}
+
+impl Ui {
+    /// Is the visualiser on the glass? Now Playing, not locked, switched on, and no sheet over it
+    /// but the chooser's own.
+    pub(super) fn viz_shown(&self) -> bool {
+        self.screen == Screen::NowPlaying
+            && !self.locked
+            && matches!(self.sheet, None | Some(Sheet::Viz))
+            && viz::on()
+    }
+
+    /// Once a frame: age the spectrum, tell the shell whether the analyzer is wanted, and feed our
+    /// own FFT at the chosen rate. True when the picture changed and wants drawing. Costs a lock
+    /// and a comparison while the visualiser is off.
+    pub(super) fn viz_tick(&mut self, dt_ms: u32) -> bool {
+        let decayed = viz::decay(dt_ms);
+        let shown = self.viz_shown();
+        let playing = shown && self.snap.playing;
+        viz::set_wanted(playing);
+        if self.sheet == Some(Sheet::Viz) {
+            // The tiles are drawn moving.
+            if self.viz_at.elapsed().as_millis() >= TILES_MS {
+                self.viz_at = Instant::now();
+                return true;
+            }
+        }
+        if !shown {
+            return false;
+        }
+        let mut moved = decayed || viz::bands_arrived();
+        if self.viz_label.is_some_and(|t| t.elapsed() > LABEL) {
+            self.viz_label = None;
+            moved = true;
+        }
+        let every = 1000 / viz::hz().max(1) as u128;
+        let due = self.viz_at.elapsed().as_millis() >= every;
+        if due && (playing || self.viz_label.is_some()) {
+            self.viz_at = Instant::now();
+            if playing {
+                viz::from_tap(self.snap.now_ms() as i64, true);
+            }
+            moved = true;
+        }
+        moved
+    }
+
+    /// A tap that is the cover's: show the visualiser in its place, or the cover again.
+    pub(super) fn tap_cover(&mut self, x: i32, y: i32) -> bool {
+        if self.screen != Screen::NowPlaying || !at::cover_hit(self.np(), viz::on(), x, y) {
+            return false;
+        }
+        self.cmds.extend(viz::set_on(!viz::on()).map(Cmd::Save));
+        true
+    }
+
+    /// Choose style `k`, and say which it is.
+    pub(super) fn set_viz_kind(&mut self, k: u8) {
+        self.cmds.extend(viz::set_kind(k).map(Cmd::Save));
+        self.viz_label = Some(Instant::now());
+        self.dirty = true;
+    }
+
+    /// A swipe on the visualiser: the next style (leftward) or the one before, round the 13. False
+    /// when it is not on it, so the swipe skips the song as ever.
+    pub(super) fn viz_swipe(&mut self, dir: i32, x: i32, y: i32) -> bool {
+        if !self.viz_shown() || !at::viz_hit(self.np(), x, y) {
+            return false;
+        }
+        let n = cinder_ui::viz::COUNT;
+        let k = viz::kind();
+        self.set_viz_kind(if dir < 0 {
+            (k + 1) % n
+        } else {
+            (k + n - 1) % n
+        });
+        true
+    }
+
+    /// A hold on the visualiser opens the chooser.
+    pub(super) fn viz_hold(&mut self, x: i32, y: i32) -> bool {
+        let opens = self.viz_shown() && at::viz_hit(self.np(), x, y);
+        if opens {
+            self.sheet = Some(Sheet::Viz);
+            self.dirty = true;
+        }
+        opens
+    }
+
+    pub(super) fn tap_viz_sheet(&mut self, x: i32, y: i32) {
+        match chooser::hit(x, y) {
+            SheetHit::Item(0) => self.cmds.extend(viz::set_on(false).map(Cmd::Save)),
+            SheetHit::Item(i) if i < chooser::OVER => {
+                self.cmds.extend(viz::set_on(true).map(Cmd::Save));
+                self.set_viz_kind(i as u8 - 1);
+            }
+            SheetHit::Item(chooser::OVER) => {
+                let (flipped, _) = crate::prefs::flip("v5_viz_over", false, 0);
+                self.cmds.extend(flipped.into_iter().map(Cmd::Save));
+            }
+            SheetHit::Item(_) => {
+                // Back from the page opens this again (`go` keeps the sheet it was opened from).
+                self.go(Screen::Settings(Group::Viz));
+                self.sheet = None;
+            }
+            SheetHit::Close => self.sheet = None,
+            SheetHit::Panel => {}
+        }
+    }
+
+    /// The style's name over the box's foot: how far in it is, 0..=255, while it shows.
+    pub(super) fn viz_label_fade(&self) -> Option<u8> {
+        let ms = self.viz_label?.elapsed().as_millis();
+        (ms <= LABEL.as_millis()).then(|| (ms * 255 / FADE_MS).min(255) as u8)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings;
+
+    fn test_ui() -> Ui {
+        let mut u = Ui::new(None, Default::default());
+        u.size = Size::Big;
+        u.prefs_rev = None;
+        u
+    }
+
+    /// The tile or row the chooser answers `want` at, as a listener would find it.
+    fn at(want: usize) -> (i32, i32) {
+        (0..800)
+            .step_by(2)
+            .flat_map(|y| (0..480).step_by(2).map(move |x| (x, y)))
+            .find(|&(x, y)| chooser::hit(x, y) == SheetHit::Item(want))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_tap_on_the_cover_swaps_it_with_the_visualiser() {
+        let _turn = settings::fresh();
+        let mut u = test_ui();
+        assert!(!viz::on());
+        assert_eq!(u.tap(240, 200), ACT_NONE);
+        assert!(viz::on(), "the cover became the visualiser");
+        assert_eq!(settings::get("v5_viz_on").as_deref(), Some("1"));
+        u.tap(240, 200);
+        assert!(!viz::on(), "and back");
+        assert_eq!(settings::get("v5_viz_on").as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_swipe_on_it_changes_the_style_and_wraps_at_13() {
+        let _turn = settings::fresh();
+        let mut u = test_ui();
+        // Off: a swipe is a skip.
+        assert_eq!(u.swipe(-1, 240, 200), ACT_NEXT);
+        let _ = settings::set("v5_viz_on", "1");
+        let _ = settings::set("viz_kind", "11");
+        assert_eq!(u.swipe(-1, 240, 200), ACT_NONE);
+        assert_eq!(viz::kind(), 12);
+        assert!(u.viz_label_fade().is_some(), "its name shows");
+        u.swipe(-1, 240, 200);
+        assert_eq!(viz::kind(), 0, "past the last is the first");
+        u.swipe(1, 240, 200);
+        assert_eq!(viz::kind(), 12, "and back round");
+        assert_eq!(settings::get("viz_kind").as_deref(), Some("12"));
+        // Off the visualiser it still skips.
+        assert_eq!(u.swipe(-1, 240, 700), ACT_NEXT);
+        assert_eq!(u.swipe(1, 240, 700), ACT_PREV);
+    }
+
+    #[test]
+    fn a_hold_opens_the_chooser_and_the_chooser_chooses() {
+        let _turn = settings::fresh();
+        let mut u = test_ui();
+        assert_eq!(
+            u.hold(240, 200),
+            None,
+            "nothing to choose while the cover shows"
+        );
+        let _ = settings::set("v5_viz_on", "1");
+        assert_eq!(u.hold(240, 200), Some(ACT_NONE));
+        assert_eq!(u.sheet, Some(Sheet::Viz));
+        // Tile 6 is the fifth style, Segments (tile 0 is the cover).
+        let (x, y) = at(6);
+        u.tap(x, y);
+        assert_eq!(
+            (viz::on(), viz::kind()),
+            (true, 5),
+            "tile 6 is style 5, Dots, counting from 0"
+        );
+        assert_eq!(u.sheet, Some(Sheet::Viz), "it stays for Done");
+        let (x, y) = at(chooser::OVER);
+        u.tap(x, y);
+        assert!(viz::over());
+        // "Cover" turns the visualiser off.
+        let (x, y) = at(0);
+        u.tap(x, y);
+        assert!(!viz::on());
+        // Analyser opens its page; Back brings the chooser again.
+        let (x, y) = at(chooser::ANALYSER);
+        u.tap(x, y);
+        assert_eq!(
+            (u.screen.clone(), u.sheet),
+            (Screen::Settings(Group::Viz), None)
+        );
+        u.back();
+        assert_eq!(
+            (u.screen.clone(), u.sheet),
+            (Screen::NowPlaying, Some(Sheet::Viz))
+        );
+        u.tap(240, 790);
+        assert_eq!(u.sheet, None, "Done");
+    }
+
+    #[test]
+    fn the_rows_save_v04s_keys() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        let (rows, acts) = crate::prefs::rows(Group::Viz, &s, None);
+        assert_eq!(rows.len(), 8);
+        let labels: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Choose a style",
+                "Over the cover",
+                "Peak markers",
+                "Response",
+                "Bands",
+                "Level scale",
+                "Range",
+                "Frame rate"
+            ]
+        );
+        // Each row's LAST option, and what v0.4 reads it as.
+        for (i, (key, want)) in [
+            (3, ("viz_response", "2")),
+            (4, ("viz_bands", "4")),
+            (5, ("viz_scale", "1")),
+            (6, ("viz_range", "3")),
+            (7, ("viz_rate", "2")),
+        ] {
+            let n = match &rows[i].kind {
+                cinder_ui::set5::Kind::Pick(w, _) => w.len(),
+                _ => panic!("row {i} picks"),
+            };
+            let _ = crate::prefs::choose(acts[i], n - 1, &s);
+            assert_eq!(settings::get(key).as_deref(), Some(want), "{key}");
+        }
+        let _ = crate::prefs::choose(acts[2], 0, &s);
+        assert!(settings::flag("viz_peaks", false));
+        let _ = crate::prefs::choose(acts[1], 0, &s);
+        assert!(viz::over());
+    }
+}

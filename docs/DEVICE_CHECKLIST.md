@@ -1303,3 +1303,13 @@ For the NW-A36 owner, in this order, after a wbrt backup. Cinder's own A55 rows 
 | 56.1 | Tap the playing song in another list | Play a playlist; open the playing song's album; tap that song; then tap Undo on the toast | No restart; toast "Playing next — N songs" with Undo; Undo puts the playlist back as Up Next, song still playing | **Pass 12-07** (owner, dev build): log `pick up? … code Some(8)` for playlist → album and album → playlist, edit in place each time, no restart |
 | 56.2 | A Sonos plays on at a song's end | Settings ▸ Wi-Fi ▸ Speakers, play an album on a Sonos; screen off; let two songs end | The next song starts each time; no `cast: ended on <speaker> — <speaker> stopped` in the log | The log lines with `cast:` |
 | 56.3 | A song queued during a cast | While casting, swipe a song onto Up Next (plays next) | It plays on the speaker after the song playing; the song playing does not skip or restart | The log lines with `cast:` |
+
+
+## 57 — 2026-12-08 — USB storage and "When a cable is in" (v0.5)
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 57.1 | Ask (the default), v0.5 | Settings ▸ System ▸ Storage ▸ When a cable is in = Ask; plug into a computer | The sheet "A computer is connected" comes up once, music keeps playing. "Use as USB storage" shows the USB storage screen and the drives appear on the computer (same as Storage ▸ Use as USB storage); Disconnect, Back or unplugging gives them back. "Close" and "Charge only" close it and nothing else happens. Unplug and plug again: it asks again | The log line `usb-msc: PC host detected — asking`; no sheet and no line: `cinder_usb_cable_mode` is not 1 (`v5_usb_cable`) |
+| 57.2 | Storage, v0.5 | Set it to Storage; plug in | The storage screen comes up at once and the drives appear, as v0.4 does | `usb-msc: PC host detected — auto-entering mass storage` |
+| 57.3 | Charge only, v0.5 | Set it to Charge only; plug in | Nothing happens, music plays on. Storage ▸ Use as USB storage still hands the drives over | A sheet or the storage screen coming up: the setting did not reach the shell |
+| 57.4 | v0.4 unchanged | On a v0.4 build, plug in a computer | The old TURN OFF screen and the drives at once, as before: no sheet, no setting | `usb-msc: PC host detected — asking` in a v0.4 log means `cinder_usb_cable_mode` is not 0 |

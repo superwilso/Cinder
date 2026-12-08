@@ -1,4 +1,4 @@
-//! What the sample-based visualisers draw (`cinder_ui::viz::Signal`), made from the PCM tap's
+//! What the sample-based visualisers draw (`crate::viz::Signal`), made from the PCM tap's
 //! window each frame: a triggered scope trace, decimated stereo pairs, L/R meters with ballistics,
 //! and a spectrogram history fed from whatever feeds the bars.
 //!
@@ -152,9 +152,9 @@ impl SigState {
 
     /// The view the UI draws. Sample parts are empty when the tap is not live; the history is
     /// there whenever the bars have been.
-    pub fn view(&self) -> cinder_ui::viz::Signal<'_> {
+    pub fn view(&self) -> crate::viz::Signal<'_> {
         let live = self.live();
-        cinder_ui::viz::Signal {
+        crate::viz::Signal {
             wave: if live { &self.wave } else { &[] },
             left: if live { &self.left } else { &[] },
             right: if live { &self.right } else { &[] },
@@ -248,19 +248,19 @@ mod tests {
         assert_eq!(st.left.len(), XY_POINTS);
         assert_eq!(st.right.len(), XY_POINTS);
         let v = st.view();
-        assert!(v.has(cinder_ui::viz::VizKind::Stereo) && v.has(cinder_ui::viz::VizKind::Scope));
+        assert!(v.has(crate::viz::VizKind::Stereo) && v.has(crate::viz::VizKind::Scope));
     }
 
     /// The history is a ring: newest last, oldest at the head, restarted on a new band count.
     #[test]
     fn the_spectrogram_rings_and_restarts() {
         let mut st = SigState::default();
-        assert!(!st.view().has(cinder_ui::viz::VizKind::Spectrogram));
+        assert!(!st.view().has(crate::viz::VizKind::Spectrogram));
         for k in 0..(HIST_ROWS + 3) {
             st.push_hist(&[k as f32; 24]);
         }
         let v = st.view();
-        assert!(v.has(cinder_ui::viz::VizKind::Spectrogram));
+        assert!(v.has(crate::viz::VizKind::Spectrogram));
         let newest = (v.hist_head + HIST_ROWS - 1) % HIST_ROWS;
         assert_eq!(v.hist[newest * 24], (HIST_ROWS + 2) as f32);
         assert_eq!(v.hist[v.hist_head * 24], 3.0, "the oldest row is the head");

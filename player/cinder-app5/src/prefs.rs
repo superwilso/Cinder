@@ -5,6 +5,7 @@
 use crate::backend::Snapshot;
 use crate::clock::Part;
 use crate::settings;
+use crate::viz as V;
 use cinder_ui::i18n::{text, Language};
 use cinder_ui::np5::Tool;
 use cinder_ui::set5::{Glyph, Kind, Row};
@@ -38,6 +39,8 @@ pub enum Group {
     AdjustNight,
     /// Library ▸ Database: how many songs, and the rebuild.
     Database,
+    /// Look ▸ Visualiser (`viz.rs`).
+    Viz,
 }
 
 /// What a row does.
@@ -86,6 +89,10 @@ pub enum What {
     UseCinder,
     /// An Adjust row: a switch, or (None) back to the theme's own; on Night's theme when `true`.
     Adjust(Option<crate::adjust::Key>, bool),
+    /// Look ▸ Visualiser ▸ Choose a style: the chooser sheet.
+    VizStyle,
+    /// The Wi-Fi switch (only where Wi-Fi is installed).
+    WifiSwitch,
 }
 
 use What::*;
@@ -181,6 +188,11 @@ fn lines(g: Group) -> &'static [Line] {
                 Open(Group::ThemesNight),
             ),
             (
+                "Visualiser",
+                "Tap the cover to show it, hold to choose",
+                Open(Group::Viz),
+            ),
+            (
                 "Top bar",
                 "Clock, battery, Places and the Shelf above every screen",
                 Flag("v5_top_bar", false, 0),
@@ -194,6 +206,36 @@ fn lines(g: Group) -> &'static [Line] {
                     0,
                     0,
                 ),
+            ),
+        ],
+        Group::Viz => &[
+            (
+                "Choose a style",
+                "13 styles. Holding the cover opens this too",
+                VizStyle,
+            ),
+            (
+                "Over the cover",
+                "The cover stays, dimmed, behind it",
+                Flag("v5_viz_over", false, 0),
+            ),
+            ("Peak markers", "", Flag("viz_peaks", false, 0)),
+            (
+                "Response",
+                "",
+                Choice("viz_response", V::RESPONSE, V::RESPONSE_D, 0),
+            ),
+            ("Bands", "", Choice("viz_bands", V::BANDS, V::BANDS_D, 0)),
+            (
+                "Level scale",
+                "",
+                Choice("viz_scale", V::SCALE, V::SCALE_D, 0),
+            ),
+            ("Range", "", Choice("viz_range", V::RANGE, V::RANGE_D, 0)),
+            (
+                "Frame rate",
+                "Times a second. More costs more battery",
+                Choice("viz_rate", V::RATE, V::RATE_D, 0),
             ),
         ],
         Group::Playback => &[
@@ -242,6 +284,11 @@ fn lines(g: Group) -> &'static [Line] {
                 "Ignore “The” when sorting",
                 "The Beatles under B",
                 Flag("ignore_the", false, 0),
+            ),
+            (
+                "Delete music from the player",
+                "Adds Delete to Song info and Album info",
+                Flag("delete_music", false, 0),
             ),
             ("Database", "", Open(Group::Database)),
         ],
@@ -379,6 +426,7 @@ fn lines(g: Group) -> &'static [Line] {
             ("Night", "", Night),
             ("Sleep timer", "", Sleep),
             ("Bluetooth", "", Flag("bt_on", true, ACT_BT_TOGGLE)),
+            ("Wi-Fi", "", WifiSwitch),
         ],
         Group::Power2 => &[
             ("Use Cinder’s theme", "", UseCinder),
@@ -418,6 +466,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Colours => "Colours",
         Group::Adjust | Group::AdjustNight => "Adjust",
         Group::Database => "Database",
+        Group::Viz => "Visualiser",
     })
 }
 
@@ -771,8 +820,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         return database_rows(s, asking);
     }
     if g == Group::Storage {
-        let r = crate::device::storage_rows(s);
-        let acts = vec![Sec; r.len()];
+        let mut r = crate::device::storage_rows(s);
+        let mut acts = vec![Sec; r.len()];
+        let (more, what) = crate::usb::storage_rows();
+        r.extend(more);
+        acts.extend(what);
         return (r, acts);
     }
     if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
@@ -809,6 +861,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 "{n} songs",
                 n = s.library.songs.len()
             )),
+            Open(Group::Viz) | VizStyle => Kind::Nav(crate::viz::current_name()),
             Open(_) | OpenSound => Kind::Nav(String::new()),
             Size => Kind::Nav(
                 text(match size() {
@@ -828,6 +881,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 theme(),
             ),
             Night => Kind::Toggle(settings::night()),
+            WifiSwitch if !crate::wifi::installed() => continue,
+            WifiSwitch => Kind::Toggle(crate::wifi::on()),
             Sleep => {
                 let words = ["Off", "15", "30", "45", "60", "Song end"];
                 let s = crate::sleep::Sleep::get();
@@ -1013,6 +1068,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
         Time(p) => (crate::clock::choose(p, k), 0),
         Do(ACT_SETTINGS_RESET, _) => (settings::reset(), ACT_SETTINGS_RESET),
         Do(act, _) => (vec![], act),
+        WifiSwitch => (vec![], crate::wifi::choose(crate::wifi::Do::Switch).act),
         Lang => match installed().get(k) {
             Some(l) => (save("language", l.token()), 0),
             None => (vec![], 0),
@@ -1024,9 +1080,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             saves.extend(save("v5_theme_trial", ""));
             (saves, 0)
         }
-        Sec | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile | ColourTile => {
-            (vec![], 0)
-        }
+        Sec | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile | ColourTile
+        | VizStyle => (vec![], 0),
     }
 }
 
@@ -1034,7 +1089,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 mod tests {
     use super::*;
 
-    const ALL: [Group; 20] = [
+    const ALL: [Group; 21] = [
+        Group::Viz,
         Group::Database,
         Group::Storage,
         Group::Language,

@@ -7069,6 +7069,7 @@ static bool g_msc_user_off = false;
 static int  g_msc_off_gone = 0;      // consecutive ticks with no cable at all
 static const int MSC_OFF_RELEASE_TICKS = 3;
 static int  g_usb_hi = 0;           // debounce: consecutive host-present samples while NOT in MSC
+static bool g_usb_asked = false;     // v0.5 "Ask": the question was raised for THIS plug-in; re-armed when the host goes
 
 // ── /contents taken WITHOUT US ───────────────────────────────────────────────────────────────
 // We are not the only thing on this device that answers a USB cable. Sony's own hagodaemon writes
@@ -13352,13 +13353,25 @@ void* render_driver(void*) {
                 // and twelve seconds later the device was on `adb` with `functions=mass_storage,adb`.
                 // The user asked for a sound card; offering a disk drive instead is not a fallback.
                 if (++g_usb_hi >= 2) {
+                    // v0.5 "When a cable is in": 1 = ask once per plug-in, 2 = charge only. v0.4
+                    // answers 0, which is the branch below exactly as it was.
+                    const int cable_mode = cinder_usb_cable_mode();
+                    if (cable_mode != 0) {
+                        if (cable_mode == 1 && !g_usb_asked) {
+                            g_usb_asked = true;
+                            clog_("usb-msc: PC host detected — asking (When a cable is in = Ask)");
+                            cinder_ask_usb_storage();
+                        }
+                    } else {
                     clog_("usb-msc: PC host detected — auto-entering mass storage");
                     cinder_show_usb_storage();            // UI reflects the handoff (same modal as the tap)
                     cinder_render_tick();                 // PAINT the modal now — enter_usb_msc blocks ~8 s
                     carry_out(CINDER_ACT_ENTER_USB_MSC);  // flip gadget + hand /contents to the PC
+                    }
                 }
             } else {
                 g_usb_hi = 0;
+                if (!usb_data_host()) g_usb_asked = false;   // unplugged: the next plug-in asks again
                 // Cable actually out, for long enough that it is not a re-enumeration: the
                 // refusal has served its purpose, so the next connection behaves normally again.
                 if (g_msc_user_off) {

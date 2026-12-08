@@ -15,7 +15,6 @@ mod airplay;
 mod artist_photos;
 mod cast;
 mod chromecast;
-mod delete;
 mod drive;
 mod media;
 mod net;
@@ -24,9 +23,7 @@ mod renderer;
 #[cfg(test)]
 mod settings_example;
 mod settings_io;
-mod spectrum;
 mod tape_load;
-mod vizsig;
 mod wsz;
 
 #[cfg(feature = "dev")]
@@ -38,6 +35,7 @@ use cinder_core::library::{
 };
 #[cfg(test)]
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
+use cinder_core::viz_feed::VizFeed;
 use cinder_core::{
     art_cache, art_load, books, cue, likes, lyrics, mdns, pcm_tap, playlists, present, scrobble,
     stats, write_atomic,
@@ -179,32 +177,8 @@ struct Render {
     viz_phase: f32,
     last_viz: std::time::Instant, // throttle the visualiser repaint to ~20fps (battery)
     marquee_due: Option<u32>,     // when a scrolling title next changes, ms on `boot`'s clock
-    viz_levels: Vec<f32>, // real spectrum bars (0..1) from the PCM tap or set_spectrum; empty = synthetic
-    viz_peak: f32,        // slow-decaying auto-gain peak for Scale::Dynamic
-    // Peak-hold markers and how long each has been sitting where it is. Only populated while the
-    // user has the markers switched on; `hold_peaks` clears both when they are off, so the render
-    // asks one `is_empty()` rather than carrying a second setting down to the draw call.
-    viz_peaks: Vec<f32>,
-    viz_held_ms: Vec<f32>,
-    // When the last spectrum frame arrived. Sony's analyzer streams at ~20 Hz WHILE IT RUNS, and it
-    // now runs on demand — so it stops on every screen blank, pause and (possibly) track change,
-    // and starts again up to a second later (housekeeping is 1 Hz) plus service latency. Without a
-    // staleness check the last frame simply STAYS on screen: a held snapshot of a drum hit, which
-    // is exactly as untrue as the synthetic animation it replaced, and would be visible on every
-    // single screen wake. Frames older than VIZ_FRESH_MS decay to nothing and are then dropped.
-    viz_at: std::time::Instant,
-    /// The visualiser's own PCM tap (`pcm_tap.rs`): PlayerService's decoded-audio queue.
-    tap: pcm_tap::Tap,
-    /// The sample styles' signal (scope, stereo field, meters) and the spectrogram history.
-    sig: vizsig::SigState,
-    /// When the tap last produced a frame. While that is recent, Sony's analyzer is not wanted and
-    /// its frames are ignored; when it goes stale (FM, USB-DAC, a format the tap refuses), the
-    /// analyzer is asked for again.
-    tap_at: Option<std::time::Instant>,
-    /// `Scale::Dynamic`'s peak for the tap: in its own units, so it is not shared with the analyzer's.
-    tap_peak: f32,
-    /// The last tuning line in the log (one every `TAP_LOG_EVERY`).
-    tap_log_at: Option<std::time::Instant>,
+    /// The visualiser's levels, markers, sample views and PCM tap (shared with v0.5).
+    feed: VizFeed,
     /// Up Next was edited and PlayerService has not been told yet. Flushed at a track
     /// boundary — see `Action::QueueChanged` for why it cannot be flushed immediately.
     queue_pending: bool,
@@ -527,11 +501,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
         last_pos: std::time::Instant::now(),
         real_pos_ms: -1,
         real_pos_at: std::time::Instant::now(),
-        tap: pcm_tap::Tap::new(pcm_tap::SHM_DIR),
-        sig: vizsig::SigState::default(),
-        tap_at: None,
-        tap_peak: 0.0,
-        tap_log_at: None,
+        feed: VizFeed::new(pcm_tap::SHM_DIR),
         fm_seek_dir: 1,
         fm_power: false,
         fm_bt: false,
@@ -555,11 +525,6 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
         viz_phase: 2.0,
         last_viz: std::time::Instant::now(),
         marquee_due: None,
-        viz_levels: Vec::new(),
-        viz_peak: 0.0,
-        viz_peaks: Vec::new(),
-        viz_held_ms: Vec::new(),
-        viz_at: std::time::Instant::now(),
         queue_pending: false,
         rg_started: None,
         resume_stale: false,
@@ -1515,31 +1480,6 @@ fn install_panic_hook() {
     }));
 }
 
-/// A spectrum frame is "current" for this long. Sony's analyzer is asked for 20 Hz, so a live
-/// stream delivers one every ~50 ms; 250 ms is five missed frames, comfortably past jitter but
-/// short enough that a stopped stream is caught within a frame or two of the user noticing.
-const VIZ_FRESH_MS: u128 = 250;
-
-/// Milliseconds since the previous spectrum frame, clamped to something a time constant can use.
-///
-/// The smoothing is now expressed as attack/decay TIMES rather than per-frame fractions, so it
-/// needs the real interval: the analyzer's emit rate is a user setting, and a frame can also be
-/// late (the service stops on screen-off and restarts up to a second later). The clamp keeps a
-/// long gap from being applied as one enormous step.
-fn frame_dt_ms(r: &Render) -> f32 {
-    (r.viz_at.elapsed().as_millis().min(500) as f32).max(1.0)
-}
-
-/// How long the bars take to fall from full to nothing once the stream has stopped. They decay
-/// rather than vanishing: bars dropping away reads as "the music stopped", bars blinking out reads
-/// as the UI breaking.
-const VIZ_DECAY_MS: f32 = 400.0;
-
-/// Age out the spectrum. Returns true if anything moved (so the caller repaints).
-///
-/// This is what stops a stale frame being displayed as if it were live. It runs unconditionally —
-/// including while the visualiser is off screen — so that coming back to Now Playing can never
-/// show bars left over from the last time it was open.
 /// Sentinel `art_key` meaning "the current URI resolved to no library track". Distinct from every
 /// real object_id, so the baked fallback below is built once for that state rather than on every
 /// poll of the same unresolved URI.
@@ -1571,31 +1511,6 @@ fn bake_gradient_art(r: &mut Render) {
     ));
 }
 
-fn viz_decay(r: &mut Render, dt_ms: u32) -> bool {
-    // Empty check FIRST: this runs on every frame for the whole life of the process, and the
-    // overwhelmingly common state (no analyzer running) has nothing to decay. `Instant::elapsed`
-    // is a clock_gettime, so testing it first would buy a syscall 60 times a second to learn that
-    // there is no work.
-    if r.viz_levels.is_empty() || r.viz_at.elapsed().as_millis() <= VIZ_FRESH_MS {
-        return false;
-    }
-    viz_decay_levels(&mut r.viz_levels, dt_ms)
-}
-
-/// How far ahead of the reported position the audible sample is, in ms. 0 until the device run
-/// measures it (`DEVICE_CHECKLIST.md` §24); the tuning log line says what it would need to be.
-const TAP_LEAD_MS: i64 = 0;
-/// The tap counts as live for this long after its last frame. Longer than the analyzer's
-/// freshness, because the shell looks at `cinder_viz_wants_analyzer` only once a second: a shorter
-/// window would start and stop the analyzer on every hiccup.
-const TAP_FRESH_MS: u128 = 1500;
-const TAP_LOG_EVERY_S: u64 = 15;
-
-fn tap_fresh(r: &Render) -> bool {
-    r.tap_at
-        .is_some_and(|t| t.elapsed().as_millis() <= TAP_FRESH_MS)
-}
-
 /// Where playback is now, in ms: the service's last report carried forward by the clock. The
 /// once-a-second `play_pos_ms` is too coarse to pick a 46 ms packet with.
 fn live_pos_ms(r: &Render) -> i64 {
@@ -1616,86 +1531,8 @@ fn live_pos_ms(r: &Render) -> i64 {
 /// moment in a form the tap reads, which leaves the frame to the analyzer.
 fn viz_tap(r: &mut Render) -> bool {
     let pos_ms = live_pos_ms(r);
-    let Some(w) = r
-        .tap
-        .window((pos_ms + TAP_LEAD_MS) * 1000, spectrum::PCM_FFT)
-    else {
-        // SAY WHY, at the tuning line's rate. Until 2026-10-04 a miss was silent, and a whole
-        // session of misses looked exactly like a build without the tap.
-        if r.np.playing
-            && r.tap_log_at
-                .is_none_or(|t| t.elapsed().as_secs() >= TAP_LOG_EVERY_S)
-        {
-            r.tap_log_at = Some(std::time::Instant::now());
-            match r.tap.held() {
-                Some((a, b)) => eprintln!(
-                    "cinder-ffi: pcm tap MISS — pos {pos_ms} ms, the queue holds {}..{} ms ({} ms away)",
-                    a / 1000,
-                    b / 1000,
-                    if pos_ms * 1000 < a { (a - pos_ms * 1000) / 1000 } else { (pos_ms * 1000 - b) / 1000 }
-                ),
-                None => eprintln!("cinder-ffi: pcm tap MISS — pos {pos_ms} ms, no queue in a format the tap reads"),
-            }
-        }
-        return false;
-    };
     let cfg = r.app.viz_cfg();
-    let dt = frame_dt_ms(r);
-    let prev = std::mem::take(&mut r.viz_levels);
-    let mut peak = r.tap_peak;
-    r.viz_levels = spectrum::from_pcm(&w.samples, w.rate, cfg.bands, &prev, &mut peak, &cfg, dt);
-    r.tap_peak = peak;
-    r.sig.update(&w.samples, &w.left, &w.right, dt);
-    r.sig.push_hist(&r.viz_levels);
-    let (mut peaks, mut held) = (
-        std::mem::take(&mut r.viz_peaks),
-        std::mem::take(&mut r.viz_held_ms),
-    );
-    spectrum::hold_peaks(&mut peaks, &mut held, &r.viz_levels, dt, &cfg);
-    r.viz_peaks = peaks;
-    r.viz_held_ms = held;
-    let now = std::time::Instant::now();
-    r.viz_at = now;
-    r.tap_at = Some(now);
-    if r.tap_log_at
-        .is_none_or(|t| t.elapsed().as_secs() >= TAP_LOG_EVERY_S)
-    {
-        r.tap_log_at = Some(now);
-        eprintln!(
-            "cinder-ffi: pcm tap — pos {pos_ms} ms, slot {} holds {}..{} ms ({} ms off), {} Hz, {} bands",
-            w.slot,
-            w.first_us / 1000,
-            w.last_us / 1000,
-            w.off_us / 1000,
-            w.rate,
-            cfg.bands
-        );
-    }
-    true
-}
-
-/// The decay itself, split out so it can be tested without building a whole `Render`. Steps every
-/// bar down and clears the buffer once they are all at zero.
-fn viz_decay_levels(levels: &mut Vec<f32>, dt_ms: u32) -> bool {
-    if levels.is_empty() {
-        return false;
-    }
-    // Clamped: a long stall (screen off for an hour) must collapse the bars, not wrap or spike.
-    let step = (dt_ms.min(1000) as f32 / VIZ_DECAY_MS).clamp(0.0, 1.0);
-    let mut any = false;
-    for v in levels.iter_mut() {
-        if *v > 0.0 {
-            *v = (*v - step).max(0.0);
-            any = true;
-        }
-    }
-    if levels.iter().all(|v| *v <= 0.0) {
-        // Fully faded: drop the buffer so `viz_levels` is None again and the visualiser is simply
-        // absent, which is the honest state when no analyzer is feeding it.
-        levels.clear();
-        any = true;
-    }
-    any
+    r.feed.from_tap(pos_ms, r.np.playing, &cfg)
 }
 
 /// Render the current state to the panel (call once per frame from the pump). No-op when
@@ -1815,7 +1652,7 @@ pub extern "C" fn cinder_render_tick() {
             Relaxed,
         );
     }
-    if viz_decay(r, dt_ms) {
+    if r.feed.decay(dt_ms) {
         r.dirty = true;
     }
     // Visualiser: advance + force a repaint ONLY while playing on the Now Playing screen (and
@@ -1931,7 +1768,7 @@ pub extern "C" fn cinder_render_tick() {
         tape_follow(r, path.as_deref());
     }
     r.canvas.clear_clip();
-    let sig = r.sig.view();
+    let sig = r.feed.sig.view();
     let np = NowPlaying {
         skin: r.skin.as_ref(),
         tape: r.tape.as_ref(),
@@ -1960,15 +1797,15 @@ pub extern "C" fn cinder_render_tick() {
         viz_size: r.app.viz_size(), // nav re-injects this too; kept honest here
         page: r.app.np_page(),
         // real FFT spectrum if the shell is feeding PCM AND we're animating; else None (synthetic)
-        viz_levels: if animate && !r.viz_levels.is_empty() {
-            Some(&r.viz_levels)
+        viz_levels: if animate && !r.feed.levels.is_empty() {
+            Some(&r.feed.levels)
         } else {
             None
         },
         // Markers only exist while they are switched on AND there are bars to mark: `hold_peaks`
         // empties the buffer when the setting is off, so this needs no second look at the config.
-        viz_peaks: if animate && !r.viz_peaks.is_empty() {
-            Some(&r.viz_peaks)
+        viz_peaks: if animate && !r.feed.peaks.is_empty() {
+            Some(&r.feed.peaks)
         } else {
             None
         },
@@ -5369,18 +5206,17 @@ fn carry_action_now(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::
             let ids = r.app.take_delete();
             let index = uri_index(r);
             let paths: Vec<String> = ids.iter().filter_map(|id| index.get(id).cloned()).collect();
-            let (ok, failed) = delete::delete(&paths, &delete::ROOTS);
+            let (ok, failed) = cinder_ui::delete::delete(&paths, &cinder_ui::delete::ROOTS);
             eprintln!("cinder-ffi: delete music — {ok} deleted, {failed} kept");
             if ok > 0 {
                 // The library lists them until it rescans; the upload path does that once writes
                 // have stopped for a moment, so several deletes in a row cost one scan.
                 remote::note_uploaded(ok);
             }
-            r.app.notify(cinder_ui::i18n::text(match (ok, failed) {
-                (_, 0) => "Deleted. The library updates in a moment.",
-                (0, _) => "Could not delete it",
-                _ => "Some files could not be deleted",
-            }));
+            let said = cinder_ui::delete::failed_words(ok, failed).unwrap_or_else(|| {
+                cinder_ui::i18n::text("Deleted. The library updates in a moment.").to_string()
+            });
+            r.app.notify_raw(&said);
             r.dirty = true;
             return None;
         }
@@ -6468,6 +6304,16 @@ pub extern "C" fn cinder_show_usb_storage() -> libc::c_int {
     r.app.is_usb_storage() as libc::c_int
 }
 
+/// v0.4 has no "When a cable is in": a computer always gets the storage (0).
+#[no_mangle]
+pub extern "C" fn cinder_usb_cable_mode() -> libc::c_int {
+    0
+}
+
+/// v0.4 never asks (`cinder_usb_cable_mode` is always 0).
+#[no_mangle]
+pub extern "C" fn cinder_ask_usb_storage() {}
+
 #[no_mangle]
 pub extern "C" fn cinder_render_shutdown() {
     *cell().lock().unwrap() = None; // Framebuffer::drop unmaps
@@ -6690,7 +6536,7 @@ pub extern "C" fn cinder_viz_analyzer_window_ms() -> libc::c_int {
 pub extern "C" fn cinder_viz_wants_analyzer() -> libc::c_int {
     let guard = cell().lock().unwrap();
     let Some(r) = guard.as_ref() else { return 0 };
-    (r.app.viz_visible() && r.np.playing && !tap_fresh(r)) as libc::c_int
+    (r.app.viz_visible() && r.np.playing && !r.feed.tap_fresh()) as libc::c_int
 }
 
 #[no_mangle]
@@ -7208,21 +7054,6 @@ pub unsafe extern "C" fn cinder_set_wifi_scan(text: *const c_char) {
     write(|r| r.app.set_wifi_scan(&text));
 }
 
-/// What `cinder-wifi join` reads on stdin: the SSID line, then the password line.
-fn wifi_join_bytes(ssid: &[u8], pass: &str) -> Option<Vec<u8>> {
-    if ssid.is_empty() || ssid.len() > 32 || ssid.iter().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
-        return None;
-    }
-    if pass.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
-        return None;
-    }
-    let mut out = ssid.to_vec();
-    out.push(b'\n');
-    out.extend_from_slice(pass.as_bytes());
-    out.push(b'\n');
-    Some(out)
-}
-
 /// After CINDER_ACT_WIFI_JOIN: the bytes to write to `cinder-wifi join`'s stdin, NOT
 /// NUL-terminated. Returns their length; 0 if there is no join waiting; -1 if the name cannot be
 /// passed on (a line break in it) or the buffer is too small. Taken once: the password is dropped
@@ -7240,7 +7071,7 @@ pub unsafe extern "C" fn cinder_take_wifi_join(buf: *mut u8, cap: libc::c_int) -
     else {
         return 0;
     };
-    match wifi_join_bytes(&ssid, &pass) {
+    match cinder_ui::wifi::join_bytes(&ssid, &pass) {
         Some(b) if !buf.is_null() && cap > 0 && b.len() <= cap as usize => {
             std::ptr::copy_nonoverlapping(b.as_ptr(), buf, b.len());
             b.len() as libc::c_int
@@ -8307,26 +8138,10 @@ pub extern "C" fn cinder_set_spectrum(bands: *const libc::c_int, n: libc::c_int)
     }
     let src = unsafe { std::slice::from_raw_parts(bands, n as usize) };
     if let Some(r) = cell().lock().unwrap().as_mut() {
-        // The tap is drawing: the analyzer's last frames before the shell stops it must not be
-        // mixed in, or the bars would flick between two sources for a second.
-        if tap_fresh(r) {
+        let cfg = r.app.viz_cfg();
+        if !r.feed.from_bands(src, &cfg) {
             return;
         }
-        let cfg = r.app.viz_cfg();
-        let dt = frame_dt_ms(r);
-        let prev = std::mem::take(&mut r.viz_levels);
-        let mut peak = r.viz_peak;
-        r.viz_levels = spectrum::from_bands(src, cfg.bands, &prev, &mut peak, &cfg, dt);
-        r.viz_peak = peak;
-        r.sig.push_hist(&r.viz_levels);
-        let (mut peaks, mut held) = (
-            std::mem::take(&mut r.viz_peaks),
-            std::mem::take(&mut r.viz_held_ms),
-        );
-        spectrum::hold_peaks(&mut peaks, &mut held, &r.viz_levels, dt, &cfg);
-        r.viz_peaks = peaks;
-        r.viz_held_ms = held;
-        r.viz_at = std::time::Instant::now();
         // Only force a repaint when the visualiser is on screen (the analyzer streams continuously).
         if r.app.viz_visible() {
             r.dirty = true;

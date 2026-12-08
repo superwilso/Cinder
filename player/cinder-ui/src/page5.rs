@@ -17,6 +17,9 @@ const CHIP_H: i32 = 56;
 /// The "…" at a song row's right end.
 pub const MORE_W: i32 = crate::rows5::MORE_W;
 const STAR: i32 = 44;
+/// The Delete button's height, and the box round it (12 px above and below).
+pub const DELETE_H: i32 = 52;
+const DELETE_BOX: i32 = DELETE_H + 24;
 
 /// A button under the cover. The first is filled when `main`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +46,8 @@ pub enum Item {
     Line(&'static str, String),
     /// A strip of numbers, each a value over its label ("SONGS").
     Stats(Vec<(String, String)>),
+    /// Delete from the player: an outlined button in the accent colour, its words as they stand.
+    Delete(String),
 }
 
 pub struct Page<'a> {
@@ -297,6 +302,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         let h = match it {
             Item::Sec(_) | Item::Head(_) => SEC_H,
             Item::Stats(_) => stat_h(g),
+            Item::Delete(_) => DELETE_BOX,
             Item::Song(_, Some(_)) => track_h(p.size),
             Item::Song(..) | Item::Album(..) => g.row_h,
             Item::Field(n, v) | Item::Line(n, v) => {
@@ -422,6 +428,7 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     match p.items[i] {
         Item::Song(..) if crate::rows5::more_hit(p.size, 0, x) => Some(PageHit::More(i)),
         Item::Song(..) | Item::Album(..) => Some(PageHit::Item(i)),
+        Item::Delete(_) if (SIDE..W as i32 - SIDE).contains(&x) => Some(PageHit::Item(i)),
         _ => None,
     }
 }
@@ -584,6 +591,17 @@ fn item<'a>(
             let base = (y + d + g.sub_base) as f32;
             text::draw(c, f, x, base, &fit(f, sub, &sub_st, w), &sub_st);
             line(c);
+        }
+        Item::Delete(words) => {
+            let (bx, bw, by) = (SIDE, W as i32 - 2 * SIDE, y + 12);
+            let r = crate::look::active().radius.min(DELETE_H / 2);
+            crate::look::stroke_round(c, bx, by, bw, DELETE_H, r, t.acc, 1);
+            // A word wider than the button is set smaller, never cut.
+            let mut st = chip_st(t, g, false);
+            st.color = t.acc;
+            st.size *= ((bw - 16) as f32 / text::measure(f, words, &st)).min(1.0);
+            let base = (by + DELETE_H / 2) as f32 + st.size * 0.35;
+            center(c, f, (bx + bw / 2) as f32, base, words, &st);
         }
         Item::Stats(cells) => {
             let (vs, ls) = (

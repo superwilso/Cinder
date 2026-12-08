@@ -150,6 +150,9 @@ impl Ui {
             }
             What::OpenSound => self.go(Screen::Sound(crate::sound::Page::Main)),
             What::Size => self.sheet = Some(Sheet::Size),
+            What::VizStyle => self.sheet = Some(Sheet::Viz),
+            // Storage by hand: the same screen and act the sheet's row gives.
+            What::Do(crate::usb::ACT_ENTER, _) => return self.enter_usb_storage(),
             // It cannot be taken back, so it asks: the second tap does it.
             What::Do(_, true) if self.asking != Some(i) || self.sure.is_none() => {
                 (self.asking, self.sure) = (Some(i), Some(Instant::now()));
@@ -206,7 +209,11 @@ impl Ui {
     /// A pull from the top edge is the panel's: on by default in v0.5 (owner, 11-30).
     pub fn pull_begin(&self, y: i32) -> bool {
         let on = settings::flag("v5_quick", true);
-        on && y < cinder_ui::chrome::STATUS_H && self.sheet.is_none() && !self.locked
+        // Not over USB storage: the computer has the drives, and the panel leads elsewhere.
+        on && y < cinder_ui::chrome::STATUS_H
+            && self.sheet.is_none()
+            && !self.locked
+            && self.screen != Screen::Usb
     }
 
     pub fn pull_open(&mut self) -> bool {

@@ -158,6 +158,34 @@ pub fn parse_status(text: &str) -> Status {
     st
 }
 
+/// What `cinder-wifi join` reads on stdin: the SSID line, then the password line. None when either
+/// holds a line break or NUL, or the name is empty or over 32 bytes.
+pub fn join_bytes(ssid: &[u8], pass: &str) -> Option<Vec<u8>> {
+    if ssid.is_empty() || ssid.len() > 32 || ssid.iter().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+        return None;
+    }
+    if pass.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+        return None;
+    }
+    let mut out = ssid.to_vec();
+    out.push(b'\n');
+    out.extend_from_slice(pass.as_bytes());
+    out.push(b'\n');
+    Some(out)
+}
+
+/// [`parse_status`] with the helper's last complaint as the note. The helper's lines are lower-case
+/// sentences ("no saved network"); a note starts with a capital like every other.
+pub fn status_with_note(text: &str, note: &str) -> Status {
+    let mut st = parse_status(text);
+    let mut cs = note.trim().chars();
+    st.note = cs
+        .next()
+        .map(|c| c.to_uppercase().chain(cs.take(59)).collect())
+        .unwrap_or_default();
+    st
+}
+
 /// `cinder-wifi scan`: `<dBm>\t<open|wep|wpa2|wpa3>\t<ssid hex>` lines. One row per name (the
 /// strongest of each — a house with three access points is one network to the person choosing),
 /// strongest first.
@@ -925,6 +953,18 @@ pub fn render_remote(c: &mut Canvas, t: &Theme, f: &FontSet, v: &RemoteView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_join_is_the_name_then_the_password_on_two_lines() {
+        assert_eq!(join_bytes(b"ab", "pw"), Some(b"ab\npw\n".to_vec()));
+        assert_eq!(join_bytes(b"cd", ""), Some(b"cd\n\n".to_vec()));
+        assert_eq!(join_bytes(b"a\nb", ""), None);
+        assert_eq!(join_bytes(b"", ""), None);
+        assert_eq!(join_bytes(&[b'x'; 33], ""), None);
+        assert_eq!(join_bytes(b"ab", "p\rw"), None);
+        let s = status_with_note("state=on\n", "no saved network");
+        assert_eq!(s.note, "No saved network");
+    }
 
     /// Lines copied from the helper on the owner's player, 2026-11-04 (addresses scrubbed).
     #[test]

@@ -827,7 +827,7 @@ fn the_time_of_day_names_match_the_channel_table() {
 fn a_stale_spectrum_decays_away_instead_of_freezing() {
     let mut lv = vec![1.0f32, 0.5, 0.25];
     // One 100 ms frame: every bar steps down by 100/400 = 0.25.
-    assert!(viz_decay_levels(&mut lv, 100));
+    assert!(cinder_core::viz_feed::decay_levels(&mut lv, 100));
     assert!((lv[0] - 0.75).abs() < 1e-6, "got {lv:?}");
     assert!((lv[1] - 0.25).abs() < 1e-6, "got {lv:?}");
     assert!(
@@ -836,7 +836,7 @@ fn a_stale_spectrum_decays_away_instead_of_freezing() {
     );
     // Keep going: it must reach empty, not hover just above zero forever.
     for _ in 0..10 {
-        viz_decay_levels(&mut lv, 100);
+        cinder_core::viz_feed::decay_levels(&mut lv, 100);
     }
     assert!(lv.is_empty(), "bars never cleared: {lv:?}");
 }
@@ -846,14 +846,17 @@ fn a_stale_spectrum_decays_away_instead_of_freezing() {
 #[test]
 fn decaying_an_empty_spectrum_is_not_a_change() {
     let mut lv: Vec<f32> = Vec::new();
-    assert!(!viz_decay_levels(&mut lv, 100));
+    assert!(!cinder_core::viz_feed::decay_levels(&mut lv, 100));
     let mut lv = vec![0.0f32; 4];
     assert!(
-        viz_decay_levels(&mut lv, 100),
+        cinder_core::viz_feed::decay_levels(&mut lv, 100),
         "all-zero bars still need clearing once"
     );
     assert!(lv.is_empty());
-    assert!(!viz_decay_levels(&mut lv, 100), "and then never again");
+    assert!(
+        !cinder_core::viz_feed::decay_levels(&mut lv, 100),
+        "and then never again"
+    );
 }
 
 /// A long stall — the panel was dark for an hour — must collapse the bars in one step, not
@@ -861,7 +864,7 @@ fn decaying_an_empty_spectrum_is_not_a_change() {
 #[test]
 fn a_huge_frame_gap_collapses_the_bars_cleanly() {
     let mut lv = vec![1.0f32, 0.4];
-    assert!(viz_decay_levels(&mut lv, 3_600_000));
+    assert!(cinder_core::viz_feed::decay_levels(&mut lv, 3_600_000));
     assert!(lv.is_empty(), "a long gap should clear outright: {lv:?}");
 }
 
@@ -2417,11 +2420,7 @@ fn zappin_render() -> Render {
         last_pos: std::time::Instant::now(),
         real_pos_ms: -1,
         real_pos_at: std::time::Instant::now(),
-        tap: pcm_tap::Tap::new(pcm_tap::SHM_DIR),
-        sig: vizsig::SigState::default(),
-        tap_at: None,
-        tap_peak: 0.0,
-        tap_log_at: None,
+        feed: VizFeed::new(pcm_tap::SHM_DIR),
         fm_seek_dir: 1,
         fm_power: false,
         fm_bt: false,
@@ -2445,11 +2444,6 @@ fn zappin_render() -> Render {
         viz_phase: 2.0,
         last_viz: std::time::Instant::now(),
         marquee_due: None,
-        viz_levels: Vec::new(),
-        viz_peak: 0.0,
-        viz_peaks: Vec::new(),
-        viz_held_ms: Vec::new(),
-        viz_at: std::time::Instant::now(),
         queue_pending: false,
         rg_started: None,
         resume_stale: false,

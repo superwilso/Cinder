@@ -33,6 +33,12 @@ int  cinder_request_screenshot(const char *path);
  * host, BEFORE flipping the gadget to MSC, so the UI shows the same modal a settings-row tap would.
  * Returns 1 if the modal is now up. */
 int  cinder_show_usb_storage(void);
+/* What a plugged-in computer does (v0.5's "When a cable is in"): 0 = hand the storage over at once,
+ * 1 = ask first (cinder_ask_usb_storage, once per plug-in), 2 = charge only. v0.4 always answers 0. */
+int  cinder_usb_cable_mode(void);
+/* Put the "A computer is connected" question up (v0.5). It enters storage through the same act as
+ * the Settings row; v0.4 never asks. */
+void cinder_ask_usb_storage(void);
 /* Unmap + tear down. */
 void cinder_render_shutdown(void);
 /* Load + apply persisted UI preferences (theme + visualiser + EQ + sound effects + volume) from

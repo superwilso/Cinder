@@ -658,8 +658,8 @@ fn settings_change_the_player() {
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 400, y) == SheetHit::Item(5));
-    u.tap(400, y.unwrap());
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 5, 6, 0, 20, y) == SheetHit::Item(4));
+    u.tap(20, y.unwrap());
     assert_eq!(u.screen, Screen::Settings(Group::All));
     u.prefs_rev = Some(0);
     draw(&mut u, &s);
@@ -854,7 +854,7 @@ fn a_sound_slider_follows_the_finger() {
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 100, y) == SheetHit::Item(2));
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 5, 6, 0, 100, y) == SheetHit::Item(2));
     u.tap(100, y.unwrap());
     assert_eq!(u.screen, Screen::Sound(Page::Main));
     u.go(Screen::Sound(Page::Eq));
@@ -1193,8 +1193,8 @@ fn back_reopens_the_sheet_a_page_came_from() {
     let _turn = crate::settings::fresh();
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
-    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 6, 6, 0, 400, y) == SheetHit::Item(5));
-    u.tap(400, y.unwrap());
+    let y = (0..800).find(|&y| sheet5::places_hit(Size::Big, 5, 6, 0, 20, y) == SheetHit::Item(4));
+    u.tap(20, y.unwrap());
     assert_eq!(
         (u.screen.clone(), u.sheet),
         (Screen::Settings(Group::All), None)
@@ -1579,4 +1579,157 @@ fn now_playings_swipes_open_what_controls_picked() {
     assert!(u.np_swipe(-200) && u.screen == Screen::UpNext);
     u.screen = Screen::NowPlaying;
     assert!(u.np_swipe(200) && u.sheet == Some(Sheet::Places));
+}
+
+/// Delete on Song info and Album info: absent while the switch is off; the first tap arms it, the
+/// second sends the files to the backend (nothing is touched here), goes back and clears the
+/// songs from Up Next; the first tap lapses after 3 s.
+#[test]
+fn delete_asks_twice_and_the_ask_lapses() {
+    let _turn = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let a = lib.albums_flat()[0].clone();
+    let ids: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
+    let files = crate::backend::Files {
+        song: crate::backend::rows_of(&lib),
+        path: ids
+            .iter()
+            .map(|id| (*id, format!("/fake/{id}.flac")))
+            .collect(),
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.go(Screen::Page(Kind::AlbumInfo(a.album_id, a.art.clone())));
+    draw(&mut u, &s);
+    let has = |u: &Ui| u.page.items.iter().any(|i| matches!(i, Item::Delete(_)));
+    assert!(!has(&u), "off by default");
+
+    let _ = crate::settings::set("delete_music", "1");
+    draw(&mut u, &s);
+    let label = |u: &Ui| match u.page.items.last() {
+        Some(Item::Delete(w)) => w.clone(),
+        _ => String::new(),
+    };
+    assert_eq!(label(&u), "Delete the album from the player");
+    let button = |u: &mut Ui| {
+        u.page_scroll = u.page_max();
+        (4..480)
+            .flat_map(|x| (44..800).step_by(4).map(move |y| (x, y)))
+            .find(|&(x, y)| {
+                matches!(u.page_hit(x, y), Some(PageHit::Item(i)) if matches!(u.page.items[i], Item::Delete(_)))
+            })
+            .expect("the button can be tapped")
+    };
+    let (x, y) = button(&mut u);
+    u.q().insert(&ids, false);
+    assert_eq!(u.tap(x, y), ACT_NONE);
+    draw(&mut u, &s);
+    assert_eq!(
+        label(&u),
+        cinder_ui::ui_format!("Tap again to delete {n} songs", n = ids.len())
+    );
+    assert!(!u.cmds.iter().any(|c| matches!(c, Cmd::Delete(..))));
+
+    // Three seconds on, it asks again from the top.
+    u.del = Instant::now().checked_sub(Duration::from_secs(4));
+    u.tick();
+    draw(&mut u, &s);
+    assert_eq!(label(&u), "Delete the album from the player");
+
+    let (x, y) = button(&mut u);
+    u.tap(x, y);
+    u.tap(x, y);
+    let sent: Vec<_> = u
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Delete(p, t) => Some((p.clone(), t.clone())),
+            _ => None,
+        })
+        .collect();
+    let want: Vec<String> = ids.iter().map(|id| format!("/fake/{id}.flac")).collect();
+    assert_eq!(sent, [(want, a.name.clone())]);
+    assert_eq!(u.screen, Screen::NowPlaying, "one screen back");
+    assert!(u.q().next().is_empty(), "out of Up Next");
+
+    // A song: the file's words, then the count is not in them.
+    let one = ids[0];
+    u.go(Screen::Page(Kind::Info(one)));
+    draw(&mut u, &s);
+    assert_eq!(label(&u), "Delete from the player");
+    let (x, y) = button(&mut u);
+    u.tap(x, y);
+    draw(&mut u, &s);
+    assert_eq!(label(&u), "Tap again to delete the file");
+}
+
+/// Wi-Fi: no tile where it is not installed; where it is, the tile opens the page, the switch
+/// asks the shell, Join on a locked network types the password and it reaches the shell once in
+/// v0.4's format, and Forget asks twice. Status and scan text is v0.4's (`cinder-ui` nav tests).
+#[test]
+fn wifi_pages_switch_join_and_forget() {
+    let _turn = crate::settings::fresh();
+    crate::wifi::reset();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    // Not installed: five tiles, and Wi-Fi is not among them.
+    assert!(!super::tiles().iter().any(|t| t.0 == "Wi-Fi"));
+    crate::wifi::cinder_set_wifi_installed(1);
+    assert_eq!(super::tiles().iter().position(|t| t.0 == "Wi-Fi"), Some(4));
+    unsafe { crate::wifi::cinder_set_wifi_status(c"state=off\n".as_ptr(), c"".as_ptr()) };
+    u.sheet = Some(Sheet::Places);
+    let at = (0..480)
+        .step_by(20)
+        .flat_map(|x| (0..800).step_by(10).map(move |y| (x, y)))
+        .find(|&(x, y)| sheet5::places_hit(Size::Big, 6, 6, 0, x, y) == SheetHit::Item(4));
+    let (x, y) = at.expect("a Wi-Fi tile");
+    u.tap(x, y);
+    assert_eq!(u.screen, Screen::Wifi(crate::wifi::Page::Main));
+    draw(&mut u, &s);
+    // Off: the switch row is the first row; a tap on it asks for ON.
+    let (rows, _) = u.wifi_rows(crate::wifi::Page::Main);
+    assert_eq!(rows.len(), 2);
+    let y = cinder_ui::set5::top(u.size) + 20;
+    assert_eq!(u.tap(240, y), crate::wifi::ACT_ON);
+    unsafe {
+        crate::wifi::cinder_set_wifi_status(c"state=connected\nssid=6162\n".as_ptr(), c"".as_ptr())
+    };
+    unsafe { crate::wifi::cinder_set_wifi_scan(c"-50\twpa2\t6162\n-60\twpa2\t6364\n".as_ptr()) };
+    let act = u.open_wifi(crate::wifi::Page::Networks);
+    assert_eq!(act, 0, "it has been looked at");
+    draw(&mut u, &s);
+    let (_, acts) = u.wifi_rows(crate::wifi::Page::Networks);
+    // The first card is the first row, 80 px or more.
+    let first = cinder_ui::set5::top(u.size) + 20;
+    // Forget asks twice.
+    assert_eq!(acts[0], crate::wifi::Do::Forget(0));
+    assert_eq!(u.tap(240, first), ACT_NONE);
+    assert!(u.sure.is_some());
+    assert_eq!(u.tap(240, first), crate::wifi::ACT_FORGET);
+    // Join the locked one: the keyboard opens, and the password goes once.
+    unsafe { crate::wifi::cinder_set_wifi_status(c"state=on\n".as_ptr(), c"".as_ptr()) };
+    unsafe { crate::wifi::cinder_set_wifi_scan(c"-50\twpa2\t6162\n".as_ptr()) };
+    assert_eq!(u.tap(240, first), ACT_NONE);
+    assert_eq!(u.screen, Screen::Name(Naming::WifiPassword(b"ab".to_vec())));
+    u.typed.text = "pw".into();
+    let key = cinder_ui::keyboard::Key::Done;
+    let (x, y) = (0..480)
+        .flat_map(|x| (0..800).map(move |y| (x, y)))
+        .find(|&(x, y)| {
+            cinder_ui::type5::hit(u.size, &u.typed, &[], 0, x, y)
+                == Some(cinder_ui::type5::TypeHit::Key(key))
+        })
+        .unwrap();
+    assert_eq!(u.tap(x, y), crate::wifi::ACT_JOIN);
+    let mut buf = [0u8; 64];
+    let n = unsafe { crate::wifi::cinder_take_wifi_join(buf.as_mut_ptr(), 64) };
+    assert_eq!(&buf[..n as usize], b"ab\npw\n");
+    assert_eq!(u.screen, Screen::Wifi(crate::wifi::Page::Networks));
+    crate::wifi::reset();
 }

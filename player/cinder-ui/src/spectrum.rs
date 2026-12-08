@@ -9,13 +9,13 @@
 //!     future path that hands us samples directly.
 //!
 //! Both end in the same place: `bars` values in 0..1, dB-mapped, smoothed with real time
-//! constants. The settings that steer them live in `cinder_ui::vizcfg`, next to the settings
+//! constants. The settings that steer them live in `crate::vizcfg`, next to the settings
 //! screen that edits them.
 //!
 //! The FFT is hand-rolled (no rustfft crate — it keeps the ARM/glibc-2.23 cross-build clean) and
 //! costs a 512-point transform a few times a second.
 
-use cinder_ui::vizcfg::{Interp, Scale, VizCfg};
+use crate::vizcfg::{Interp, Scale, VizCfg};
 
 /// In-place iterative radix-2 Cooley-Tukey FFT. `re`/`im` length must be a power of two.
 fn fft(re: &mut [f32], im: &mut [f32]) {

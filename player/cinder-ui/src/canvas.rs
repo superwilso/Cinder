@@ -339,6 +339,29 @@ impl Canvas {
         self.unink_span(y0 as usize * W, y1 as usize * W);
     }
 
+    /// `veil` over the box `x, y, w, h` only: Now Playing's cover under the visualiser.
+    pub fn veil_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgb888, a: u8) {
+        let (x0, x1) = (
+            x.max(self.clip_x0).max(0),
+            (x + w).min(self.clip_x1).min(W as i32),
+        );
+        let (y0, y1) = (y.max(self.clip_top).max(0), (y + h).min(self.clip_bot));
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let (a, ia) = (a as u32, 255 - a as u32);
+        let add = [c.r() as u32 * a, c.g() as u32 * a, c.b() as u32 * a];
+        for row in y0 as usize..y1 as usize {
+            for p in &mut self.buf[row * W + x0 as usize..row * W + x1 as usize] {
+                let r = div255(((*p >> 16) & 0xff) * ia + add[0]);
+                let g = div255(((*p >> 8) & 0xff) * ia + add[1]);
+                let b = div255((*p & 0xff) * ia + add[2]);
+                *p = (r << 16) | (g << 8) | b;
+            }
+        }
+        self.unink_span(y0 as usize * W, y1 as usize * W);
+    }
+
     /// `blend` for a glyph pixel of the current text run: the same write, and with the audit on it
     /// records who inked the pixel and whether another run had it already.
     #[inline]

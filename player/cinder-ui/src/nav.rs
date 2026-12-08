@@ -8298,14 +8298,7 @@ impl App {
     /// `cinder-wifi status` output, after any Wi-Fi command or on the shell's own poll. `note`: the
     /// helper's last line when a command failed, shown in the strip.
     pub fn set_wifi_status(&mut self, text: &str, note: &str) {
-        let mut st = crate::wifi::parse_status(text);
-        // The helper's lines are lower-case sentences ("no saved network"); the strip starts with
-        // a capital like every other note.
-        let mut cs = note.trim().chars();
-        st.note = cs
-            .next()
-            .map(|c| c.to_uppercase().chain(cs.take(59)).collect())
-            .unwrap_or_default();
+        let st = crate::wifi::status_with_note(text, note);
         if matches!(st.state, crate::wifi::State::Off) {
             self.wifi_networks.clear();
             self.wifi_scanning = false;

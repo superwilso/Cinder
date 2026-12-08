@@ -192,7 +192,7 @@ fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, w: &Typed) {
     keyboard::keys(c, t, f, w.page, w.shift, DY);
 }
 
-/// Naming something: a field, what it is for, and the keyboard.
+/// Naming something: a field, what it is for, a line on what Done does, and the keyboard.
 pub fn name(
     c: &mut Canvas,
     t: &Theme,
@@ -201,6 +201,7 @@ pub fn name(
     w: &Typed,
     title: &str,
     hint: &str,
+    note: &str,
 ) {
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
@@ -216,8 +217,8 @@ pub fn name(
         &st,
     );
     let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-    let s = crate::i18n::text("Done saves it. Back leaves it as it was.");
-    text::draw(c, f, SIDE as f32, y + 40.0, s, &st);
+    let note = fit(f, note, &st, (W as i32 - 2 * SIDE) as f32);
+    text::draw(c, f, SIDE as f32, y + 40.0, &note, &st);
     keys(c, t, f, w);
 }
 
