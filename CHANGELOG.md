@@ -49,14 +49,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
-### Changed
-
-- **Tapping the song that is playing, in an album, a playlist or any list, plays that list from it
-  without restarting the song.** Up Next becomes that list; the toast says how many songs play next
-  and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
-  *Device-verified.*
-- **When a delete fails, Cinder says how many files could not go** ("1 of 10 files could not be
-  deleted"), in v0.4 and v0.5.
+## [0.4.5] — 2026-11-25
 
 ### Fixed
 
@@ -72,11 +65,6 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   *Device-unverified.*
 - **Songs queued while playing on a Wi-Fi speaker never reached it.** The speaker now gets the new
   Up Next after the song playing. *Device-unverified.*
-
-## [0.4.5] — 2026-11-25
-
-### Fixed
-
 - **Cassette tapes and Winamp skins made for Wampy now show** (#70). Tapes stored as Wampy builds
   them (`tape.pkm`, and a reel as `atlas.pkm` with `atlas.txt`) were skipped, so Cassette fell back
   to Cinder's drawn tape. Cinder now reads ETC1 `.pkm` pictures and reel atlases, and looks in
@@ -170,6 +158,12 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ### Changed
 
+- **Tapping the song that is playing, in an album, a playlist or any list, plays that list from it
+  without restarting the song.** Up Next becomes that list; the toast says how many songs play next
+  and has **Undo**, which puts the old Up Next back. The "This is the current song" question is gone.
+  *Device-verified.*
+- **When a delete fails, Cinder says how many files could not go** ("1 of 10 files could not be
+  deleted"), in v0.4 and v0.5.
 - The installer stops, before it changes anything, on a player that is neither NW-A50 nor NW-A30
   series (an A40, say, on Walkman One, which gives every model the same key). `cinder-kernel.sh`
   also refuses to write its kernel to anything but an NW-A50.
