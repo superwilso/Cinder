@@ -33,6 +33,15 @@ fn parse(body: &str) -> impl Iterator<Item = (String, String)> + '_ {
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
 }
 
+/// The shell has named the file and it was read (not a test or a host preview).
+pub fn loaded() -> bool {
+    STORE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|s| !s.path.is_empty())
+}
+
 pub fn get(key: &str) -> Option<String> {
     let s = STORE.lock().unwrap();
     s.as_ref()?.map.get(key).cloned()
@@ -159,6 +168,8 @@ fn kept_by_reset(key: &str) -> bool {
             "shuffle",
             "repeat",
             "onboarding",
+            "v5_intro",
+            "v5_zone_file",
             "fm_khz",
             "fm_stations",
             "album_sound",

@@ -18,6 +18,14 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **v0.5 has a first start, Help and a charging sign.** A welcome page shows once (how much music was
+  found, Size, Theme and four gestures); Places ▸ Help lists the gestures and opens it again. A bolt
+  before the battery number pulses while charging and holds steady when full or held at 90 % by
+  Battery care (#71), and Settings ▸ Power leads with the battery in words. About names the build.
+  Checked on the player 12-08, except the steady and no-cable states of the bolt.
+- **v0.5's time zone sees a sync's change.** It read a file it has no right to open, so a zone picked
+  on the player never gave way to the zone a sync measured; it now takes the value from the Wi-Fi
+  status. Checked on the player 12-08.
 - **v0.5 has Wi-Fi:** a Wi-Fi place (switch, the joined network, Options), Networks (join, type a
   password, forget with a second tap, look again, add a network by name) and Join at start, all on
   v0.4's settings and the shell's own Wi-Fi worker.

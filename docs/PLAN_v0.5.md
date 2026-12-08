@@ -299,7 +299,7 @@ Counted from the code on 12-08: `cinder-app5` still stubs 95 of the shell's `cin
 
 | Area | Missing in v0.5 |
 |---|---|
-| Needed before anyone else runs it | version line, first-run pages, Help (USB storage screen built 12-08) |
+| Needed before anyone else runs it | nothing: the first start, Help, the build in About and the charging sign (#71) were built 12-08 (row 59 untested on the player) |
 | Sizes | the Size sheet does not grow at Huge |
 | Now Playing | live sources (radio, AirPlay, DLNA). The visualiser was built 12-08 |
 | Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
@@ -404,8 +404,8 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Pull down: quick panel (brightness, night, sleep, Bluetooth, Wi-Fi) (opt-in) | same | same | done; look differs (B3) | keep, on by default in v0.5 (owner 11-30); the switch stays |
 | One-tap return to Now Playing (Now Playing bar) | Return bar on every screen | same | done | keep |
 | Lock screen (a real keylock) | Lock | same | done; look differs (B3) | keep |
-| First-run onboarding | Onboarding | Welcome page | missing | keep |
-| Help & controls | Places list ▸ Help | same | missing | keep |
+| First-run onboarding | Onboarding | Welcome page | built 12-08 (one page, shown once: `v5_intro`) | keep |
+| Help & controls | Places list ▸ Help | same | built 12-08 | keep |
 | USB storage mode (modal) | same, plus Storage ▸ When a cable is in (Ask, USB storage, Charge only) | same | built 12-08 (rows 57.1–57.4 untested on the player) | keep |
 | Keyboard (search, rename, Wi-Fi password) | same | not drawn (a browser text box) | done (12-08: the Wi-Fi password, with a note under the title) | keep |
 | Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | partial: G7 | keep |

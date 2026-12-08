@@ -184,6 +184,8 @@ pub struct Ui {
     pub dirty: bool,
     /// When a sliding title next looks different (ms on its own clock).
     slides_at: Option<u32>,
+    /// The bolt's last drawn state: None with no pulse, else whether it was the dim half.
+    pulse: Option<bool>,
     pub size: Size,
     /// Look ▸ Cover.
     np_cover: np5::Cover,
@@ -298,6 +300,7 @@ impl Ui {
             drawn: u64::MAX,
             dirty: true,
             slides_at: None,
+            pulse: None,
             size: Size::default(),
             np_cover: Default::default(),
             tools: Tool::DEFAULT.to_vec(),
@@ -476,6 +479,7 @@ impl Ui {
                 .as_secs_f32()
                 % 8.0
         });
+        cinder_ui::chrome::set_charge(crate::device::charge(), pulse_dim());
         cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
         let sleep = Sleep::get();
         let words = match sleep {
@@ -1334,6 +1338,13 @@ impl Ui {
             .map_or(16.7, |t| (now - t).as_secs_f32() * 1000.0)
             .min(100.0);
         self.trial_tick();
+        // The bolt pulses once a second while charging: one repaint per half, none otherwise.
+        let pulse =
+            (crate::device::charge() == cinder_ui::chrome::Charge::Charging).then(pulse_dim);
+        if pulse != self.pulse {
+            self.pulse = pulse;
+            self.dirty = true;
+        }
         let viz_moved = self.viz_tick(dt as u32);
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
             self.vol_at = None;
@@ -1533,6 +1544,13 @@ impl Ui {
                     if tiles().get(i).map(|t| t.0) == Some("Settings") =>
                 {
                     self.go(Screen::Settings(Group::All))
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Help") =>
+                {
+                    self.go(Screen::Settings(Group::Help))
                 }
                 _ => {}
             }
@@ -2403,6 +2421,12 @@ fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
         .copied()
         .filter(|l| on || l.0 != "Folders")
         .collect()
+}
+
+/// The dim half of the charging pulse: odd seconds of a monotonic clock.
+fn pulse_dim() -> bool {
+    static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_secs() % 2 == 1
 }
 
 fn now_playing(s: &Snapshot) -> NowPlaying<'_> {

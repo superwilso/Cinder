@@ -184,6 +184,67 @@ pub fn set_no_clock(on: bool) {
     NO_CLOCK.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// What the charger is doing, for the bolt before the battery number (v0.5 only: v0.4 never sets it).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Charge {
+    #[default]
+    None,
+    /// Pulses: bright and dim on alternate seconds.
+    Charging,
+    /// Steady: full on the cable.
+    Full,
+    /// Steady: held at 90 % by Battery care.
+    Held,
+}
+
+// ponytail: a global like `set_bare_bar`, so the ~20 v0.4/host callers of `status_bar` stay as
+// they are and v0.4 can't change; the app sets it each frame.
+static CHARGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static CHARGE_DIM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Set by the app each frame: the charge state and, while Charging, whether this is the dim half.
+pub fn set_charge(c: Charge, dim: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    CHARGE.store(c as u8, Relaxed);
+    CHARGE_DIM.store(dim, Relaxed);
+}
+
+pub fn charge() -> Charge {
+    match CHARGE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Charge::Charging,
+        2 => Charge::Full,
+        3 => Charge::Held,
+        _ => Charge::None,
+    }
+}
+
+/// Room the bolt takes before a number of text size `px` (0 with no cable): glyph + 4 px gap.
+pub fn bolt_w(px: f32) -> f32 {
+    if charge() == Charge::None {
+        0.0
+    } else {
+        (px * 0.62).round() + 4.0
+    }
+}
+
+/// The bolt, drawn 4 px left of `xr`, where the number starts. Same ink as the number (`dim`);
+/// `ink` on the bright half of the pulse.
+pub fn bolt(c: &mut Canvas, t: &Theme, xr: f32, base: f32, px: f32) {
+    if charge() == Charge::None {
+        return;
+    }
+    let dim = CHARGE_DIM.load(std::sync::atomic::Ordering::Relaxed);
+    let lit = charge() == Charge::Charging && !dim;
+    let w = bolt_w(px) - 4.0;
+    icons::bolt(
+        c,
+        xr - 4.0 - w / 2.0,
+        base - px * 0.36,
+        px * 1.05,
+        if lit { t.ink } else { t.dim },
+    );
+}
+
 pub fn status_bar(
     c: &mut Canvas,
     t: &Theme,
@@ -313,6 +374,7 @@ pub fn status_bar(
         let bs = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
         let base = 27.0 + (k - 1.0) * 6.0;
         crate::widgets::right(c, f, 462.0, base, &batt, &bs);
+        bolt(c, t, 462.0 - text::measure(f, &batt, &bs), base, 15.0 * k);
         return;
     }
     let bs = sty(Family::Mono, Weight::Regular, 13.0 * k, t.faint, 0.04);

@@ -45,6 +45,9 @@ pub enum Group {
     Updates,
     /// Clock and alarm ▸ Time zone (`zone.rs`).
     Zone,
+    /// The first start's page (`welcome_rows`), and Places ▸ Help.
+    Welcome,
+    Help,
 }
 
 /// What a row does.
@@ -82,6 +85,8 @@ pub enum What {
     Do(i32, bool),
     Version,
     Songs,
+    /// The charge, and whether the cable is in.
+    Battery,
     /// The installed languages, one chosen (`language`).
     Lang,
     /// Tile `k` of the themes (then the refused ones), of the colours.
@@ -103,6 +108,12 @@ pub enum What {
     Zone,
     /// The Updates button: check, install or try again.
     Update,
+    /// Says how something is done; a tap does nothing.
+    Tip,
+    /// Big or Huge, as tiles on the welcome page (the Size sheet's choice).
+    SizePick,
+    /// The welcome page's Start: Now Playing.
+    Start,
 }
 
 use What::*;
@@ -344,6 +355,7 @@ fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::Power => &[
+            ("Battery", "", Battery),
             (
                 "Battery care",
                 "Stops charging at 90 %, so the battery ages slower",
@@ -448,6 +460,38 @@ fn lines(g: Group) -> &'static [Line] {
             ("Restart", "", Do(ACT_RESTART, false)),
         ],
         Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
+        // Shown once (`v5_intro`); Places ▸ Help ▸ First start opens it again.
+        Group::Welcome => &[
+            ("Size", "Change it any time in Settings", SizePick),
+            ("Theme", "", Theme),
+            ("FOUR THINGS TO KNOW", "", Sec),
+            ("Back", "Swipe in from the left edge", Tip),
+            ("Now Playing", "Tap the clock", Tip),
+            ("Shelf", "Swipe up: what you set aside, and your pins", Tip),
+            ("Quick panel", "Pull down from the top", Tip),
+            ("Start", "", Start),
+        ],
+        Group::Help => &[
+            ("Back", "Swipe in from the left edge", Tip),
+            ("Now Playing", "Tap the clock, or the bar at the foot", Tip),
+            ("Shelf", "Swipe up from the bottom edge", Tip),
+            ("Quick panel", "Pull down from the top edge", Tip),
+            (
+                "Queue a song",
+                "Swipe its row right for Up Next, left to play it next",
+                Tip,
+            ),
+            (
+                "Visualiser",
+                "Tap the cover; swipe for the next style, hold to choose",
+                Tip,
+            ),
+            (
+                "First start",
+                "The welcome page again",
+                Open(Group::Welcome),
+            ),
+        ],
         Group::Device
         | Group::Storage
         | Group::Themes
@@ -484,6 +528,8 @@ pub fn title(g: Group) -> &'static str {
         Group::Database => "Database",
         Group::Viz => "Visualiser",
         Group::Updates => crate::updates::title(),
+        Group::Welcome => "Welcome",
+        Group::Help => "Help",
     })
 }
 
@@ -946,8 +992,15 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             },
             Time(p) => crate::clock::row(p),
             Do(..) => Kind::Act(asking == Some(out.len())),
-            Version => Kind::Info(crate::device::VERSION.into()),
+            Version => Kind::Hero(Glyph::System),
+            Tip => Kind::Info(String::new()),
+            SizePick => Kind::Pick(
+                ["Big", "Huge"].map(|w| text(w).to_string()).into(),
+                (size() == cinder_ui::np5::Size::Huge) as usize,
+            ),
+            Start => Kind::Button(cinder_ui::parts5::Chip::On),
             Songs => Kind::Info(s.library.songs.len().to_string()),
+            Battery => Kind::Info(crate::device::battery_line(s.battery)),
             Lang => Kind::Pick(
                 installed().iter().map(|l| l.name().to_string()).collect(),
                 installed()
@@ -970,6 +1023,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 sub = cinder_ui::ui_format!("{name} is on", name = chosen.look.name);
             }
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
+            (Version, _) => sub = crate::device::build_line(),
             (NetClock, _) => sub = crate::clock::net_sub(),
             (Slot, _) => {
                 sub = cinder_ui::ui_format!("Button {n}", n = open_slot().unwrap_or(0) + 1);
@@ -979,14 +1033,38 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }
             _ => {}
         }
-        out.push(Row {
-            label: text(label).to_string(),
-            sub,
-            kind,
-        });
+        let label = match what {
+            Version => format!("Cinder {}", crate::device::VERSION),
+            _ => text(label).to_string(),
+        };
+        out.push(Row { label, sub, kind });
         acts.push(*what);
     }
+    if g == Group::Welcome {
+        out.insert(0, welcome_hero(s));
+        acts.insert(0, Sec);
+    }
     (out, acts)
+}
+
+/// The first start's lead (the live `intro`): how much music was found.
+fn welcome_hero(s: &Snapshot) -> Row {
+    let n = s.library.songs.len();
+    let (label, sub) = match n {
+        0 => (
+            text("No music yet").to_string(),
+            "Copy music to the player or the SD card over USB",
+        ),
+        _ => (
+            cinder_ui::ui_format!("Your music, {n} songs", n = n.to_string()),
+            "Found on the player and the SD card",
+        ),
+    };
+    Row {
+        label,
+        sub: text(sub).to_string(),
+        kind: Kind::Hero(Glyph::Library),
+    }
 }
 
 fn glyph(what: &What) -> Glyph {
@@ -1110,8 +1188,9 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             saves.extend(save("v5_theme_trial", ""));
             (saves, 0)
         }
-        Sec | Update | Open(_) | OpenSound | Size | Version | Songs | ThemeTile | NightTile
-        | ColourTile | VizStyle => (vec![], 0),
+        SizePick => (save("v5_size", ["big", "huge"][k.min(1)]), 0),
+        Sec | Update | Open(_) | OpenSound | Size | Version | Songs | Battery | ThemeTile
+        | NightTile | Tip | Start | ColourTile | VizStyle => (vec![], 0),
     }
 }
 
@@ -1119,7 +1198,9 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 mod tests {
     use super::*;
 
-    const ALL: [Group; 22] = [
+    const ALL: [Group; 24] = [
+        Group::Welcome,
+        Group::Help,
         Group::Zone,
         Group::Viz,
         Group::Database,
@@ -1143,6 +1224,20 @@ mod tests {
         Group::About,
         Group::Device,
     ];
+
+    /// The first start leads with the music found and ends with Start; Help opens it again.
+    #[test]
+    fn welcome_ends_in_start_and_help_reopens_it() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        let (page, acts) = rows(Group::Welcome, &s, None);
+        assert!(matches!(page[0].kind, Kind::Hero(_)));
+        assert_eq!(acts.last(), Some(&Start));
+        choose(SizePick, 1, &s);
+        assert_eq!(size(), cinder_ui::np5::Size::Huge);
+        let (_, help) = rows(Group::Help, &s, None);
+        assert_eq!(help.last(), Some(&Open(Group::Welcome)));
+    }
 
     /// Every row of every page draws, and choosing option 0 of each then reading it back shows it.
     #[test]

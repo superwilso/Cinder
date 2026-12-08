@@ -376,6 +376,9 @@ pub extern "C" fn cinder_set_wifi_installed(on: libc::c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_wifi_status(text: *const c_char, note: *const c_char) {
     crate::clock::net_done(&words(note));
+    if let Some(save) = crate::zone::status_seen(&words(text)) {
+        save.write();
+    }
     let st = w::status_with_note(&words(text), &words(note));
     w::note_state(st.state);
     change(|s| {

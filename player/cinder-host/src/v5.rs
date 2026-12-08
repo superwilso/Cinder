@@ -1449,6 +1449,55 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         .map(|s| s.to_string())
         .collect();
     let zone = [row("Time zone", "", Kind::Pick(zones, 2))];
+    // The first start, Places ▸ Help and About (cinder-app5/src/prefs.rs, W6).
+    let tip = |l: &str, s: &str| row(l, s, Kind::Info(String::new()));
+    let two = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    let welcome = [
+        row(
+            "Your music, 4,985 songs",
+            "Found on the player and the SD card",
+            Kind::Hero(Glyph::Library),
+        ),
+        row(
+            "Size",
+            "Change it any time in Settings",
+            Kind::Pick(two("Big", "Huge"), usize::from(bar)),
+        ),
+        row(
+            "Theme",
+            "",
+            Kind::Pick(vec!["Day".into(), "Night".into(), "Auto".into()], 0),
+        ),
+        row("FOUR THINGS TO KNOW", "", Kind::Sec),
+        tip("Back", "Swipe in from the left edge"),
+        tip("Now Playing", "Tap the clock"),
+        tip("Shelf", "Swipe up: what you set aside, and your pins"),
+        tip("Quick panel", "Pull down from the top"),
+        btn("Start", On),
+    ];
+    let help = [
+        tip("Back", "Swipe in from the left edge"),
+        tip("Now Playing", "Tap the clock, or the bar at the foot"),
+        tip("Shelf", "Swipe up from the bottom edge"),
+        tip("Quick panel", "Pull down from the top edge"),
+        tip(
+            "Queue a song",
+            "Swipe its row right for Up Next, left to play it next",
+        ),
+        tip(
+            "Visualiser",
+            "Tap the cover; swipe for the next style, hold to choose",
+        ),
+        row(
+            "First start",
+            "The welcome page again",
+            Kind::Nav(String::new()),
+        ),
+    ];
+    let about = [
+        hero("Cinder 0.5.0-dev", "Build 7be7bdd"),
+        row("Songs", "", Kind::Info("4985".into())),
+    ];
     let tag = if bar { "huge" } else { "big" };
     for (name, title, rows) in [
         ("updates", "Updates", &upd_now[..]),
@@ -1458,6 +1507,9 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("updates-failed", "Updates", &upd_failed[..]),
         ("updates-low", "Updates", &upd_low[..]),
         ("zone", "Time zone", &zone[..]),
+        ("welcome", "Welcome", &welcome[..]),
+        ("help", "Help", &help[..]),
+        ("about", "About", &about[..]),
         ("settings", "Settings", &groups[..]),
         ("sound", "Sound", &sound[..]),
         ("eq", "Equalizer", &eq[..]),
@@ -1847,6 +1899,88 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let mut c = copy();
     cinder_ui::overlay::volume5(&mut c, t, f, 64);
     save_png(&c, &format!("v5/{id}-volume-{tag}"));
+    charge(id, t, f, np, size);
+}
+
+/// The bolt: Now Playing charging (lit half), a Settings header held by Battery care, the lock
+/// screen full.
+fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
+    use cinder_ui::chrome::{set_charge, Charge};
+    use cinder_ui::{lock5, set5};
+    let huge = size == np5::Size::Huge;
+    let tag = if huge { "huge" } else { "big" };
+    let fresh = || {
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        cinder_ui::scale::set_big_bar(huge);
+        c
+    };
+    set_charge(Charge::Charging, false);
+    let mut c = fresh();
+    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+    let v = np5::shown(size, np5::Cover::BySize);
+    np5::render(&mut c, t, f, np, v, &np5::Tool::DEFAULT);
+    save_png(&c, &format!("v5/{id}-charge-np-{tag}"));
+
+    set_charge(Charge::Held, false);
+    let mut c = fresh();
+    cinder_ui::scale::set_big_bar(false);
+    let rows = [set5::Row {
+        label: "Battery".into(),
+        sub: String::new(),
+        kind: set5::Kind::Info("90 %, held there by Battery care".into()),
+    }];
+    let now = cinder_ui::lib5::Playing {
+        id: None,
+        title: np.title,
+        artist: np.artist,
+        art: "kind",
+        album: 0,
+        playing: true,
+        elapsed: "1:47",
+        progress: 0.4,
+    };
+    let l = set5::lay(f, t, size, &rows);
+    set5::render(
+        &mut c,
+        t,
+        f,
+        &Default::default(),
+        size,
+        "Power",
+        &rows,
+        &l,
+        0,
+        &now,
+    );
+    stat(&mut c, t, f, np, size);
+    save_png(&c, &format!("v5/{id}-charge-header-{tag}"));
+
+    set_charge(Charge::Full, false);
+    let mut c = fresh();
+    cinder_ui::chrome::set_no_clock(true);
+    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, 100, None);
+    cinder_ui::chrome::set_no_clock(false);
+    cinder_ui::scale::set_big_bar(false);
+    let song = lock5::Song {
+        title: np.title,
+        artist: np.artist,
+        art: "kind",
+        album: 0,
+        cover: None,
+    };
+    lock5::render(
+        &mut c,
+        t,
+        f,
+        &Default::default(),
+        size,
+        np.clock,
+        "Saturday 6 December",
+        &song,
+    );
+    save_png(&c, &format!("v5/{id}-charge-lock-{tag}"));
+    set_charge(Charge::None, false);
 }
 
 /// `--check-theme`'s speed budget: ms a frame of Now Playing and the Songs list, at Big and

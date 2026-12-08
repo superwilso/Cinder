@@ -5,12 +5,16 @@
 //! the file is root's, so cinder-home cannot write it. The pick is kept with the file's value at
 //! that moment ("3600,0"): a sync measures the zone from the clock again and rewrites the file, and
 //! once the file differs from what the pick saw, the file wins (a summer-time change by hand, say).
+//! Cinder cannot read the file either (its folder is root's 0700: it holds the Wi-Fi passwords;
+//! found on the player 12-08), so the value comes from `cinder-wifi status` (`utc_offset=`), which
+//! the shell hands over after every Wi-Fi job, and the last one seen is kept (`v5_zone_file`).
 
 use crate::settings;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-const FILE: &str = "/data/cinder/wifi/utc_offset";
 const KEY: &str = "v5_zone";
+/// The file's value as `cinder-wifi status` last showed it.
+const SEEN: &str = "v5_zone_file";
 static SHIFT: AtomicI64 = AtomicI64::new(0);
 
 /// Every zone in use, in minutes east of UTC (all multiples of 15, inside v0.4's UTC−12..+14).
@@ -34,9 +38,22 @@ fn label(m: i32) -> String {
     }
 }
 
-/// v0.4's file: seconds ahead of UTC, or None.
+/// v0.4's file, as last seen: seconds ahead of UTC, or None.
 fn file() -> Option<i64> {
-    std::fs::read_to_string(FILE).ok()?.trim().parse().ok()
+    settings::get(SEEN)?.trim().parse().ok()
+}
+
+/// A `cinder-wifi status`: keep its `utc_offset=` when it changed.
+pub fn status_seen(status: &str) -> Option<settings::Save> {
+    let v = status
+        .lines()
+        .find_map(|l| l.strip_prefix("utc_offset="))?
+        .trim();
+    v.parse::<i64>().ok()?;
+    if settings::get(SEEN).as_deref() == Some(v) {
+        return None;
+    }
+    settings::set(SEEN, v)
 }
 
 /// Seconds the clock is ahead of UTC: the pick while the file is as the pick saw it, else the
@@ -139,5 +156,19 @@ mod tests {
         assert_eq!(picked(None, Some(-18000)), Some(-18000));
         assert_eq!(picked(Some("0"), Some(3600)), Some(3600));
         assert_eq!(picked(None, None), None);
+    }
+
+    #[test]
+    fn the_file_is_read_from_wifi_status() {
+        let _turn = crate::settings::fresh();
+        settings::remember(KEY, "3600,0");
+        settings::remember(SEEN, "0");
+        assert_eq!(summary(), "UTC+1");
+        assert!(status_seen("state=off\n").is_none());
+        status_seen("state=connected\nutc_offset=7200\nmac=x\n");
+        assert_eq!(settings::get(SEEN).as_deref(), Some("7200"));
+        assert_eq!(summary(), "UTC+2");
+        settings::remember(KEY, "");
+        settings::remember(SEEN, "");
     }
 }

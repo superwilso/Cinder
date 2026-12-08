@@ -12,6 +12,18 @@ use std::sync::Mutex;
 /// Cinder v0.5's version, for About and `cinder_version`.
 pub const VERSION: &str = "0.5.0-dev";
 
+/// The commit the build came from (`build.sh` sets `CINDER_BUILD`), so a report names the build.
+/// Host builds have none.
+const BUILD: Option<&str> = option_env!("CINDER_BUILD");
+
+/// About's line under the version: the build, where there is one.
+pub fn build_line() -> String {
+    match BUILD.filter(|b| !b.is_empty()) {
+        Some(b) => cinder_ui::ui_format!("Build {b}", b = b),
+        None => String::new(),
+    }
+}
+
 struct Data {
     pct: u8,
     status: String,
@@ -57,6 +69,38 @@ fn data() -> std::sync::MutexGuard<'static, Data> {
 pub fn battery() -> (u8, String) {
     let v = data();
     (v.pct, v.status.clone())
+}
+
+/// The charger as the bolt shows it: Charging, Full, held at 90 % by Battery care, or no cable.
+pub fn charge_of(status: &str, charger_state: i32, care: bool) -> cinder_ui::chrome::Charge {
+    use cinder_ui::chrome::Charge;
+    match status {
+        "Charging" => Charge::Charging,
+        "Full" => Charge::Full,
+        // 4 = no input: the cable is out.
+        "Not charging" if charger_state != 4 && care => Charge::Held,
+        _ => Charge::None,
+    }
+}
+
+pub fn charge() -> cinder_ui::chrome::Charge {
+    let v = data();
+    charge_of(
+        &v.status,
+        v.chg.0,
+        crate::settings::flag("battery_care_now", false),
+    )
+}
+
+/// The value of Settings ▸ Power ▸ Battery.
+pub fn battery_line(pct: u8) -> String {
+    use cinder_ui::chrome::Charge;
+    match charge() {
+        Charge::None => format!("{pct} %"),
+        Charge::Charging => cinder_ui::ui_format!("{pct} %, charging", pct = pct),
+        Charge::Full => cinder_ui::ui_format!("{pct} %, on the cable", pct = pct),
+        Charge::Held => cinder_ui::ui_format!("{pct} %, held there by Battery care", pct = pct),
+    }
 }
 
 /// Settings ▸ System ▸ Device, as v0.4's Device screen lists it (the battery-care switch is on
@@ -117,7 +161,13 @@ pub fn rows() -> Vec<Row> {
         sec("SYSTEM"),
         info("Uptime", d::uptime_label(v.uptime)),
         info("Kernel", d::text_or_dash(&v.kernel, false)),
-        info("Firmware", format!("CINDER {VERSION}")),
+        info(
+            "Firmware",
+            match BUILD.filter(|b| !b.is_empty()) {
+                Some(b) => format!("CINDER {VERSION} ({b})"),
+                None => format!("CINDER {VERSION}"),
+            },
+        ),
     ]
 }
 
@@ -315,6 +365,17 @@ mod tests {
             Kind::Info(v) => v.clone(),
             k => panic!("{k:?}"),
         }
+    }
+
+    #[test]
+    fn status_maps_to_the_bolt() {
+        use cinder_ui::chrome::Charge::*;
+        assert_eq!(charge_of("Charging", 1, false), Charging);
+        assert_eq!(charge_of("Full", 1, false), Full);
+        assert_eq!(charge_of("Not charging", 1, true), Held);
+        assert_eq!(charge_of("Not charging", 1, false), None);
+        assert_eq!(charge_of("Not charging", 4, true), None);
+        assert_eq!(charge_of("Discharging", 4, true), None);
     }
 
     #[test]

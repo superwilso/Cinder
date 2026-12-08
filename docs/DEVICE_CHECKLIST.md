@@ -1340,3 +1340,15 @@ Install rc12 from its release (the real installer, not a dev build). 56.2 and 56
 | 58.1 | The drive address fits | Settings ▸ Size = the biggest; Wi-Fi on; Wi-Fi ▸ Options ▸ Share the drive on | The whole address shows under the row, with no "…" (`http://` may be left off) | A photo of the row |
 | 58.2 | Radio with a wrong clock | Settings ▸ Clock: set the year to 2001 (any year before 2020); play an https internet radio station | It stops with "Set the clock first: secure stations need today's date". Set the clock back (or join Wi-Fi to sync), play again: it plays | The log lines with `radio` |
 | 58.3 | Radio with the right clock | Play a station whose address is wrong or down | "The station did not answer", as before | The log lines with `radio` |
+
+## 59 — 2026-12-08 — v0.5 W6: first start, Help, the build, the charging sign
+
+A `CINDER_APP=5` dev build. Back up the settings first; afterwards put `v5_intro` back as it was.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 59.1 | The first start | Remove `v5_intro` from the v0.5 settings; restart | The welcome page: the song count, Size, Theme, four gestures, Start. Start opens Now Playing. Restart again: it does not show | **Pass 12-08 (devctl).** First v0.5 start opened Welcome ("Your music, 5080 songs"), `v5_intro=1` saved at once; Start opened Now Playing; after `adb shell reboot` it did not show again |
+| 59.2 | Help | Places ▸ Help; then First start | The six gestures; First start opens the welcome page | **Pass 12-08.** Places ▸ Help: the six gestures; First start opened Welcome; Back from Help reopened Places |
+| 59.3 | The build | Settings ▸ System ▸ About | "Cinder 0.5.0-dev" over "Build" and the commit | **Pass 12-08.** "Cinder 0.5.0-dev / Build 7be7bdd+" (+ = tree had changes) |
+| 59.4 | The charging sign | Cable in; then Battery care on at 90 %; then cable out | A bolt before the number that pulses once a second; steady when held; gone without the cable. Settings ▸ Power's first row says the same in words | **Half pass 12-08.** On the cable: the bolt pulses (bolt brightness 145 → 232 → 145 over 3 shots) and Power reads "93 %, charging". Open: steady when held, gone without the cable (the cable cannot be pulled remotely). Note: with Battery care on, sysfs still said `Charging` at 93 %, so "held" shows only once the charger reports `Not charging` |
+| 59.5 | The zone file wins | Change the time zone file the way a sync does; restart | The file's zone shows, not the one picked on the player (the half of 51.99 not yet run) | **Failed, fixed, then passed 12-08.** v0.5 read `/data/cinder/wifi/utc_offset` directly, but that folder is root 0700 (it holds the Wi-Fi passwords) and cinder-home runs as `system`, so the file was never seen and a pick never gave way. Now the value comes from `cinder-wifi status` (`utc_offset=`) and is kept as `v5_zone_file`. Re-run: pick UTC+1 with the file at 0, file set to 7200, Wi-Fi on (internet clock off): Time zone read UTC+2, the clock did not move. All test changes undone |

@@ -218,6 +218,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Bass +" => Some("低音 +"),
         "Bass / mid / treble — alternative to the EQ" => Some("低音／中音／高音；替代均衡器"),
         "Bass 100 Hz · treble 10 kHz · +6 to −12 dB" => Some("低音 100 Hz · 高音 10 kHz · +6 至 −12 dB"),
+        "Battery" => Some("电池"),
         "Battery %d%% — charge soon" => Some("电量 %d%%，请及时充电"),
         "Battery care" => Some("电池保养"),
         "Battery critical — shutting down" => Some("电量过低，正在关机"),
@@ -226,6 +227,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Best" => Some("最好"),
         "Best effort" => Some("自适应"),
         "Best sound · keep the player close" => Some("音质最好 · 需要信号好"),
+        "Big" => Some("大"),
         "Big cover" => Some("大封面"),
         "Big cover at night" => Some("夜间大封面"),
         "Bluetooth" => Some("蓝牙"),
@@ -238,6 +240,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Boot to stock" => Some("启动原厂播放器"),
         "Boot to stock, in Settings" => Some("设置中的“启动原厂播放器”"),
         "Brightness" => Some("亮度"),
+        "Build {b}" => Some("编号 {b}"),
         "Built in" => Some("内置"),
         "Buttons" => Some("实体按键"),
         "Buttons & gestures" => Some("按键与手势"),
@@ -272,6 +275,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Caps: the next letter is a capital" => Some("大写：下一字母为大写"),
         "Car audio" => Some("车载音响"),
         "Centre" => Some("居中"),
+        "Change it any time in Settings" => Some("可随时在设置中更改"),
         "Changes not saved" => Some("更改未保存"),
         "Channel" => Some("通道"),
         "Character of the vinyl emulation" => Some("黑胶模拟的音色特征"),
@@ -314,6 +318,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Connection priority" => Some("连接优先"),
         "Copy .palette files to cinder_palettes/" => Some("将 .palette 文件复制到 cinder_palettes/"),
         "Copy AutoEQ profiles to cinder_eq" => Some("请将 AutoEQ 配置文件复制到 cinder_eq"),
+        "Copy music to the player or the SD card over USB" => Some("通过 USB 将音乐复制到播放器或 SD 卡"),
         "Copy pictures into the cinder_playlists folder to use them" => Some("将图片复制到 cinder_playlists 文件夹即可在此使用"),
         "Copy {live_letter} to {other_letter}" => Some("将 {live_letter} 复制到 {other_letter}"),
         "Copy {} to {other}" => Some("将 {} 复制到 {other}"),
@@ -435,6 +440,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "FORGET" => Some("取消配对"),
         "FORMAT" => Some("格式"),
         "FOUND · {}" => Some("已发现 · {}"),
+        "FOUR THINGS TO KNOW" => Some("四个要点"),
         "FULL" => Some("已充满"),
         "Fast" => Some("快"),
         "February" => Some("二月"),
@@ -445,6 +451,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Fine volume" => Some("精细音量"),
         "Fire" => Some("篝火"),
         "Firmware" => Some("固件"),
+        "First start" => Some("首次启动"),
         "Fit my 10-band curve" => Some("拟合我的十段均衡曲线"),
         "Five bands in the DAC chip — flat" => Some("DAC 内五段均衡；平直"),
         "Five bands in the DAC chip — flat in Direct mode" => Some("DAC 内五段均衡；直通模式保持平直"),
@@ -460,6 +467,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "For one start" => Some("仅本次启动"),
         "Forget" => Some("移除"),
         "Format" => Some("格式"),
+        "Found on the player and the SD card" => Some("在播放器和 SD 卡中找到"),
         "Four failed starts in a row" => Some("连续四次启动失败"),
         "Frame rate" => Some("帧率"),
         "Framed cover, text buttons" => Some("边框封面，文字按钮"),
@@ -501,6 +509,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Headphones do not reconnect while this is on." => Some("开启时耳机不会自动重新连接。"),
         "Headset" => Some("通话耳机"),
         "Health" => Some("健康状态"),
+        "Help" => Some("帮助"),
         "Help & controls" => Some("帮助与操作"),
         "Hi-Fi audio" => Some("高保真音响"),
         "High quality, if they have it" => Some("高音质，耳机支持时可用"),
@@ -510,6 +519,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Hold lock · side keys locked · slide Hold off" => Some("HOLD 已锁定 · 侧键已锁定 · 滑动 HOLD 解锁"),
         "Hold locks the buttons" => Some("锁定时也锁按键"),
         "Hour" => Some("时"),
+        "Huge" => Some("特大"),
         "IDLE" => Some("空闲"),
         "IN UP NEXT" => Some("待播队列中"),
         "INPUT  : PCM {:.1} KHZ" => Some("输入：PCM {:.1} kHz"),
@@ -893,12 +903,16 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Profile {}" => Some("声音配置 {}"),
         "Profile {} for {}" => Some("声音配置 {} · {}"),
         "Profile {} · {}" => Some("声音配置 {} · {}"),
+        "Pull down from the top" => Some("从顶部向下拉"),
+        "Pull down from the top edge" => Some("从顶部边缘向下拉"),
         "Pull-down panel" => Some("下拉面板"),
         "Pull-down panel · Hold" => Some("下拉面板 · HOLD"),
         "Pulse" => Some("脉冲"),
         "Put a .lrc file with the same name" => Some("请将同名 .lrc 歌词文件"),
         "Put each book in its own folder inside LEARNING." => Some("请将每本有声书分别放入 LEARNING 下的独立文件夹。"),
         "QUEUE" => Some("加入队列"),
+        "Queue a song" => Some("将歌曲加入队列"),
+        "Quick panel" => Some("快速面板"),
         "Quiet: inset cover, thin lines" => Some("留白封面，简洁线条"),
         "RADIAL" => Some("放射"),
         "RAM" => Some("运行内存"),
@@ -1118,6 +1132,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Spread" => Some("分开"),
         "Stable" => Some("正式"),
         "Standard" => Some("标准"),
+        "Start" => Some("开始"),
         "Start an album or playlist" => Some("请选择曲目以开始"),
         "Start playing on the other device." => Some("请在另一台设备上开始播放。"),
         "Start position" => Some("起点位置"),
@@ -1143,7 +1158,11 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Swipe down from screen top" => Some("从屏幕顶部向下滑动"),
         "Swipe down from the top of the screen" => Some("从屏幕顶部向下滑动"),
         "Swipe down on Now Playing" => Some("在正在播放界面下滑"),
+        "Swipe in from the left edge" => Some("从左边缘向内滑动"),
+        "Swipe its row right for Up Next, left to play it next" => Some("向右滑动这一行加入待播队列，向左滑动则下一首播放"),
+        "Swipe up from the bottom edge" => Some("从底部边缘向上滑动"),
         "Swipe up on Now Playing" => Some("在正在播放界面上滑"),
+        "Swipe up: what you set aside, and your pins" => Some("向上滑动：你留下的内容和固定项"),
         "Swipe ←" => Some("向左滑动"),
         "Swipe ↑" => Some("向上滑动"),
         "Swipe →" => Some("向右滑动"),
@@ -1191,7 +1210,10 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Tap again to forget {name}" => Some("再点一次以移除 {name}"),
         "Tap again to install" => Some("再点一次以安装"),
         "Tap an output to switch its letter." => Some("点按输出可切换配置字母。"),
+        "Tap the clock" => Some("点按时钟"),
+        "Tap the clock, or the bar at the foot" => Some("点按时钟或底部的栏"),
         "Tap the cover to show it, hold to choose" => Some("点按封面显示，长按选择"),
+        "Tap the cover; swipe for the next style, hold to choose" => Some("点按封面；滑动切换样式，长按选择"),
         "Tap the filter row above to change it." => Some("点按上方筛选栏进行修改。"),
         "Tap the title" => Some("点按标题"),
         "Tap to start listening." => Some("点按开始聆听。"),
@@ -1209,6 +1231,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "The playlist is deleted. The music in it stays on the device." => Some("将删除播放列表，列表内的音乐文件仍会保留。"),
         "The song from a list" => Some("从列表返回歌曲"),
         "The songs stay on the player" => Some("歌曲文件仍会保留"),
+        "The welcome page again" => Some("再看一次开始使用页面"),
+        "Theme" => Some("主题"),
         "Then the player restarts to install it. Keep it on" => Some("随后播放器会重启并安装。请保持开机"),
         "Thirteen styles: scope, stereo field, spectrogram…" => Some("十三种样式：示波器、立体声场、声谱图等。"),
         "This folder holds no tracks." => Some("此文件夹内没有曲目。"),
@@ -1330,6 +1354,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Wakes the player and plays at a time of day" => Some("在设定时间启动播放器并播放"),
         "Wave" => Some("波形"),
         "Wednesday" => Some("星期三"),
+        "Welcome" => Some("开始使用"),
         "What the Shuffle button mixes" => Some("随机播放按钮混合的内容"),
         "What the shuffle button deals" => Some("随机播放按钮的分组方式"),
         "What's inside" => Some("功能一览"),
@@ -1356,6 +1381,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Your 10-band curve, fitted to the DAC's five bands" => Some("将十段均衡曲线拟合到 DAC 的五个频段"),
         "Your equalizer and effects." => Some("使用自定义均衡器与音效。"),
         "Your music, clean and quiet." => Some("让音乐清晰、纯粹。"),
+        "Your music, {n} songs" => Some("你的音乐，{n} 首歌曲"),
         "Your phone picks from what is allowed." => Some("实际编码由手机选择。"),
         "[ALBM]" => Some("[专辑]"),
         "[BT]" => Some("[蓝牙]"),
@@ -1403,6 +1429,9 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{other_letter} becomes the same as {live_letter}, to tune from there" => Some("用 {live_letter} 覆盖 {other_letter}，便于进一步调整"),
         "{other} is now a copy of {live}" => Some("已将 {live} 复制到 {other}"),
         "{other} starts as {}, to change one thing and compare" => Some("使 {other} 与 {} 相同，再调整一项以便对比"),
+        "{pct} %, charging" => Some("{pct} %，充电中"),
+        "{pct} %, held there by Battery care" => Some("{pct} %，电池保养已在此停充"),
+        "{pct} %, on the cable" => Some("{pct} %，已接电源"),
         "{plays} PLAYS" => Some("播放 {plays} 次"),
         "{sony_count} Sony playlist(s) cannot be edited here" => Some("{sony_count} 个 SONY 列表无法在此编辑"),
         "{s} SEC" => Some("{s} 秒"),
@@ -1535,6 +1564,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("歌手：{}" $(, $($args)*)?),
             _ => format!("BY {}" $(, $($args)*)?),
+        }
+    };
+    ("Build {b}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("编号 {b}" $(, $($args)*)?),
+            _ => format!("Build {b}" $(, $($args)*)?),
         }
     };
     ("CONNECTED · {}" $(, $($args:tt)*)?) => {
@@ -1975,6 +2010,12 @@ macro_rules! ui_format {
             _ => format!("You have {cur}. About {n} MB over Wi-Fi" $(, $($args)*)?),
         }
     };
+    ("Your music, {n} songs" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("你的音乐，{n} 首歌曲" $(, $($args)*)?),
+            _ => format!("Your music, {n} songs" $(, $($args)*)?),
+        }
+    };
     ("or cinder.local:{}" $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("或 cinder.local:{}" $(, $($args)*)?),
@@ -2099,6 +2140,24 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("使 {other} 与 {} 相同，再调整一项以便对比" $(, $($args)*)?),
             _ => format!("{other} starts as {}, to change one thing and compare" $(, $($args)*)?),
+        }
+    };
+    ("{pct} %, charging" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{pct} %，充电中" $(, $($args)*)?),
+            _ => format!("{pct} %, charging" $(, $($args)*)?),
+        }
+    };
+    ("{pct} %, held there by Battery care" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{pct} %，电池保养已在此停充" $(, $($args)*)?),
+            _ => format!("{pct} %, held there by Battery care" $(, $($args)*)?),
+        }
+    };
+    ("{pct} %, on the cable" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{pct} %，已接电源" $(, $($args)*)?),
+            _ => format!("{pct} %, on the cable" $(, $($args)*)?),
         }
     };
     ("{plays} PLAYS" $(, $($args:tt)*)?) => {

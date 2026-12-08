@@ -103,6 +103,9 @@ T32=(-U_TIME_BITS -U_FILE_OFFSET_BITS)
 
 INCLUDES=(-I"$HERE/src" -I"$REPO/player/cinder-ffi/include" -I"$AUDIO/include" -I"$AUDIO/src")
 
+# The commit, "+" when the tree has changes: v0.5's About names the build (`option_env!`).
+CINDER_BUILD="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)$(git -C "$REPO" diff --quiet HEAD 2>/dev/null || echo +)"
+export CINDER_BUILD
 echo "[1/4] build cinder-ffi staticlib (Rust UI + SQLite vs glibc 2.23)…"
 ( cd "$REPO/player" && \
   CC_arm_unknown_linux_gnueabihf="$CC" \

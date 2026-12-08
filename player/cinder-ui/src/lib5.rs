@@ -1315,7 +1315,9 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
     let st = sty(Family::Mono, Weight::Regular, px, t.dim, 0.0);
     let xr = (W as i32 - 16) as f32;
     right(c, f, xr, base, &s.battery.to_string(), &st);
-    let x = xr - text::measure(f, "100", &st) - 14.0;
+    let num = text::measure(f, &s.battery.to_string(), &st);
+    crate::chrome::bolt(c, t, xr - num, base, px);
+    let x = xr - text::measure(f, "100", &st) - 14.0 - crate::chrome::bolt_w(px);
     right(c, f, x, base, s.clock, &st);
     if let Some(phase) = s.busy {
         let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;

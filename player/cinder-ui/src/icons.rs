@@ -802,6 +802,19 @@ pub fn phone(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polyline(c, cx, cy, s, col, w, &[(11.0, 18.0), (13.0, 18.0)]);
 }
 
+/// Charging: a lightning bolt, filled (two triangles overlapping in the middle).
+pub fn bolt(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    polygon(c, cx, cy, s, col, &[(14.0, 2.0), (5.0, 14.0), (14.0, 14.0)]);
+    polygon(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        &[(10.0, 22.0), (19.0, 10.0), (10.0, 10.0)],
+    );
+}
+
 /// Power: a battery.
 pub fn battery(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

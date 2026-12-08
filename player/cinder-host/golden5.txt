@@ -42,6 +42,9 @@ b8178950481b8907 v5/cinder-updates-big
 7f713fc7b474f0fc v5/cinder-updates-failed-big
 fd8fec1a4c5996ae v5/cinder-updates-low-big
 1832b70f8627d651 v5/cinder-zone-big
+01301ffedccb9659 v5/cinder-welcome-big
+d053e236af723576 v5/cinder-help-big
+fa5be2c9d40d1518 v5/cinder-about-big
 b125238e41aca36e v5/cinder-settings-big
 eae4608fd68c96b4 v5/cinder-sound-big
 b21a717f3f938570 v5/cinder-eq-big
@@ -73,6 +76,9 @@ a7cee1eb3c396609 v5/cinder-lib-layout-big
 a2e2018392740bee v5/cinder-shelf-new-big
 a965b5202e934121 v5/cinder-lock-big
 75da47dc4c35f9fd v5/cinder-volume-big
+4b1cc7bac5779cca v5/cinder-charge-np-big
+677d8b3d57269d3e v5/cinder-charge-header-big
+eebea1cbd22570ed v5/cinder-charge-lock-big
 7eab7a39b6fdbba2 v5/cinder-viz-np-big
 a50a39eca63f0a84 v5/cinder-viz-over-big
 d940db44f599d93f v5/cinder-viz-label-big
@@ -129,6 +135,9 @@ a40e7c89a3bd34e3 v5/cinder-updates-going-huge
 b068a3b4ba189d4c v5/cinder-updates-failed-huge
 f6c76bcf0b7a145b v5/cinder-updates-low-huge
 edc9addebe90900c v5/cinder-zone-huge
+e7ceb7fb6d4101d2 v5/cinder-welcome-huge
+b5e493665751bc43 v5/cinder-help-huge
+85092ca013e29534 v5/cinder-about-huge
 a9579236157b5754 v5/cinder-settings-huge
 12a235f986a5f4c2 v5/cinder-sound-huge
 18b595e60b898f29 v5/cinder-eq-huge
@@ -160,6 +169,9 @@ d65d840c62e4da7d v5/cinder-shelf-edit-huge
 531cce59ffa124c6 v5/cinder-shelf-new-huge
 30aeca01a7ee83aa v5/cinder-lock-huge
 aab0a05bf090985e v5/cinder-volume-huge
+e8ac13a6882f93fc v5/cinder-charge-np-huge
+df3d76e32423b0b3 v5/cinder-charge-header-huge
+a031a377f31d980c v5/cinder-charge-lock-huge
 a435f456a96280de v5/cinder-viz-np-huge
 92262e761f99b0cc v5/cinder-viz-over-huge
 1581f9521d97636b v5/cinder-viz-label-huge
@@ -224,6 +236,9 @@ c1657004b214419b v5/zz-picks-search-big
 8bd7e3af85fdcf9d v5/zz-picks-updates-failed-big
 0a615731f1e393a1 v5/zz-picks-updates-low-big
 94fe06df0c7b4c24 v5/zz-picks-zone-big
+ef7f90d6976ac423 v5/zz-picks-welcome-big
+5497d9b5b95e91c7 v5/zz-picks-help-big
+5c5d926f274965e1 v5/zz-picks-about-big
 6b5426688680263f v5/zz-picks-settings-big
 e5d0072794490d87 v5/zz-picks-sound-big
 61373a798a6cc031 v5/zz-picks-eq-big
@@ -255,6 +270,9 @@ ccf942d3dbb167b8 v5/zz-picks-power-menu-big
 a2e2018392740bee v5/zz-picks-shelf-new-big
 a965b5202e934121 v5/zz-picks-lock-big
 1eb9a8af99c535fe v5/zz-picks-volume-big
+b17c2d6bb6216e95 v5/zz-picks-charge-np-big
+30a4401f4275a78f v5/zz-picks-charge-header-big
+eebea1cbd22570ed v5/zz-picks-charge-lock-big
 e3770244d409f20d v5/zz-picks-viz-np-big
 8de2e443be581be7 v5/zz-picks-viz-over-big
 0b75269d268908e8 v5/zz-picks-viz-label-big
@@ -311,6 +329,9 @@ bf3037e4e99a2552 v5/zz-picks-wifi-password-huge
 87711fd9be4ed331 v5/zz-picks-updates-failed-huge
 0e4917844cc3c843 v5/zz-picks-updates-low-huge
 653aca0fe06d01fa v5/zz-picks-zone-huge
+372153d0623f10bd v5/zz-picks-welcome-huge
+ca1f2469e7f98a8a v5/zz-picks-help-huge
+f29ba4e8fb795939 v5/zz-picks-about-huge
 fd1caaa493bb4ed9 v5/zz-picks-settings-huge
 499e02129863b826 v5/zz-picks-sound-huge
 16b3f239fbcef32d v5/zz-picks-eq-huge
@@ -342,6 +363,9 @@ d65d840c62e4da7d v5/zz-picks-shelf-edit-huge
 531cce59ffa124c6 v5/zz-picks-shelf-new-huge
 30aeca01a7ee83aa v5/zz-picks-lock-huge
 b936a25d2ca71148 v5/zz-picks-volume-huge
+853dc6d3c945cb9a v5/zz-picks-charge-np-huge
+91fa2ded1ddd061a v5/zz-picks-charge-header-huge
+a031a377f31d980c v5/zz-picks-charge-lock-huge
 126fc901536e18c8 v5/zz-picks-viz-np-huge
 d0ea04930dfe464a v5/zz-picks-viz-over-huge
 c77d68521e911ff1 v5/zz-picks-viz-label-huge
@@ -406,6 +430,9 @@ beae1e354676f036 v5/zz-picks-pill-results-big
 8bd7e3af85fdcf9d v5/zz-picks-pill-updates-failed-big
 0a615731f1e393a1 v5/zz-picks-pill-updates-low-big
 94fe06df0c7b4c24 v5/zz-picks-pill-zone-big
+ef7f90d6976ac423 v5/zz-picks-pill-welcome-big
+5497d9b5b95e91c7 v5/zz-picks-pill-help-big
+5c5d926f274965e1 v5/zz-picks-pill-about-big
 6b5426688680263f v5/zz-picks-pill-settings-big
 e5d0072794490d87 v5/zz-picks-pill-sound-big
 61373a798a6cc031 v5/zz-picks-pill-eq-big
@@ -437,6 +464,9 @@ ccf942d3dbb167b8 v5/zz-picks-pill-power-menu-big
 a2e2018392740bee v5/zz-picks-pill-shelf-new-big
 a965b5202e934121 v5/zz-picks-pill-lock-big
 ed391b410df5d449 v5/zz-picks-pill-volume-big
+30e19e7eb56a5852 v5/zz-picks-pill-charge-np-big
+30a4401f4275a78f v5/zz-picks-pill-charge-header-big
+eebea1cbd22570ed v5/zz-picks-pill-charge-lock-big
 dafd759d1ee0b5ba v5/zz-picks-pill-viz-np-big
 991bafa8727a6fb0 v5/zz-picks-pill-viz-over-big
 d520d56e92835b8f v5/zz-picks-pill-viz-label-big
@@ -493,6 +523,9 @@ bf3037e4e99a2552 v5/zz-picks-pill-wifi-password-huge
 87711fd9be4ed331 v5/zz-picks-pill-updates-failed-huge
 0e4917844cc3c843 v5/zz-picks-pill-updates-low-huge
 653aca0fe06d01fa v5/zz-picks-pill-zone-huge
+372153d0623f10bd v5/zz-picks-pill-welcome-huge
+ca1f2469e7f98a8a v5/zz-picks-pill-help-huge
+f29ba4e8fb795939 v5/zz-picks-pill-about-huge
 fd1caaa493bb4ed9 v5/zz-picks-pill-settings-huge
 499e02129863b826 v5/zz-picks-pill-sound-huge
 16b3f239fbcef32d v5/zz-picks-pill-eq-huge
@@ -524,6 +557,9 @@ d65d840c62e4da7d v5/zz-picks-pill-shelf-edit-huge
 531cce59ffa124c6 v5/zz-picks-pill-shelf-new-huge
 30aeca01a7ee83aa v5/zz-picks-pill-lock-huge
 4b60dee228f8d4e6 v5/zz-picks-pill-volume-huge
+a55910162408ad3c v5/zz-picks-pill-charge-np-huge
+91fa2ded1ddd061a v5/zz-picks-pill-charge-header-huge
+a031a377f31d980c v5/zz-picks-pill-charge-lock-huge
 4debca00eadae866 v5/zz-picks-pill-viz-np-huge
 9308c8a5eb3ff46c v5/zz-picks-pill-viz-over-huge
 93a8dc32e4819247 v5/zz-picks-pill-viz-label-huge
@@ -588,6 +624,9 @@ f32e1037d23e627a v5/zz-topbar-updates-going-big
 7f0f93fb8b04e50f v5/zz-topbar-updates-failed-big
 7b9437d7551b02cd v5/zz-topbar-updates-low-big
 1dc0b72fac300b0a v5/zz-topbar-zone-big
+0bea4d429d6c0387 v5/zz-topbar-welcome-big
+9a9f6575a34f9119 v5/zz-topbar-help-big
+87f23a89aa8e7bc7 v5/zz-topbar-about-big
 d5f7f818a6d3d237 v5/zz-topbar-settings-big
 20038bb93ebb4aeb v5/zz-topbar-sound-big
 fdf3a956f7f8af5b v5/zz-topbar-eq-big
@@ -619,6 +658,9 @@ ac7cdd00a1ecafd7 v5/zz-topbar-shelf-edit-big
 acda6b31c3a21d72 v5/zz-topbar-shelf-new-big
 d0a8a5068c668a0a v5/zz-topbar-lock-big
 dd6246cfc8498fe2 v5/zz-topbar-volume-big
+0a39ff7f34c2d561 v5/zz-topbar-charge-np-big
+b5ad0dc39f521a64 v5/zz-topbar-charge-header-big
+73b0f9451ec50101 v5/zz-topbar-charge-lock-big
 e4bd9e2b38561521 v5/zz-topbar-viz-np-big
 adf522592fcb80ab v5/zz-topbar-viz-over-big
 29f555e648f43870 v5/zz-topbar-viz-label-big
@@ -675,6 +717,9 @@ c8cdac85f9eff420 v5/zz-topbar-updates-ask-huge
 479120beafd771ff v5/zz-topbar-updates-failed-huge
 ab3ca1d5a99dc8cf v5/zz-topbar-updates-low-huge
 9f2aa1b2ec31de56 v5/zz-topbar-zone-huge
+ffb8a3219b437623 v5/zz-topbar-welcome-huge
+9ef900f42137e378 v5/zz-topbar-help-huge
+9683f23a209fcefa v5/zz-topbar-about-huge
 6a49b3ba5c2188fe v5/zz-topbar-settings-huge
 b7ff48dd3f7bd766 v5/zz-topbar-sound-huge
 20241511c9a2ee0f v5/zz-topbar-eq-huge
@@ -706,6 +751,9 @@ d65d840c62e4da7d v5/zz-topbar-shelf-edit-huge
 3e59655f9096921e v5/zz-topbar-shelf-new-huge
 dd441cd4a0a101a1 v5/zz-topbar-lock-huge
 ff7a896501e9088c v5/zz-topbar-volume-huge
+b53b7f71f47cda36 v5/zz-topbar-charge-np-huge
+0534ae78403d8c3b v5/zz-topbar-charge-header-huge
+ee32a176b813cea2 v5/zz-topbar-charge-lock-huge
 d702d2ab7438e490 v5/zz-topbar-viz-np-huge
 71b1984fc738c70a v5/zz-topbar-viz-over-huge
 91a564f370b896c9 v5/zz-topbar-viz-label-huge
@@ -770,6 +818,9 @@ e513a5a837b60b27 v5/zz-slots-updates-going-big
 813b0f410d7e29ee v5/zz-slots-updates-failed-big
 51ec0738fc66b5fc v5/zz-slots-updates-low-big
 d7657de75b32f917 v5/zz-slots-zone-big
+ea393bb0148a523e v5/zz-slots-welcome-big
+85911f53042939d0 v5/zz-slots-help-big
+4d0343cbd9181c0a v5/zz-slots-about-big
 07eac22e32497708 v5/zz-slots-settings-big
 1749726db0a57842 v5/zz-slots-sound-big
 d99bed4ca284d472 v5/zz-slots-eq-big
@@ -801,6 +852,9 @@ d872586488649f73 v5/zz-slots-lib-layout-big
 6829209dace6450c v5/zz-slots-shelf-new-big
 57c9e6aa427737aa v5/zz-slots-lock-big
 43e2b263e9c486b0 v5/zz-slots-volume-big
+e90c05bd0c24965f v5/zz-slots-charge-np-big
+9d0978326c8cfcec v5/zz-slots-charge-header-big
+bcfce82b094f70ae v5/zz-slots-charge-lock-big
 2ff4504c7614fa2d v5/zz-slots-viz-np-big
 3ae4139d4bdaedbc v5/zz-slots-viz-over-big
 eac9b7d1839381e9 v5/zz-slots-viz-label-big
@@ -857,6 +911,9 @@ accb70cf6390d57a v5/zz-slots-updates-ask-huge
 2543b7e41d6302d1 v5/zz-slots-updates-failed-huge
 1f1d41fa345e99c2 v5/zz-slots-updates-low-huge
 d766b49f49be7291 v5/zz-slots-zone-huge
+0405120061d0954c v5/zz-slots-welcome-huge
+3585966bc7b2b3c8 v5/zz-slots-help-huge
+3d4cf20480bd0929 v5/zz-slots-about-huge
 388e6558fed11ef4 v5/zz-slots-settings-huge
 9da4bd73d24ae05e v5/zz-slots-sound-huge
 ef1307d4a75759f0 v5/zz-slots-eq-huge
@@ -888,6 +945,9 @@ d65d840c62e4da7d v5/zz-slots-shelf-edit-huge
 a1b68fb8b6c140ba v5/zz-slots-shelf-new-huge
 bf512992f230dee7 v5/zz-slots-lock-huge
 9c22c00e3671ea99 v5/zz-slots-volume-huge
+74c74d38592f6a4a v5/zz-slots-charge-np-huge
+be4821d725354dea v5/zz-slots-charge-header-huge
+ccb039326768325d v5/zz-slots-charge-lock-huge
 1d5352c2cbb03fda v5/zz-slots-viz-np-huge
 a2f805daab5a744b v5/zz-slots-viz-over-huge
 d819e3cf9bcc5824 v5/zz-slots-viz-label-huge

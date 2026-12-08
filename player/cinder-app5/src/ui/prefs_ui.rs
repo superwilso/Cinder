@@ -37,6 +37,14 @@ impl Ui {
             self.the = the;
             self.cmds.push(Cmd::IgnoreThe(the));
         }
+        // v0.5's first start: the welcome page, once. Marked seen as it opens, so a restart
+        // halfway never shows it twice; Places ▸ Help ▸ First start opens it again.
+        if settings::loaded() && !settings::flag("v5_intro", false) {
+            self.cmds
+                .extend(settings::set("v5_intro", "1").map(Cmd::Save));
+            self.started = true;
+            self.go(Screen::Settings(Group::Welcome));
+        }
         // The first time, the player opens on what was chosen.
         if !self.started {
             self.started = settings::get("home_screen").is_some();
@@ -149,6 +157,7 @@ impl Ui {
                 }
             }
             What::OpenSound => self.go(Screen::Sound(crate::sound::Page::Main)),
+            What::Start => self.go(Screen::NowPlaying),
             What::Size => self.sheet = Some(Sheet::Size),
             What::VizStyle => self.sheet = Some(Sheet::Viz),
             // Storage by hand: the same screen and act the sheet's row gives.
