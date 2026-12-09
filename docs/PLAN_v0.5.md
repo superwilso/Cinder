@@ -8,7 +8,7 @@
 |---|---|
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
-| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders is left |
+| P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 next |
@@ -178,8 +178,8 @@ it can be pasted in an issue). A key left out is Cinder's.
 The short pages that grow and "More by this artist" come after T3, and the remaining screens after T5,
 so each is built on parts and tables once.
 
-This replaces the 2026-09-14 "skins only" decision in [`PLAN_skins.md`](PLAN_skins.md) and
-[`PLAN_now_playing_layouts.md`](PLAN_now_playing_layouts.md). Two worries from those documents and
+This replaces the 2026-09-14 "skins only" decision in [`PLAN_skins.md`](archive/PLAN_skins.md) and
+[`PLAN_now_playing_layouts.md`](archive/PLAN_now_playing_layouts.md). Two worries from those documents and
 how v0.5 answers them:
 - **Speed:** layouts are resolved once at load, not every frame.
 - **Taps landing in the wrong place:** drawing and taps read the same rectangles.
@@ -282,10 +282,10 @@ Rules for this work:
 | # | What | Rough size |
 |---|---|---|
 | T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
-| T2 | `parts5.rs`. **Built 12-02:** chip, button, chosen row, row line, switch, sheet (and its foot and title), seek bar, Play, toolbar and the return bar draw through `parts5.rs`, in the variant the theme names: row `plain`, chip `fill` and `underline`, every switch, and the new keys `rail = thin`, `toolbar = icons \| pill`, `return = slim` (the owner's picks from the parts board). Cinder's previews unchanged; two preview-only themes in `cinder-host` hold the picks in golden5. Left for later: chip `bracket`, row `card`/`mono`, other `row.sel` and `play` variants, the header and icons as parts | done |
-| T3 | Size tables as data. **Built 12-02:** `sizes.rs`'s `size_table!` gives Now Playing's, the Library's (shared by pages and search) and the Shelf's tables their limits, parser and key list; a theme sets any number as `size.<table>.<size>.<field> = n` (`cinder-host --theme-keys` lists them); `author`, `about`, `version` parse and load. A seeded fuzz test stands in for `proptest` (no new dependency). Left: where the player shows author and about (canvas first); the other screens' constants join as each screen is redone | done |
-| 3, 4 | Short pages grow to fill; albums end with More by this artist. **Built 12-02:** `page5::lay` and `set5::lay_tight` grow a short page's rows up to each kind's `row_max`; an album page ends with More by (the artist's other albums) and More in this genre, up to 6 each (`pages.rs` `Item::Head`). Golden5 previews blessed. On the player: not seen yet (row 51.79) | done |
-| T4, T5 | Slots and the contract; the built-in themes. **T4 started 12-02:** `contract.rs` checks every size column when a theme loads (targets 56 px, the way back and seek band 44 or Cinder's own if smaller, Now Playing's bands in order and inside the screen, the five controls fit across, text fits its box, a list keeps room for a row); a failure refuses the theme with each reason. `cinder-host --check-theme FOLDER` runs the same check. Found: Cinder's own seek band at Big is 28 px, under the 44 the plan asks; the header's way back sits in the top 44 px by design (title shares the status row), so that rule is dropped. 12-03: Now Playing's targets are laid out as a tap finds them (`np5::layout_of`, with the theme's numbers) and none may cover another, by day and at night, cover whole or cropped; `--check-theme` times Now Playing and Songs at Big and Huge and refuses a theme over 10 % slower than Cinder (the shipped themes: −1 to +4 %). 12-06: Now Playing's slots, in the LayoutSlots board's words (owner's pick): `layout.<big|crop|huge>.<slot>` for `page` (`cover 432 @ 24,52 lyrics top-right`, any size, or `480x404` for a band; `lyrics none`), `title` (`24,494 w368 align center size 34`), `like`, `rail` (`24,590 w432`, the times follow), `times` (`split | remaining | none`), `transport` (`632 pitch 104 ends repeat,shuffle`) and `toolbar` (where it starts, and the buttons a listener gets until they pick their own). Resolved once at load into the size table and `np5::Slots`, which drawing and taps both read; Few limits (owner 12-06: "give people options"): parts in any order, dead space allowed; the contract refuses only parts on top of each other, off the screen or under the status bar, and targets in the seek band. Not yet: `spectrum`/`clock` pages (no visualiser). 12-06 step 2: the other screens take the same short lines (owner 12-06: a cover-only lock is allowed, Places scrolls, ••• may go, the return bar may sit at the top). `layout.<big|huge>.lock.<part>` for `date` (new, in the player's language), `time`, `cover` (`160 @ 24,560`, or a band `480x300 @ 0,172`), `title`, `artist` (`x,y [w] [size] [align]`, or none) and `hint` (moves, never goes); `return = h64 at top|bottom` with `.cover`, `.play`, `.up`, `.lines` and a new `.progress` line; `row.cover`, `.second`, `.time`, `.more` (right | left | none) and `.playing` for every song list, drawn by one `rows5::song_row`; `places.tiles = 9 cols 3 h104 icon top sub none` and `places.list = cols 1 h64`, scrolling when they do not fit. A long press on a song row opens its actions (Up Next: a held row lifted without moving), so a theme may drop •••. Songs ▸ Compact follows the row lines (no cover there by design) and `return = slim` is the same bar with its own measures, so it takes the bar's lines too; a theme showing more than six tiles gets each place's own icon; search keeps no room for a top bar while the keys are up. One contract file per screen; the `zz-slots` preview shows them all. Hostile strings, measured (12-06): `cinder-host --check-theme` draws Now Playing (whole and cropped), the lock and Songs (list and Compact) at Big and Huge with names that break layouts (accents above the capitals, stacked Thai and Vietnamese marks, CJK, Hangul, right-to-left, one unbroken word, emoji) and the canvas's ink audit on; text past the edge or on other text, or covered on Now Playing or the lock, refuses the theme (`cinder-host/src/hostile.rs`). Cinder's own and the shipped themes pass; a test proves a lock that the contract's estimate passes is caught. On the player the load check stays the contract's geometry: the measured check runs where themes are vetted. **T4 done**. **T5 built 12-08** (owner 12-08: all seven boards in full): Cinder, Big Art, Ledger, Paper Soft, Nocturne, Terminal and Clock ship as files drawn from their canvas boards. New look-wide keys: `type.font` (sans, mono), `type.title.case` (upper), `shape.line` (dashed), `shape.sheet`, `header` (caps, center), `toolbar` caps and text, `rail` cells and edge, and `play = text` as words. New Now Playing slots: `codec`, `clock` (the time and today), `veil` (the cover darkens under the title), `elapsed` (the time played, largest), `facts` (TITLE, ARTIST, ALBUM in place of the title) and `extras` (shuffle, like and repeat in a row of their own, or in the toolbar); `times` takes its line's foot. The cover alone may run under the status bar (Big Art), its taps below it. A theme whose cover is already small keeps its layout at night and has no Cover or night rows in Adjust (owner 12-03). v0.4's Nocturne, Terminal and Clock carry over when no v0.5 theme was picked. The speed check now draws the cover baked, as the app does; all seven pass it, Big Art closest (+6 to +10 %: its cover is 12 % taller). Not taken from the boards: Terminal's cover frame, Huge's lock (the boards draw Big only) | — |
+| T2 | `parts5.rs`: every shared part draws in the variant the theme names. **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#t2)) | done |
+| T3 | Size tables as data (`sizes.rs`, `size_table!`). **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#t3)) | done |
+| 3, 4 | Short pages grow to fill; albums end with More by. **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#3-4)) | done |
+| T4, T5 | The contract and slots (`contract.rs`, `--check-theme`, hostile strings), **done 12-06**; the seven built-in themes as files from their boards, **built 12-08** ([in full](archive/PLAN_v0.5_done_steps.md#t4-t5)) | — |
 | M | **Match the live player (12-06).** The live player on the design board is the source of truth; v0.5 copies it. Wave 1: G1–G5; wave 2: G6–G9 and P1–P6; then each screen against its three-up picture (`tools/live_compare`); then the missing pages. Progress is in the [Feature map](#feature-map-every-v04-feature-and-its-v05-home) | ~6 days |
 | 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |
 | T6–T8 | The editor; cinder-themes and Flint; assets | 10 days |
@@ -306,7 +306,7 @@ Counted from the code on 12-09: `cinder-app5` still stubs 69 of the shell's `cin
 | FM, USB-DAC, BT receiver | the BT receiver; "Playing from" on Now Playing for FM and USB-DAC. Line out was built 12-07, FM and USB-DAC 12-09 |
 | Sound | noise cancelling, DAC EQ, volume curve, presets and compare, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | the Folders view, playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobooks, SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08 |
+| Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -351,7 +351,8 @@ shows); album and artist rows open their page; the Artists view has no "album ar
 ## Feature map: every v0.4 feature and its v0.5 home
 This is the list P3–P5 tick off, so nothing from v0.4 is lost. It covers all 58 v0.4 screens
 (`cinder-ui/src/nav.rs` `Screen`), every Settings, Display, Sound, Advanced, Bluetooth and Wi-Fi
-row, the gestures and the opt-ins.
+row, the gestures and the opt-ins. `tools/featuremap_board.py` draws it as the canvas's Feature map board;
+rerun it after editing this section.
 
 It is also the parity tracker between v0.4, the live player on the design board and v0.5
 (owner 12-06): the live player is the source of truth, and v0.5 copies it.
@@ -432,7 +433,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Tabs: Songs, Albums, Artists, Playlists | View picker in the header | same | done | keep |
-| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | partial: the switch (12-06) hides the Places row; the view is missing | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
+| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | built 12-09: the view, its Places row and the switch (DEVICE_CHECKLIST 62) | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
 | Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | same | done | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
@@ -447,7 +448,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
 | SensMe (opt-in) | Places list, if on | same | missing | replace: v0.5 gets a more modern alternative in its place; what it is is still to be chosen (owner 12-08) |
-| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | missing | keep, grown (owner 12-01) |
+| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | built 12-09 except Speed (DEVICE_CHECKLIST 62) | keep, grown (owner 12-01) |
 | Preview (opt-in) | Places list, if on | the setup page; the preview itself not drawn | missing | keep |
 
 ### Up Next
@@ -514,7 +515,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | done (12-06), with size, format and bit depth, Hi-Res, ReplayGain, playlist Updated, artist years and first added (owner 12-06). The page header scrolls away with the list, where live pins it (owner 12-06) |
 | P4 | At Huge the page buttons run full width under the cover, on every page | done (12-06); the buttons share the width as live does, with "+" (add to Up Next) after Play and Shuffle |
 | P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | done (12-06) |
-| P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | partial (12-06): the switch and Places are done; v0.5 has no Folders view in Show yet (it is in the missing pages) |
+| P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | built 12-09: the switch, Places and the Folders view in Show |
 | P7 | "More <genre>" after an album's songs | done (12-06) |
 | P8 | Smart playlists: rules (Added, Rating, Played, Format, Sort), a Rules page, a Smart filter, the smart tile as the cover | done (12-06). They are saved views in `/contents/cinder_views.conf`, the file v0.4's saved views use, so both builds see them. A new one gets a Name row, which live does not have |
 

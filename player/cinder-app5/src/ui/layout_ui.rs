@@ -12,10 +12,13 @@ const LAYOUTS: [Layout; 3] = [Layout::List, Layout::Compact, Layout::Grid];
 pub(super) fn layout_rows(st: &lib5::State) -> Vec<Row> {
     let text = |w: &str| cinder_ui::i18n::text(w).to_string();
     let at = LAYOUTS.iter().position(|l| *l == st.layout).unwrap_or(0);
+    // Folders has no covers to grid.
+    let names = [text("List"), text("Compact"), text("Grid")];
+    let n = if st.view == View::Folders { 2 } else { 3 };
     let mut rows = vec![Row {
         label: text("Layout"),
         sub: String::new(),
-        kind: Kind::Pick([text("List"), text("Compact"), text("Grid")].into(), at),
+        kind: Kind::Pick(names[..n].into(), at.min(n - 1)),
     }];
     if st.layout == Layout::Grid {
         rows.push(Row {

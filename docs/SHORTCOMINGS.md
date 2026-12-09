@@ -499,7 +499,7 @@ Stated plainly, because the weaknesses above are only survivable *because* of th
 > `-Wall -Wextra -Werror`, in **both** build channels. The C/C++ had never been compiled with
 > warnings on; the first run produced seven across 19,435 lines and all seven were fixed rather
 > than tolerated. The gate then immediately caught two more that a manual sweep had missed. Deep
-> sweep and its nine clean areas: [`AUDIT_2026-08-24_deep_sweep.md`](AUDIT_2026-08-24_deep_sweep.md).
+> sweep and its nine clean areas: [`AUDIT_2026-08-24_deep_sweep.md`](archive/AUDIT_2026-08-24_deep_sweep.md).
 >
 > **2026-08-24 — the app now BOOTS in CI.** The deep sweep ended by saying static analysis had
 > reached its limit and that the remaining defect class needed a fake-service harness. That harness

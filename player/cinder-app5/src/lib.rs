@@ -11,6 +11,7 @@
 
 mod adjust;
 mod backend;
+mod books;
 mod bt;
 mod clock;
 mod covers;
@@ -201,6 +202,14 @@ pub extern "C" fn cinder_set_play_position(
         q.position(cur_ms, total_ms, playing != 0, &s.files, &album);
     }
     resume_save(playing == 0);
+    // An audiobook chapter keeps the listener's place (a pause writes it at once).
+    let file = queue().now().and_then(|id| s.files.path.get(&id).cloned());
+    if let Some(f) = file {
+        books::position(&s.library, &f, cur_ms as i64, total_ms as i64, playing != 0);
+        if playing == 0 {
+            books::flush_now();
+        }
+    }
     // Once a second: a change of mode reaches the files here.
     rg::sync(None);
     backend().send(Cmd::Position {
@@ -259,8 +268,11 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
             // Play counts are read, not counted, so far: v0.4's history drives the played sorts.
             Ok(_) => {
                 let stats = cinder_core::stats::Store::open(cinder_core::stats::PATH);
-                let mut lib = cinder_core::library::build_library_with(&db, Some(&stats), true);
+                let mut lib =
+                    cinder_core::library::build_library_with(&db, Some(&stats), books::on());
                 lib.ignore_the = settings::flag("ignore_the", false);
+                // Each book's saved place goes on its row, as v0.4 does.
+                cinder_core::books::Store::open(cinder_core::books::PATH).apply(&mut lib.books);
                 // The collation ranks every Library order reads (v0.4's `set_library` does the same).
                 lib.prepare_order();
                 let files = backend::Files::read(&db, &lib);
@@ -663,12 +675,28 @@ pub extern "C" fn cinder_sleep_should_pause() -> libc::c_int {
 /// "At the end of this song" is set.
 #[no_mangle]
 pub extern "C" fn cinder_get_stop_after() -> libc::c_int {
-    (sleep::Sleep::get() == sleep::Sleep::SongEnd) as libc::c_int
+    (sleep::Sleep::get() == sleep::Sleep::SongEnd || chapter_stops()) as libc::c_int
+}
+
+/// Sleep at chapter end rides the same poll: the shell pauses just before a track ends, and a
+/// chapter is a track. The setting only applies while a book plays.
+fn chapter_stops() -> bool {
+    let s = backend().snapshot();
+    queue()
+        .now()
+        .and_then(|id| s.files.path.get(&id))
+        .is_some_and(|f| books::stops_after(&s.library, f))
 }
 
 #[no_mangle]
 pub extern "C" fn cinder_stop_after_done() {
     sleep::Sleep::Off.set();
+    // Like the song-end timer, the chapter-end sleep is used up when a chapter's end fires it.
+    if chapter_stops() {
+        if let Some(w) = settings::set(books::SLEEP_KEY, "0") {
+            backend().send(Cmd::Save(w));
+        }
+    }
 }
 
 /// A finger down on the seek bar takes the whole contact.

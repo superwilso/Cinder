@@ -40,7 +40,7 @@ How Cinder looks is three separate choices. Keep them separate in your design to
 | Layer | What it changes | Who can make one | How it ships |
 |---|---|---|---|
 | **Palette** | Colours only | Anyone, with a text editor or [Flint](https://github.com/superwilso/flint) | A `.palette` file, shared in [cinder-themes](https://github.com/superwilso/cinder-themes). See [`PALETTES.md`](PALETTES.md) |
-| **Style** | Layout, type, the shape of controls | Someone who writes Rust (a designer can hand one over as a mockup) | Compiled in and chosen in **Settings ▸ Display ▸ Style**. See [`PLAN_design_styles.md`](PLAN_design_styles.md) |
+| **Style** | Layout, type, the shape of controls | Someone who writes Rust (a designer can hand one over as a mockup) | Compiled in and chosen in **Settings ▸ Display ▸ Style**. See [`PLAN_design_styles.md`](archive/PLAN_design_styles.md) |
 | **Accent** | The one colour that means "act here" | Built in (six), or set by a palette | **Settings ▸ Display ▸ Accent** |
 
 **A style never brings its own colours.** It draws with the palette's tokens (§4). That's why every

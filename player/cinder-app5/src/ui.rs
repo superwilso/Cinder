@@ -26,9 +26,11 @@ use cinder_ui::{Canvas, FontSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+mod books_ui;
 mod bt_ui;
 mod delete_ui;
 mod fm_ui;
+mod folders_ui;
 mod hold;
 mod layout_ui;
 mod prefs_ui;
@@ -128,6 +130,8 @@ pub enum Screen {
     Fm,
     /// USB-DAC (`usbdac.rs`).
     UsbDac,
+    /// Audiobooks: the books, by author (`books.rs`).
+    Books,
 }
 
 /// What a typed name is for.
@@ -251,7 +255,7 @@ pub struct Ui {
     toast_undo: bool,
     pub lib: lib5::State,
     /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
-    views: [lib5::State; 4],
+    views: [lib5::State; 5],
     order: lib5::Order,
     /// How far the genre picker is scrolled, px.
     genre_scroll: i32,
@@ -584,11 +588,11 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let (z, title) = (self.size, crate::usb::title());
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, 0, &now);
-        } else if matches!(self.screen, Screen::Fm | Screen::UsbDac) {
-            let (rows, title) = if self.screen == Screen::Fm {
-                (crate::fm::rows().0, crate::fm::title())
-            } else {
-                (crate::usbdac::rows().0, crate::usbdac::title())
+        } else if matches!(self.screen, Screen::Fm | Screen::UsbDac | Screen::Books) {
+            let (rows, title) = match self.screen {
+                Screen::Fm => (crate::fm::rows().0, crate::fm::title()),
+                Screen::Books => (crate::books::rows(&s.library).0, crate::books::title()),
+                _ => (crate::usbdac::rows().0, crate::usbdac::title()),
             };
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
@@ -742,11 +746,9 @@ impl Ui {
                 sheet5::places(c, t, f, self.size, &tiles, self.places_scroll)
             }
             Some(Sheet::Views) => {
-                let names = View::ALL.map(|v| v.name());
-                let sel = View::ALL
-                    .iter()
-                    .position(|v| *v == self.lib.view)
-                    .unwrap_or(0);
+                let views = folders_ui::pickable();
+                let names: Vec<&str> = views.iter().map(|v| v.name()).collect();
+                let sel = views.iter().position(|v| *v == self.lib.view).unwrap_or(0);
                 let head = ("", cinder_ui::i18n::text("Show"));
                 sheet5::sort(c, t, f, self.size, head, &names, sel, false, None);
             }
@@ -786,6 +788,11 @@ impl Ui {
                             on: on(self.lib.smart),
                         },
                     ],
+                    View::Folders => vec![sheet5::Switch {
+                        label: "Folders are not filtered",
+                        sub: "They show the drive as it is",
+                        on: None,
+                    }],
                     _ => vec![
                         sheet5::Switch {
                             label: "Liked",
@@ -1191,7 +1198,11 @@ impl Ui {
     /// Show another view, with the sort and filter it had last.
     fn set_view(&mut self, v: View) {
         let at = |v: View| View::ALL.iter().position(|w| *w == v).unwrap_or(0);
-        self.views[at(self.lib.view)] = self.lib;
+        // Leaving a folder view puts it back at the top.
+        self.views[at(self.lib.view)] = lib5::State {
+            folder: None,
+            ..self.lib
+        };
         self.lib = self.views[at(v)];
         self.lib.scroll_px = 0;
     }
@@ -1201,6 +1212,7 @@ impl Ui {
         let lib = &self.snap.library;
         let rows = &self.order.rows;
         match self.lib.view {
+            View::Folders => self.folder_songs(k),
             View::Songs => (rows.iter().map(|&i| lib.songs[i].object_id).collect(), k),
             View::Albums => {
                 let a = lib.albums_flat()[rows[k]];
@@ -1235,6 +1247,7 @@ impl Ui {
                     .collect()
             }
             View::Artists => lib.songs.iter().map(|r| r.object_id).collect(),
+            View::Folders => self.folder_all(),
             View::Playlists => rows
                 .iter()
                 .flat_map(|&i| self.snap.playlists[i].track_list.iter())
@@ -1305,11 +1318,13 @@ impl Ui {
             self.dirty = true;
             return;
         }
-        if matches!(self.screen, Screen::Fm | Screen::UsbDac) && self.sheet.is_none() {
-            let rows = if self.screen == Screen::Fm {
-                crate::fm::rows().0
-            } else {
-                crate::usbdac::rows().0
+        if matches!(self.screen, Screen::Fm | Screen::UsbDac | Screen::Books)
+            && self.sheet.is_none()
+        {
+            let rows = match self.screen {
+                Screen::Fm => crate::fm::rows().0,
+                Screen::Books => crate::books::rows(&self.snap.library).0,
+                _ => crate::usbdac::rows().0,
             };
             let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
             self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
@@ -1478,7 +1493,7 @@ impl Ui {
                     x,
                     y,
                 ),
-                Sheet::Views => sheet5::sort_hit(View::ALL.len(), false, x, y),
+                Sheet::Views => sheet5::sort_hit(folders_ui::pickable().len(), false, x, y),
                 Sheet::Sort => {
                     let avail = self.lib.view.sorts_for(&self.snap.library);
                     let hit = sheet5::sort_hit(avail.len(), true, x, y);
@@ -1495,7 +1510,14 @@ impl Ui {
                 }
                 Sheet::Filter => {
                     let lists = self.lib.view == View::Playlists;
-                    match sheet5::filter_hit(if lists { 2 } else { 3 }, y) {
+                    let n = match self.lib.view {
+                        View::Folders => 1,
+                        View::Playlists => 2,
+                        _ => 3,
+                    };
+                    match sheet5::filter_hit(n, y) {
+                        // Folders are not filtered: the one row does nothing.
+                        SheetHit::Item(_) if self.lib.view == View::Folders => {}
                         SheetHit::Item(0) if lists => {
                             self.lib.own = !self.lib.own;
                             self.lib.scroll_px = 0;
@@ -1557,7 +1579,7 @@ impl Ui {
                 }
             };
             match (sheet, hit) {
-                (Sheet::Views, SheetHit::Item(i)) => self.set_view(View::ALL[i]),
+                (Sheet::Views, SheetHit::Item(i)) => self.set_view(folders_ui::pickable()[i]),
                 (Sheet::Actions, SheetHit::Item(i)) => {
                     let act = acts(&self.snap, self.about)[i];
                     if act == Act::Output {
@@ -1598,6 +1620,24 @@ impl Ui {
                         == Some("USB-DAC") =>
                 {
                     let act = self.open_usbdac();
+                    self.sheet = None;
+                    return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Audiobooks") =>
+                {
+                    let act = self.open_books();
+                    self.sheet = None;
+                    return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Folders") =>
+                {
+                    let act = self.open_folders();
                     self.sheet = None;
                     return act;
                 }
@@ -1651,6 +1691,9 @@ impl Ui {
             }
             let n = self.order.rows.len();
             return match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
+                Some(LibHit::View) if self.lib.view == View::Folders && self.folder_up_at(x) => {
+                    ACT_NONE
+                }
                 Some(LibHit::View) => {
                     self.sheet = Some(Sheet::Views);
                     ACT_NONE
@@ -1691,7 +1734,16 @@ impl Ui {
                         }
                         ACT_NONE
                     }
+                    View::Folders => self.tap_folder_row(k),
                 },
+                Some(LibHit::More(k)) if self.lib.view == View::Folders => {
+                    // A subfolder has no •••: its row opens it.
+                    match self.lib_song(k) {
+                        Some(id) => self.open_actions(id),
+                        None => return self.tap_folder_row(k),
+                    }
+                    ACT_NONE
+                }
                 Some(LibHit::More(k)) => {
                     let id = self.snap.library.songs[self.order.rows[k]].object_id;
                     self.open_actions(id);
@@ -1739,6 +1791,7 @@ impl Ui {
             }
             Screen::Fm => return self.tap_fm(x, y),
             Screen::UsbDac => return self.tap_usbdac(x, y),
+            Screen::Books => return self.tap_books(x, y),
             Screen::Lyrics => return self.tap_lyrics(x, y),
             Screen::Search => return self.tap_search(x, y),
             Screen::Name(what) => {
@@ -1983,6 +2036,8 @@ impl Ui {
                         self.say(added(false));
                     }
                     Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
+                    Some(Do::Resume) => return self.resume_book(&kind),
+                    Some(Do::Mark) => self.mark_book(&kind),
                     Some(Do::Edit) => match kind {
                         Kind::Playlist(id) | Kind::PlaylistInfo(id) if is_smart_id(id) => {
                             self.open_rules(Some(id))
@@ -2022,13 +2077,14 @@ impl Ui {
                 }
                 Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
                 Item::Delete(_) => return self.tap_delete(),
+                Item::Row { .. } | Item::Toggle(..) => return self.tap_book_line(&kind, i, false),
                 _ => {}
             },
-            Some(PageHit::More(i)) => {
-                if let Item::Song(id, _) = self.page.items[i] {
-                    self.open_actions(id);
-                }
-            }
+            Some(PageHit::More(i)) => match self.page.items[i] {
+                Item::Song(id, _) => self.open_actions(id),
+                Item::Row { .. } => return self.tap_book_line(&kind, i, true),
+                _ => {}
+            },
             None => {}
         }
         ACT_NONE
@@ -2103,11 +2159,16 @@ impl Ui {
                 if let Some(LibHit::Row(k) | LibHit::More(k)) = hit {
                     let (ids, start) = self.row_songs(k);
                     let ids = match self.lib.view {
-                        View::Songs => vec![ids[start]],
+                        View::Songs | View::Folders => {
+                            ids.get(start).copied().into_iter().collect()
+                        }
                         _ => ids,
                     };
-                    self.q().insert(&ids, dir < 0);
-                    self.say(added(dir < 0));
+                    // A subfolder row does not swipe.
+                    if !ids.is_empty() {
+                        self.q().insert(&ids, dir < 0);
+                        self.say(added(dir < 0));
+                    }
                 }
             }
             Screen::Page(_) => {
@@ -2133,6 +2194,7 @@ impl Ui {
             | Screen::Usb
             | Screen::Fm
             | Screen::UsbDac
+            | Screen::Books
             | Screen::Lyrics => {}
             Screen::EditList(id) => {
                 if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {
@@ -2184,6 +2246,7 @@ impl Ui {
                 self.dirty = true;
                 ACT_NONE
             }
+            BTN_BACK if self.screen == Screen::Library && self.folder_up() => ACT_NONE,
             BTN_BACK if self.screen != Screen::NowPlaying => {
                 self.back();
                 self.leave_scan(ACT_NONE)
@@ -2479,12 +2542,14 @@ const LIST: [(&str, sheet5::Icon); 6] = [
     ("Help", cinder_ui::icons::help),
 ];
 
-/// [`LIST`], without Folders when Settings ▸ Library ▸ Folders is off.
+/// [`LIST`], without Folders when Settings ▸ Library ▸ Folders is off, and without Audiobooks when
+/// the installer left the component out.
 fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
     let on = crate::settings::flag("v5_folders", true);
+    let books = crate::books::on();
     LIST.iter()
         .copied()
-        .filter(|l| on || l.0 != "Folders")
+        .filter(|l| (on || l.0 != "Folders") && (books || l.0 != "Audiobooks"))
         .collect()
 }
 

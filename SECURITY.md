@@ -61,7 +61,7 @@ one is a security-relevant change even if it looks cosmetic:
    while the connection is still parsing frames is read as a type and a length, and a garbage
    length reaches `operator new[]` inside a core Sony service. That rebooted the device twice.
 3. **Never guess vtable slot indices** into Sony services. Recover them, or leave the feature off.
-4. **An escape must depend on less than what it rescues.** See `docs/AUDIT_2026-07-26.md`.
+4. **An escape must depend on less than what it rescues.** See `docs/archive/AUDIT_2026-07-26.md`.
 
 ## Verifying a download
 

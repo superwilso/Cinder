@@ -8,7 +8,7 @@ Nothing was measured in milliamps: this player has no current sensor (`RE_batter
 
 Earlier work this builds on: `RE_sony_idle_baseline.md`, `RE_early_suspend.md`,
 `RE_kernel_idle_levers.md`, `RE_codec_power.md`, `RE_usb_after_resume.md`,
-`docs/AUDIT_2026-09-28_power_sound_w1.md`.
+`docs/archive/AUDIT_2026-09-28_power_sound_w1.md`.
 
 ## Summary
 

@@ -28,7 +28,7 @@
 #     an API port plus an ARM build plus a glibc check — and they belong in a deliberate PR by
 #     someone at a machine with the toolchain, not in an automated batch.
 #   * The interval is monthly and PRs are capped, so what does come through is reviewable.
-#   * Nothing here auto-merges. Require a passing `ci` check on `main` (see docs/AUDIT_2026-09-01.md
+#   * Nothing here auto-merges. Require a passing `ci` check on `main` (see docs/archive/AUDIT_2026-09-01.md
 #     §D5) or this file's caution is decoration — a red PR merged is a red main either way.
 version: 2
 updates:

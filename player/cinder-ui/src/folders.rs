@@ -29,7 +29,7 @@ pub const TOP: i32 = crate::chrome::HEADER_BOTTOM;
 /// playlist and Up Next lists, and 56 here — three heights for one thing, and this comment was the
 /// only place that said otherwise. Left at 56 deliberately rather than "corrected" to one of the
 /// others: re-pitching a list is a design decision with a blast radius across every screen and the
-/// whole overflow matrix, and it is recorded as such in `docs/AUDIT_2026-09-06_ui.md` rather than
+/// whole overflow matrix, and it is recorded as such in `docs/archive/AUDIT_2026-09-06_ui.md` rather than
 /// made quietly here. What is fixed is the sentence that was false.
 // A folder-tree row IS a track row (the audit's C1: `folders.rs` claimed its 56 was "the same 56
 // the Songs tab uses", and the Songs tab was 68). It is 62 like every other track row now. The

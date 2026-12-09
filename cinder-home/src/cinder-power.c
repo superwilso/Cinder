@@ -38,7 +38,7 @@
  * music, settings and log; /data holds the launcher's state. Anything else is read-only or tmpfs. */
 static const char *const kFlush[] = { "/contents", "/contents_ext", "/data", 0 };
 
-/* THE CPU VERBS (2026-09-28, docs/AUDIT_2026-09-28_power_sound_w1.md P6/P7). Both write nodes that
+/* THE CPU VERBS (2026-09-28, docs/archive/AUDIT_2026-09-28_power_sound_w1.md P6/P7). Both write nodes that
  * only root can: cinder-home runs as `system` with no capabilities.
  *
  *   sched  Kernel-default CFS granularity. Walkman One's init.rc sets sched_latency,

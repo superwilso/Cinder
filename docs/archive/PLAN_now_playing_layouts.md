@@ -1,6 +1,6 @@
 # Plan — custom Now Playing screens that people can make and share
 
-> **State (2026-12-01): Superseded by [Themes v2](PLAN_v0.5.md#themes-v2): layouts are slots in a theme's one file.**
+> **State (2026-12-01): Superseded by [Themes v2](../PLAN_v0.5.md#themes-v2): layouts are slots in a theme's one file.**
 
 *Written 2026-09-29. One decision is the owner's (§1); the rest is the order of work once that is
 made.*
@@ -12,7 +12,7 @@ made.*
 
 The request: a way for people to **make** their own Now Playing screen and **share** it, the way
 palettes are shared now. Palettes are text files that anyone can write, check on a PC, drop in a
-folder, and pick in Settings ([`PALETTES.md`](PALETTES.md)). The goal is the same experience for the
+folder, and pick in Settings ([`PALETTES.md`](../PALETTES.md)). The goal is the same experience for the
 screen people look at most.
 
 ---

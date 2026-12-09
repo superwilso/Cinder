@@ -112,7 +112,8 @@ impl Ui {
             | Screen::Usb
             | Screen::Wifi(_)
             | Screen::Fm
-            | Screen::UsbDac => return None,
+            | Screen::UsbDac
+            | Screen::Books => return None,
             Screen::Library | Screen::Page(_) => return self.source(),
         })
     }

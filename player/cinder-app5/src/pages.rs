@@ -17,11 +17,17 @@ pub enum Kind {
     AlbumInfo(i64, String),
     ArtistInfo(String),
     PlaylistInfo(i64),
+    /// Book `i` of `Library::books`.
+    Book(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {
     Play,
+    /// A book's Play: from where the listener got to.
+    Resume,
+    /// A book's mark at the place the listener is.
+    Mark,
     Shuffle,
     /// A "+": the page's songs go to the end of Up Next.
     AddUp,
@@ -29,6 +35,19 @@ pub enum Do {
     Album,
     Artist,
     Edit,
+}
+
+/// What a tap on a line of a book page does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Tap {
+    #[default]
+    Nothing,
+    /// Play from the start of chapter `i`.
+    Chapter(usize),
+    /// Play from the mark; its × removes it.
+    Mark(crate::books::Mark),
+    /// Flip "Sleep at chapter end".
+    Sleep,
 }
 
 /// What the files say that the library does not: an album's ReplayGain, a playlist's date.
@@ -76,7 +95,7 @@ pub fn wants_extra(k: &Kind) -> bool {
 
 #[derive(Default)]
 pub struct Built {
-    key: Option<(Kind, [usize; 6])>,
+    key: Option<(Kind, [usize; 7])>,
     pub head: String,
     pub title: String,
     pub sub: String,
@@ -88,6 +107,8 @@ pub struct Built {
     pub chips: Vec<Chip>,
     pub acts: Vec<Do>,
     pub items: Vec<Item>,
+    /// A book page's taps, one per item.
+    pub taps: Vec<Tap>,
     /// The page's songs, in play order.
     pub songs: Vec<i64>,
     /// A smart playlist's page: its cover is the smart tile.
@@ -193,6 +214,8 @@ impl Built {
                 s.extra
                     .as_ref()
                     .map_or(0, |e| std::sync::Arc::as_ptr(e) as *const u8 as usize),
+                // A book's place and marks move without a new library; its setting is a rev too.
+                (crate::books::rev() + crate::settings::rev()) as usize,
             ],
         );
         if self.key.as_ref() == Some(&key) {
@@ -206,6 +229,7 @@ impl Built {
             Kind::AlbumInfo(id, name) => album_info(s, *id, name),
             Kind::ArtistInfo(name) => artist_info(s, name),
             Kind::PlaylistInfo(id) => playlist_info(s, *id),
+            Kind::Book(i) => book(s, *i),
         };
         self.key = Some(key);
     }
@@ -222,11 +246,75 @@ impl Built {
     fn chip(&mut self, word: &str, d: Do) {
         self.chips.push(Chip {
             word: text(word).to_string(),
-            main: d == Do::Play,
+            main: matches!(d, Do::Play | Do::Resume),
             plus: d == Do::AddUp,
         });
         self.acts.push(d);
     }
+}
+
+/// A book's page: the book's own buttons, then its marks, chapters and the listening option.
+fn book(s: &Snapshot, i: usize) -> Built {
+    use crate::books;
+    let mut b = Built {
+        head: text("Audiobook").into(),
+        ..Default::default()
+    };
+    let Some(k) = s.library.books.get(i) else {
+        return b;
+    };
+    b.title = k.title.clone();
+    b.sub = k.author.clone();
+    b.facts = vec![books::facts(k)];
+    b.songs = k.chapters.iter().map(|c| c.object_id).collect();
+    if let Some(c) = k.chapters.first() {
+        (b.album, b.art) = (c.album_id, c.art.clone());
+    }
+    let (ch, _, done) = books::place(k);
+    b.chip(
+        match (books::started(k), done) {
+            (_, true) => "Again",
+            (true, _) => "Resume",
+            _ => "Start",
+        },
+        Do::Resume,
+    );
+    b.chip("Bookmark", Do::Mark);
+    let at = |b: &mut Built, it: Item, t: Tap| {
+        b.items.push(it);
+        b.taps.push(t);
+    };
+    let marks = books::marks_of(k);
+    if !marks.is_empty() {
+        at(&mut b, Item::Sec("BOOKMARKS"), Tap::Nothing);
+    }
+    for m in marks {
+        let n = k.paths.iter().position(|p| *p == m.file).unwrap_or(0);
+        let title = k.chapters.get(n).map_or("", |c| c.title.as_str());
+        let row = Item::Row {
+            num: n as u32 + 1,
+            title: format!("{title} \u{b7} {}", books::clock(m.pos_ms)),
+            end: String::new(),
+            on: false,
+            del: true,
+        };
+        at(&mut b, row, Tap::Mark(m));
+    }
+    at(&mut b, Item::Sec("CHAPTERS"), Tap::Nothing);
+    for (n, c) in k.chapters.iter().enumerate() {
+        let row = Item::Row {
+            num: n as u32 + 1,
+            title: c.title.clone(),
+            end: books::chapter_end(k, n),
+            on: books::started(k) && n == ch,
+            del: false,
+        };
+        at(&mut b, row, Tap::Chapter(n));
+    }
+    at(&mut b, Item::Sec("LISTENING"), Tap::Nothing);
+    let item = Item::Toggle("Sleep at chapter end", books::sleep_on());
+    at(&mut b, item, Tap::Sleep);
+    b
 }
 
 fn album(s: &Snapshot, id: i64, name: &str) -> Built {

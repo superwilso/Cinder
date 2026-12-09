@@ -168,6 +168,8 @@ fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
                     (View::Albums, _) => &flat.as_ref().unwrap()[i].name,
                     (View::Artists, _) => &lib.artists[i].name,
                     (View::Playlists, _) => &src.playlists[i].name,
+                    // Its rows mix folders and tracks: a bar, never letters.
+                    (View::Folders, _) => "",
                 };
                 az_letter(lib, k, s)
             })

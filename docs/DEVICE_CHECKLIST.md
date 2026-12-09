@@ -147,7 +147,7 @@ proves the app *does the thing*; it cannot prove the thing is the right thing to
 ### 2D. The seven "work on a timer that never stops" fixes (all found and fixed off-device today)
 
 These are the ones with the least hardware exposure and the most reasoning behind them. See
-[`AUDIT_2026-08-24_stalled_bringup.md`](AUDIT_2026-08-24_stalled_bringup.md).
+[`AUDIT_2026-08-24_stalled_bringup.md`](archive/AUDIT_2026-08-24_stalled_bringup.md).
 
 | # | Item | Do | PASS | Notes |
 |---|---|---|---|---|
@@ -303,7 +303,7 @@ state the desk cannot produce. Detail: CHANGELOG `[Unreleased]`.
 
 ## Open from 2026-09-18 — SensMe channels, and the battery gauge
 
-Came out of `228190c` and [`AUDIT_2026-09-18.md`](AUDIT_2026-09-18.md). **Everything here is
+Came out of `228190c` and [`AUDIT_2026-09-18.md`](archive/AUDIT_2026-09-18.md). **Everything here is
 device-unverified**: the host side is proven by 599 tests and 48 harness scenarios, and none of that
 can see a scanner, a cell or a screen. 14.1–14.3 need a PC with a tagger on it; 14.4–14.6 need
 only time on battery, or none at all.
@@ -319,7 +319,7 @@ only time on battery, or none at all.
 
 ## Open from 2026-09-21 — shuffle and the queue, from the 09-06 audit
 
-[`AUDIT_2026-09-06_queue_playback.md`](AUDIT_2026-09-06_queue_playback.md) found and fixed twelve
+[`AUDIT_2026-09-06_queue_playback.md`](archive/AUDIT_2026-09-06_queue_playback.md) found and fixed twelve
 defects, and its own verification table ends "**nothing here is device-verified**". Three of the
 twelve (its §3, §8, §9) are arguments about a `Render` the host cannot construct — read and
 reasoned, never measured. This section is that list turned into things to do, so the work stops
@@ -561,7 +561,7 @@ the release artifacts, not the app.
 **ALL PASS — 19.1 to 19.16, on the owner's A55, 2026-09-28** (dev build `b2a428d1`, installed over
 adb, one reboot). Kept as the run sheet for the next time these screens change.
 
-Everything here is host-tested and in the golden previews (`docs/PLAN_redesign_2026-09.md` Parts A
+Everything here is host-tested and in the golden previews (`docs/archive/PLAN_redesign_2026-09.md` Parts A
 and B). No flash is needed: a dev build installed over adb and one reboot covers the lot. The first
 two rows change what the owner sees at every boot, so they come first.
 
@@ -1382,3 +1382,20 @@ cable is the aerial). Entering USB-DAC mode drops adb until it ends.
 | 61.5 | BT out and record | With Bluetooth headphones: BT out. If recording is installed: Record, wait, Record again | FM plays on the Bluetooth headphones (BT out filled); "● Recording 0:12" counts, and a file is written | Open |
 | 61.6 | USB-DAC ready | Places ▸ USB-DAC | "Ready", Output with Headphone jack chosen (Bluetooth when headphones are connected), Low latency only if llusbdac is installed, Start. Bluetooth with nothing connected opens Bluetooth | Open |
 | 61.7 | USB-DAC plays | Start; play from a computer; Stop | The rate line ("96 kHz, 24 bit" or what the computer sends), the path, the running time counting each second, drops with low latency; sound in the headphones or on Bluetooth. Low latency refuses a change while on. Stop returns to Ready and adb comes back. The level bars stay flat (no live levels yet) | Open |
+
+## 62 — 2026-12-09 — v0.5: Folders and Audiobooks
+
+A `CINDER_APP=5` dev build, installed with `--keep-escape`. Back up the settings,
+`/contents/cinder_books.tsv` and `/contents/cinder_books_marks.tsv` first. The audiobook rows need the
+Audiobooks component and at least two books (one folder each) under `LEARNING`.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 62.1 | Folders | Library ▸ Show ▸ Folders; open a folder, then a folder in it; Back twice; Places ▸ Folders | With one storage the top shows its folders (no single root row); a folder's name in the header; subfolders first with "N songs", then its songs; Back goes up one level, then leaves. Places opens Folders at the top. With an SD card both roots are listed | Open |
+| 62.2 | Folders plays | Tap the third song in a folder; swipe a song; Shuffle inside a folder | That folder plays from the tapped song in file order; the swipe adds one song to Up Next; Shuffle plays everything from that folder down. Sort is A–Z or Z–A only and reverses the folders, not the songs; Layout offers List and Compact | Open |
+| 62.3 | Folders off | Settings ▸ Library ▸ Folders off | Folders leaves Show and Places | Open |
+| 62.4 | The books | Places ▸ Audiobooks | Books by author (and series); "Not started, N chapters", "Chapter 3 of 12, 2 h left" or "Finished". Without the component, Places has no Audiobooks row and `LEARNING` files are songs | Open |
+| 62.5 | Resume across a reboot | Open a book; Resume; listen a minute; pause; `adb shell reboot`; open it again | Resume starts at the saved chapter and second (no jump back to 0:00 first); after the reboot the place is the same, and v0.4 on the same player shows the same place | Open |
+| 62.6 | Bookmarks | Bookmark while it plays; tap the mark; tap its × | "Bookmarked"; the mark lists as "Chapter · 12:40"; a tap plays from there; × removes it. The marks file holds the line until removed | Open |
+| 62.7 | Sleep at chapter end | Book page ▸ Sleep at chapter end On; let the chapter end | Playback pauses at the chapter's end and the option is Off again. Music with the option on plays on | Open |
+| 62.8 | Speed (test only) | No control yet: find whether PlayerService can play a book faster without a pitch shift | A note in the plan saying whether a Speed row can be built | Open |

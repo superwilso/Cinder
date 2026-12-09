@@ -42,7 +42,7 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
   gallery of themes and palettes, an editor that draws with Cinder's own code, and a submit form.
 - **Settings from a computer** (#66): a page beside v0.5's theme editor, opened by Flint or a browser. A value
   Cinder cannot use is ignored and its default kept.
-- **Flint 0.3** ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
+- **Flint 0.3** ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
   copying, the palette preview; SensMe tags for M4A ([`PLAN_sensme_sync.md`](PLAN_sensme_sync.md)).
 - **The installer's window** (the same plan, Part D).
 - **The audio sources agree with each other** ([`PLAN_audio_unification.md`](PLAN_audio_unification.md), eight
@@ -50,7 +50,7 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
 - **Three listening decisions** ([`PLAN_sound_2026-09-29.md`](PLAN_sound_2026-09-29.md)): the linear headphone amp,
   the WM1A volume curve as the default, and the "Experimental" label on DAC EQ.
 - **Generated files that keep themselves current** (screenshots, counts, the docs index), and signing the
-  installers ([`PLAN_2026-09-14.md`](PLAN_2026-09-14.md) E7, E8).
+  installers ([`PLAN_2026-09-14.md`](archive/PLAN_2026-09-14.md) E7, E8).
 - CUE tracks listed in Songs; the RMT-NWS20 remote.
 
 **Future: mood channels without SensMe.** SensMe sorts songs into channels with Sony's 2009-era

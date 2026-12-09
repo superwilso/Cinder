@@ -6868,7 +6868,7 @@ static void dev_adb_keepalive() {
 }
 #endif
 
-// ── Bluetooth debug log (community request B6, docs/PLAN_community_2026-09-23.md) ─────────────
+// ── Bluetooth debug log (community request B6, docs/archive/PLAN_community_2026-09-23.md) ─────────────
 // Bluetooth ▸ THIS DEVICE ▸ Debug log turns on the MTK stack's HCI capture:
 // BtCommonServiceClient::SetHciLogEnabled(const bool&), client vtable slot 26. Measured with
 // `cinder-probe --btlink hci on` on 2026-08-19: /tmp/hci_sniffer_log_<YYYYMMDDhhmmss>.cfa appears at

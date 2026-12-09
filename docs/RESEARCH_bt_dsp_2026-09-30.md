@@ -1,6 +1,6 @@
 # Does Sony's DSP reach Bluetooth? (goal 7) — what is known, and how to settle the rest
 
-Research note for phase R5 of the redesign ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md),
+Research note for phase R5 of the redesign ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md),
 goal 7: *keep every effect, and apply them to Bluetooth*). Written 2026-09-30, host only: nothing
 here was run on the player for this note. It separates three kinds of statement and keeps them
 apart, because this question has been answered "yes" in the repository before on weaker evidence
@@ -44,7 +44,7 @@ happen in this filter chain, before the renderer. There is no later stage to do 
 imports both, and `libSoundServiceFw.so` contains the parameter name `btaudiosoundeffect`. Cinder
 calls `SetBtAudioSoundEffect(1)` at the end of every chain apply, uncached
 (`cinder-home/src/main.cpp`, `apply_sound_fn`), since 2026-08-23
-([`AUDIT_2026-08-23_sound_effects.md`](AUDIT_2026-08-23_sound_effects.md) §E1).
+([`AUDIT_2026-08-23_sound_effects.md`](archive/AUDIT_2026-08-23_sound_effects.md) §E1).
 
 *Measured earlier:* `cinder-probe --fx` prints the flag's read-back
 (`BtAudioSoundEffect=…`). **A read-back is not evidence on this device** — the service stores
@@ -95,7 +95,7 @@ those four effects the honest state is *unknown*, not *probably*.
   with an `IsAdaptedDevice` override also exports `UpdateProcCond`, so the same log line exists for
   all of them.
 * `--dseemeter` (DSEE HX's effect on the top analyzer bands) has not been run with a Bluetooth link
-  ([`PLAN_2026-09-14.md`](PLAN_2026-09-14.md), goal 7 row).
+  ([`PLAN_2026-09-14.md`](archive/PLAN_2026-09-14.md), goal 7 row).
 
 ## 5. USB-DAC (static, and a warning for the profile screen)
 

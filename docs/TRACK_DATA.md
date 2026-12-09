@@ -1,6 +1,6 @@
 # Ratings, play counts and saved views — the files Cinder keeps
 
-*Added 2026-10-04 with the redesign's R4 pass ([`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md)).
+*Added 2026-10-04 with the redesign's R4 pass ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md)).
 Host-tested; nothing here has run on a player yet ([`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §25).*
 
 Cinder now remembers three things Sony's database has no place for: the **rating** you gave a

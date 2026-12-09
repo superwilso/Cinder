@@ -141,7 +141,7 @@ can find.**
 
 ## Follow-up, same day: the harness exists
 
-The sentence above was acted on rather than filed. [`cinder-home/harness/`](../cinder-home/harness/README.md)
+The sentence above was acted on rather than filed. [`cinder-home/harness/`](../../cinder-home/harness/README.md)
 links the real `main.cpp` against faked Sony service clients, a faked `easel` framework and a
 virtual clock, runs the appmgr lifecycle, and asserts on the call trace. It is wired into the
 `native` CI job and costs about two seconds including the build.

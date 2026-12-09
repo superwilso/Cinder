@@ -1,7 +1,7 @@
 //! Palettes: Cinder's colours as a text file instead of compiled-in constants.
 //!
 //! A palette is the six neutral colours for day and for night, plus — only if it needs one — an
-//! accent of its own. It is the first, data-only layer of a swappable UI (`docs/PLAN_skins.md`):
+//! accent of its own. It is the first, data-only layer of a swappable UI (`docs/archive/PLAN_skins.md`):
 //! anyone can write one in a text editor, copy it into `cinder_palettes/` on the player, and pick
 //! it under Settings ▸ Display ▸ Palette. It changes colours and nothing else. Layout is what skins are for.
 //!

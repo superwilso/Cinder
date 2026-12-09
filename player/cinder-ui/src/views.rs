@@ -3,7 +3,7 @@
 //! A saved view is a NAME plus rules and a sort: "four stars and up, played this month, FLAC,
 //! most played first". The handoff also gives one a "show as" and a "pin to the Library bar"; both
 //! belong to the Library view bar, which is R3 and not built, so this model holds only what does
-//! something today (`docs/PLAN_redesign_2026-09.md`, Part G).
+//! something today (`docs/archive/PLAN_redesign_2026-09.md`, Part G).
 //!
 //! Today a view appears in exactly one place: the Library's Playlists tab, as a SMART playlist
 //! above the ordinary ones, whose members are whatever the rules match right now. Nothing about the

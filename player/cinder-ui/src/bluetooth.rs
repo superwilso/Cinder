@@ -219,7 +219,7 @@ fn ADV_H() -> i32 {
     crate::kit::ROW_H()
 }
 
-/// THIS DEVICE ▸ Debug log (`docs/PLAN_community_2026-09-23.md` B6): a switch that records the
+/// THIS DEVICE ▸ Debug log (`docs/archive/PLAN_community_2026-09-23.md` B6): a switch that records the
 /// radio's HCI traffic, so a "won't connect" report can arrive with the evidence.
 #[allow(non_snake_case)]
 fn DEBUG_Y() -> i32 {

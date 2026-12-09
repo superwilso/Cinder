@@ -34,11 +34,12 @@ pub enum Place {
     Sound(sound::Page),
 }
 
-const VIEWS: [(&str, View); 4] = [
+const VIEWS: [(&str, View); 5] = [
     ("songs", View::Songs),
     ("albums", View::Albums),
     ("artists", View::Artists),
     ("playlists", View::Playlists),
+    ("folders", View::Folders),
 ];
 const GROUPS: [(&str, Group); 9] = [
     ("all", Group::All),
@@ -222,6 +223,7 @@ fn all_of(v: View) -> String {
         View::Albums => "All albums",
         View::Artists => "All artists",
         View::Playlists => "All playlists",
+        View::Folders => "Folders",
     })
     .to_string()
 }

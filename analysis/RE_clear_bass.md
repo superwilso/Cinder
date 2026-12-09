@@ -11,7 +11,7 @@ engages it is not.
 
 The first pass of this note (earlier the same day) said Clear Bass was not portable. That was about
 the ZX100's copy, which runs on a DSP nothing can disassemble; it was right about the ZX100 and
-wrong to stop there. `docs/PLAN_2026-09-14.md` said "not in this firmware" for the same reason —
+wrong to stop there. `docs/archive/PLAN_2026-09-14.md` said "not in this firmware" for the same reason —
 nobody searched for `6band` — and is corrected.
 
 Decompilations, decoded coefficient tables and Ghidra scripts for everything below are in the

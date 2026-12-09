@@ -204,12 +204,18 @@ fn draw(want: impl Fn(&str) -> bool) {
                     (View::Albums, "grid5"),
                     (View::Songs, "compact"),
                     (View::Artists, "grid1"),
+                    (View::Folders, "compact"),
+                    (View::Folders, "in"),
                 ];
                 let views = View::ALL.map(|v| (v, "")).into_iter().chain(extra);
                 for (v, word) in views {
                     let mut st = State::default();
                     st.set_view(v);
                     st.set_layout_word(word);
+                    // `folders-in`: a folder opened (the first of the sample tree's).
+                    if word == "in" {
+                        st.folder = Some(1);
+                    }
                     let src = lib5::Src {
                         lib: &lib,
                         thumbs: &Default::default(),
@@ -603,7 +609,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     let chips = |words: &[&str]| -> Vec<Chip> {
         let chip = |w: &&str| Chip {
             word: w.to_string(),
-            main: *w == "Play",
+            main: matches!(*w, "Play" | "Resume"),
             plus: *w == "+",
         };
         words.iter().map(chip).collect()
@@ -649,6 +655,42 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         scroll: 0,
     };
     save("album", &p);
+    // A book: its buttons, a bookmark, the chapters, and the listening option.
+    let chap = |n: u32, t: &str, end: &str, on: bool, del: bool| Item::Row {
+        num: n,
+        title: t.to_string(),
+        end: end.to_string(),
+        on,
+        del,
+    };
+    let book_items = [
+        Item::Sec("BOOKMARKS"),
+        chap(2, "The Mountain \u{b7} 12:40", "", false, true),
+        Item::Sec("CHAPTERS"),
+        chap(1, "Anarres", "Heard", false, false),
+        chap(2, "The Mountain", "Heard", false, false),
+        chap(3, "The City of the Sea", "41 %", true, false),
+        chap(4, "Odo's Ways", "22 min", false, false),
+        chap(5, "The Dispossessed", "19 min", false, false),
+        chap(6, "Urras", "31 min", false, false),
+        Item::Sec("LISTENING"),
+        Item::Toggle("Sleep at chapter end", false),
+    ];
+    let book_facts = ["6 chapters, 1 h 2 min left".to_string()];
+    let book_chips = chips(&["Resume", "Bookmark"]);
+    let mut bp = Page {
+        head: "Audiobook",
+        title: "The Dispossessed",
+        sub: "Ursula K. Le Guin",
+        facts: &book_facts,
+        links: false,
+        chips: &book_chips,
+        items: &book_items,
+        ..p
+    };
+    save("book", &bp);
+    bp.scroll = page5::lay(f, t, &bp).max_scroll(size);
+    save("book-foot", &bp);
     // The foot: the numbers.
     let cell = |v: &str, l: &str| (v.to_string(), l.to_string());
     let mut foot = items.clone();
@@ -1355,6 +1397,39 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         }
         rows
     };
+    // Audiobooks, as `cinder-app5`'s books builds it: one book in progress, one not started.
+    let books = [
+        row("LE GUIN", "", Kind::Sec),
+        row(
+            "The Dispossessed",
+            "Chapter 3 of 6, 42 min left",
+            Kind::Nav(String::new()),
+        ),
+        row(
+            "The Left Hand of Darkness",
+            "Not started, 6 chapters",
+            Kind::Nav(String::new()),
+        ),
+        row("TOLKIEN \u{b7} THE LORD OF THE RINGS", "", Kind::Sec),
+        row(
+            "1. The Fellowship of the Ring",
+            "Finished, 22 chapters",
+            Kind::Nav(String::new()),
+        ),
+        row("Each book keeps its place.", "", Kind::Note),
+    ];
+    let books_empty = [
+        row(
+            "No audiobooks yet",
+            "Put books in the LEARNING folder over USB",
+            Kind::Hero(cinder_ui::set5::Glyph::Library),
+        ),
+        row(
+            "One folder per book. The player keeps your place in each one.",
+            "",
+            Kind::Note,
+        ),
+    ];
     let fm_on = fm(true, None, true);
     let fm_off = fm(false, None, false);
     let fm_scan = fm(true, Some(40), false);
@@ -1640,6 +1715,8 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("bt-quality", "Sound quality", &quality[..]),
         ("wifi", "Wi-Fi", &wifi[..]),
         ("wifi-off", "Wi-Fi", &wifi_off[..]),
+        ("books", "Audiobooks", &books[..]),
+        ("books-empty", "Audiobooks", &books_empty[..]),
         ("fm", "FM radio", &fm_on[..]),
         ("fm-off", "FM radio", &fm_off[..]),
         ("fm-scan", "FM radio", &fm_scan[..]),

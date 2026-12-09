@@ -1,6 +1,6 @@
 # Big view
 
-> **State (2026-12-01): Superseded for v0.5 by the Big and Huge sizes in [`PLAN_v0.5.md`](PLAN_v0.5.md).** Big view is built and is v0.4's default since 0.4.5, so "off by default" below is history.
+> **State (2026-12-01): Superseded for v0.5 by the Big and Huge sizes in [`PLAN_v0.5.md`](../PLAN_v0.5.md).** Big view is built and is v0.4's default since 0.4.5, so "off by default" below is history.
 
 Settings ▸ Big view: bigger text and easier-to-press controls, in one switch, off by default. For
 anyone who finds Cinder's rows and buttons small. The panel is about 11.9 px per mm, so a 62 px

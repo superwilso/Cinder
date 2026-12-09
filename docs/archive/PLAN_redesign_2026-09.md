@@ -1,6 +1,6 @@
 # The 2026-09 redesign — what landed, and a home for every feature
 
-> **State (2026-12-01): Superseded for v0.5 by [`PLAN_v0.5.md`](PLAN_v0.5.md), whose feature map is the list for the app.** What is left here: the Library view bar, Search scopes and saved views (R3, R4) are v0.5's; Flint 0.3 (R6) and the installer's window (R7) are in [`ROADMAP.md`](ROADMAP.md).
+> **State (2026-12-01): Superseded for v0.5 by [`PLAN_v0.5.md`](../PLAN_v0.5.md), whose feature map is the list for the app.** What is left here: the Library view bar, Search scopes and saved views (R3, R4) are v0.5's; Flint 0.3 (R6) and the installer's window (R7) are in [`ROADMAP.md`](../ROADMAP.md).
 
 **What this is.** The owner commissioned a design pass over Cinder, [Flint](https://github.com/superwilso/flint)
 and the Windows installer. It arrived on 2026-09-27 as a handoff folder: HTML mock-ups of 29
@@ -13,7 +13,7 @@ screens, a written spec, and a design brief. This document is the ledger that go
 * **Part F** puts the open items in order.
 
 The spec itself, with every measurement Cinder's code is held to, is
-[`SPEC_redesign_2026-09.md`](SPEC_redesign_2026-09.md).
+[`SPEC_redesign_2026-09.md`](../SPEC_redesign_2026-09.md).
 
 The mock-ups themselves are not in this repository. They are HTML drawings rather than code, and
 the folder they came in also holds captures of Sony's own screens. Screen IDs below (1a, 2c, 5k, …)
@@ -89,10 +89,10 @@ are the handoff's. **Cinder** IDs are 1x, 2x and 5x; **Flint** IDs are 3x and 6x
 
 **R4, 2026-10-04 (host only):** 748 player tests, 328 golden previews, the text audit clean. The
 playlist editor, rating and a smart playlist were also driven by touch in the simulator. Nothing in
-R4 has run on a player: [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §25.
+R4 has run on a player: [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md) §25.
 
 **Device:** R1 and R2 both checked on the owner's A55 on 2026-09-28 — every row of
-[`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §19 passes (dev build `b2a428d1`). R3's queue extras
+[`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md) §19 passes (dev build `b2a428d1`). R3's queue extras
 (save Up Next, stop after this song, repeat album) the same day — every row of §20 passes (dev
 build `3912e3b8`).
 
@@ -144,7 +144,7 @@ After 0.2.0, in Flint's *Unreleased*:
 | 1a | Library: view bar (sort · filter · rows) | **R3** | Grow the FILTER strip into the bar. The sort and filter state already exist (`lib_sort`, `album_sort`, the genre filter) | Kit |
 | 1a | Swipe a row left = play next, right = add to Up Next, in every list | Existing | Landed before the handoff (CHANGELOG, Unreleased): the Library, Search, Folders, SensMe and every other track list | — |
 | 1a | Sideways swipe changes page; Back is the bar arrow only | **R3** | The left-edge swipe is Back today, and the help screens teach it. Changing it is a behaviour change, so it gets its own golden and harness pass | — |
-| 1a | Up Next | Existing | One editable list since the Unreleased change. From [`SPEC_queue_v2.md`](SPEC_queue_v2.md) §4, **Done** (R3): save Up Next as a playlist (SAVE on the NOW PLAYING heading), stop after current (Sleep ▸ *Song*), repeat album (off → all → album → one; laps the album's run of the list). **Done** (R4, host-tested): shuffle by album and by artist — Settings ▸ Shuffle picks what the shuffle button and MIX deal (`shuffle.rs`, `shuffle_by`) | — |
+| 1a | Up Next | Existing | One editable list since the Unreleased change. From [`SPEC_queue_v2.md`](../SPEC_queue_v2.md) §4, **Done** (R3): save Up Next as a playlist (SAVE on the NOW PLAYING heading), stop after current (Sleep ▸ *Song*), repeat album (off → all → album → one; laps the album's run of the list). **Done** (R4, host-tested): shuffle by album and by artist — Settings ▸ Shuffle picks what the shuffle button and MIX deal (`shuffle.rs`, `shuffle_by`) | — |
 | 1a | Search | Existing | Scopes (songs · albums · artists) | R3 |
 | 2a | Sound: signal-path strip, grouping, Profile row | **Done** (R5, host-tested; device: checklist §26) | The strip (R2), then in R5 the list regrouped on the kit: a **Profile** row (now **Presets**), **ENHANCE** (Equalizer, DSEE HX, ClearAudio+), **SPACE** (VPT, DC Phase, Vinyl), **LEVEL** (Normalizer, Balance), switches and mono values instead of pills. The list scrolls under the fixed strip. What differs from the mock is in Part G | — |
 | 2a / 2b | A / B compare and Presets (were: sound profiles per output) | **Done** (R5 built profiles; **changed 2026-10-18**, owner) | A/B is a compare: two sides of the sound (the EQ, every effect on Sound and Sound ▸ Advanced, the Tone Control bands, the balance) to switch between while listening. Saved sounds are **Presets** (Sound ▸ Presets, `presets.rs`), loaded by hand into the live side; mono, the linear amp and the DAC EQ travel with them only when ticked. A song or an album can name a preset (Track information, 10-23). No profile per output and no per-headphone rules: a route change no longer switches the sound (`profile.rs` keeps only which output is live). Round two **done 10-23**: names (Save and RENAME, the Search keyboard) and up to 12, the list scrolling | Device verification (checklist §26) |
@@ -155,8 +155,8 @@ After 0.2.0, in Flint's *Unreleased*:
 | 2g | Bluetooth | **Done** | The **Sound profile** row landed with R5: value `A`/`B`, opens Sound profiles | — |
 | 2h | USB-DAC | **Done** | — | — |
 | 5a | Menu | **Done** | Folders, Equalizer and USB-DAC keep their rows (the mock omits them). Sound holds an Equalizer row since R5, so the Menu's is now a second route rather than the only one; removing it is the owner's call. Folders waits for the Library view bar | R3 |
-| 5b | Playlist editing: ≡ to move, × to remove, UNDO, DONE | **Done** (R4, host-tested) | `playlist_edit.rs`, `Screen::PlaylistEdit`, opened by EDIT on the playlist page. Saved back as `.m3u8` on DONE, stamped `#CINDER-EDITED` so Flint can see it. Only Cinder's own playlists can be edited; Sony's live in its database ([`PLAYLISTS.md`](PLAYLISTS.md)). Device: checklist §25 | — |
-| 5c | Saved view: rules, sort, show as, pin to the bar | **Partial** (R4, host-tested) | Done: the model and its file (`views.rs`, `cinder_views.conf`, [`TRACK_DATA.md`](TRACK_DATA.md)) and the editor (`view_edit.rs`, `Screen::ViewEdit`): name, rating, last played, format, sort, delete. **Waits on R3's view bar:** *show as*, *pin to the Library bar*, and opening a view from the bar. Until then a view is reached as a smart playlist (5g) | The view bar (R3) |
+| 5b | Playlist editing: ≡ to move, × to remove, UNDO, DONE | **Done** (R4, host-tested) | `playlist_edit.rs`, `Screen::PlaylistEdit`, opened by EDIT on the playlist page. Saved back as `.m3u8` on DONE, stamped `#CINDER-EDITED` so Flint can see it. Only Cinder's own playlists can be edited; Sony's live in its database ([`PLAYLISTS.md`](../PLAYLISTS.md)). Device: checklist §25 | — |
+| 5c | Saved view: rules, sort, show as, pin to the bar | **Partial** (R4, host-tested) | Done: the model and its file (`views.rs`, `cinder_views.conf`, [`TRACK_DATA.md`](../TRACK_DATA.md)) and the editor (`view_edit.rs`, `Screen::ViewEdit`): name, rating, last played, format, sort, delete. **Waits on R3's view bar:** *show as*, *pin to the Library bar*, and opening a view from the bar. Until then a view is reached as a smart playlist (5g) | The view bar (R3) |
 | 5d | SensMe: 2-column grid of 12 channels, time-of-day switch | **Done** (R2) | `sensme.rs`: 68 px tiles with count bars, a NOW tile, *Follow the time of day* (`sensme_follow_time`), one primary button. The hour → channel split is Cinder's, not read from Sony | — |
 | 5e | Battery: big %, CHARGER only with the helper | **Done** (R2) | Settings ▸ Device on the kit: strip, big number and bar, plain rows; CHARGER says "Needs the battery helper" without it. What differs is in Part G | — |
 | 5g | Playlists: SMART above YOURS, EDITED tag | **Done** (R4, host-tested) | **Drawn in the Library's Playlists tab, not in `shelf.rs`.** The Shelf stays exactly as it is (owner's rule). Smart playlists lead the tab with a diamond; the NEW row gained a SMART half; EDITED marks a list changed on the player. No SMART / YOURS section labels: see Part G. Device: checklist §25 | — |
@@ -178,7 +178,7 @@ After 0.2.0, in Flint's *Unreleased*:
 | 3a | Sync ▸ Plan: capacity per card, tickable plan rows | **Partial** | The capacity bars and the plan exist. Ticking rows to leave them out is R6 |
 | 6a | Sync ▸ Conversion: format × card grid | **R6** | Convert-on-transfer (FLAC → FLAC 16/44 or AAC 256). This is new engine work in `flint-core`, not only a page |
 | 6a | Sync ▸ Copying: plan rows with a state each | **R6** | One bad file skips one track and shows one line. The engine already does the skip; the page shows it |
-| — | Track data from the player: `cinder_stats.tsv` (ratings, play counts) and `cinder_views.conf` (smart playlists) | **Built in Flint** (2026-10-05, host-tested; not run against a player) | Flint reads both, keeps them across a sync and shows ratings and counts on the PC. Formats: [`TRACK_DATA.md`](TRACK_DATA.md) |
+| — | Track data from the player: `cinder_stats.tsv` (ratings, play counts) and `cinder_views.conf` (smart playlists) | **Built in Flint** (2026-10-05, host-tested; not run against a player) | Flint reads both, keeps them across a sync and shows ratings and counts on the PC. Formats: [`TRACK_DATA.md`](../TRACK_DATA.md) |
 | — | Seed play counts from scrobble history | **Built in Flint** (2026-10-04, `flint stats`; host-tested) | The player starts every count at zero and does not read `.scrobbler.log`. Flint builds the first `cinder_stats.tsv` from the history it has and sends it; the player takes it as it takes the likes file |
 | — | Clear `#CINDER-EDITED` after pulling a playlist the player changed | **Built in Flint** (2026-10-05, `flint playlists` and "Take playlists back"; host-tested). Open: a pulled playlist stays on the PC, there is no path back into `cinder_playlists` yet | The tag stays; Flint is what clears it |
 | 3a | On the player | **Done** | Removing an album Flint put there (needs a confirm step) |
@@ -209,17 +209,17 @@ shell is **on hold** (Part E4).
 
 ## Part E — Everything else the project has promised
 
-### E1. The ten goals ([`VISION.md`](../VISION.md))
+### E1. The ten goals ([`VISION.md`](../../VISION.md))
 
 | # | Goal | State | Home in this plan |
 |---|---|---|---|
-| 1 | Faster boot, better battery | Largely done; not measured against stock | Measurement, not UI work — [`DEVICE_TESTS.md`](DEVICE_TESTS.md) |
+| 1 | Faster boot, better battery | Largely done; not measured against stock | Measurement, not UI work — [`DEVICE_TESTS.md`](../DEVICE_TESTS.md) |
 | 2 | Improved UI | This document | R1 to R4 |
 | 3 | USB-DAC in, LDAC and 3.5 mm out | Gated on `FuncMode==1`; recovered, not shipped | Device work, outside the redesign. The 2h screen is ready for it |
 | 4 | Night mode plus a dimmer backlight | Done | 5k holds it |
 | 5 | Built-in scrobbler | Done | Flint's Likes & plays page reads its log |
 | 6 | Queue and shelf | Done | The rest of the queue plan in R3 and R4. The Shelf is unchanged |
-| 7 | Keep every effect, and apply them to Bluetooth | Effects: the shim wraps 55 of `EffectCtrlDmp`'s 60 methods and cinder-home drives 41 of them (E3). On Bluetooth: researched, not measured — the EQ and Tone Control have Bluetooth tables in Sony's library, the other effects are unknown ([`RESEARCH_bt_dsp_2026-09-30.md`](RESEARCH_bt_dsp_2026-09-30.md)) | Checklist 26.5 |
+| 7 | Keep every effect, and apply them to Bluetooth | Effects: the shim wraps 55 of `EffectCtrlDmp`'s 60 methods and cinder-home drives 41 of them (E3). On Bluetooth: researched, not measured — the EQ and Tone Control have Bluetooth tables in Sony's library, the other effects are unknown ([`RESEARCH_bt_dsp_2026-09-30.md`](../RESEARCH_bt_dsp_2026-09-30.md)) | Checklist 26.5 |
 | 8 | Use the built-in sound card | Done by construction | — |
 | 9 | Lock screen with live buttons | Done | 2d unchanged |
 | 10 | 2038 | Partial by necessity | Unchanged by the redesign |
@@ -236,7 +236,7 @@ shell is **on hold** (Part E4).
 | B6 Bluetooth debug log switch | **Done** (R2): THIS DEVICE ▸ Debug log. `SetHciLogEnabled` (slot 26), copied to the drive on switch-off, stopped at 4 MB, never persisted. Device-verified: the copy reaches the drive (DEVICE_CHECKLIST 19.12) |
 | B7 Theme marketplace | [`PLAN_skins.md`](PLAN_skins.md). Palettes, the 5j picker and Flint's check-and-send page are done. A shared place to find palettes is the next step |
 
-### E3. Walkman One parity ([`PLAN_walkman_one_parity.md`](PLAN_walkman_one_parity.md))
+### E3. Walkman One parity ([`PLAN_walkman_one_parity.md`](../PLAN_walkman_one_parity.md))
 
 | Item | Home |
 |---|---|
@@ -247,7 +247,7 @@ shell is **on hold** (Part E4).
 | Language Study, Alexa, Help Guide | **Not planned** |
 | Noise cancelling, Ambient Sound | **Not planned**: inert without Sony's own NC headphones |
 
-### E4. From the four-builds matrix ([`VISION_four_builds.md`](VISION_four_builds.md) §5)
+### E4. From the four-builds matrix ([`VISION_four_builds.md`](../VISION_four_builds.md) §5)
 
 These have no screen in the handoff. Each gets one when its engine work is done, drawn with the
 kit:
@@ -264,7 +264,7 @@ kit:
   * the RMT-NWS20 remote.
 * **Output:** high gain, and line-out.
 * **Stock-like shell (builds ② and ④):** **on hold** by the owner's choice. The handoff leaves it
-  out, and so does this plan. [`PLAN_walkman_one_parity.md`](PLAN_walkman_one_parity.md) §7 keeps
+  out, and so does this plan. [`PLAN_walkman_one_parity.md`](../PLAN_walkman_one_parity.md) §7 keeps
   its brief.
 
 ---
@@ -282,7 +282,7 @@ kit:
 | **R7** | The installer's window | 1 week |
 
 Device work — Walkman One (B3), USB-DAC (goal 3) and Clear Bass — runs beside these, on the
-owner's schedule, from [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md).
+owner's schedule, from [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md).
 
 ---
 
@@ -335,7 +335,7 @@ owner's schedule, from [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md).
 | ~~`profile_jack`, `profile_bt`, `profile_usb`~~ | `a` · `b` | Retired 2026-10-18 with profiles per output; an older file's lines are read and ignored |
 | `bank_vpt_mode`, `bank_dc_type`, `bank_adv`, `bank_dsee_mode`, `bank_vinyl_type`, `bank_tone` | as their live twins (`vpt_mode`, `dc_type`, `adv` bits 0–4, `dsee_mode`, `vinyl_type`, `tone`) | Done (R5). The side of the A/B compare that is not live, beside the existing `bank_eq` / `bank_sound` / `bank_balance` / `bank_preset`. Absent in an older file: the spare takes the live Advanced values, which is what both shared before |
 
-New files (R4), both on `/contents` and described in [`TRACK_DATA.md`](TRACK_DATA.md):
+New files (R4), both on `/contents` and described in [`TRACK_DATA.md`](../TRACK_DATA.md):
 `cinder_stats.tsv` (ratings, play counts, last played) and `cinder_views.conf` (saved views).
 
 The whole settings file is written to a temporary file, flushed and renamed since R5, so a power

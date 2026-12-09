@@ -18,6 +18,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Folders and Audiobooks in v0.5.** The Library's Show list has Folders: the drive as it is, a
+  folder at a time, its subfolders and then its songs; a song plays its folder from there, and Back
+  goes up a level. Places ▸ Audiobooks lists the books by author with how far you are, and a book's
+  page has Resume, Bookmark, its bookmarks, its chapters (Heard, how far in, or how long) and Sleep at
+  chapter end. The place is the same file v0.4 keeps, so both versions resume the same spot. Not yet
+  checked on the player.
 - **FM radio and USB-DAC in v0.5.** Places ▸ FM radio shows the frequency large, STEREO or MONO,
   the signal and a dial you tap or drag to tune, with ±0.1, Seek, Scan, Bluetooth out and Record.
   Save station keeps the one on the dial, as many as you like; a scan adds what it finds and never

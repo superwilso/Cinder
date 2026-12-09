@@ -146,7 +146,7 @@ static void nfc_service_tap() {
     if (bonded) {
         // SOMETHING ELSE IS ON THE LINK. The transmitter carries one sink at a time — one socket,
         // one encoder, one connected address (see the dual-output note in
-        // docs/AUDIT_2026-08-26_bluetooth.md) — so a connect aimed at a second device while the
+        // docs/archive/AUDIT_2026-08-26_bluetooth.md) — so a connect aimed at a second device while the
         // first is up has nowhere to land. Tapping your other headphones is exactly the gesture
         // that hits this, and without the hang-up it reads as "NFC doesn't work" while the old
         // pair keeps playing. Drop the current one first, then dial.

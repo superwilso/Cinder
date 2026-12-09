@@ -46,6 +46,18 @@ pub enum Item {
     Line(&'static str, String),
     /// A strip of numbers, each a value over its label ("SONGS").
     Stats(Vec<(String, String)>),
+    /// A line of a book page: a chapter or a bookmark, numbered by its chapter, with a word at
+    /// its end ("Heard", "41 %"), lit when it is where the listener is. A bookmark (`del`) has a
+    /// × at its end, which is [`PageHit::More`].
+    Row {
+        num: u32,
+        title: String,
+        end: String,
+        on: bool,
+        del: bool,
+    },
+    /// A tappable option: its name, and whether it is on (a book page's "Sleep at chapter end").
+    Toggle(&'static str, bool),
     /// Delete from the player: an outlined button in the accent colour, its words as they stand.
     Delete(String),
 }
@@ -202,6 +214,9 @@ fn flex(it: &[(i32, bool, bool, i32)], avail: i32) -> Vec<i32> {
     out
 }
 
+/// The width at a bookmark's end that is its ×.
+const DEL_W: i32 = 64;
+
 /// A numbered song: one line, so less height than a row with an artist under it.
 fn track_h(size: Size) -> i32 {
     match size {
@@ -303,7 +318,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
             Item::Sec(_) | Item::Head(_) => SEC_H,
             Item::Stats(_) => stat_h(g),
             Item::Delete(_) => DELETE_BOX,
-            Item::Song(_, Some(_)) => track_h(p.size),
+            Item::Song(_, Some(_)) | Item::Row { .. } | Item::Toggle(..) => track_h(p.size),
             Item::Song(..) | Item::Album(..) => g.row_h,
             Item::Field(n, v) | Item::Line(n, v) => {
                 let name = text::measure(f, crate::i18n::text(n), &nst);
@@ -427,7 +442,10 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         .position(|&(l, t, w, h)| (l..l + w).contains(&x) && (t..t + h).contains(&cy))?;
     match p.items[i] {
         Item::Song(..) if crate::rows5::more_hit(p.size, 0, x) => Some(PageHit::More(i)),
-        Item::Song(..) | Item::Album(..) => Some(PageHit::Item(i)),
+        Item::Row { del: true, .. } if x >= W as i32 - DEL_W => Some(PageHit::More(i)),
+        Item::Song(..) | Item::Album(..) | Item::Row { .. } | Item::Toggle(..) => {
+            Some(PageHit::Item(i))
+        }
         Item::Delete(_) if (SIDE..W as i32 - SIDE).contains(&x) => Some(PageHit::Item(i)),
         _ => None,
     }
@@ -579,6 +597,51 @@ fn item<'a>(
                 gap: 12,
             };
             crate::rows5::song_row(c, t, f, thumbs, size, &r);
+        }
+        Item::Row {
+            num,
+            title,
+            end,
+            on,
+            del,
+        } => {
+            let r = crate::rows5::Row {
+                y,
+                h,
+                x: (SIDE, if *del { DEL_W } else { SIDE }),
+                title,
+                second: None,
+                time: end,
+                album: 0,
+                art: "",
+                num: Some(*num),
+                end: crate::rows5::End::None,
+                on: *on,
+                past: false,
+                bars: false,
+                gap: 12,
+            };
+            crate::rows5::song_row(c, t, f, thumbs, size, &r);
+            if *del {
+                let (cx, cy) = (W as i32 - SIDE - 8, y + h / 2);
+                crate::icons::close(c, cx as f32, cy as f32, 18.0, t.dim);
+            }
+        }
+        Item::Toggle(name, on) => {
+            let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
+            let base = (y + h / 2) as f32 + g.title_px * 0.35;
+            text::draw(c, f, SIDE as f32, base, crate::i18n::text(name), &tst);
+            let (word, ink) = if *on { ("On", t.acc) } else { ("Off", t.dim) };
+            let st = sty(Family::Mono, Weight::Regular, 14.0, ink, 0.06);
+            right(
+                c,
+                f,
+                (W as i32 - SIDE) as f32,
+                base,
+                crate::i18n::text(word),
+                &st,
+            );
+            line(c);
         }
         Item::Album(id, name, sub) => {
             let cy = y + (h - g.cover) / 2;

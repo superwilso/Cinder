@@ -1,0 +1,231 @@
+//! The Audiobooks screen's taps, and a book page's.
+
+use super::*;
+use crate::books::{self, Do, Mark};
+use crate::pages::Tap;
+use crate::settings;
+use cinder_ui::set5::{self, SetHit};
+
+impl Ui {
+    pub(super) fn open_books(&mut self) -> i32 {
+        self.go(Screen::Books);
+        ACT_NONE
+    }
+
+    pub(super) fn tap_books(&mut self, x: i32, y: i32) -> i32 {
+        let (rows, acts) = books::rows(&self.snap.library);
+        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        match set5::hit(self.size, &rows, &l, self.page_scroll, x, y) {
+            Some(SetHit::Back) => self.back(),
+            Some(SetHit::Return) => self.go(Screen::NowPlaying),
+            Some(SetHit::PlayPause) => return self.play_pause(),
+            Some(SetHit::Row(i)) => {
+                if let Do::Book(b) = acts[i] {
+                    self.go(Screen::Page(Kind::Book(b)));
+                }
+            }
+            _ => {}
+        }
+        ACT_NONE
+    }
+
+    /// Play book `i` from its `chapter` (an index into the book's chapters) and `ms` into it.
+    /// Chapters the library has no file for are left out, as the player cannot play them.
+    fn play_book(&mut self, i: usize, chapter: usize, ms: i64) -> i32 {
+        let lib = self.snap.library.clone();
+        let Some(b) = lib.books.get(i) else {
+            return ACT_NONE;
+        };
+        let files = self.snap.files.clone();
+        let ids: Vec<i64> = b
+            .chapters
+            .iter()
+            .map(|c| c.object_id)
+            .filter(|id| files.path.contains_key(id))
+            .collect();
+        // The chapter's place among the ones that play.
+        let at = b.chapters[..chapter.min(b.chapters.len())]
+            .iter()
+            .filter(|c| files.path.contains_key(&c.object_id))
+            .count();
+        let act = self.play(&ids, at);
+        // The seek lands once the list is playing: a started list (not a kept song) takes it.
+        if act == ACT_PLAY_INDEX {
+            self.q().start_at(ms as i32);
+            if let Some(file) = b.paths.get(chapter) {
+                books::begin(file, ms);
+            }
+        }
+        act
+    }
+
+    /// The Resume button: from the saved chapter and ms, or the top of a book not started.
+    pub(super) fn resume_book(&mut self, kind: &Kind) -> i32 {
+        let Kind::Book(i) = kind else {
+            return ACT_NONE;
+        };
+        let lib = self.snap.library.clone();
+        let Some(b) = lib.books.get(*i) else {
+            return ACT_NONE;
+        };
+        let files = self.snap.files.clone();
+        let has = |p: &str| files.id.contains_key(p);
+        let (at, ms) = books::start(b, has);
+        // `start` counts among the chapters that have a file; the chapter wanted is that one.
+        let mut have = b.paths.iter().enumerate().filter(|(_, p)| has(p));
+        let chapter = have.nth(at).map_or(0, |(n, _)| n);
+        self.play_book(*i, chapter, ms)
+    }
+
+    /// The Bookmark button: the place playing now if it is this book, else the saved place.
+    pub(super) fn mark_book(&mut self, kind: &Kind) {
+        let Kind::Book(i) = kind else {
+            return;
+        };
+        let lib = self.snap.library.clone();
+        let Some(b) = lib.books.get(*i) else {
+            return;
+        };
+        let playing = {
+            let q = self.q();
+            let file = q.now().and_then(|id| self.snap.files.path.get(&id));
+            file.filter(|f| b.paths.contains(f))
+                .map(|f| (f.clone(), q.position_ms() as i64))
+        };
+        let (file, pos_ms) = playing.unwrap_or_else(|| {
+            let (ch, pos, _) = books::place(b);
+            (b.paths.get(ch).cloned().unwrap_or_default(), pos)
+        });
+        if file.is_empty() {
+            return;
+        }
+        let m = Mark {
+            dir: b.dir.clone(),
+            file,
+            pos_ms: pos_ms / 1000 * 1000,
+        };
+        self.cmds
+            .extend(books::add_mark(m).map(|(p, body)| Cmd::Write(p, body)));
+        self.say(cinder_ui::i18n::text("Bookmarked"));
+    }
+
+    /// A tap on line `i` of a book page; `del` is on a bookmark's ×.
+    pub(super) fn tap_book_line(&mut self, kind: &Kind, i: usize, del: bool) -> i32 {
+        let (Kind::Book(b), Some(tap)) = (kind, self.page.taps.get(i).cloned()) else {
+            return ACT_NONE;
+        };
+        let book = self.snap.library.books.get(*b);
+        match tap {
+            Tap::Chapter(n) => return self.play_book(*b, n, 0),
+            Tap::Mark(m) if del => {
+                let (p, body) = books::remove_mark(&m);
+                self.cmds.push(Cmd::Write(p, body));
+            }
+            Tap::Mark(m) => {
+                let n = book.and_then(|k| k.paths.iter().position(|p| *p == m.file));
+                return n.map_or(ACT_NONE, |n| self.play_book(*b, n, m.pos_ms));
+            }
+            Tap::Sleep => {
+                let on = if books::sleep_on() { "0" } else { "1" };
+                self.cmds
+                    .extend(settings::set(books::SLEEP_KEY, on).map(Cmd::Save));
+            }
+            Tap::Nothing => {}
+        }
+        ACT_NONE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cinder_ui::set5::Kind as RowKind;
+
+    /// The sample library with its second book's files known to the player.
+    fn snap() -> Arc<Snapshot> {
+        let lib = cinder_ui::Library::sample();
+        let mut files = crate::backend::Files::default();
+        for (c, p) in lib.books[1].chapters.iter().zip(&lib.books[1].paths) {
+            files.path.insert(c.object_id, p.clone());
+            files.id.insert(p.clone(), c.object_id);
+        }
+        Arc::new(Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(files),
+            ..Snapshot::default()
+        })
+    }
+
+    fn open() -> (Ui, Arc<Snapshot>) {
+        let dir = std::env::temp_dir().join(format!("app5-books-ui-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        books::reset(&dir.to_string_lossy());
+        let mut u = Ui::new(None, Default::default());
+        u.size = cinder_ui::np5::Size::Big;
+        u.prefs_rev = None;
+        (u, snap())
+    }
+
+    #[test]
+    fn a_tap_on_a_book_opens_its_page_and_resume_and_chapters_start_where_they_say() {
+        let _turn = settings::fresh();
+        let (mut u, s) = open();
+        u.open_books();
+        u.draw(&s);
+        let (rows, acts) = books::rows(&s.library);
+        let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
+        let i = acts.iter().position(|a| *a == Do::Book(1)).unwrap();
+        assert!(matches!(rows[i].kind, RowKind::Nav(_)));
+        u.page_scroll = l.row_y(i).unwrap().0.min(l.max_scroll(u.size));
+        let (size, at) = (u.size, u.page_scroll);
+        let (x, y) = (0..480)
+            .step_by(4)
+            .flat_map(|x| (0..800).step_by(4).map(move |y| (x, y)))
+            .find(|&(x, y)| set5::hit(size, &rows, &l, at, x, y) == Some(SetHit::Row(i)))
+            .unwrap();
+        u.tap(x, y);
+        assert_eq!(u.screen, Screen::Page(Kind::Book(1)));
+        u.draw(&s);
+        let b = &s.library.books[1];
+        // Resume: the saved chapter, and the ms to seek to once it plays.
+        assert_eq!(u.resume_book(&Kind::Book(1)), ACT_PLAY_INDEX);
+        assert_eq!(u.q().take_seek(), 754_000);
+        let (pending, start) = {
+            let q = u.q();
+            (q.pending.clone(), q.start)
+        };
+        assert_eq!(pending[start], b.paths[2]);
+        // A chapter's row starts that chapter at its top.
+        let n = u
+            .page
+            .taps
+            .iter()
+            .position(|t| *t == Tap::Chapter(4))
+            .unwrap();
+        u.q().cancel_resume();
+        assert_eq!(u.tap_book_line(&Kind::Book(1), n, false), ACT_PLAY_INDEX);
+        assert_eq!(u.q().take_seek(), 0);
+        let (pending, start) = {
+            let q = u.q();
+            (q.pending.clone(), q.start)
+        };
+        assert_eq!(pending[start], b.paths[4]);
+        // Bookmark: this book is playing, so the mark is at the playing chapter's place; it is
+        // listed and its × removes it.
+        u.mark_book(&Kind::Book(1));
+        u.draw(&s);
+        let n = u
+            .page
+            .taps
+            .iter()
+            .position(|t| matches!(t, Tap::Mark(_)))
+            .unwrap();
+        let Tap::Mark(m) = u.page.taps[n].clone() else {
+            unreachable!()
+        };
+        assert_eq!((m.file.as_str(), m.pos_ms), (b.paths[4].as_str(), 0));
+        u.tap_book_line(&Kind::Book(1), n, true);
+        u.draw(&s);
+        assert!(!u.page.taps.iter().any(|t| matches!(t, Tap::Mark(_))));
+    }
+}

@@ -4,7 +4,7 @@
 
 This is the handoff's written spec, kept in the repository so the code can point at it. It
 covers the Cinder shell, [Flint](https://github.com/superwilso/flint)'s window and the Windows
-installer. The ledger is [`PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md). It says which of
+installer. The ledger is [`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md). It says which of
 these screens exist, which are planned, and where the build departs from the drawings on purpose.
 
 **Fidelity:** high. Colours, sizes and copy are final unless marked *placeholder*. Every count,

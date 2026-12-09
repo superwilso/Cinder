@@ -359,7 +359,7 @@ reads **one element**, so every hit test on the Songs tab pays the same allocati
 *Measured (host):* 44.4 µs (TITLE), 74.9 µs (ARTIST A-Z) at the shipping profile; 18.8 µs at
 `opt-level = 2`.
 
-**There is a documented disagreement here and it should be settled.** `docs/AUDIT_2026-08-16.md:483`
+**There is a documented disagreement here and it should be settled.** `docs/archive/AUDIT_2026-08-16.md:483`
 concluded *"P6/`song_order` and `albums_build` were **not** worth memoising — 22 µs and 6 µs"*.
 `docs/PERF_PLAN_2026-08-20.md` put it back on the list four days later as **P5**, at 56.6 µs. This
 audit sides with PERF_PLAN, for a reason neither document leads with: **the allocation is the

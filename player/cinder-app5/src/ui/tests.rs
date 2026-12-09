@@ -63,7 +63,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     u.tap(60, 30);
     assert_eq!(u.sheet, Some(Sheet::Views));
     let item = (0..800)
-        .find(|&y| sheet5::sort_hit(4, false, 240, y) == SheetHit::Item(1))
+        .find(|&y| sheet5::sort_hit(View::ALL.len(), false, 240, y) == SheetHit::Item(1))
         .unwrap();
     u.tap(240, item);
     assert_eq!((u.sheet, u.lib.view), (None, View::Albums));

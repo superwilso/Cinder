@@ -24,12 +24,10 @@ impl Ui {
     /// The song whose row is under (x, y), whatever x: the row's own hit or its •••.
     fn song_at(&self, x: i32, y: i32) -> Option<i64> {
         match self.screen {
-            Screen::Library if self.lib.view == View::Songs => {
+            Screen::Library if matches!(self.lib.view, View::Songs | View::Folders) => {
                 let n = self.order.rows.len();
                 match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y)? {
-                    LibHit::Row(k) | LibHit::More(k) => {
-                        Some(self.snap.library.songs[self.order.rows[k]].object_id)
-                    }
+                    LibHit::Row(k) | LibHit::More(k) => self.lib_song(k),
                     _ => None,
                 }
             }

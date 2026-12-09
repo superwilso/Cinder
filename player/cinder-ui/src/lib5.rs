@@ -26,6 +26,7 @@ pub enum View {
     Albums,
     Artists,
     Playlists,
+    Folders,
 }
 
 /// How a view lays out its rows (owner 12-01, after Spotify): a list with covers, a denser list of
@@ -55,7 +56,13 @@ pub struct Src<'a> {
 }
 
 impl View {
-    pub const ALL: [View; 4] = [View::Songs, View::Albums, View::Artists, View::Playlists];
+    pub const ALL: [View; 5] = [
+        View::Songs,
+        View::Albums,
+        View::Artists,
+        View::Playlists,
+        View::Folders,
+    ];
 
     pub fn name(self) -> &'static str {
         crate::i18n::text(match self {
@@ -63,6 +70,7 @@ impl View {
             View::Albums => "Albums",
             View::Artists => "Artists",
             View::Playlists => "Playlists",
+            View::Folders => "Folders",
         })
     }
 
@@ -99,6 +107,7 @@ impl View {
                 ("Title", V4(0)),
                 ("Yours first", Own),
             ],
+            View::Folders => &[("Name", V4(0))],
         }
     }
 
@@ -173,6 +182,8 @@ pub struct State {
     pub own: bool,
     /// Filter: only smart playlists (Playlists).
     pub smart: bool,
+    /// The folder open in Folders (`Library::folders`); None at the top.
+    pub folder: Option<usize>,
     /// Filter: only this genre (`genres.id`).
     pub genre: Option<i64>,
     pub scroll_px: i32,
@@ -220,8 +231,11 @@ impl State {
     }
 
     /// Take a [`layout_word`](Self::layout_word), or v0.4's `grid` (keeps the across). Anything
-    /// else leaves the layout as it is.
+    /// else leaves the layout as it is. Folders has no covers, so never a grid.
     pub fn set_layout_word(&mut self, w: &str) {
+        if self.view == View::Folders && w.trim().starts_with("grid") {
+            return;
+        }
         match w.trim() {
             "list" => self.layout = Layout::List,
             "compact" => self.layout = Layout::Compact,
@@ -366,6 +380,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
             }
             r
         }
+        View::Folders => crate::folders5::rows(lib, st),
         View::Playlists => {
             let pl = src.playlists;
             // The "New playlist" row is always there.
@@ -385,7 +400,8 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
             r
         }
     };
-    if st.desc {
+    // Folders reverses only its subfolders: its tracks stay in play order.
+    if st.desc && st.view != View::Folders {
         rows.reverse();
     }
     // "New playlist" stays first, whatever the order.
@@ -774,7 +790,7 @@ pub fn hit(
             li as usize
         };
         let more = match st.layout {
-            _ if st.view != View::Songs => false,
+            _ if !matches!(st.view, View::Songs | View::Folders) => false,
             Layout::Grid => false,
             _ => crate::rows5::more_hit(size, inset(rows, size, st), x),
         };
@@ -869,6 +885,8 @@ struct Item<'a> {
     on: bool,
     /// The "New playlist" row: no cover, the accent colour.
     new: bool,
+    /// A folder: its icon where the cover goes.
+    dir: bool,
 }
 
 impl<'a> Item<'a> {
@@ -881,6 +899,7 @@ impl<'a> Item<'a> {
             art,
             on: false,
             new: false,
+            dir: false,
         }
     }
 }
@@ -905,6 +924,7 @@ pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(
             View::Albums => flat.as_ref().unwrap()[i].album_id,
             View::Artists => lib.artists[i].album_ids.first().copied().unwrap_or(0),
             View::Playlists => src.playlists[i].cover_album_id,
+            View::Folders => 0,
         })
         .collect();
     Some((albums, cells(size, st.across).cell))
@@ -985,20 +1005,33 @@ pub fn render(
     let l = line(size, st);
     let first = (st.scroll_px / l.h).max(0) as usize * l.per;
     let flat = (st.view == View::Albums).then(|| lib.albums_flat());
+    // The song a row stands for: every Songs row, and a Folders row that is a track.
+    let song = |i: usize| match st.view {
+        View::Songs => Some(&lib.songs[i]),
+        View::Folders => crate::folders5::song(lib, st, i),
+        _ => None,
+    };
     let item = |i: usize| -> Item {
         match st.view {
-            View::Songs => {
-                let s = &lib.songs[i];
-                Item {
+            // A Folders row that is no track is a subfolder.
+            View::Songs | View::Folders => match song(i) {
+                Some(s) => Item {
                     title: &s.title,
                     sub: s.artist.clone(),
                     trail: &s.dur,
                     album: s.album_id,
                     art: &s.art,
-                    new: false,
                     on: now.id == Some(s.object_id),
+                    ..Item::plain("", String::new(), 0, "")
+                },
+                None => {
+                    let d = &lib.folders[i];
+                    Item {
+                        dir: true,
+                        ..Item::plain(&d.name, n_songs(d.total as usize), 0, "")
+                    }
                 }
-            }
+            },
             View::Albums => {
                 let a = flat.as_ref().unwrap()[i];
                 let sub = match a.year.trim() {
@@ -1043,8 +1076,7 @@ pub fn render(
             if y >= rt {
                 break;
             }
-            if st.view == View::Songs && !compact {
-                let s = &lib.songs[i];
+            if let (Some(s), false) = (song(i), compact) {
                 let sec = crate::rows5::second(size, &s.artist, &s.art, s.year);
                 let r = crate::rows5::Row {
                     y,
@@ -1074,7 +1106,7 @@ pub fn render(
                 continue;
             }
             let mut it = item(i);
-            let songs = st.view == View::Songs;
+            let songs = song(i).is_some();
             // Compact songs take the row slots but the cover (compact has none by design).
             let rs = (compact && songs)
                 .then(|| crate::rows5::compact(size, inset(rows.len(), size, st)));
@@ -1090,7 +1122,12 @@ pub fn render(
             }
             if !compact && !it.new {
                 let cy = y + (l.h - g.cover) / 2;
-                cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
+                if it.dir {
+                    let (mx, my) = (SIDE + g.cover / 2, cy + g.cover / 2);
+                    icons::folder(c, mx as f32, my as f32, g.cover as f32 * 0.6, t.acc);
+                } else {
+                    cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
+                }
                 if st.view == View::Artists {
                     round_corners(c, t, SIDE, cy, g.cover);
                 }
@@ -1105,9 +1142,8 @@ pub fn render(
                 if !s.time {
                     it.trail = "";
                 }
-                let lib = &src.lib.songs[i];
-                it.sub =
-                    crate::rows5::second(size, &lib.artist, &lib.art, lib.year).unwrap_or_default();
+                let s = song(i).unwrap();
+                it.sub = crate::rows5::second(size, &s.artist, &s.art, s.year).unwrap_or_default();
             } else if songs {
                 bx = W as i32 - inset(rows.len(), size, st) - crate::page5::MORE_W;
                 crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
@@ -1162,9 +1198,14 @@ pub fn render(
 
     // The header: the view's name with its caret (the picker).
     fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
-    let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
-    let mid = (g.top + g.head_h / 2) as f32;
-    icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
+    if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders) {
+        // Inside a folder the header names it and Back goes up.
+        header(c, t, f, size, name);
+    } else {
+        let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
+        let mid = (g.top + g.head_h / 2) as f32;
+        icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
+    }
 
     // The chips: Shuffle filled, the others outlined with their caption.
     let (word, cap) = chip_styles(t, g);
@@ -1404,6 +1445,8 @@ mod tests {
                 let mut st = State::default();
                 st.set_view(v);
                 st.layout = Layout::List; // the grid has its own test
+                                          // The sample's top level has two folders: open one, whose rows are tracks.
+                st.folder = (v == View::Folders).then_some(1);
                 let mut o = Order::default();
                 let n = o.update(&src(&l), &st).len();
                 assert!(n > 2, "{v:?} has rows");
@@ -1427,7 +1470,8 @@ mod tests {
                 }
                 assert_eq!(at(240, g.list_top() + 1), Some(LibHit::Row(0)));
                 assert_eq!(at(240, g.list_top() + g.row_h), Some(LibHit::Row(1)));
-                let more = [LibHit::Row(0), LibHit::More(0)][(v == View::Songs) as usize];
+                let more = [LibHit::Row(0), LibHit::More(0)]
+                    [matches!(v, View::Songs | View::Folders) as usize];
                 assert_eq!(at(440, g.list_top() + 1), Some(more));
                 assert_eq!(at(100, H as i32 - 2), Some(LibHit::Return));
                 assert_eq!(at(470, H as i32 - 2), Some(LibHit::PlayPause));

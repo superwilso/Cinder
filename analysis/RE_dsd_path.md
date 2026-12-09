@@ -6,7 +6,7 @@ player has ever opened them.
 
 ## The claim this replaces
 
-`docs/AUDIT_2026-08-16.md` §sid_4105 says DSD files "play — `psk::FileUtil::GetFormatFromFilename`
+`docs/archive/AUDIT_2026-08-16.md` §sid_4105 says DSD files "play — `psk::FileUtil::GetFormatFromFilename`
 maps `dsf`/`dff`. Only the DoP-vs-PCM knob is missing, and **this hardware converts to PCM
 regardless**." The last clause was read from code, never measured. It is wrong.
 

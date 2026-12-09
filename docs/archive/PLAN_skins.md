@@ -1,10 +1,10 @@
 # Swappable UIs — palettes, then skins
 
-> **State (2026-12-01): Superseded for v0.5 by [Themes v2](PLAN_v0.5.md#themes-v2).** v0.4 keeps what is described here.
+> **State (2026-12-01): Superseded for v0.5 by [Themes v2](../PLAN_v0.5.md#themes-v2).** v0.4 keeps what is described here.
 
 > **2026-09-29: steps 2–4 continue as [`PLAN_design_styles.md`](PLAN_design_styles.md).** Now
 > Playing's pure layout and two new styles (Nocturne, Terminal) are built. The design rules are in
-> [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md).
+> [`DESIGN_GUIDE.md`](../DESIGN_GUIDE.md).
 
 *Written 2026-09-11. Steps 0 and 1 are done and host-tested; steps 2–4 are the plan.*
 
@@ -30,7 +30,7 @@ app and without a second copy of the logic that decides what a tap does.
 
 ## Where it starts from
 
-[`player/cinder-ui/src/nav.rs`](../player/cinder-ui/src/nav.rs) is the whole app brain — state,
+[`player/cinder-ui/src/nav.rs`](../../player/cinder-ui/src/nav.rs) is the whole app brain — state,
 input and screen dispatch — in one `App`: about 13,000 lines, 7,500 of them before the tests. Layout
 is tangled through it:
 
@@ -52,7 +52,7 @@ lands on the label the user sees (`lib_tab_zones`) — the core of the design be
 
 ### 1. Palettes — done
 
-Colours from a text file, no code: [`PALETTES.md`](PALETTES.md).
+Colours from a text file, no code: [`PALETTES.md`](../PALETTES.md).
 
 ### 2. Skins — one layout contract
 

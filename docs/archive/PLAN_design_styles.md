@@ -1,9 +1,9 @@
 # Plan — design styles
 
-> **State (2026-12-01): Superseded for v0.5 by [Themes v2](PLAN_v0.5.md#themes-v2): Nocturne, Terminal and Clock become theme files.** Steps 1, 3, 4 and 6 are built in v0.4; step 5 (Lock and Menu) is not planned there, and steps 7 and 8 became themes. Its player run is [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §23.
+> **State (2026-12-01): Superseded for v0.5 by [Themes v2](../PLAN_v0.5.md#themes-v2): Nocturne, Terminal and Clock become theme files.** Steps 1, 3, 4 and 6 are built in v0.4; step 5 (Lock and Menu) is not planned there, and steps 7 and 8 became themes. Its player run is [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md) §23.
 
 *Written 2026-09-29. Step 1 is built and host-tested; the rest is the order of work. The design
-rules every style follows are in [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md).*
+rules every style follows are in [`DESIGN_GUIDE.md`](../DESIGN_GUIDE.md).*
 
 A **style** is a way of laying out and drawing Cinder's screens: layout, type and the shape of
 controls. It sits between the palette (colours, a text file) and the accent (one colour, built
@@ -45,7 +45,7 @@ tapped, scrubbed and swiped where it draws.
 
 | # | What | Effort | Gate |
 |---|---|---|---|
-| 2 | **Device run**: [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §23 | One session | §23.1–23.6 |
+| 2 | **Device run**: [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md) §23 | One session | §23.1–23.6 |
 | 3 | **Done 11-22.** **The kit, per style.** `kit::row`, `section_label`, `chips` and `primary_button` ask the theme's style how to draw. One change restyles Settings, Display, Sound, Bluetooth and every other settings screen at once, because they are all built from the kit | 1–2 days | Golden unmoved for Cinder; contract: row and chip targets unchanged, since the kit's geometry is shared |
 | 4 | **Done 11-22.** **The header and the Now Playing bar, per style.** `chrome::header` (back chevron, title) and the bar at the foot of every screen. The status bar stays the same in every style | 1 day | The same |
 | 5 | **Lock screen and Menu** | 1 day | A contract like Now Playing's: every target ≥ 44 px |
@@ -56,7 +56,7 @@ tapped, scrubbed and swiped where it draws.
 Steps 3 and 4 were done 11-22, with the structure behind them: one `Look` trait (Cinder's drawing as
 every default), one file per style in `player/cinder-ui/src/styles/`, `kit_from!` to wear another
 style's kit, previews for five screens in Nocturne and Terminal, and an overflow test over every
-screen in every style. How to add a style: [`STYLES.md`](STYLES.md). Next is step 6 (the Library).
+screen in every style. How to add a style: [`STYLES.md`](../STYLES.md). Next is step 6 (the Library).
 
 ## Step 6 in detail: the Library (researched 11-22)
 
@@ -99,7 +99,7 @@ player. About 2 days, the first half pure refactor.
 ## What a style may not do
 
 - Bring colours. It draws with the palette's tokens. That is what keeps night mode, the accent
-  and every shared palette working ([`DESIGN_GUIDE.md`](DESIGN_GUIDE.md) §2).
+  and every shared palette working ([`DESIGN_GUIDE.md`](../DESIGN_GUIDE.md) §2).
 - Move the status bar, or put its own controls in the band under it.
 - Change what a gesture means (the guide's §6 table).
 - Use a character the bundled fonts lack.

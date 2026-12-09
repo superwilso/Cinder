@@ -122,7 +122,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-09-30 — R5: sound profiles per output — BUILT HOST-ONLY, NOTHING HERE HAS RUN ON A PLAYER
 >
-> **Ledger: [`../docs/PLAN_redesign_2026-09.md`](../docs/PLAN_redesign_2026-09.md) rows 2a, 2a/2b, 2g.
+> **Ledger: [`../docs/archive/PLAN_redesign_2026-09.md`](../docs/archive/PLAN_redesign_2026-09.md) rows 2a, 2a/2b, 2g.
 > Device steps: [`../docs/DEVICE_CHECKLIST.md`](../docs/DEVICE_CHECKLIST.md) §26.** State: *partial —
 > code complete, host-tested, cross-compiled, device-unverified.*
 >
@@ -142,7 +142,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-09-23 — Up Next is one list; playback, sound and help follow one set of rules
 >
-> **Write-up: [`../docs/AUDIT_2026-09-23.md`](../docs/AUDIT_2026-09-23.md) Part E.** Device-verified on
+> **Write-up: [`../docs/archive/AUDIT_2026-09-23.md`](../docs/archive/AUDIT_2026-09-23.md) Part E.** Device-verified on
 > the A55 under Walkman One 3.02 unless marked.
 >
 > - **Up Next is one list** in play order. Play next = straight after the playing track; Add to Up
@@ -189,7 +189,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-09-06 — UI & consistency audit: 9 defects fixed, 4 design findings left open
 >
-> **Write-up: [`../docs/AUDIT_2026-09-06_ui.md`](../docs/AUDIT_2026-09-06_ui.md).** Every screen read
+> **Write-up: [`../docs/archive/AUDIT_2026-09-06_ui.md`](../docs/archive/AUDIT_2026-09-06_ui.md).** Every screen read
 > as code and **looked at as pixels**. The question was not "does each screen work" but "does this
 > behave like one product".
 >
@@ -236,7 +236,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-09-06 — queue & playback audit: 12 defects, all fixed
 >
-> **Write-up: [`../docs/AUDIT_2026-09-06_queue_playback.md`](../docs/AUDIT_2026-09-06_queue_playback.md).**
+> **Write-up: [`../docs/archive/AUDIT_2026-09-06_queue_playback.md`](../docs/archive/AUDIT_2026-09-06_queue_playback.md).**
 > A full read of everything between "the user asks for a song" and "PlayerService is holding a
 > sequence". Most of the twelve are two correct rules disagreeing at their seam, and four are the
 > class this project keeps sweeping for — *a control that says one thing while the player does
@@ -323,7 +323,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-08-23 — sound-effects audit: 5 defects, all fixed
 >
-> **Write-up: [`../docs/AUDIT_2026-08-23_sound_effects.md`](../docs/AUDIT_2026-08-23_sound_effects.md).**
+> **Write-up: [`../docs/archive/AUDIT_2026-08-23_sound_effects.md`](../docs/archive/AUDIT_2026-08-23_sound_effects.md).**
 > Three of the five are one failure in different clothes — *a control that says one thing while the
 > DSP does another* — the class already cleaned out of the volume row, the codec row and the BT
 > switch, but never swept for in the effects chain.
@@ -351,7 +351,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 
 > ## 2026-08-23 — three reported defects audited and (mostly) fixed
 >
-> **Full write-up: [`../docs/AUDIT_2026-08-23_three_reports.md`](../docs/AUDIT_2026-08-23_three_reports.md).**
+> **Full write-up: [`../docs/archive/AUDIT_2026-08-23_three_reports.md`](../docs/archive/AUDIT_2026-08-23_three_reports.md).**
 >
 > - **Playlists — FIXED.** The page had no plain Play (its only band was Shuffle), and tapping a
 >   member played that track's **album**, because every play funnelled through `PlayIndex`, which
@@ -428,7 +428,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 >   nothing left to optimise in the idle path.** Never measure this with USB attached — charging pins
 >   the gauge and the flapping link holds the governor at 1.3 GHz.
 >
-> **LATEST AUDIT: [`../docs/AUDIT_2026-08-16.md`](../docs/AUDIT_2026-08-16.md)** — Sony functional
+> **LATEST AUDIT: [`../docs/archive/AUDIT_2026-08-16.md`](../docs/archive/AUDIT_2026-08-16.md)** — Sony functional
 > parity, queue/playback behaviour, and a measured performance + battery sweep, with an ordered
 > plan. Read it before promising a feature: it is the current gap list, and its §E is a device pass
 > that closed two open RE questions and found one new defect.
@@ -489,7 +489,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 > one (STEP 2).
 >
 > Forward plan + priorities: [`../docs/ROADMAP.md`](../docs/ROADMAP.md). Full audit incl. known doc drift:
-> [`../docs/AUDIT_2026-07-26.md`](../docs/AUDIT_2026-07-26.md).
+> [`../docs/archive/AUDIT_2026-07-26.md`](../docs/archive/AUDIT_2026-07-26.md).
 
 > ## ⚠️ READ FIRST — a flash hung the device and required a wbrt restore (2026-06-26)
 > The first Home-app flash **soft-bricked** the device (stuck on the boot screen, no auto-revert,

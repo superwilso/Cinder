@@ -1,7 +1,7 @@
 # Bring-up that never completes froze the whole app
 
 **Found 2026-08-24, off-device, by the first exploratory run of
-[`cinder-home/harness/`](../cinder-home/harness/README.md).** One defect, two ordinary triggers, and a failure mode
+[`cinder-home/harness/`](../../cinder-home/harness/README.md).** One defect, two ordinary triggers, and a failure mode
 worse than either trigger — followed by two more of the same shape, found the same way.
 
 **The pattern, stated once:** work on a timer, for a condition that cannot change, that nobody
@@ -85,7 +85,7 @@ cover most heavily.
 **DEVICE-UNVERIFIED.** The throttle and the housekeeping arm are mechanical. The input arm is
 reasoned from the call sites and the shims' null checks, not observed on hardware — a device session
 should force the failure (rename `/db/MTPDB.dat`) and confirm the UI is usable, the panel sleeps,
-and nothing crashes. That is item **2D.1** in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md), where it
+and nothing crashes. That is item **2D.1** in [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md), where it
 is flagged as the highest-risk item on the list.
 
 ## Regression test

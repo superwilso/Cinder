@@ -20,7 +20,7 @@ years. What it never takes is a codec register (§5, §7.6).
 ## 1. There is no ALSA control that does it
 
 Card 0 publishes **51 controls** and they have all been read on the device
-(`RE_hardware_surface.md` §2, `docs/AUDIT_2026-08-18_device_vs_sony.md` §B). The two that touch
+(`RE_hardware_surface.md` §2, `docs/archive/AUDIT_2026-08-18_device_vs_sony.md` §B). The two that touch
 the channels are `l balance volume` and `r balance volume`, and both are **attenuation only**
 (INTEGER 0..88 of half-decibels of cut — `cinder-home/src/main.cpp`, `apply_balance`). Attenuating
 one side cannot put its signal into the other. Nothing else in the 51 mentions channels, mixing,

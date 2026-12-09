@@ -313,7 +313,7 @@ pub fn rail_fraction(x: i32) -> f32 {
 // scrub and the page swipe can ask it before any frame has been painted (the headless tests do
 // exactly that), and each style's render draws its controls from the same numbers. Before this,
 // the transport row was literal circles in `nav.rs` — `hit(130, 692, 34)` for a Prev icon drawn at
-// 128 — which is the drift this exists to end. (`docs/PLAN_skins.md`, `docs/PLAN_2026-09-14.md` C2.)
+// 128 — which is the drift this exists to end. (`docs/archive/PLAN_skins.md`, `docs/archive/PLAN_2026-09-14.md` C2.)
 
 /// Everything on Now Playing a tap can mean.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -774,7 +774,7 @@ pub fn sleep_badge(c: &mut Canvas, t: &Theme, f: &FontSet, min: u32, end_of_song
 
 /// The Lyrics chip — one tap to the Lyrics screen, which is otherwise two taps deep (Track
 /// information ▸ Lyrics). Asked for on the r/walkman thread by someone who embeds lyrics in every
-/// file (`docs/PLAN_community_2026-09-23.md` B2).
+/// file (`docs/archive/PLAN_community_2026-09-23.md` B2).
 ///
 /// Drawn ONLY when the playing song has lyrics, so a library without them sees exactly the screen
 /// it always did. It sits top-LEFT of the paging block because the sleep-timer badge owns the

@@ -1,4 +1,4 @@
-//! Quick settings — the pull-down panel (`docs/PLAN_community_2026-09-23.md` B1).
+//! Quick settings — the pull-down panel (`docs/archive/PLAN_community_2026-09-23.md` B1).
 //!
 //! ```text
 //!   ┌──────────── status bar ─────────────┐   swipe down from here
@@ -25,7 +25,7 @@
 //! `Action::SleepTimer`. There is no new shell work behind the panel beyond the gesture itself.
 //!
 //! The panel has no BLE remote toggle, although the request named one: Cinder has no remote
-//! support to switch (the RMT-NWS20 is in `docs/PLAN_redesign_2026-09.md` Part E4).
+//! support to switch (the RMT-NWS20 is in `docs/archive/PLAN_redesign_2026-09.md` Part E4).
 
 use crate::canvas::{Canvas, H, W};
 use crate::kit::{self, Row, Trail};

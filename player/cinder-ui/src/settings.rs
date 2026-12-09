@@ -153,7 +153,7 @@ pub const ROW_BRIGHTNESS: usize = 4;
 pub const ROW_SCREEN_OFF: usize = 5;
 /// The pull-down panel (`quick.rs`): a swipe down from the status bar opens brightness, Bluetooth,
 /// night and the sleep timer. Asked for on the r/walkman thread; OFF by default, because the owner
-/// uses the Shelf and a new gesture must never arrive unasked (`docs/PLAN_community_2026-09-23.md`
+/// uses the Shelf and a new gesture must never arrive unasked (`docs/archive/PLAN_community_2026-09-23.md`
 /// B1). With it off there is no gesture and nothing else on any screen changes.
 pub const ROW_QUICK: usize = 20;
 /// Swipe up / swipe down on Now Playing (#51): each opens the screen picked here, or nothing. OFF

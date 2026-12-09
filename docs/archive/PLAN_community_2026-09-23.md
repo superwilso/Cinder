@@ -1,6 +1,6 @@
 # Community reports and requests — 2026-09-23
 
-> **State (2026-12-01): Done, kept as history.** Other models and Clear Bass are the two items left, both in [`ROADMAP.md`](ROADMAP.md); Walkman One rows are [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §18.
+> **State (2026-12-01): Done, kept as history.** Other models and Clear Bass are the two items left, both in [`ROADMAP.md`](../ROADMAP.md); Walkman One rows are [`DEVICE_CHECKLIST.md`](../DEVICE_CHECKLIST.md) §18.
 
 **Sources read:**
 * GitHub `superwilso/Cinder`: issues #14 (closed) and #16 (open), all comments.
@@ -76,8 +76,8 @@ person at least.
 
 ### B3. Walkman One support — *le_mangin, Miknios, -Fateless-*
 
-This is the 2026-09-21 parity goal ([`PLAN_walkman_one_parity.md`](PLAN_walkman_one_parity.md),
-[`VISION_four_builds.md`](VISION_four_builds.md)), and the most-asked request in the thread. The
+This is the 2026-09-21 parity goal ([`PLAN_walkman_one_parity.md`](../PLAN_walkman_one_parity.md),
+[`VISION_four_builds.md`](../VISION_four_builds.md)), and the most-asked request in the thread. The
 order:
 
 1. **18.1:** install a `nw-wm1a`-sealed `.UPG` on the W1 player. It is the owner's device and one
@@ -124,7 +124,7 @@ size.
 Covered by [`PLAN_skins.md`](PLAN_skins.md). Palettes are done; skins are next in that plan. No new
 work item.
 
-**Suggested order** (superseded 2026-10-05 by [`ROADMAP.md`](ROADMAP.md)): the stable release (A1) → B3 step 1 → B1 → B2 → B4 (when the PR arrives) →
+**Suggested order** (superseded 2026-10-05 by [`ROADMAP.md`](../ROADMAP.md)): the stable release (A1) → B3 step 1 → B1 → B2 → B4 (when the PR arrives) →
 B6 → B5.
 
 ---

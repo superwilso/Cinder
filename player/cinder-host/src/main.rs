@@ -4067,7 +4067,7 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
         save(&c, "now_playing_tape_standin");
     }
 
-    // Big view (docs/PLAN_big_view.md): the pages it redesigns, so it cannot quietly break. Last
+    // Big view (docs/archive/PLAN_big_view.md): the pages it redesigns, so it cannot quietly break. Last
     // in the set, because the glyph cache makes later previews order-sensitive.
     {
         use cinder_ui::nav::Screen;

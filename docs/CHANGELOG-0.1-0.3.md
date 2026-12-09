@@ -406,7 +406,7 @@ worded; only the links were made relative to this folder.
   Bluetooth shows four paired devices so nothing runs into its footer, and the Lock footer, the
   intro pages and Soundscapes' level rows are laid out for the bigger text. Long captions switch
   to shorter wording, FM's fine-tune buttons, the EQ's presets and handles grow, and Winamp
-  skins forgive a wider near miss; what is left is listed in `docs/PLAN_big_view.md`. With it
+  skins forgive a wider near miss; what is left is listed in `docs/archive/PLAN_big_view.md`. With it
   off nothing moves (every preview is byte-identical).
   Host-tested; *device-unverified*.
 - **A Storage page.** Settings ▸ Storage opens it: how full the internal drive and the SD card
@@ -1280,7 +1280,7 @@ previews, and **not yet run on a device**. The library items are in
   Cinder. It covers the device, the three layers (palette, style, accent), the screen's bands,
   colour tokens, type roles, touch targets, gestures, safe glyphs, what Now Playing must keep,
   performance limits, and how to contribute a palette, a mockup or a style. The plan for extending
-  styles to the other screens is [`docs/PLAN_design_styles.md`](PLAN_design_styles.md).
+  styles to the other screens is [`docs/archive/PLAN_design_styles.md`](archive/PLAN_design_styles.md).
 - **Bigger touch targets with the Size slider.** **Settings ▸ Display ▸ Size** used to scale only
   the text. Above 100% it now also grows the back arrow and its target, and the Library's tabs take
   the empty strip under them. Below 100% the targets stay full size. Reported on r/walkman: the
@@ -1320,7 +1320,7 @@ previews, and **not yet run on a device**. The library items are in
 ## [0.3.13] — 2026-09-29
 
 The first pass of the 2026-09 redesign is in this release. The ledger for the rest, screen by
-screen, is [`docs/PLAN_redesign_2026-09.md`](PLAN_redesign_2026-09.md). The redesign's
+screen, is [`docs/archive/PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md). The redesign's
 entries — all of *Added* and the first eight under *Changed* — and the text fixes at the top of
 *Fixed* are host-tested, in the golden previews, and *device-verified 2026-09-28 on the owner's A55*
 (`docs/DEVICE_CHECKLIST.md` §19, every row).
@@ -1470,7 +1470,7 @@ entries — all of *Added* and the first eight under *Changed* — and the text 
   One A55: interrupts 383 → 90 a second while playing, and when idle off the charger the chip now
   reaches its deepest idle state ~36 times a second, which it never did by default. Not over Bluetooth
   yet. To turn it off, put `0` in `cinder_suspend_s` on the drive (or `cinder_no_suspend_playing`
-  for playback only). *Device-verified 2026-09-28 (`docs/AUDIT_2026-09-28_power_sound_w1.md`).*
+  for playback only). *Device-verified 2026-09-28 (`docs/archive/AUDIT_2026-09-28_power_sound_w1.md`).*
 - **The CPU no longer jumps to its top clock while the screen is dark**, and scheduler timing is back
   to the Linux defaults. From the first second the screen goes dark on the headphone jack, the
   top clock is 1040 MHz, the fastest speed that runs at the lowest voltage; it lifts again when the
@@ -1578,7 +1578,7 @@ entries — all of *Added* and the first eight under *Changed* — and the text 
   is now `chmod 0755` (stock's mode) before the move. The install payload's sanity-gate revert and
   the uninstall restore had the same missing chmod, and both now set it too. Whether the Sony
   updater's umask makes those two bite has never been measured; the chmod is right either way.
-  [`docs/AUDIT_2026-09-23.md`](AUDIT_2026-09-23.md) B1–B2.
+  [`docs/archive/AUDIT_2026-09-23.md`](archive/AUDIT_2026-09-23.md) B1–B2.
 - **A live install left a file on `/data` that made the next update skip the cable pass.**
   *Sandbox-tested (6 new cases in `test_install_mounts.sh`; 3 fail against the old logic). The
   stray was found on the A55.* The `/data` mount check dropped an empty sentinel file
@@ -2193,7 +2193,7 @@ changes, so its links compare against that commit rather than a tag GitHub does 
   way in, an unreadable palette would leave nothing to read your way back out with.
   `cargo run -p cinder-host -- --palette FILE` runs the same check on a PC and draws every screen in
   the palette. Slate and Paper ship as examples in `player/cinder-ui/palettes/`, next to Cinder's
-  own values as the template. Guide: `docs/PALETTES.md`; this is step 1 of `docs/PLAN_skins.md`.
+  own values as the template. Guide: `docs/PALETTES.md`; this is step 1 of `docs/archive/PLAN_skins.md`.
 
 - **Every preview screen is pinned by a pixel hash.** `player/cinder-host/golden.txt` holds one hash
   for each of the 228 previews and `cargo test` checks them, so a change that moves a single pixel
@@ -2390,7 +2390,7 @@ changes, so its links compare against that commit rather than a tag GitHub does 
   nine are pure UI, host-tested; the audit lists three worth a glance on the next session.*
 
   Every screen read as code and looked at as pixels. Write-up:
-  [`docs/AUDIT_2026-09-06_ui.md`](AUDIT_2026-09-06_ui.md).
+  [`docs/archive/AUDIT_2026-09-06_ui.md`](archive/AUDIT_2026-09-06_ui.md).
 
   - **Folders reserved the Now Playing bar's 64 px and drew nothing in them** — the same defect
     reported against Up Next on 2026-09-05, on the screen next door. The rule is a test now.
@@ -2420,7 +2420,7 @@ changes, so its links compare against that commit rather than a tag GitHub does 
   off-device harness; see the audit's verification table for what to look for on the next session.*
 
   A full read of everything between "the user asks for a song" and "PlayerService is holding a
-  sequence". Write-up: [`docs/AUDIT_2026-09-06_queue_playback.md`](AUDIT_2026-09-06_queue_playback.md).
+  sequence". Write-up: [`docs/archive/AUDIT_2026-09-06_queue_playback.md`](archive/AUDIT_2026-09-06_queue_playback.md).
 
   - **Right-swiping a track on the album page queued it and never told the shell.** The arm called
     a wrapper that discarded the returned `Action::QueueChanged`, so the toast and the Up Next row
@@ -3439,7 +3439,7 @@ changes, so its links compare against that commit rather than a tag GitHub does 
 *Device-verified 2026-09-01 on an NW-A55: booted in 27.4 s with bootcount 0, library identical at
 2560 tracks / 256 albums / 166 artists, zero guard recoveries, zero faults, and the `/contents`
 reclaim observed running and succeeding at 13.3 s. Full write-up:
-[`docs/AUDIT_2026-09-01.md`](AUDIT_2026-09-01.md).*
+[`docs/archive/AUDIT_2026-09-01.md`](archive/AUDIT_2026-09-01.md).*
 
 ## [0.1.5] — 2026-08-30
 
@@ -3459,7 +3459,7 @@ reclaim observed running and succeeding at 13.3 s. Full write-up:
 
 - **Device settings page** and a **battery UI**.
 - Bluetooth and NFC work, with a full Bluetooth audit written up in
-  [`docs/AUDIT_2026-08-26_bluetooth.md`](AUDIT_2026-08-26_bluetooth.md).
+  [`docs/archive/AUDIT_2026-08-26_bluetooth.md`](archive/AUDIT_2026-08-26_bluetooth.md).
 
 ### Changed
 
