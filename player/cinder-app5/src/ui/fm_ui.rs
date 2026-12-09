@@ -36,15 +36,11 @@ impl Ui {
             }
             _ => None,
         };
-        let Some(act) = fm::choose(acts[i], k, part) else {
-            return ACT_NONE;
-        };
+        let act = fm::choose(acts[i], k, part);
         // The dial and the stations are kept when a tap moves them; what the shell reports
         // (a seek, a scan) is written on the clock tick (`fm::due`).
-        if [fm::ACT_TUNE, fm::ACT_SCAN].contains(&act) {
-            self.cmds.extend(fm::saves().into_iter().map(Cmd::Save));
-        }
-        act
+        self.cmds.extend(fm::due().into_iter().map(Cmd::Save));
+        act.unwrap_or(ACT_NONE)
     }
 
     /// A finger down on the dial takes the contact (the shell's slider path): the dial follows

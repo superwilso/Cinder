@@ -6,7 +6,7 @@
 //! (v0.4's keys), so what the shell reports is what is saved.
 
 use crate::settings;
-use cinder_ui::fm::{MAX_KHZ, MIN_KHZ, PRESETS, STEP_KHZ};
+use cinder_ui::fm::{MAX_KHZ, MIN_KHZ, STEP_KHZ};
 use cinder_ui::fm5::{Tuner, TunerHit};
 use cinder_ui::i18n::text;
 use cinder_ui::parts5::Chip;
@@ -102,20 +102,30 @@ fn set_khz(k: i32) {
     REV.fetch_add(1, Ordering::SeqCst);
 }
 
-/// The saved stations, in kHz.
+/// The saved stations, in kHz, low to high: as many as the user keeps (v0.4 kept the six
+/// strongest a scan found).
 pub fn stations() -> Vec<i32> {
     let v = settings::get("fm_stations").unwrap_or_default();
     let ok = |k: &i32| (MIN_KHZ..=MAX_KHZ).contains(k);
     let all = v.split(',').filter_map(|s| s.trim().parse().ok());
-    all.filter(ok).take(PRESETS).collect()
+    all.filter(ok).collect()
 }
 
-fn set_stations(list: &[i32]) {
-    let v: Vec<String> = list.iter().take(PRESETS).map(i32::to_string).collect();
+fn keep_stations(mut list: Vec<i32>) {
+    list.sort_unstable();
+    list.dedup();
+    let v: Vec<String> = list.iter().map(i32::to_string).collect();
     settings::keep("fm_stations", &v.join(","));
     UNSAVED.store(true, Ordering::SeqCst);
-    with(|s| (s.scanning, s.scan_pct) = (false, 0));
     REV.fetch_add(1, Ordering::SeqCst);
+}
+
+/// A scan's finds join the saved stations; it never drops one the user saved.
+fn set_stations(found: &[i32]) {
+    let mut list = stations();
+    list.extend(found.iter().filter(|k| (MIN_KHZ..=MAX_KHZ).contains(*k)));
+    with(|s| (s.scanning, s.scan_pct) = (false, 0));
+    keep_stations(list);
 }
 
 /// What a tap on a row does.
@@ -126,8 +136,10 @@ pub enum Do {
     Tuner,
     /// −0.1, seek down, seek up, +0.1.
     Steps,
-    /// A station slot.
+    /// A saved station.
     Preset,
+    /// Save the station on the dial, or remove it when it is saved.
+    Save,
     Scan,
     Record,
 }
@@ -165,10 +177,17 @@ pub fn rows() -> (Vec<Row>, Vec<Do>) {
         // An out-of-range choice: four equal chips, none chosen.
         let steps = words(&["\u{2212}0.1", "\u{25C0} Seek", "Seek \u{25B6}", "+0.1"]);
         put("", Kind::Pick(steps, usize::MAX), Do::Steps);
-        let slots = (0..PRESETS).map(|i| list.get(i).map_or("\u{2014}".to_string(), |&k| mhz(k)));
-        let now = list.iter().position(|&x| x == k).filter(|_| s.playing);
-        let pick = Kind::Pick(slots.collect(), now.unwrap_or(usize::MAX));
-        put(text("Stations found"), pick, Do::Preset);
+        let saved = list.contains(&k);
+        let word = text(["Save station", "Remove station"][saved as usize]);
+        put(word, Kind::Button(Chip::Off), Do::Save);
+        if !list.is_empty() {
+            let now = list.iter().position(|&x| x == k).filter(|_| s.playing);
+            let pick = Kind::Pick(
+                list.iter().map(|&k| mhz(k)).collect(),
+                now.unwrap_or(usize::MAX),
+            );
+            put(text("Stations"), pick, Do::Preset);
+        }
         let (word, chip) = if s.scanning {
             let n = s.scan_pct;
             (format!("{} {n} %", text("Scanning\u{2026}")), Chip::Asking)
@@ -238,8 +257,17 @@ pub fn choose(d: Do, k: usize, part: Option<TunerHit>) -> Option<i32> {
             3 => tune(khz() + STEP_KHZ),
             _ => None,
         },
-        // An empty slot does nothing, as in v0.4.
         (Do::Preset, _) => stations().get(k).copied().and_then(tune),
+        // Nothing for the shell: the list is the screen's and the settings store's.
+        (Do::Save, _) => {
+            let (k, mut list) = (khz(), stations());
+            match list.iter().position(|&x| x == k) {
+                Some(i) => _ = list.remove(i),
+                None => list.push(k),
+            }
+            keep_stations(list);
+            None
+        }
         (Do::Scan, _) => {
             with(|s| {
                 s.scanning = !s.scanning;
@@ -258,22 +286,16 @@ pub fn choose(d: Do, k: usize, part: Option<TunerHit>) -> Option<i32> {
     }
 }
 
-/// The writes of what a tap may have changed: the dial and the stations.
-pub fn saves() -> Vec<settings::Save> {
-    UNSAVED.store(false, Ordering::SeqCst);
+/// The writes of the dial and the stations, once each after they move (a tap, or the shell's
+/// seek and scan reports on the clock tick); none when nothing moved.
+pub fn due() -> Vec<settings::Save> {
+    if !UNSAVED.swap(false, Ordering::SeqCst) {
+        return Vec::new();
+    }
     ["fm_khz", "fm_stations"]
         .iter()
         .filter_map(|k| settings::save_of(k))
         .collect()
-}
-
-/// The writes the shell's own reports left (the clock tick's): none when nothing moved.
-pub fn due() -> Vec<settings::Save> {
-    if UNSAVED.load(Ordering::SeqCst) {
-        saves()
-    } else {
-        Vec::new()
-    }
 }
 
 // The shell's calls (v0.4's `cinder_fm_*`, same meaning).
@@ -389,18 +411,15 @@ mod tests {
         assert_eq!(cinder_fm_khz(), 98_300);
         let list = [98_300, 106_200, 91_000];
         unsafe { cinder_fm_report_stations(list.as_ptr(), 3) };
-        assert_eq!(stations(), list);
+        assert_eq!(stations(), [91_000, 98_300, 106_200], "low to high");
         cinder_fm_report_playing(1);
         let (r, acts) = rows();
-        let Kind::Pick(words, sel) = &r[2].kind else {
-            panic!("the slots are a Pick")
+        let Kind::Pick(words, sel) = &r[3].kind else {
+            panic!("the stations are a Pick")
         };
-        assert_eq!(
-            words,
-            &["98.3", "106.2", "91.0", "\u{2014}", "\u{2014}", "\u{2014}"]
-        );
-        assert_eq!(*sel, 0, "the one being played");
-        assert_eq!(acts[2], Do::Preset);
+        assert_eq!(words, &["91.0", "98.3", "106.2"], "no empty slots");
+        assert_eq!(*sel, 1, "the one being played");
+        assert_eq!(acts[3], Do::Preset);
         cinder_fm_report_rec(-5);
         assert_eq!(with(|s| s.rec_secs), -1);
     }
@@ -431,16 +450,44 @@ mod tests {
         reset();
         let list = [91_000];
         unsafe { cinder_fm_report_stations(list.as_ptr(), 1) };
-        assert_eq!(choose(Do::Preset, 1, None), None, "empty slot: nothing");
+        assert_eq!(choose(Do::Preset, 1, None), None, "past the last: nothing");
         assert_eq!(choose(Do::Preset, 0, None), Some(ACT_TUNE));
         assert_eq!(khz(), 91_000);
         assert_eq!(choose(Do::Scan, 0, None), Some(ACT_SCAN));
         cinder_fm_report_scan_progress(40);
-        assert!(rows().0[3].label.contains("40 %"));
+        assert!(rows().0[4].label.contains("40 %"));
         assert_eq!(choose(Do::Steps, 0, None), None);
         assert_eq!(choose(Do::Tuner, 0, Some(TunerHit::Power)), None);
         assert_eq!(choose(Do::Scan, 0, None), Some(ACT_SCAN), "cancels");
         assert!(!scanning());
+    }
+
+    #[test]
+    fn save_keeps_any_number_and_a_scan_only_adds() {
+        let _turn = settings::fresh();
+        reset();
+        assert_eq!(rows().1[2], Do::Save);
+        assert_eq!(rows().0[2].label, "Save station");
+        assert!(!rows().1.contains(&Do::Preset), "no stations, no row");
+        for k in (0..10).map(|i| 88_000 + i * 2_000) {
+            cinder_fm_report_khz(k);
+            assert_eq!(choose(Do::Save, 0, None), None, "nothing for the shell");
+        }
+        assert_eq!(stations().len(), 10, "more than v0.4's six");
+        assert_eq!(rows().0[2].label, "Remove station");
+        let found = [100_000, 101_100];
+        unsafe { cinder_fm_report_stations(found.as_ptr(), 2) };
+        assert_eq!(stations().len(), 11, "the saved stay, the new one joins");
+        unsafe { cinder_fm_report_stations(std::ptr::null(), 0) };
+        assert_eq!(stations().len(), 11, "an empty scan drops nothing");
+        cinder_fm_report_khz(100_000);
+        choose(Do::Save, 0, None);
+        assert!(!stations().contains(&100_000), "removed");
+        assert_eq!(rows().0[2].label, "Save station");
+        assert!(
+            UNSAVED.load(Ordering::SeqCst),
+            "written on the next tap or tick"
+        );
     }
 
     #[test]

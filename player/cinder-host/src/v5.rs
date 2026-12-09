@@ -1315,10 +1315,14 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             bt_out: on,
             stereo: on,
             signal: if on { 14 } else { 0 },
-            stations: vec![88_100, 91_500, 97_300, 101_700, 104_900, 107_100],
+            stations: vec![
+                88_100, 89_900, 91_500, 93_700, 97_300, 99_100, 101_700, 104_900, 107_100,
+            ],
         };
         let steps = ["\u{2212}0.1", "\u{25C0} Seek", "Seek \u{25B6}", "+0.1"];
-        let slots = ["88.1", "91.5", "97.3", "101.7", "104.9", "107.1"];
+        let slots = [
+            "88.1", "89.9", "91.5", "93.7", "97.3", "99.1", "101.7", "104.9", "107.1",
+        ];
         let pick = |w: &[&str], at| words(w, at);
         let scan_row = match scan {
             Some(n) => row(&format!("Scanning\u{2026} {n} %"), "", {
@@ -1334,9 +1338,14 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             row("", "", Kind::Tuner(tuner)),
             row("", "", pick(&steps, usize::MAX)),
             row(
-                "Stations found",
+                "Remove station",
                 "",
-                pick(&slots, if on { 2 } else { usize::MAX }),
+                Kind::Button(cinder_ui::parts5::Chip::Off),
+            ),
+            row(
+                "Stations",
+                "",
+                pick(&slots, if on { 4 } else { usize::MAX }),
             ),
             scan_row,
         ];
