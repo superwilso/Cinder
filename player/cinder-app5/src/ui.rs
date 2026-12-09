@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 
 mod bt_ui;
 mod delete_ui;
+mod fm_ui;
 mod hold;
 mod layout_ui;
 mod prefs_ui;
@@ -37,6 +38,7 @@ mod sound_ui;
 mod theme_ui;
 mod typing;
 mod usb_ui;
+mod usbdac_ui;
 mod viz_ui;
 mod wifi_ui;
 
@@ -122,6 +124,10 @@ pub enum Screen {
     Lyrics,
     /// The computer has the drives (`usb.rs`).
     Usb,
+    /// FM radio (`fm.rs`).
+    Fm,
+    /// USB-DAC (`usbdac.rs`).
+    UsbDac,
 }
 
 /// What a typed name is for.
@@ -264,6 +270,8 @@ pub struct Ui {
     /// The Bluetooth change last drawn.
     bt_rev: u64,
     wifi_rev: u64,
+    /// FM's and USB-DAC's revs, summed: either moving repaints.
+    live_rev: u64,
     /// Its search was opened here, and ends when its page is left.
     searching: bool,
     /// When the volume last moved: its readout shows for a moment.
@@ -360,6 +368,7 @@ impl Ui {
             slide_saves: Vec::new(),
             bt_rev: 0,
             wifi_rev: 0,
+            live_rev: 0,
             searching: false,
             vol_at: None,
             scrub: None,
@@ -575,6 +584,17 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let (z, title) = (self.size, crate::usb::title());
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, 0, &now);
+        } else if matches!(self.screen, Screen::Fm | Screen::UsbDac) {
+            let (rows, title) = if self.screen == Screen::Fm {
+                (crate::fm::rows().0, crate::fm::title())
+            } else {
+                (crate::usbdac::rows().0, crate::usbdac::title())
+            };
+            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            let (z, at) = (self.size, self.page_scroll);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if let Screen::Wifi(p) = self.screen {
             let (rows, _) = crate::wifi::rows(p, self.sure.and(self.asking));
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
@@ -1159,6 +1179,13 @@ impl Ui {
         self.q().rev != self.drawn_rev
             || crate::bt::rev() != self.bt_rev
             || crate::wifi::rev() != self.wifi_rev
+            || self.live_rev() != self.live_rev
+    }
+
+    /// FM's and USB-DAC's revs, and on the USB-DAC screen its running time's second.
+    fn live_rev(&self) -> u64 {
+        let secs = (self.screen == Screen::UsbDac).then(crate::usbdac::secs);
+        crate::fm::rev() + crate::usbdac::rev() + secs.unwrap_or(0)
     }
 
     /// Show another view, with the sort and filter it had last.
@@ -1273,6 +1300,17 @@ impl Ui {
         }
         if let (Screen::Wifi(p), None) = (&self.screen, self.sheet) {
             let (rows, _) = self.wifi_rows(*p);
+            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
+            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            self.dirty = true;
+            return;
+        }
+        if matches!(self.screen, Screen::Fm | Screen::UsbDac) && self.sheet.is_none() {
+            let rows = if self.screen == Screen::Fm {
+                crate::fm::rows().0
+            } else {
+                crate::usbdac::rows().0
+            };
             let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
             self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
             self.dirty = true;
@@ -1546,6 +1584,24 @@ impl Ui {
                     return act;
                 }
                 (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("FM radio") =>
+                {
+                    let act = self.open_fm();
+                    self.sheet = None;
+                    return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("USB-DAC") =>
+                {
+                    let act = self.open_usbdac();
+                    self.sheet = None;
+                    return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
                     if tiles().get(i).map(|t| t.0) == Some("Settings") =>
                 {
                     self.go(Screen::Settings(Group::All))
@@ -1681,6 +1737,8 @@ impl Ui {
                 let p = *p;
                 return self.tap_wifi(p, x, y);
             }
+            Screen::Fm => return self.tap_fm(x, y),
+            Screen::UsbDac => return self.tap_usbdac(x, y),
             Screen::Lyrics => return self.tap_lyrics(x, y),
             Screen::Search => return self.tap_search(x, y),
             Screen::Name(what) => {
@@ -2073,6 +2131,8 @@ impl Ui {
             | Screen::Wifi(_)
             | Screen::Sound(_)
             | Screen::Usb
+            | Screen::Fm
+            | Screen::UsbDac
             | Screen::Lyrics => {}
             Screen::EditList(id) => {
                 if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {

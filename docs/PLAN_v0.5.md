@@ -294,7 +294,7 @@ Rules for this work:
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code on 12-08: `cinder-app5` still stubs 95 of the shell's `cinder_*` calls (128 on
+Counted from the code on 12-09: `cinder-app5` still stubs 69 of the shell's `cinder_*` calls (128 on
 12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
@@ -303,7 +303,7 @@ Counted from the code on 12-08: `cinder-app5` still stubs 95 of the shell's `cin
 | Sizes | the Size sheet does not grow at Huge |
 | Now Playing | live sources (radio, AirPlay, DLNA). The visualiser was built 12-08 |
 | Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
-| FM, USB-DAC, BT receiver | all (line out was built 12-07) |
+| FM, USB-DAC, BT receiver | the BT receiver; "Playing from" on Now Playing for FM and USB-DAC. Line out was built 12-07, FM and USB-DAC 12-09 |
 | Sound | noise cancelling, DAC EQ, volume curve, presets and compare, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
 | Library | the Folders view, playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobooks, SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08 |
@@ -471,8 +471,8 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3) | keep |
 | Bluetooth debug log | Advanced | same | missing | Advanced |
 | BT Receiver | Bluetooth ▸ Receiver | same, without the pairing code | missing | keep |
-| FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | same | missing | keep (owner 12-01) |
-| USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | missing | keep (owner 12-01) |
+| FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, six stations | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
+| USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
 | Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-08): networks (scan, join with a password, forget); speakers, radio, servers, remote and AirPlay missing | keep, grown (owner 12-01) |
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial (12-08): Join at start; art, lyrics, clock, updates and scrobbles missing | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |

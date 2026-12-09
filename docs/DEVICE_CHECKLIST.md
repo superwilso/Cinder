@@ -1366,3 +1366,19 @@ and any `v5_adj.*` back as they were.
 | 60.4 | Mono with a CJK title | Terminal, then Ledger; play a song with a Chinese or Japanese title | The title shows (no boxes); the first use may pause a moment while the font loads; no restart | Open: no CJK title in the queue. Terminal's upper-case title, `// NOW PLAYING [FLAC]`, cell rail and word transport all drew |
 | 60.5 | Clock's date | Clock, at Big and Huge; then Language ▸ 中文 | The time and today's date where the cover was; the date in the player's language | **PASS (English) 2026-12-08**: time and "Tuesday 8 December" where the cover was, at Big. Huge and 中文 not tried |
 | 60.6 | Night | Ledger and Clock at night | Their own layout stays (no small-cover swap); Adjust has no Cover or night rows for them | **PASS (layout) 2026-12-08**: at 22:00 Ledger and Clock kept their own layouts; Big Art's small cover sat below the status bar. Adjust not opened (its rows are host-tested) |
+
+## 61 — 2026-12-09 — v0.5: FM radio and USB-DAC screens
+
+A `CINDER_APP=5` dev build, installed with `--keep-escape`. Back up the settings first; `fm_khz` and
+`fm_stations` are v0.4's own keys and change when you tune or scan. Wired headphones in for FM (their
+cable is the aerial). Entering USB-DAC mode drops adb until it ends.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 61.1 | FM opens and plays | Places ▸ FM radio; On | The frequency, STEREO or MONO, the signal segments and the dial's needle; sound in the headphones. Off greys the frequency and says OFF | Open |
+| 61.2 | Tuning | Tap the dial; drag along it; −0.1 and +0.1; ◀ Seek and Seek ▶ | The needle follows the finger and the sound follows it; the steps stop at 87.5 and 108.0; a seek lands on the next station and the dial moves there | Open |
+| 61.3 | Stations | Scan the band; then tap a found station; tap an empty slot | "Scanning… N %" and nothing else answers; then up to six stations, the playing one filled; an empty slot does nothing. After a reboot the stations and the dial are kept | Open |
+| 61.4 | No aerial | Unplug the headphones on the FM screen | The note about the headphone cable shows; plugging back in clears it | Open |
+| 61.5 | BT out and record | With Bluetooth headphones: BT out. If recording is installed: Record, wait, Record again | FM plays on the Bluetooth headphones (BT out filled); "● Recording 0:12" counts, and a file is written | Open |
+| 61.6 | USB-DAC ready | Places ▸ USB-DAC | "Ready", Output with Headphone jack chosen (Bluetooth when headphones are connected), Low latency only if llusbdac is installed, Start. Bluetooth with nothing connected opens Bluetooth | Open |
+| 61.7 | USB-DAC plays | Start; play from a computer; Stop | The rate line ("96 kHz, 24 bit" or what the computer sends), the path, the running time counting each second, drops with low latency; sound in the headphones or on Bluetooth. Low latency refuses a change while on. Stop returns to Ready and adb comes back. The level bars stay flat (no live levels yet) | Open |

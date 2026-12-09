@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **FM radio and USB-DAC in v0.5.** Places ▸ FM radio shows the frequency large, STEREO or MONO,
+  the signal and a dial you tap or drag to tune, with ±0.1, Seek, six stations, Scan, Bluetooth out
+  and Record. Places ▸ USB-DAC is laid out like Now Playing: the computer's rate and bit depth, where
+  the sound goes, the running time and drops, Low latency and Start. Both drive the same player
+  services as v0.4. Not yet checked on the player.
 - **Seven built-in themes, each a file.** v0.4's Nocturne, Terminal and Clock come back as themes,
   and Big Art, Ledger and Paper Soft now look as designed: Big Art's cover runs to the top with the
   title on it, Ledger shows the time played largest with the song's facts beside a small cover, and

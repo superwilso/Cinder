@@ -106,9 +106,13 @@ impl Ui {
             Screen::Sound(p) => Place::Sound(*p),
             Screen::Settings(g) => Place::Settings(*g),
             Screen::EditList(id) => Place::Playlist(*id, list_name(&self.snap, *id)),
-            Screen::Search | Screen::Name(_) | Screen::Rules | Screen::Usb | Screen::Wifi(_) => {
-                return None
-            }
+            Screen::Search
+            | Screen::Name(_)
+            | Screen::Rules
+            | Screen::Usb
+            | Screen::Wifi(_)
+            | Screen::Fm
+            | Screen::UsbDac => return None,
             Screen::Library | Screen::Page(_) => return self.source(),
         })
     }

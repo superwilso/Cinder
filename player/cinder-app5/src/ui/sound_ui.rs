@@ -37,6 +37,9 @@ impl Ui {
 
     /// A finger down on a slider's track takes the contact.
     pub(super) fn slide_begin(&mut self, x: i32, y: i32) -> bool {
+        if self.screen == Screen::Fm {
+            return self.dial_begin(x, y);
+        }
         let Screen::Sound(p) = self.screen else {
             return false;
         };
@@ -53,6 +56,9 @@ impl Ui {
     }
 
     pub(super) fn slide_to(&mut self, x: i32, y: i32) {
+        if self.screen == Screen::Fm {
+            return self.dial_to(x);
+        }
         let (Screen::Sound(p), Some(i)) = (&self.screen, self.sliding) else {
             return;
         };

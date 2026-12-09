@@ -69,6 +69,11 @@ pub enum Kind {
     /// The label as a full-width button (the live `btns`): `On` is the main action, filled;
     /// `Asking` was tapped once and waits for the second tap.
     Button(crate::parts5::Chip),
+    /// FM radio's readout and dial ([`crate::fm5`]), the full width. A tap is the row;
+    /// [`crate::fm5::hit`] says which part.
+    Tuner(crate::fm5::Tuner),
+    /// USB-DAC's panel where the cover sits ([`crate::dac5`]), the full width. Shows only.
+    Panel(crate::dac5::Panel),
 }
 
 /// The icon of a Settings root row.
@@ -223,6 +228,11 @@ pub struct Laid {
 }
 
 impl Laid {
+    /// Row `i`'s top (down the rows, before scrolling) and height.
+    pub fn row_y(&self, i: usize) -> Option<(i32, i32)> {
+        self.rows.get(i).map(|r| (r.y, r.h))
+    }
+
     pub fn max_scroll(&self, size: Size) -> i32 {
         (self.h - (lib5::ret_top(size) - top(size))).max(0)
     }
@@ -351,6 +361,25 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
             y += h;
             continue;
         }
+        let drawn = match &r.kind {
+            Kind::Tuner(_) => Some(crate::fm5::height(size)),
+            Kind::Panel(_) => Some(crate::dac5::height(size)),
+            _ => None,
+        };
+        if let Some(h) = drawn {
+            out.push(Laid1 {
+                y,
+                h,
+                label: vec![],
+                sub: vec![],
+                opts: vec![],
+                opt_h: CHIP_H,
+                grow_to: 0,
+                col: None,
+            });
+            y += h;
+            continue;
+        }
         if let Kind::Hero(_) = r.kind {
             let (st, sub_s) = (hero_st(t, size), style(size));
             let tw = wide - (HERO_TILE + 20) as f32;
@@ -418,7 +447,12 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         };
         let room = wide - lead as f32 - trail_w(f, t, &s, &r.kind);
         let wrap = |v: &str, st: &TextStyle| crate::track_info::wrap(f, v, st, room);
-        let label = wrap(&r.label, &label_st(t, &s, t.ink));
+        // No label (FM's step row): the choices start at the top, with no empty line above.
+        let label = if r.label.is_empty() {
+            vec![]
+        } else {
+            wrap(&r.label, &label_st(t, &s, t.ink))
+        };
         let mut sub = if r.sub.is_empty() {
             vec![]
         } else {
@@ -432,7 +466,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         let text_h = label.len() as i32 * lh + sub.len() as i32 * sh;
         let mut h = (text_h + 2 * PAD).max(s.min);
         let mut opts = Vec::new();
-        let oy = PAD + text_h + 10;
+        let oy = if text_h == 0 { 8 } else { PAD + text_h + 10 };
         let n = match &r.kind {
             Kind::Pick(words, _) => {
                 // The canvas rule: equal columns. Up to 3, or up to 5 short words, one line;
@@ -614,6 +648,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Slider(..)
         | Kind::Note
         | Kind::Hero(_)
+        | Kind::Panel(_)
         | Kind::Bar(..) => None,
         Kind::Pick(..)
         | Kind::Steps(..)
@@ -692,6 +727,17 @@ pub fn draw_rows(
             let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
             continue;
+        }
+        match &r.kind {
+            Kind::Tuner(v) => {
+                crate::fm5::draw(c, t, f, size, (y, at.h), v);
+                continue;
+            }
+            Kind::Panel(v) => {
+                crate::dac5::draw(c, t, f, size, (y, at.h), v);
+                continue;
+            }
+            _ => {}
         }
         if let Kind::Hero(g) = r.kind {
             let mid = y + 16 + (at.h - 36) / 2;

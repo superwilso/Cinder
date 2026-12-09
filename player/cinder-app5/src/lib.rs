@@ -17,6 +17,7 @@ mod covers;
 mod delete;
 mod dev;
 mod device;
+mod fm;
 mod lists;
 mod looks;
 #[allow(dead_code)] // the lyrics, radio and scrobbling halves of v0.4's net.rs are not wired here yet
@@ -36,6 +37,7 @@ mod stubs;
 mod ui;
 mod updates;
 mod usb;
+mod usbdac;
 mod viz;
 mod volume;
 mod wifi;
@@ -218,6 +220,9 @@ pub extern "C" fn cinder_clock_tick() {
     }
     for c in volume::due() {
         backend().send(c);
+    }
+    for w in fm::due() {
+        backend().send(Cmd::Save(w));
     }
 }
 

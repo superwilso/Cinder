@@ -16,6 +16,7 @@ impl Ui {
     pub(super) fn settle_bt(&mut self) {
         self.bt_rev = bt::rev();
         self.wifi_rev = crate::wifi::rev();
+        self.live_rev = self.live_rev();
         if self.prefs_rev.is_none() {
             return; // a test that does without the process's own state
         }

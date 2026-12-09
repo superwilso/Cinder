@@ -1255,6 +1255,100 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Tiles(vec![("Options".into(), "Join at start".into())]),
         ),
     ];
+    // USB-DAC: the panel, Output, Low latency and the main button, as `cinder-app5`'s usbdac builds.
+    let dac = |on: bool, title: &str, sub: &str, line: &str, bt: bool| {
+        use cinder_ui::parts5::Chip;
+        let panel = cinder_ui::dac5::Panel {
+            on,
+            title: title.into(),
+            sub: sub.into(),
+            line: line.into(),
+        };
+        vec![
+            row("", "", Kind::Panel(panel)),
+            row(
+                "Output",
+                "",
+                Kind::Pick(
+                    vec!["Headphone jack".into(), "Bluetooth".into()],
+                    bt as usize,
+                ),
+            ),
+            row(
+                "Low latency",
+                "About 50 ms, jack only.",
+                Kind::Toggle(false),
+            ),
+            row(
+                if on { "Stop" } else { "Start" },
+                "",
+                Kind::Button(Chip::On),
+            ),
+        ]
+    };
+    let usbdac = dac(
+        true,
+        "96 kHz, 24 bit",
+        "From the computer to the headphone jack",
+        "0:12:36  0 drops",
+        false,
+    );
+    let usbdac_ready = dac(
+        false,
+        "Ready",
+        "Plays a computer's sound through the player",
+        "",
+        false,
+    );
+    let usbdac_bt = dac(
+        true,
+        "48 kHz, 24 bit",
+        "From the computer to WH-1000XM5",
+        "0:03:02",
+        true,
+    );
+    // FM radio, as `cinder-app5`'s fm builds it.
+    let fm = |on: bool, scan: Option<u8>, rec: bool| {
+        let tuner = cinder_ui::fm5::Tuner {
+            khz: 97_300,
+            on,
+            bt_out: on,
+            stereo: on,
+            signal: if on { 14 } else { 0 },
+            stations: vec![88_100, 91_500, 97_300, 101_700, 104_900, 107_100],
+        };
+        let steps = ["\u{2212}0.1", "\u{25C0} Seek", "Seek \u{25B6}", "+0.1"];
+        let slots = ["88.1", "91.5", "97.3", "101.7", "104.9", "107.1"];
+        let pick = |w: &[&str], at| words(w, at);
+        let scan_row = match scan {
+            Some(n) => row(&format!("Scanning\u{2026} {n} %"), "", {
+                Kind::Button(cinder_ui::parts5::Chip::Asking)
+            }),
+            None => row(
+                "Scan the band",
+                "",
+                Kind::Button(cinder_ui::parts5::Chip::Off),
+            ),
+        };
+        let mut rows = vec![
+            row("", "", Kind::Tuner(tuner)),
+            row("", "", pick(&steps, usize::MAX)),
+            row(
+                "Stations found",
+                "",
+                pick(&slots, if on { 2 } else { usize::MAX }),
+            ),
+            scan_row,
+        ];
+        if rec {
+            let chip = cinder_ui::parts5::Chip::Off;
+            rows.push(row("Record", "", Kind::Button(chip)));
+        }
+        rows
+    };
+    let fm_on = fm(true, None, true);
+    let fm_off = fm(false, None, false);
+    let fm_scan = fm(true, Some(40), false);
     let wifi_off = [
         row("Wi-Fi", "", Kind::Toggle(false)),
         row(
@@ -1537,8 +1631,14 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("bt-quality", "Sound quality", &quality[..]),
         ("wifi", "Wi-Fi", &wifi[..]),
         ("wifi-off", "Wi-Fi", &wifi_off[..]),
+        ("fm", "FM radio", &fm_on[..]),
+        ("fm-off", "FM radio", &fm_off[..]),
+        ("fm-scan", "FM radio", &fm_scan[..]),
         ("wifi-networks", "Networks", &networks[..]),
         ("wifi-options", "Wi-Fi options", &wifi_options[..]),
+        ("usbdac", "USB-DAC", &usbdac[..]),
+        ("usbdac-ready", "USB-DAC", &usbdac_ready[..]),
+        ("usbdac-bt", "USB-DAC", &usbdac_bt[..]),
         ("look", "Look", &look[..]),
         ("viz", "Visualiser", &viz[..]),
         ("adjust", "Adjust", &adjust[..]),

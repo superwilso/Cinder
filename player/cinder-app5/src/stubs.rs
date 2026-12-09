@@ -137,10 +137,6 @@ pub unsafe extern "C" fn cinder_dev_radio(_a0: libc::c_int) -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_dev_fm(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_wifi_lb() -> libc::c_int {
     0
 }
@@ -242,49 +238,6 @@ pub unsafe extern "C" fn cinder_set_rx_status(
 ) {
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_fm_khz() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_seek_dir() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_playing() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_khz(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_playing(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_antenna(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_signal(
-    _a0: libc::c_int,
-    _a1: libc::c_int,
-    _a2: libc::c_int,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_scan_progress(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_stations(_a0: *const libc::c_int, _a1: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_bt_out() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_bt_out(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_record() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_set_rec_available(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_fm_report_rec(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
     0
 }
@@ -310,25 +263,12 @@ pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_get_usb_dac() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_usb_dac(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_take_profile_apply() -> libc::c_int {
     0
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_profile_output() -> libc::c_int {
     0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_usb_dac_format(
-    _a0: libc::c_uint,
-    _a1: libc::c_uint,
-    _a2: libc::c_uint,
-) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_live_source(_a0: libc::c_int, _a1: libc::c_int) {}
@@ -344,14 +284,6 @@ pub unsafe extern "C" fn cinder_set_airplay_art(_a0: *const libc::c_uchar, _a1: 
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_airplay_progress(_a0: libc::c_longlong, _a1: libc::c_longlong) {
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_usb_dac_low_latency(_a0: libc::c_int, _a1: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_usb_dac_low_latency() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_usb_dac_ll_stats(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0
