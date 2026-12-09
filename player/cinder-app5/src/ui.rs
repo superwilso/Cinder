@@ -1007,6 +1007,10 @@ impl Ui {
                 self.trail.push((from, self.page_scroll, sheet));
             }
         }
+        // Folders turned off while the Library was on it: Songs, not a view Show no longer lists.
+        if self.screen == Screen::Library && !folders_ui::pickable().contains(&self.lib.view) {
+            self.set_view(View::Songs);
+        }
         match &self.screen {
             Screen::UpNext | Screen::EditList(_) => self.up_scroll = UP_HOME,
             Screen::Lyrics => self.follow = true,

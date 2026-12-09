@@ -209,4 +209,16 @@ mod tests {
         let _ = crate::settings::set("v5_folders", "0");
         assert!(!pickable().contains(&View::Folders));
     }
+
+    /// Found on the player 12-09: Folders off, and the Library still opened inside a folder.
+    #[test]
+    fn the_library_leaves_folders_once_the_setting_is_off() {
+        let _turn = crate::settings::fresh();
+        let s = snap(false);
+        let mut u = open(&s);
+        u.go(Screen::NowPlaying);
+        let _ = crate::settings::set("v5_folders", "0");
+        u.go(Screen::Library);
+        assert_eq!(u.lib.view, View::Songs);
+    }
 }
