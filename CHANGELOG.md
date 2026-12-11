@@ -22,8 +22,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   folder at a time, its subfolders and then its songs; a song plays its folder from there, and Back
   goes up a level. Places ▸ Audiobooks lists the books by author with how far you are, and a book's
   page has Resume, Bookmark, its bookmarks, its chapters (Heard, how far in, or how long) and Sleep at
-  chapter end. The place is the same file v0.4 keeps, so both versions resume the same spot. Not yet
-  checked on the player.
+  chapter end. The place is the same file v0.4 keeps, so both versions resume the same spot. Folders
+  checked on the player; with Folders turned off the Library now falls back to Songs instead of staying
+  in the last folder. Audiobooks not yet checked on the player.
 - **FM radio and USB-DAC in v0.5.** Places ▸ FM radio shows the frequency large, STEREO or MONO,
   the signal and a dial you tap or drag to tune, with ±0.1, Seek, Scan, Bluetooth out and Record.
   Save station keeps the one on the dial, as many as you like; a scan adds what it finds and never
@@ -75,7 +76,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
-## [0.4.5] — 2026-11-25
+## [0.4.5] — 2026-12-11
 
 ### Fixed
 
@@ -1143,8 +1144,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 Releases 0.1.0 to 0.3.22: [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 
-[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.5-rc2...HEAD
-[0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5-rc2
+[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/superwilso/Cinder/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/superwilso/Cinder/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/superwilso/Cinder/compare/v0.4.1...v0.4.2

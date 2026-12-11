@@ -433,7 +433,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Tabs: Songs, Albums, Artists, Playlists | View picker in the header | same | done | keep |
-| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | built 12-09: the view, its Places row and the switch (DEVICE_CHECKLIST 62) | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
+| Folders (Menu row; Folders tab opt-in) | A view in the picker, and a Places list row | a view, and Library ▸ Folders (on); off hides it in Show and Places | built 12-09: the view, its Places row and the switch; passed on the player 12-09 (DEVICE_CHECKLIST 62.1–62.3) | merge; the switch stays, under Settings ▸ Library, on by default (owner 12-06) |
 | Library styles (list, grid) | An icon beside Search: List, Compact, or Grid with 1 to 5 across, per view. Albums open as Grid 3, the rest as lists. Built 12-02: saved as `v5_layout` (v0.4's `lib_views` read first); grid covers load off the UI thread at the cell's size (the cached 96, then the song's picture for cells over 96 px). At Huge the Shuffle chip shrinks to its icon when the words do not fit | same | done | keep, grown (owner 12-01) |
 | Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
