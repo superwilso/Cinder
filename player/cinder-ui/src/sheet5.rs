@@ -132,8 +132,8 @@ fn act_row(size: Size, n: usize) -> i32 {
     let nominal = match (size, n > 6) {
         (Size::Big, false) => 80,
         (Size::Huge, false) => 92,
-        (Size::Big, true) => 62,
-        (Size::Huge, true) => 70,
+        (Size::Big, true) => 72,
+        (Size::Huge, true) => 82,
     };
     let room = CLOSE_TOP - 20 - HEAD - crate::chrome::STATUS_H;
     nominal.min(room / n.max(1) as i32)
@@ -181,8 +181,9 @@ pub fn song_actions(
             icon(c, (SIDE + 12) as f32, (ry + h / 2) as f32, 24.0, t.dim);
         }
         let (ts, ss) = (lst(r.sel), fit(f, r.sub, &sst, room));
-        let two = (lp * 1.2 + sp * 1.3) as i32;
-        let top = ry + (h - two) / 2;
+        // A row of one line sits level with its icon, not where a second line would push it.
+        let second = if r.sub.is_empty() { 0.0 } else { sp * 1.3 };
+        let top = ry + (h - (lp * 1.2 + second) as i32) / 2;
         text::draw(
             c,
             f,

@@ -321,7 +321,7 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 |---|---|
 | P0 Foundations | `cinder-core` with the services that have no UI ties moved out unchanged. `cinder-app5` exporting all of `cinder.h`, with the command/snapshot/UI-thread core and a stall test. A build switch (`CINDER_APP=5`, dev channel only). The shell harness run against it. |
 | P1 Look v2 core | Tokens (shape and density added), component variants, the Cinder theme as files, the checker, `cinder-host --v5` previews. |
-| P2 Now Playing | Big and Huge sizes. A labelled toolbar you choose (default: Library, Up Next, Bluetooth, Places). Tap the title for this song's actions. The Places sheet and the return bar. First run on a player. |
+| P2 Now Playing | Big and Huge sizes. A toolbar you choose, icons alone since 12-13 (default: Library, Up Next, Bluetooth, Places). Tap the title for this song's actions. The Places sheet and the return bar. First run on a player. |
 | P3 Library, Up Next, Song info | A header with the view picker, one Shuffle / Sort / Filter bar, grid and list, search, Up Next. A Song info page for any song, opened from a row's actions or from the title. |
 | P4 Settings | Six groups and the Size sheet, with every settings page reviewed. |
 | P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost: the [feature map](#feature-map-every-v04-feature-and-its-v05-home) is the list. |

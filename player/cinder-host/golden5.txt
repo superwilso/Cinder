@@ -119,6 +119,8 @@ ecbd672bee302491 v5/cinder-colours-big
 533b0f4b2d15822e v5/cinder-trial-big
 c84ca799294d98f9 v5/cinder-refused
 e377644eb079b752 v5/cinder-np-actions
+9e7c240fef2a7deb v5/cinder-song-menu-big
+e5caa957f236d8f4 v5/cinder-song-menu-huge
 f6f1429e67e1a56e v5/cinder-np-places
 28d0f62b01e679fb v5/cinder-lib-sort
 1bed10124f070b0e v5/cinder-lib-filter
@@ -369,6 +371,8 @@ d4273ba40f65d179 v5/zz-look-term-themes-big
 6d26893821a573b1 v5/zz-look-term-trial-big
 5717039810f6ee11 v5/zz-look-term-refused
 2c56b5464f316181 v5/zz-look-term-np-actions
+943ddaa9b26c91cc v5/zz-look-term-song-menu-big
+d5e0a48dea581861 v5/zz-look-term-song-menu-huge
 de1e00126f3bb9a3 v5/zz-look-term-np-places
 2d4c6d3f523bce19 v5/zz-look-term-lib-sort
 65385ee68506d1de v5/zz-look-term-lib-filter
@@ -619,6 +623,8 @@ a110c21d6a6a6c7b v5/zz-look-wide-colours-big
 a8d40f6ce20e0f5a v5/zz-look-wide-trial-big
 d2ad049125fb1971 v5/zz-look-wide-refused
 217900a82355a9aa v5/zz-look-wide-np-actions
+2b195a1b7adde4f5 v5/zz-look-wide-song-menu-big
+e22b9e4931053740 v5/zz-look-wide-song-menu-huge
 891c0b040cceca47 v5/zz-look-wide-np-places
 b46113486ea891e5 v5/zz-look-wide-lib-sort
 b78f17cd44d9c9f3 v5/zz-look-wide-lib-filter
@@ -869,6 +875,8 @@ e123568b1f9ca5d3 v5/zz-picks-viz-sheet-cover-big
 38347f98d131c782 v5/zz-picks-trial-big
 c84ca799294d98f9 v5/zz-picks-refused
 a01c7258a0e28152 v5/zz-picks-np-actions
+36b29ff654e1afeb v5/zz-picks-song-menu-big
+bf78c4764c584ef4 v5/zz-picks-song-menu-huge
 27f06c5f0871774e v5/zz-picks-np-places
 763f84f8d0cf726c v5/zz-picks-lib-sort
 4d450190ca61d70a v5/zz-picks-lib-filter
@@ -1119,6 +1127,8 @@ e123568b1f9ca5d3 v5/zz-picks-pill-viz-sheet-cover-big
 e1ec19b4c6943b63 v5/zz-picks-pill-trial-big
 c84ca799294d98f9 v5/zz-picks-pill-refused
 a01c7258a0e28152 v5/zz-picks-pill-np-actions
+36b29ff654e1afeb v5/zz-picks-pill-song-menu-big
+bf78c4764c584ef4 v5/zz-picks-pill-song-menu-huge
 27f06c5f0871774e v5/zz-picks-pill-np-places
 763f84f8d0cf726c v5/zz-picks-pill-lib-sort
 4d450190ca61d70a v5/zz-picks-pill-lib-filter
@@ -1369,6 +1379,8 @@ ecbd672bee302491 v5/zz-topbar-colours-big
 533b0f4b2d15822e v5/zz-topbar-trial-big
 c84ca799294d98f9 v5/zz-topbar-refused
 e377644eb079b752 v5/zz-topbar-np-actions
+9e7c240fef2a7deb v5/zz-topbar-song-menu-big
+e5caa957f236d8f4 v5/zz-topbar-song-menu-huge
 f6f1429e67e1a56e v5/zz-topbar-np-places
 28d0f62b01e679fb v5/zz-topbar-lib-sort
 1bed10124f070b0e v5/zz-topbar-lib-filter
@@ -1619,6 +1631,8 @@ f2b3ef27d0a69906 v5/zz-slots-themes-big
 391923bb63825e5f v5/zz-slots-trial-big
 32eb9520af31086f v5/zz-slots-refused
 2d48bf8545f65234 v5/zz-slots-np-actions
+0f465a1c89f0f80f v5/zz-slots-song-menu-big
+116795b006a395fc v5/zz-slots-song-menu-huge
 704a9e08847f4f3b v5/zz-slots-np-places
 d3f87867aa89d349 v5/zz-slots-lib-sort
 5a0322298e1b35b2 v5/zz-slots-lib-filter

@@ -18,6 +18,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Larger icons and one clock size, in v0.5.** Now Playing's bottom buttons are icons alone, 40 %
+  larger (a theme can still ask for the words: `toolbar = labels`). The clock and the battery number
+  are the same size on every screen, and larger on Now Playing, as is the codec badge.
 - **Lists get the whole screen while you scroll, in v0.5.** Scrolling down slides the Library's
   Shuffle / Sort / Filter strip and the playing bar away; scrolling up brings both back, and they are
   always there at the top and the end of a list. The playing bar does the same on album, artist,
@@ -119,13 +122,15 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   receiver is on. It did, off the cable, and an iPhone's stream could stick and loop, after which
   leaving the mode hung. *Device-unverified: needs a long screen-off session with a phone.*
 - **Hold no longer switches the Receiver off.** Flipping the switch left the Receiver page, which
-  ended the stream.
+  ended the stream. *Device-verified with an iPhone, a short flip.*
 - **Songs cast to a speaker are scrobbled and counted.** None were. *Host-tested; needs a speaker.*
 - **A hung Sony call restarts Cinder, not the player.** Cinder now restarts itself once per boot and
-  comes back paused where it was. *Device-verified with a test hook on the dev build.*
+  comes back paused where it was. It lets go of Sony's player first: with a song playing, the old
+  session kept the audio and nothing would play afterwards. If Sony's player does not let go, the
+  player restarts instead (see the next entry). *Device-verified with a test hook on the dev build.*
 - **A second one restarts the player by itself.** The banner now says AUDIO STOPPED — RESTARTING. It
   waits until the player has been up ten minutes, and while a computer has the drives or an update is
-  being written; until then it says RESTART, as before. *Host-tested; device-unverified.*
+  being written; until then it says RESTART, as before. *Device-verified with the same test hook.*
 - **A hung Sony call with a computer connected no longer flashes the USB screen every second.** The
   automatic USB storage waits for the restart. *Host-tested.*
 - **A respawned Cinder brings itself up.** After a crash restart it came back with no library and no

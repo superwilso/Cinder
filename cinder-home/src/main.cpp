@@ -84,6 +84,10 @@
 // ipc_dead_restart_tick ends the process through this. Outside the namespace so the off-device
 // harness can record the call instead of dying.
 void (*g_ipc_restart_exit)(int) = _exit;
+static const int IPC_RESTART_RC = 43;            // the launcher's `43)` in install_cinderhome.sh
+// Set while ipc_dead_restart_tick lets Sony's player go on its way out: whatever that call does,
+// fault_handler ends the process as the restart it already was, not as a crash.
+static volatile sig_atomic_t g_ipc_leaving = 0;
 
 namespace {
 
@@ -326,6 +330,12 @@ void record_crash(bool latch_now) {
 }
 
 void fault_handler(int sig, siginfo_t* si, void* uc_) {
+    if (g_ipc_leaving) {
+        static const char m[] = "[cinder-home] guard: Sony's player did not let go in time\n";
+        ssize_t w = write(2, m, sizeof m - 1); (void)w;
+        fsync(2);
+        _exit(IPC_RESTART_RC);
+    }
     // SIGABRT is NEVER recoverable — not even inside a guard. glibc raises it when it detects
     // heap corruption *inside malloc with the arena lock held*; a siglongjmp "recovery" leaves
     // that lock held forever, so the next allocation anywhere (including this handler's own
@@ -6869,10 +6879,23 @@ static bool g_msc_active = false;   // between enter and exit (gates /contents w
 // not before the bad-boot counter is cleared, and not in the first ten minutes of a boot. Until
 // then the banner asks the owner, who is quicker.
 //
+// SONY'S PLAYER IS LET GO FIRST. Its session lives in hagodaemon and outlives us, and it holds the
+// one Music track there is: left behind, the old song plays on with nothing to stop it and the new
+// Cinder gets "Cannot create multiple tracks that have same type" for every Play (seen on the player
+// 12-13). The close is a Sony call after a dead one, so it has 3 s and may fault; fault_handler then
+// ends the process all the same. The mark says how it went, "held" or "free", and a Cinder that
+// starts on "held" takes it as the second death: only the player's restart frees that track.
+//
 // Never while the drive is handed to a PC or an update is being written.
 static const char* const IPC_RESTARTED = "/tmp/cinder_ipc_restarted";
-static const int IPC_RESTART_RC = 43;            // the launcher's `43)` in install_cinderhome.sh
 static const long long IPC_REBOOT_MIN_UP_MS = 600000;   // CLOCK_MONOTONIC: since the player started
+static bool ipc_mark(const char* how) {
+    FILE* f = std::fopen(IPC_RESTARTED, "w");
+    if (!f) return false;
+    std::fputs(how, f);
+    std::fclose(f);
+    return true;
+}
 void ipc_dead_restart_tick() {
 #ifdef CINDER_DEV
     // Test hook: a real dead IPC needs a Sony call to hang. `touch /tmp/cinder_fake_ipc_dead`.
@@ -6885,11 +6908,21 @@ void ipc_dead_restart_tick() {
     static long long due_at = 0, retry_at = 0;
     static int again = -1;                       // has Cinder already restarted this boot?
     static int said = 1;                         // the banner, as the guard left it
-    if (!g_ipc_dead) return;
     if (again < 0) {
         FILE* f = std::fopen(IPC_RESTARTED, "r");   // fopen, not access: the harness fakes it
         again = f != nullptr;
-        if (f) std::fclose(f);
+        char how[8] = "";
+        if (f) { if (!std::fgets(how, sizeof how, f)) how[0] = 0; std::fclose(f); }
+        if (!g_ipc_dead && std::strcmp(how, "held") == 0) {
+            clog_("guard: the last Cinder could not let Sony's player go — no sound until the player restarts");
+            g_ipc_dead = true;
+            cinder_set_ipc_dead(1);
+        }
+    }
+    if (!g_ipc_dead) return;
+    static bool told = false;
+    if (!told) {
+        told = true;
         if (again)
             clog_("guard: Cinder has already restarted once this boot for a dead Sony IPC — the "
                   "player restarts next, once it has been up ten minutes");
@@ -6909,14 +6942,19 @@ void ipc_dead_restart_tick() {
     if (now - due_at < 4000) return;
     if (!again) {
         again = 1;
-        FILE* mark = std::fopen(IPC_RESTARTED, "w");
-        if (!mark) return;                       // cannot bound it: the player's restart is bounded
-        std::fclose(mark);
+        if (!ipc_mark("held")) return;           // cannot bound it: the player's restart is bounded
         clog_("guard: restarting Cinder to get Sony's clients back (once per boot)");
         cinder_resume_flush();                   // come back where the music was, paused
         std::fflush(nullptr);
+        g_ipc_leaving = 1;
+        alarm(3);
+        cinder_audio_shutdown();
+        alarm(0);
+        ipc_mark("free");
+        clog_("guard: Sony's player let go");
         fsync(2);
         g_ipc_restart_exit(IPC_RESTART_RC);
+        g_ipc_leaving = 0;                       // only the harness comes back
         return;
     }
     if (!retry_at) clog_("guard: Sony IPC died again after Cinder's restart — restarting the player");

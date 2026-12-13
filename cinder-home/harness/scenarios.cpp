@@ -2038,13 +2038,33 @@ static void ipc_death_fixture(void) {
     cinder_harness_state_set_at(18000, "rx_on", 1);
     cinder_harness_set_budget_ms(40000);
 }
+static const char* const kRestart = "system:/system/vendor/cinder/bin/cinder-power restart";
 static void s_ipc_dead_restarts(void) {
     ipc_death_fixture();
     cinder_harness_run();
     check_eq(cinder_harness_count("ipc:restart"), 1, "one restart was asked for, not one a tick");
     check_eq(cinder_harness_arg("ipc:restart", 0), 43, "with the launcher's restart code");
+    // Skipped, the old session keeps the one Music track and the new Cinder can play nothing.
+    const long long let_go = cinder_harness_first_ms("cinder_audio_shutdown");
+    check(let_go >= 0 && let_go <= cinder_harness_first_ms("ipc:restart"), "Sony's player is let go first");
 }
-static const char* const kRestart = "system:/system/vendor/cinder/bin/cinder-power restart";
+// The Cinder before this one could not let Sony's player go: a new Cinder has no sound either.
+static void s_ipc_player_still_held(void) {
+    healthy_device();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "held");
+    cinder_harness_set_budget_ms(700000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("ipc:restart"), 0, "not Cinder again");
+    check_range(cinder_harness_first_ms(kRestart), 600000, 610000, "the player, once it is up ten minutes");
+}
+static void s_ipc_player_let_go(void) {
+    healthy_device();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "free");
+    cinder_harness_set_budget_ms(700000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_set_ipc_dead"), 0, "nothing is wrong");
+    check_eq(cinder_harness_count(kRestart), 0, "and nothing restarts");
+}
 static long long last_banner(void) {
     const int n = cinder_harness_count("cinder_set_ipc_dead");
     return n ? cinder_harness_arg("cinder_set_ipc_dead", n - 1) : 0;
@@ -3417,6 +3437,8 @@ static const Scenario kScenarios[] = {
     {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
+    {"ipc-player-held", s_ipc_player_still_held, "a player left behind restarts the player"},
+    {"ipc-player-free", s_ipc_player_let_go, "a clean soft restart is the end of it"},
     {"ipc-dead-once-a-boot", s_ipc_dead_restarts_once_a_boot, "no second soft restart in one boot"},
     {"ipc-dead-player", s_ipc_dead_restarts_the_player, "a second death restarts the player"},
     {"ipc-dead-unproven", s_ipc_dead_unproven_boot, "no restart while the boot is unproven"},

@@ -1309,7 +1309,7 @@ pub fn clock_w(size: Size) -> i32 {
     let link = crate::chrome::link_w();
     match size {
         Size::Big => 140 + link,
-        Size::Huge => 152 + link,
+        Size::Huge => 156 + link,
     }
 }
 
@@ -1374,7 +1374,7 @@ pub struct Status<'a> {
 
 /// The "audio stopped" banner's type, and the width its words have.
 pub(crate) fn ipc_dead_st(t: &Theme) -> crate::text::TextStyle {
-    sty(Family::Sans, Weight::Bold, 16.5, t.acc_ink, 0.0)
+    sty(Family::Sans, Weight::Bold, 16.0, t.acc_ink, 0.0)
 }
 pub(crate) fn ipc_dead_room(size: Size) -> f32 {
     (W as i32 - clock_w(size) - BACK_W - 16) as f32
@@ -1392,8 +1392,8 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
         let words = fit(f, crate::chrome::ipc_dead_text(), &st, ipc_dead_room(size));
         text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
     }
-    let px = g.ret_sub_px - 2.0;
-    let base = (mid as f32 + px * 0.36).round();
+    let px = crate::chrome::bar_px(size == Size::Huge);
+    let base = crate::chrome::bar_base(mid, px);
     // The number alone, dim like the clock, at the right margin (no battery icon).
     let st = sty(Family::Mono, Weight::Regular, px, t.dim, 0.0);
     let xr = (W as i32 - 16) as f32;

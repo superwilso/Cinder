@@ -196,7 +196,7 @@ impl Default for DataLook {
             switch: SwitchV::Square,
             play: PlayV::Disc,
             rail: RailV::Line,
-            toolbar: ToolbarV::Labels,
+            toolbar: ToolbarV::Icons,
             ret: ReturnV::Mini,
             font: FontV::Sans,
             title_case: CaseV::AsIs,

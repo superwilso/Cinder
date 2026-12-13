@@ -340,6 +340,26 @@ fn draw(want: impl Fn(&str) -> bool) {
                     ],
                 );
                 save_png(&a, &format!("v5/{id}-np-actions"));
+                // A song's own menu: most rows have no second line.
+                for (z, zn) in [
+                    (cinder_ui::np5::Size::Big, "big"),
+                    (cinder_ui::np5::Size::Huge, "huge"),
+                ] {
+                    use cinder_ui::icons as i;
+                    let mut a = base();
+                    let row = |w, icon: cinder_ui::kit::Icon| Row::new(w).icon(Some(icon));
+                    let rows = [
+                        row("Play next", i::next),
+                        row("Add to Up Next", i::queue),
+                        row("Like", i::heart),
+                        row("Add to playlist", i::queue),
+                        row("Song info and rating", i::note),
+                        row("Go to album", i::folder).sub("Last Smoke Before the Snowstorm"),
+                        row("Go to artist", i::help).sub("Benjamin Francis Leftwich"),
+                    ];
+                    sheet5::song_actions(&mut a, &t, &f, z, "SONG", np.title, &rows);
+                    save_png(&a, &format!("v5/{id}-song-menu-{zn}"));
+                }
                 let mut p = base();
                 sheet5::places(
                     &mut p,

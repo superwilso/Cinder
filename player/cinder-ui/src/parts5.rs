@@ -267,14 +267,16 @@ pub fn toolbar(
         ToolbarV::Labels | ToolbarV::Icons | ToolbarV::Caps | ToolbarV::Text => {
             rule(c, x0, top, w, t.line);
             let words = matches!(style, ToolbarV::Caps | ToolbarV::Text);
-            let icon_cy = if style != ToolbarV::Labels {
-                top + h / 2
+            // Alone, an icon has the bar's height to itself; over a word it gives some of it up.
+            let (icon, icon_cy) = if style != ToolbarV::Labels {
+                (icon, top + h / 2)
             } else {
-                top + h / 2 - (icon as i32 / 2) + 2
+                let icon = (icon * 0.7).round();
+                (icon, top + h / 2 - (icon as i32 / 2) + 2)
             };
             for (i, tool) in tools.iter().take(n).enumerate() {
                 let (x0, x1) = slot(i);
-                if i > 0 {
+                if i > 0 && style != ToolbarV::Icons {
                     fill_rect(c, x0, top + 1, 1, h - 1, t.line);
                 }
                 let mx = (x0 + x1) as f32 / 2.0;

@@ -317,6 +317,21 @@ pub fn link(c: &mut Canvas, t: &Theme, xr: i32, mid: i32, busy: Option<f32>) -> 
     }
 }
 
+/// The clock's and the battery number's px in v0.5: one size on Now Playing, the lock screen and
+/// every page's header, so nothing changes size from screen to screen (owner, 12-13).
+pub const fn bar_px(huge: bool) -> f32 {
+    if huge {
+        23.0
+    } else {
+        20.0
+    }
+}
+
+/// The baseline that centres text `px` high about `mid`.
+pub fn bar_base(mid: i32, px: f32) -> f32 {
+    (mid as f32 + px * 0.36).round()
+}
+
 pub fn status_bar(
     c: &mut Canvas,
     t: &Theme,
@@ -353,6 +368,16 @@ pub fn status_bar5(
     let k = if big { 1.25 } else { 1.0 };
     // left: clock + codec badge + (NIGHT)
     let bare = BARE_BAR.load(std::sync::atomic::Ordering::Relaxed);
+    let mid = STATUS_MID as i32;
+    // The clock's and the number's type, and the badge's with its box's top and height.
+    let (px, ls, base, x0) = match bare {
+        true => (bar_px(big), 0.0, bar_base(mid, bar_px(big)), 20.0),
+        false => (15.0 * k, 0.06, 27.0 + (k - 1.0) * 6.0, 18.0),
+    };
+    let (badge_px, badge_ls, badge_base, box_y, box_h) = match bare {
+        true => (16.0, 0.08, 28.0, 10, 24),
+        false => (12.0, 0.12, 26.0, 11, 21),
+    };
     let clock = if bare && NO_CLOCK.load(std::sync::atomic::Ordering::Relaxed) {
         ""
     } else {
@@ -361,10 +386,10 @@ pub fn status_bar5(
     let cx = text::draw(
         c,
         f,
-        18.0,
-        27.0 + (k - 1.0) * 6.0,
+        x0,
+        base,
         clock,
-        &sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06),
+        &sty(Family::Mono, Weight::Regular, px, t.dim, ls),
     );
     // Skip the whole badge when there is no codec string. Drawing it unconditionally left a bare
     // 12px accent-stroked rectangle floating next to the clock whenever nothing was loaded —
@@ -381,16 +406,14 @@ pub fn status_bar5(
     // the right-hand glyphs into this branch would have "fixed" it by creating a second copy of
     // that layout to keep in step; one path through it cannot drift.
     let degraded = ipc_dead();
-    let mid = STATUS_MID as i32;
     let right = if bare {
         // v0.5: the number alone, at the right margin, as dim as the clock.
-        let bs = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
-        let base = 27.0 + (k - 1.0) * 6.0;
+        let bs = sty(Family::Mono, Weight::Regular, px, t.dim, ls);
         let batt = battery.to_string();
-        crate::widgets::right(c, f, 462.0, base, &batt, &bs);
-        let x = 462.0 - text::measure(f, &batt, &bs);
-        bolt(c, t, x, base, 15.0 * k);
-        link(c, t, (x - bolt_w(15.0 * k)) as i32 - LINK_GAP, mid, busy) as f32
+        crate::widgets::right(c, f, 464.0, base, &batt, &bs);
+        let x = 464.0 - text::measure(f, &batt, &bs);
+        bolt(c, t, x, base, px);
+        link(c, t, (x - bolt_w(px)) as i32 - LINK_GAP, mid, busy) as f32
     } else if link_w() > 0 {
         link(c, t, zone_right() as i32 - 4, mid, busy) as f32
     } else if let Some(phase) = busy {
@@ -403,12 +426,12 @@ pub fn status_bar5(
     let right = if words.is_empty() || degraded {
         right
     } else {
-        let st = sty(Family::Mono, Weight::Regular, 15.0 * k, t.acc, 0.0);
-        let base = 27.0 + (k - 1.0) * 6.0;
+        let st = sty(Family::Mono, Weight::Regular, px, t.acc, 0.0);
         crate::widgets::right(c, f, right, base, words, &st);
-        let moon = right - text::measure(f, words, &st) - 4.0 - 9.0 * k;
-        icons::moon(c, moon, STATUS_MID, 18.0 * k, t.acc);
-        moon - 9.0 * k - 12.0
+        let half = px * 0.55;
+        let moon = right - text::measure(f, words, &st) - 4.0 - half;
+        icons::moon(c, moon, STATUS_MID, half * 2.0, t.acc);
+        moon - half - 12.0
     };
     if degraded {
         let wst = sty(Family::Mono, Weight::SemiBold, 12.0, t.acc_ink, 0.10);
@@ -446,19 +469,19 @@ pub fn status_bar5(
         // fixed-length nor pure ASCII, which is both halves of what made the banner overrun.
         // Unclamped it drew its outline and text at whatever the font measured, straight through
         // the menu and bookmark glyphs.
-        let bst = sty(Family::Mono, Weight::Regular, 12.0, t.acc, 0.12);
-        let bx = cx + 12.0;
+        let bst = sty(Family::Mono, Weight::Regular, badge_px, t.acc, badge_ls);
+        let bx = cx + if bare { 20.0 } else { 12.0 };
         let avail = zone_text_w(bx, right);
         // Beside the sleep countdown the badge shows whole or not at all: "FL…" says nothing.
         let room = words.is_empty() || text::measure(f, badge, &bst) <= avail;
         if avail > 0.0 && room {
             let shown = crate::widgets::fit(f, badge, &bst, avail);
             let (ox, ow) = zone_slab(bx, text::measure(f, &shown, &bst), right);
-            Rectangle::new(Point::new(ox, 11), Size::new(ow as u32, 21))
+            Rectangle::new(Point::new(ox, box_y), Size::new(ow as u32, box_h))
                 .into_styled(PrimitiveStyle::with_stroke(t.acc, 1))
                 .draw(c)
                 .ok();
-            nx = text::draw(c, f, bx, 26.0, &shown, &bst);
+            nx = text::draw(c, f, bx, badge_base, &shown, &bst);
         }
     }
     if t.night && !degraded && sleep.is_none() {

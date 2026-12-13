@@ -2,7 +2,7 @@
 //! (`docs/design/v0.5/NowPlaying.dc.html` for Big, `ProposalHugeNP.dc.html` for Huge).
 //!
 //! What changed from v0.4's: the title is bigger; the seek bar
-//! always shows its thumb; the toolbar is labelled and its slots are the owner's choice (default
+//! always shows its thumb; the toolbar is icons alone and its slots are the owner's choice (default
 //! Library, Up Next, Bluetooth, Places); and a tap on the title block opens this song's actions
 //! (`Hit::Info`). The status bar is the app's, as on every screen.
 //!
@@ -134,7 +134,7 @@ pub(crate) const BIG: Geo = Geo {
     play_w: 84,
     play_icon: 48.0,
     bar_top: 724,
-    bar_icon: 26.0,
+    bar_icon: 38.0,
     small: 136,
 };
 
@@ -164,7 +164,7 @@ pub(crate) const BIG_CROP: Geo = Geo {
     play_w: 100,
     play_icon: 54.0,
     bar_top: 716,
-    bar_icon: 28.0,
+    bar_icon: 40.0,
     small: 136,
 };
 
@@ -193,7 +193,7 @@ pub(crate) const HUGE: Geo = Geo {
     play_w: 124,
     play_icon: 68.0,
     bar_top: 696,
-    bar_icon: 34.0,
+    bar_icon: 48.0,
     small: 160,
 };
 
