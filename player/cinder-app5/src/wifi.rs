@@ -172,7 +172,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                     text("Options").to_string(),
                     text("Join at start").to_string(),
                 )];
-                put("", "", Kind::Tiles(tiles), Do::Open(Page::Options));
+                put("", "", Kind::Tiles(tiles, None), Do::Open(Page::Options));
             } else {
                 let note = text("Wi-Fi is off. It uses battery only while it is on.");
                 put(note, "", Kind::Note, Do::Nothing);

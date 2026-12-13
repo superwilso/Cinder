@@ -1833,3 +1833,65 @@ fn now_playing_says_what_is_heard() {
     draw(&mut u, &alone);
     assert_ne!(u.canvas.buf, with_song);
 }
+
+/// Sound ▸ Presets by hand: the sound as it is gets a name, its tile lights, and Delete asks first.
+#[test]
+fn a_preset_is_named_loaded_and_deleted() {
+    use crate::presets::{word, Act as Kept};
+    use crate::sound::{self, Do, Page};
+    let _turn = crate::settings::fresh();
+    crate::settings::keep("jack_eq", "10band");
+    crate::settings::keep("eq", "8,0,0,0,0,0,0,0,0,0");
+    let s = held_snap();
+    let mut u = test_ui();
+    u.go(Screen::Sound(Page::Main));
+    // Tap option `k` of the row that does `want`, scrolled into view.
+    let tap = |u: &mut Ui, want: Do, k: usize| {
+        use cinder_ui::set5::{hit, lay, SetHit};
+        u.page_scroll = 0;
+        draw(u, &s);
+        let Screen::Sound(p) = u.screen else { panic!() };
+        let (rows, acts) = sound::rows(p);
+        let i = acts.iter().position(|a| *a == want).unwrap();
+        let l = lay(&u.fonts, &u.theme, u.size, &rows);
+        u.page_scroll = (l.row_y(i).unwrap().0 - 100).clamp(0, l.max_scroll(u.size));
+        let at = (44..740).flat_map(|y| (8..480).step_by(8).map(move |x| (x, y)));
+        let is = |h| h == Some(SetHit::Row(i)) && k == 0 || h == Some(SetHit::Opt(i, k));
+        let mut at = at.filter(|&(x, y)| is(hit(u.size, &rows, &l, u.page_scroll, x, y)));
+        let (x, y) = at.next().unwrap();
+        u.tap(x, y)
+    };
+    tap(&mut u, Do::Open(Page::Presets), 0);
+    tap(&mut u, Do::Kept(Kept::Save), 0);
+    assert_eq!(u.screen, Screen::Name(Naming::Sound(true)));
+    assert_eq!(u.typed.text, "Preset 1");
+    u.typed.text = "Bass".into();
+    let done = (468..740)
+        .step_by(8)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            let k = cinder_ui::keyboard::hit(u.typed.page, x, y);
+            k == Some(cinder_ui::keyboard::Key::Done)
+        });
+    let (x, y) = done.unwrap();
+    u.tap(x, y + type5::DY);
+    assert_eq!(u.screen, Screen::Sound(Page::Presets));
+    assert_eq!(word(), "Bass");
+    // A change is a sound of its own; the tile brings the saved one back.
+    crate::settings::keep("eq", "2,0,0,0,0,0,0,0,0,0");
+    assert_eq!(word(), "");
+    assert_eq!(tap(&mut u, Do::Kept(Kept::Load), 0), sound::ACT_SOUND);
+    assert_eq!(word(), "Bass");
+    let kept = u.canvas.buf.clone();
+    tap(&mut u, Do::Kept(Kept::Delete), 0);
+    assert_eq!(word(), "Bass", "the first tap asks");
+    draw(&mut u, &s);
+    assert_ne!(u.canvas.buf, kept);
+    tap(&mut u, Do::Kept(Kept::Rename), 0);
+    u.back();
+    tap(&mut u, Do::Kept(Kept::Delete), 0);
+    tap(&mut u, Do::Kept(Kept::Delete), 0);
+    let (_, acts) = sound::rows(Page::Presets);
+    assert!(acts.contains(&Do::Kept(Kept::Save)), "{acts:?}");
+    assert!(!acts.contains(&Do::Kept(Kept::Load)));
+}

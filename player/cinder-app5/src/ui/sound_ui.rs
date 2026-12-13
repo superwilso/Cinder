@@ -1,6 +1,7 @@
 //! The Sound pages' taps, and their sliders under the finger.
 
 use super::*;
+use crate::presets::Act as Kept;
 use crate::sound::{self, Page};
 use cinder_ui::set5::{self, SetHit};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -29,6 +30,22 @@ impl Ui {
         if let sound::Do::Open(to) = acts[i] {
             self.go(Screen::Sound(to));
             return ACT_NONE;
+        }
+        let sure = self.asking == Some(i) && self.sure.is_some();
+        (self.asking, self.sure) = (None, None);
+        match acts[i] {
+            sound::Do::Kept(a @ (Kept::Save | Kept::Rename)) => {
+                let new = a == Kept::Save;
+                let start = crate::presets::naming(new);
+                self.name(Naming::Sound(new), &start);
+                return ACT_NONE;
+            }
+            // It cannot be taken back, so it asks: the second tap does it.
+            sound::Do::Kept(Kept::Delete) if !sure => {
+                (self.asking, self.sure) = (Some(i), Some(Instant::now()));
+                return ACT_NONE;
+            }
+            _ => {}
         }
         let (saves, act) = sound::choose(acts[i], k);
         self.cmds.extend(saves.into_iter().map(Cmd::Save));

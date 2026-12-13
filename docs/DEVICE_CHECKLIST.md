@@ -1423,7 +1423,7 @@ Host-tested only (`cinder-home/tools/test_guard.sh`, `crashstreak_selftest.cpp`)
 | 64.5 | Hold with the Receiver on | Receiver streaming; flip Hold on, then off | Keeps playing under the lock screen; comes back to the Receiver page | Open (host-tested 12-13) |
 | 64.6 | The second restart is the player's | Dev build, up more than 10 min, music on the jack: do 64.3 twice (the second once music plays again) | First: Cinder restarts. Second: the banner says AUDIO STOPPED — RESTARTING, the player restarts by itself and comes back to Cinder, paused where it was, `bootcount` 0 | Open (host-tested 12-13) |
 
-## 65 — 2026-12-13 — v0.5: the rest of Sound, and Soundscapes
+## 65 — 2026-12-13 — v0.5: the rest of Sound, Presets, and Soundscapes
 
 Needs v0.5 on the player, with the installer's volume curve and "Mono and soundscapes over music" options.
 
@@ -1436,4 +1436,8 @@ Needs v0.5 on the player, with the installer's volume curve and "Mono and sounds
 | 65.5 | Soundscapes | Places ▸ Soundscapes: tap Rain while paused, then play a song, move both levels, tap Rain again | Rain on its own, then under the music at its own level, then off; the line under the tiles says which | Open |
 | 65.6 | Noise cancelling | Needs Sony's NC earphones | The row appears with the plug and goes with it; each mode is heard | Open |
 | 65.8 | Now Playing says what is heard | Pause a song, turn FM on, open Now Playing; next, back; lock; then pick a song. Again with USB-DAC | The frequency, then the saved stations; the same on the lock screen and return bar; the pick turns FM off and shows the song. USB-DAC shows From the PC and its rate | Open |
-| 65.7 | Back to v0.4 | Install v0.4 again | The same DAC EQ, curve, crossfeed and soundscape settings | Open |
+| 65.9 | Presets | Sound ▸ Presets: save the sound as Train, change the equalizer, save it as Home, tap Train, then Home. Rename one, delete the other (two taps) | Each tap is heard within a second; the names are still there after a restart | Open |
+| 65.10 | An album's own sound | With Home loaded, play an album, tap Train and switch on Remember for this album. Play another album, then the first one again | The other album has Home again; the first brings Train, with a message | Open |
+| 65.11 | Compare | Copy A to B, switch to B, change the equalizer, then A and B a few times while a song plays | Only that change is heard, with no gap in the song; pressing it changes nothing else | Open |
+| 65.12 | Fine volume | Bluetooth headphones on: Bluetooth ▸ Sound quality ▸ Fine volume ▸ 2 dB, then press Volume up slowly | Steps between the headphones' own; the number on screen has the half decibels; no jump in loudness at a full step | Open |
+| 65.7 | Back to v0.4 | Install v0.4 again | The same presets, album sounds, A and B, DAC EQ, curve, crossfeed and soundscape settings | Open |

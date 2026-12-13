@@ -27,6 +27,7 @@ mod looks;
 mod net;
 mod pages;
 mod prefs;
+mod presets;
 mod queue;
 mod resume;
 mod rg;

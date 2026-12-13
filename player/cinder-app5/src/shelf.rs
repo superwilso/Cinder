@@ -52,7 +52,7 @@ const GROUPS: [(&str, Group); 9] = [
     ("system", Group::System),
     ("about", Group::About),
 ];
-const SOUNDS: [(&str, sound::Page); 8] = [
+const SOUNDS: [(&str, sound::Page); 9] = [
     ("main", sound::Page::Main),
     ("eqs", sound::Page::Eqs),
     ("eq", sound::Page::Eq),
@@ -61,6 +61,7 @@ const SOUNDS: [(&str, sound::Page); 8] = [
     ("dac", sound::Page::Dac),
     ("curve", sound::Page::Curve),
     ("scapes", sound::Page::Scapes),
+    ("presets", sound::Page::Presets),
 ];
 
 fn word<T: PartialEq>(all: &[(&'static str, T)], v: &T) -> &'static str {

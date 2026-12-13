@@ -131,6 +131,10 @@ impl Ui {
                     Naming::New(ids) => self.edit(Edit::New(name, ids)),
                     Naming::Rename(id) => self.edit(Edit::Rename(id, name)),
                     Naming::Smart => self.rules.view.name = name,
+                    Naming::Sound(new) => {
+                        let saves = crate::presets::name_it(new, &name);
+                        self.cmds.extend(saves.into_iter().map(Cmd::Save));
+                    }
                     Naming::WifiName => {
                         // The password comes next, and Back from it comes to the networks.
                         self.back();

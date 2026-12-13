@@ -161,6 +161,9 @@ drifted apart.
 | A private temp dir for request bodies | `net::private_tmp` (mode 0700) | `player/cinder-ffi/src/net.rs` |
 | Bytes as lowercase hex (installer) | `llusbdac::hex` | `installer/src/llusbdac.rs` |
 | Tell `libcinder_mono.so` something through `/tmp` (crossfeed, headphone EQ, ReplayGain) | `mono_flags::tmp_flag`, `crossfeed`, `hpeq_play` | `player/cinder-core/src/mono_flags.rs` |
+| Read, write or name a whole sound (a preset, A/B, an album's) | `setup::SoundSetup`: `body(prefix)` writes its lines, `line(key, v)` reads one, `in_range`, `share_unfollowed`, `describe_setup` | `player/cinder-ui/src/setup.rs` |
+| Volume steps between the Bluetooth headphones' own | `bt_fine::substeps`, `step`, `shown` | `player/cinder-ui/src/bt_fine.rs` |
+| Change several settings at once, or drop some, in v0.5 | `settings::put(lines, gone)`; the lines under a prefix: `settings::group` | `player/cinder-app5/src/settings.rs` |
 | A monotonic clock in the shell | `now_ms()` | `cinder-home/src/main.cpp` |
 | Start the pst framework in a probe mode | `start_probe_framework()` | `cinder-home/src/probe.cpp` |
 | The Settings screen in a host preview | `sample_settings(page)`; write a PNG with `write_png` | `player/cinder-host/src/main.rs` |

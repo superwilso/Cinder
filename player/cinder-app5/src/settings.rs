@@ -66,24 +66,38 @@ fn clamped(key: &str, default: i32, lo: i32, hi: i32) -> libc::c_int {
 /// Change a setting now; the answer is the file write to hand the backend, if there is a file.
 #[must_use = "the write goes to the backend"]
 pub fn set(key: &str, value: &str) -> Option<Save> {
+    put(vec![(key.to_string(), value.to_string())], vec![])
+}
+
+/// Change many at once, in one write: `gone`'s lines are taken out, then `lines` are put in. All
+/// of them belong to the same file.
+#[must_use = "the write goes to the backend"]
+pub fn put(lines: Vec<(String, String)>, gone: Vec<String>) -> Option<Save> {
     let mut s = STORE.lock().unwrap();
     let s = s.get_or_insert_with(Store::default);
-    s.map.insert(key.to_string(), value.to_string());
+    for k in &gone {
+        s.map.remove(k);
+    }
+    s.map.extend(lines.iter().cloned());
     REV.fetch_add(1, Ordering::SeqCst);
     if s.path.is_empty() {
         return None;
     }
-    let file = if key.starts_with("v5_") {
+    let first = lines.first().map(|l| &l.0).or(gone.first())?;
+    let file = if first.starts_with("v5_") {
         own(&s.path)
     } else {
         s.path.clone()
     };
-    Some(Save {
-        file,
-        key: key.to_string(),
-        value: value.to_string(),
-        gone: vec![],
-    })
+    Some(Save { file, lines, gone })
+}
+
+/// Every setting whose key starts with `prefix`: the rest of the key, and the value.
+pub fn group(prefix: &str) -> Vec<(String, String)> {
+    let s = STORE.lock().unwrap();
+    let map = s.iter().flat_map(|s| &s.map);
+    map.filter_map(|(k, v)| Some((k.strip_prefix(prefix)?.to_string(), v.clone())))
+        .collect()
 }
 
 /// The folder the settings file is in: `/contents`, where the theme and palette folders are.
@@ -100,18 +114,17 @@ fn own(path: &str) -> String {
     }
 }
 
-/// One line of one file to write.
+/// Lines of one file to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Save {
     file: String,
-    key: String,
-    value: String,
-    /// Keys whose lines the write takes out (a reset); `key` and `value` are then unused.
+    lines: Vec<(String, String)>,
+    /// Keys whose lines the write takes out first.
     gone: Vec<String>,
 }
 
 impl Save {
-    /// Put the line in the file, touching no other. The file is read again here, so a line v0.4
+    /// Put the lines in the file, touching no other. The file is read again here, so a line v0.4
     /// or a person put there since stays. A read that fails is not an empty file: nothing is
     /// written over what could not be read.
     pub fn write(&self) {
@@ -126,11 +139,13 @@ impl Save {
                 return;
             }
         };
-        let new = if self.gone.is_empty() {
-            with_line(&body, &self.key, &self.value)
-        } else {
-            without_lines(&body, &self.gone)
-        };
+        let mut new = body.clone();
+        if !self.gone.is_empty() {
+            new = without_lines(&new, &self.gone);
+        }
+        for (key, value) in &self.lines {
+            new = with_line(&new, key, value);
+        }
         if new != body {
             if let Err(e) = cinder_core::write_atomic(&self.file, &new) {
                 eprintln!("cinder-app5: settings not saved: {e}");
@@ -172,7 +187,7 @@ fn kept_by_reset(key: &str) -> bool {
             "v5_zone_file",
             "fm_khz",
             "fm_stations",
-            "album_sound",
+            ALBUM_SOUND,
             "battery_care_now",
         ]
         .contains(&key)
@@ -207,15 +222,18 @@ pub fn reset() -> Vec<Save> {
         .filter(|(_, g)| !g.is_empty())
         .map(|(file, gone)| Save {
             file,
-            key: String::new(),
-            value: String::new(),
+            lines: vec![],
             gone,
         })
         .collect()
 }
 
+/// The one key v0.4 writes many lines of: in the store they are one value, a line each.
+pub const ALBUM_SOUND: &str = "album_sound";
+
 fn with_line(body: &str, key: &str, value: &str) -> String {
-    let line = format!("{key}={value}");
+    let lines: Vec<String> = value.split('\n').map(|v| format!("{key}={v}")).collect();
+    let line = lines.join("\n");
     let mut done = false;
     let mut out: Vec<&str> = Vec::new();
     for l in body.lines() {
@@ -277,7 +295,13 @@ pub unsafe extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_in
 
 fn load(path: &str) {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
-    let mut map: HashMap<String, String> = parse(&read(path)).collect();
+    let mut map: HashMap<String, String> = HashMap::new();
+    for (k, v) in parse(&read(path)) {
+        match map.get_mut(&k) {
+            Some(all) if k == ALBUM_SOUND => *all = format!("{all}\n{v}"),
+            _ => drop(map.insert(k, v)),
+        }
+    }
     map.extend(parse(&read(&own(path))));
     *STORE.lock().unwrap() = Some(Store {
         path: path.to_string(),
@@ -348,8 +372,7 @@ pub fn save_of(key: &str) -> Option<Save> {
     let value = s.map.get(key)?.clone();
     (!s.path.is_empty()).then(|| Save {
         file: s.path.clone(),
-        key: key.to_string(),
-        value,
+        lines: vec![(key.to_string(), value)],
         gone: vec![],
     })
 }

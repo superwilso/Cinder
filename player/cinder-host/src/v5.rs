@@ -1294,7 +1294,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row(
             "",
             "",
-            Kind::Tiles(vec![("Options".into(), "Join at start".into())]),
+            Kind::Tiles(vec![("Options".into(), "Join at start".into())], None),
         ),
     ];
     // USB-DAC: the panel, Output, Low latency and the main button, as `cinder-app5`'s usbdac builds.
@@ -1463,6 +1463,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     )];
     let slide = |lo, hi, v, w: &str| Kind::Slider(lo, hi, v, w.to_string());
     let sound = [
+        row("Presets", "Save a sound, compare two", nav("Train")),
         row(
             "Equalizers",
             "Ten bands, tone, DAC EQ, Clear Bass, volume curve",
@@ -1634,6 +1635,62 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ),
         row("With music", "", slide(0, 20, 6, "30 %")),
     ];
+    // Sound ▸ Presets (`cinder-app5/src/presets.rs`): one in use, and none yet.
+    let tiles = |all: &[(&str, &str)], on| {
+        let own = |t: &(&str, &str)| (t.0.to_string(), t.1.to_string());
+        row("", "", Kind::Tiles(all.iter().map(own).collect(), on))
+    };
+    let button = |label: &str, chip| row(label, "", Kind::Button(chip));
+    let side = |at, sub: &str| {
+        [
+            row(
+                "Compare",
+                "Two sounds: change one, then switch while you listen",
+                words(&["A", "B"], at),
+            ),
+            row("Copy A to B", sub, Kind::Act(false)),
+            row(
+                "Keep the jack’s settings too",
+                "DAC EQ, mono and the linear amplifier",
+                Kind::Toggle(false),
+            ),
+        ]
+    };
+    let mut presets = vec![
+        tiles(
+            &[
+                ("Train", "ClearAudio+"),
+                ("Home", "Rock, Vinyl"),
+                ("Late", "Your own, Normaliser"),
+            ],
+            Some(0),
+        ),
+        row(
+            "Remember for this album",
+            "The Midnight Organ Fight",
+            Kind::Toggle(true),
+        ),
+    ];
+    presets.extend(side(0, "B starts as A, to change one thing and compare"));
+    presets.push(row("Rename", "Train", Kind::Act(false)));
+    presets.push(row("Delete", "Tap again to delete", Kind::Act(true)));
+    let mut presets_new = vec![
+        tiles(
+            &[("Train", "ClearAudio+"), ("As it is now", "Not saved")],
+            Some(1),
+        ),
+        button("Save this sound", cinder_ui::parts5::Chip::On),
+    ];
+    presets_new.extend(side(0, "B starts as A, to change one thing and compare"));
+    let mut presets_none = vec![
+        row(
+            "No presets yet",
+            "A preset keeps your sound settings under one name",
+            Kind::Hero(Glyph::Sound),
+        ),
+        button("Save this sound", cinder_ui::parts5::Chip::On),
+    ];
+    presets_none.extend(side(0, "They are the same now"));
     let quality = [
         row(
             "Codec",
@@ -1652,6 +1709,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             "Use Enhanced Mode",
             "The buttons set the headphones’ own level",
             Kind::Toggle(true),
+        ),
+        row(
+            "Fine volume",
+            "Splits one press of the headphones’ own steps into half decibels",
+            words(&["Off", "1 dB", "2 dB", "3 dB"], 2),
         ),
     ];
     // The smart playlist's rules, with a new one's name row (`cinder-app5/src/smart.rs`).
@@ -1819,6 +1881,9 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("about", "About", &about[..]),
         ("settings", "Settings", &groups[..]),
         ("sound", "Sound", &sound[..]),
+        ("presets", "Presets", &presets[..]),
+        ("presets-new", "Presets", &presets_new[..]),
+        ("presets-none", "Presets", &presets_none[..]),
         ("eq", "Equalizer", &eq[..]),
         ("eqs", "Equalizers", &eqs[..]),
         ("dac-eq", "DAC EQ", &dac[..]),
@@ -2226,8 +2291,11 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     );
     save_png(&c, &format!("v5/{id}-lock-{tag}"));
     let mut c = copy();
-    cinder_ui::overlay::volume5(&mut c, t, f, 64);
+    cinder_ui::overlay::volume5(&mut c, t, f, 64, None);
     save_png(&c, &format!("v5/{id}-volume-{tag}"));
+    let mut c = copy();
+    cinder_ui::overlay::volume5(&mut c, t, f, 64, Some(-3));
+    save_png(&c, &format!("v5/{id}-volume-fine-{tag}"));
     charge(id, t, f, np, size);
 }
 

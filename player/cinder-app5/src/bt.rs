@@ -112,6 +112,7 @@ pub enum Do {
     Codec,
     Ldac,
     Enhanced,
+    Fine,
     Answer(bool),
 }
 
@@ -237,6 +238,14 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(settings::flag("bt_enhanced", true)),
                 Do::Enhanced,
             );
+            // How much one step is differs between headphones, so the span is a choice.
+            let words = ["Off", "1 dB", "2 dB", "3 dB"].map(|w| text(w).to_string());
+            put(
+                text("Fine volume"),
+                text("Splits one press of the headphones’ own steps into half decibels"),
+                Kind::Pick(words.into(), crate::volume::fine().into()),
+                Do::Fine,
+            );
         }
         Page::Forget => {
             let paired = with(|s| s.paired.clone());
@@ -315,6 +324,8 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
         }
         Do::Ldac => (save("bt_ldac_quality", k.min(3).to_string()), ACT_CODEC),
         Do::Enhanced => (flip("bt_enhanced"), ACT_ENHANCED),
+        // The shell reads the trim by itself.
+        Do::Fine => (crate::volume::set_fine(k.min(3) as u8), 0),
         Do::Answer(yes) => (None, if yes { ACT_YES } else { ACT_NO }),
     }
 }

@@ -222,10 +222,6 @@ pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_trim_half_db() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}

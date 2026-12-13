@@ -376,6 +376,19 @@ impl Own {
         }
     }
 
+    /// The playing file is another one, or the library can name it now. Its album may bring a sound.
+    fn named(&mut self, s: &mut Snapshot) {
+        name_playing(s);
+        let (saves, words) = crate::presets::follow(s);
+        for w in saves {
+            // Behind the writes already waiting: one of those can be an older value of the same key.
+            let _ = self.tx.send(Cmd::Save(w));
+        }
+        if let Some(words) = words {
+            s.say = (s.say.0 + 1, words);
+        }
+    }
+
     /// The playing song changed: its listen starts. Reads the file's tags for the scrobble's
     /// names, so it runs here, never on the UI's thread.
     fn listen_to(&mut self, s: &Snapshot) {
@@ -472,7 +485,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 (s.total_ms, s.pos_ms, s.pos_at) = (0, 0, None);
                 s.elapsed.clear();
                 s.remaining.clear();
-                name_playing(s);
+                own.named(s);
                 own.listen_to(s);
                 s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
@@ -556,7 +569,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             {
                 if s.uri.is_empty() {
                     s.uri = path.clone();
-                    name_playing(s);
+                    own.named(s);
                     let id = s.now_id;
                     let dur = id.and_then(|id| s.song(id)).map(|r| r.dur.clone());
                     let secs = dur.and_then(|d| cinder_ui::library::dur_secs(&d));
@@ -687,7 +700,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
             own.views = crate::smart::load(std::path::Path::new(crate::smart::PATH));
             crate::smart::refresh(s, &own.views);
-            name_playing(s);
+            own.named(s);
             own.listen_to(s);
         }
         Cmd::Library(Err(rc)) => s.lib = LoadState::Failed(rc),

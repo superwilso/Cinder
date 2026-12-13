@@ -141,6 +141,8 @@ pub enum Naming {
     Rename(i64),
     /// The name of the smart playlist on the rules page.
     Smart,
+    /// A sound preset's: a new one (true), or the one that plays.
+    Sound(bool),
     /// A network's name, typed to add it; then its password.
     WifiName,
     /// The password of the network with this name.
@@ -577,7 +579,12 @@ impl Ui {
             let (z, at) = (self.size, self.page_scroll);
             lyr5::render(c, t, f, &s.thumbs, z, l, self.line, at, &now);
         } else if let Screen::Sound(p) = self.screen {
-            let (rows, _) = crate::sound::rows(p);
+            let (mut rows, _) = crate::sound::rows(p);
+            if let Some(r) = self.sure.and(self.asking).and_then(|i| rows.get_mut(i)) {
+                // Delete, tapped once.
+                r.sub = cinder_ui::i18n::text("Tap again to delete").into();
+                r.kind = cinder_ui::set5::Kind::Act(true);
+            }
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
@@ -652,6 +659,8 @@ impl Ui {
                 Naming::New(_) => ("New playlist", "Its name", saves),
                 Naming::Rename(_) => ("Rename playlist", "Its name", saves),
                 Naming::Smart => ("Smart playlist", "Its name", saves),
+                Naming::Sound(true) => ("Save this sound", "Its name", saves),
+                Naming::Sound(false) => ("Rename", "Its name", saves),
                 Naming::WifiName => (
                     "Add a network",
                     "Its name",
@@ -910,7 +919,7 @@ impl Ui {
             if crate::adjust::on(crate::adjust::Key::Hud) {
                 cinder_ui::overlay::volume_minimal(c, t, level)
             } else {
-                cinder_ui::overlay::volume5(c, t, f, level)
+                cinder_ui::overlay::volume5(c, t, f, level, crate::volume::trim_shown())
             }
         }
         if let Some((words, _)) = &self.toast {
@@ -2278,9 +2287,12 @@ impl Ui {
                 ACT_NONE
             }
             BTN_VOLUP | BTN_VOLDOWN => {
-                crate::volume::step(button == BTN_VOLUP);
+                let moved = crate::volume::step(button == BTN_VOLUP);
                 (self.vol_at, self.dirty) = (Some(Instant::now()), true);
-                if button == BTN_VOLUP {
+                if !moved {
+                    // Fine volume: the shell reads the trim by itself.
+                    ACT_NONE
+                } else if button == BTN_VOLUP {
                     ACT_VOLUP
                 } else {
                     ACT_VOLDOWN

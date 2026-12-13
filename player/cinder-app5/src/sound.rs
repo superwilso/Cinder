@@ -11,6 +11,7 @@ use cinder_ui::data::{EQ_BANDS, EQ_PRESETS};
 use cinder_ui::i18n::text;
 use cinder_ui::nav::{DC_PHASE_TYPES, VPT_MODES};
 use cinder_ui::set5::{Kind, Row};
+use cinder_ui::setup::SoundSetup;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -24,6 +25,7 @@ pub enum Page {
     Curve,
     Nc,
     Scapes,
+    Presets,
 }
 
 /// What a row changes.
@@ -64,6 +66,8 @@ pub enum Do {
     Scape,
     ScapeAlone,
     ScapeMusic,
+    /// presets.rs
+    Kept(crate::presets::Act),
 }
 
 const ACT_EQ: i32 = 12;
@@ -132,27 +136,34 @@ pub fn title(p: Page) -> &'static str {
         Page::Curve => "Volume curve",
         Page::Nc => "Noise cancelling",
         Page::Scapes => "Soundscapes",
+        Page::Presets => "Presets",
     })
 }
 
 /// What is on, in a few words (the Places tile).
 pub fn summary() -> String {
-    let fx = bits("sound");
-    let on = |bit: u8| fx & (1 << bit) != 0;
-    let names = [
-        (CLEAR_AUDIO, "ClearAudio+"),
-        (DSEE, "DSEE HX"),
-        (NORM, "Normaliser"),
-    ];
-    let eq = preset_name();
-    let mut words: Vec<&str> = names
-        .iter()
-        .filter(|n| on(n.0))
-        .map(|n| text(n.1))
-        .collect();
-    if !on(CLEAR_AUDIO) && bands::<10>("eq").iter().any(|v| *v != 0) {
-        words.push(&eq);
+    describe(&crate::presets::now())
+}
+
+/// A sound in a few words: what is heard, so nothing after the one that overrides the rest.
+pub fn describe(s: &SoundSetup) -> String {
+    if s.src_direct {
+        return text("Source Direct").to_string();
     }
+    if s.clear {
+        return text("ClearAudio+").to_string();
+    }
+    let curve = named(&s.eq_bands);
+    let all = [
+        (s.tone, text("Tone control")),
+        (!s.tone && s.eq_bands != [0; 10], &curve),
+        (s.dsee, text("DSEE HX")),
+        (s.norm, text("Normaliser")),
+        (s.vinyl, text("Vinyl")),
+        (s.vpt, text("VPT")),
+        (s.dc, text("DC Phase")),
+    ];
+    let words: Vec<&str> = all.iter().filter(|w| w.0).map(|w| w.1).collect();
     match words.is_empty() {
         true => text("No effects").to_string(),
         false => words.join(", "),
@@ -201,6 +212,12 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
     );
     match p {
         Page::Main => {
+            put(
+                text("Presets"),
+                text("Save a sound, compare two"),
+                Kind::Nav(crate::presets::word()),
+                Do::Open(Page::Presets),
+            );
             put(
                 text("Equalizers"),
                 text("Ten bands, tone, DAC EQ, Clear Bass, volume curve"),
@@ -406,7 +423,7 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Do::Adv(5),
             );
         }
-        Page::Dac | Page::Curve | Page::Nc | Page::Scapes => {}
+        Page::Dac | Page::Curve | Page::Nc | Page::Scapes | Page::Presets => {}
     }
     out.into_iter().unzip()
 }
@@ -424,7 +441,12 @@ fn preset() -> Option<usize> {
 }
 
 fn preset_name() -> String {
-    preset().map_or(text("Your own").to_string(), |i| nice(EQ_PRESETS[i].0))
+    named(&bands("eq"))
+}
+
+fn named(eq: &[i8; 10]) -> String {
+    let known = EQ_PRESETS.iter().find(|p| p.1 == *eq);
+    known.map_or(text("Your own").to_string(), |p| nice(p.0))
 }
 
 /// Carry a tap out; `k` is the option, or the slider's value.
@@ -498,6 +520,7 @@ pub fn choose(d: Do, k: i32) -> (Vec<Save>, i32) {
             (band("tone", all.into(), i), ACT_SOUND)
         }
         Do::ClearBass => (save("clear_bass", k.clamp(0, 10).to_string()), ACT_SOUND),
+        Do::Kept(d) => crate::presets::choose(d, k),
         d => pages::choose(d, k),
     }
 }

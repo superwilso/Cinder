@@ -70,14 +70,16 @@ pub extern "C" fn cinder_get_profile_output() -> libc::c_int {
 }
 
 /// Has the output moved on or off the jack since the last call, with the codec carrying the jack's
-/// curve? The shell then gives Sony's ten bands and the codec their halves again.
+/// curve? The shell then gives Sony's ten bands and the codec their halves again. Also when the
+/// song's album brought a sound of its own.
 #[no_mangle]
 pub extern "C" fn cinder_take_profile_apply() -> libc::c_int {
     static LAST: AtomicI32 = AtomicI32::new(0);
     let now = cinder_get_profile_output();
     let was = LAST.swap(now, SeqCst);
     let jack = Output::Jack.idx() as libc::c_int;
-    (was != now && (was == jack || now == jack) && on_codec()) as libc::c_int
+    let moved = crate::presets::take_moved();
+    (moved || was != now && (was == jack || now == jack) && on_codec()) as libc::c_int
 }
 
 // ── DAC EQ ─────────────────────────────────────────────────────────────────────────────────────
@@ -616,6 +618,7 @@ pub fn rows(p: Page) -> Option<Rows> {
         Page::Curve => curve_rows(),
         Page::Nc => nc_rows(),
         Page::Scapes => scape_rows(),
+        Page::Presets => crate::presets::rows(),
         _ => return None,
     })
 }

@@ -290,154 +290,9 @@ pub const DC_PHASE_TYPES: [&str; 6] = [
     "Type B High",
 ];
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct SoundSetup {
-    pub dsee: bool,
-    pub vinyl: bool,
-    pub vpt: bool,
-    /// Index into [`VPT_MODES`]. Travels with the setup so A and B can hold different rooms.
-    pub vpt_mode: usize,
-    pub dc: bool,
-    /// Index into [`DC_PHASE_TYPES`]. Travels with the setup, like the VPT room.
-    pub dc_type: usize,
-    pub norm: bool,
-    pub clear: bool,
-    /// L/R balance 0..=100, 50 = centre. Jack-only (see sound::Sound::bt_route), but still part of
-    /// the setup — a wired listening setup is exactly where it matters.
-    pub balance: usize,
-    pub eq_preset: usize,
-    pub eq_bands: [i8; 10],
-    // ── Sound ▸ Advanced, in the setup since R5 (2026-09-30) ─────────────────────────────────
-    // A setup is now a PROFILE: every DSP value Cinder can set, so an output can carry the whole
-    // of its tuning (see `profile.rs`). Before R5 these were deliberately left out, on the grounds
-    // that Advanced is "set once for a pair of headphones" — which is exactly what a per-output
-    // profile is, so the reason for leaving them out became the reason for putting them in.
-    /// Source Direct (bypasses the whole chain).
-    pub src_direct: bool,
-    /// Clear Phase (headphone).
-    pub clear_phase: bool,
-    /// DSEE AI. Present in the API, unverified on this hardware (see `advanced.rs`).
-    pub dsee_ai: bool,
-    /// DSEE HX Custom, and which of `advanced::DSEE_MODES`.
-    pub dsee_custom: bool,
-    pub dsee_mode: usize,
-    /// Index into `advanced::VINYL_TYPES`.
-    pub vinyl_type: usize,
-    /// Tone Control in the path instead of the 10-band EQ, and its three bands (raw half-dB).
-    pub tone: bool,
-    pub tone_bands: [i8; crate::tone::BANDS],
-    // ── optional members (2026-10-04) ────────────────────────────────────────────────────────
-    // Mono, the linear headphone amp and the DAC EQ are ONE value for every output unless the
-    // owner switches them into the profiles (Sound profiles ▸ ALSO PER PROFILE, each Off by
-    // default; `App::profile_follow`). They are always carried here; while an item is not
-    // followed, `App::swap_to_setup` keeps both profiles' copies equal to the live value.
-    pub mono: bool,
-    pub linear_amp: bool,
-    pub dac_eq: [i8; crate::dac_eq::BANDS],
-}
-
-/// `App::profile_follow` bits: which of the optional members travel with a profile.
-pub const FOLLOW_MONO: u8 = 1;
-pub const FOLLOW_AMP: u8 = 1 << 1;
-pub const FOLLOW_DAC_EQ: u8 = 1 << 2;
-pub const FOLLOW_ALL: u8 = FOLLOW_MONO | FOLLOW_AMP | FOLLOW_DAC_EQ;
-
-/// One line saying what a saved sound holds, for its Presets row: "Direct", or what is on.
-pub fn describe_setup(s: &SoundSetup) -> String {
-    if s.src_direct {
-        return "Direct \u{b7} no effects".into();
-    }
-    let mut on: Vec<&str> = Vec::new();
-    if s.tone {
-        on.push(crate::i18n::text("Tone Control"));
-    } else if s.eq_bands != [0; 10] {
-        on.push("EQ");
-    }
-    if s.dac_eq != [0; crate::dac_eq::BANDS] {
-        on.push(crate::i18n::text("DAC EQ"));
-    }
-    for (flag, name) in [
-        (s.dsee, "DSEE HX"),
-        (s.norm, crate::i18n::text("Normalizer")),
-        (s.vinyl, crate::i18n::text("Vinyl")),
-        (s.vpt, "VPT"),
-        (s.dc, crate::i18n::text("DC Phase")),
-    ] {
-        if flag {
-            on.push(name);
-        }
-    }
-    if s.balance != crate::sound::BALANCE_CENTRE {
-        on.push(crate::i18n::text("Balance"));
-    }
-    if on.is_empty() {
-        "Flat \u{b7} no effects".into()
-    } else {
-        on.join(" \u{b7} ")
-    }
-}
-
-impl Default for SoundSetup {
-    fn default() -> Self {
-        Self {
-            dsee: false,
-            vinyl: false,
-            vpt: false,
-            vpt_mode: 0,
-            dc: false,
-            dc_type: 0,
-            norm: false,
-            clear: false,
-            balance: crate::sound::BALANCE_CENTRE,
-            eq_preset: 3, // "A1"
-            eq_bands: crate::data::EQ_PRESETS[3].1,
-            src_direct: false,
-            clear_phase: false,
-            dsee_ai: false,
-            dsee_custom: false,
-            dsee_mode: 0,
-            vinyl_type: 0,
-            tone: false,
-            tone_bands: [0; crate::tone::BANDS],
-            mono: false,
-            linear_amp: false,
-            dac_eq: [0; crate::dac_eq::BANDS],
-        }
-    }
-}
-
-impl SoundSetup {
-    /// The Advanced booleans in `App::adv_flags` bit order (bits 0..=4). Bit 5, the linear
-    /// headphone amp, is hardware and NOT part of a profile, so it is never set here.
-    pub fn adv_bits(&self) -> u8 {
-        (self.src_direct as u8)
-            | (self.clear_phase as u8) << 1
-            | (self.dsee_ai as u8) << 2
-            | (self.dsee_custom as u8) << 3
-            | (self.tone as u8) << 4
-    }
-    /// Copy from `live` every optional member that `follow` does NOT name — the ones that are one
-    /// value for every output.
-    pub fn share_unfollowed(&mut self, live: &SoundSetup, follow: u8) {
-        if follow & FOLLOW_MONO == 0 {
-            self.mono = live.mono;
-        }
-        if follow & FOLLOW_AMP == 0 {
-            self.linear_amp = live.linear_amp;
-        }
-        if follow & FOLLOW_DAC_EQ == 0 {
-            self.dac_eq = live.dac_eq;
-        }
-    }
-    /// The inverse of [`Self::adv_bits`]; bit 5 and above are ignored.
-    pub fn set_adv_bits(&mut self, f: u8) {
-        self.src_direct = f & 1 != 0;
-        self.clear_phase = f & (1 << 1) != 0;
-        self.dsee_ai = f & (1 << 2) != 0;
-        self.dsee_custom = f & (1 << 3) != 0;
-        self.tone = f & (1 << 4) != 0;
-    }
-}
+pub use crate::setup::{
+    describe_setup, SoundSetup, FOLLOW_ALL, FOLLOW_AMP, FOLLOW_DAC_EQ, FOLLOW_MONO,
+};
 
 /// Side effects the shell carries out (via cinder-audio / system services). The UI emits these
 /// instead of acting on audio itself.
@@ -13580,61 +13435,12 @@ impl App {
             return true;
         }
         let sub = self.bt_fine_substeps();
-        if sub > 0 {
-            // Down: deepen the trim until it has spent one AVRCP step's worth, THEN step the sink
-            // and release the trim. Up: the mirror. The trim is always in (-sub, 0], so the two
-            // borrow points are the only places the sink is touched, and every other press is a
-            // half-dB move that costs no Bluetooth traffic at all.
-            if up {
-                if self.bt_trim < 0 {
-                    self.bt_trim += 1;
-                    return false;
-                }
-                if self.bt_volume < crate::overlay::BT_VOL_MAX {
-                    self.bt_volume += 1;
-                    self.bt_trim = -(sub - 1);
-                    return true;
-                }
-                return false; // already at the sink's top: nothing to borrow from
-            }
-            if self.bt_trim > -(sub - 1) {
-                self.bt_trim -= 1;
-                return false;
-            }
-            if self.bt_volume > 0 {
-                self.bt_volume -= 1;
-                self.bt_trim = 0;
-                return true;
-            }
-            // At the sink's floor the trim is the only thing left, so let it run to full depth
-            // rather than refusing the press.
-            if self.bt_trim > -sub {
-                self.bt_trim -= 1;
-            }
-            return false;
-        }
-        self.bt_volume = if up {
-            (self.bt_volume + 1).min(crate::overlay::BT_VOL_MAX)
-        } else {
-            self.bt_volume.saturating_sub(1)
-        };
-        true
+        crate::bt_fine::step(up, &mut self.bt_volume, &mut self.bt_trim, sub)
     }
 
-    /// How many half-dB sub-steps one AVRCP step is divided into, limited by the EQ headroom the
-    /// user's own curve leaves.
-    ///
-    /// The trim is applied on top of the EQ curve, and a band that is already at the service's
-    /// floor cannot go lower — it would clamp, and the curve would tilt as the volume moved. So the
-    /// deepest band decides: with a flat EQ there is the full ±10 dB to work in, and with a band
-    /// parked at -10 dB there is none and the rocker quietly goes back to whole AVRCP steps.
+    /// Half-dB steps in one AVRCP step, as far as the owner's own curve leaves room.
     fn bt_fine_substeps(&self) -> i8 {
-        if self.bt_fine == 0 {
-            return 0;
-        }
-        let want = (self.bt_fine as i8) * 2; // dB span -> half-dB steps
-        let headroom = crate::eq::BAND_MAX + self.eq_bands.iter().copied().min().unwrap_or(0);
-        want.min(headroom).max(0)
+        crate::bt_fine::substeps(self.bt_fine, &self.eq_bands)
     }
 
     /// The Bluetooth fine-volume span in dB (0 = off), and its cycle.
@@ -13642,7 +13448,7 @@ impl App {
         self.bt_fine
     }
     pub fn set_bt_fine_span(&mut self, n: u8) {
-        self.bt_fine = n.min(3);
+        self.bt_fine = n.min(crate::bt_fine::SPAN_MAX);
         if self.bt_fine == 0 {
             self.bt_trim = 0;
         }
@@ -13660,27 +13466,8 @@ impl App {
     /// the 0..120 equivalent, not the raw AVRCP step.
     pub fn display_volume(&self) -> u8 {
         if self.bt_route {
-            // The trim is part of what you HEAR, so it is part of what the bar shows — otherwise
-            // three of every four presses would move the volume and not the bar, which reads as a
-            // rocker that misses presses. One AVRCP step is BT_VOL_MAX/VOL_MAX of the bar; the
-            // trim moves it by the fraction of a step it represents.
             let sub = self.bt_fine_substeps();
-            let frac = if sub > 0 {
-                self.bt_trim as i32 * 1_000 / sub as i32
-            } else {
-                0
-            };
-            let scaled = (self.bt_volume as i32 * 1_000 + frac) * crate::overlay::VOL_MAX as i32
-                / (crate::overlay::BT_VOL_MAX as i32 * 1_000);
-            let scaled = scaled.clamp(0, crate::overlay::VOL_MAX as i32) as u8;
-            // Never let a live sink level round down to 0. The scale is 127 -> 120, so AVRCP 1
-            // truncates to 0 — and 0 is the MIN readout, which would claim the sink is at its
-            // floor when it is a step above it. One is the smallest honest answer.
-            if scaled == 0 && self.bt_volume > 0 {
-                1
-            } else {
-                scaled
-            }
+            crate::bt_fine::shown(self.bt_volume, self.bt_trim, sub)
         } else {
             self.volume
         }
@@ -13778,23 +13565,24 @@ impl App {
     /// PC-writable settings file, and several of these reach Sony enums or gain ranges that do not
     /// clamp for themselves (an out-of-range tone band is ZEROED by the service, not clamped).
     pub fn set_setup(&mut self, s: SoundSetup) {
+        let s = s.in_range();
         self.snd_dsee = s.dsee;
         self.snd_vinyl = s.vinyl;
         self.snd_vpt = s.vpt;
-        self.snd_vpt_mode = s.vpt_mode.min(VPT_MODES.len() - 1);
-        self.snd_dc_type = s.dc_type.min(DC_PHASE_TYPES.len() - 1);
+        self.snd_vpt_mode = s.vpt_mode;
+        self.snd_dc_type = s.dc_type;
         self.snd_dc = s.dc;
         self.snd_norm = s.norm;
         self.snd_clear = s.clear;
-        self.snd_balance = s.balance.min(crate::sound::BALANCE_MAX);
-        self.eq_preset = s.eq_preset.min(crate::data::EQ_PRESETS.len() - 1);
+        self.snd_balance = s.balance;
+        self.eq_preset = s.eq_preset;
         self.eq_bands = s.eq_bands;
         self.adv_source_direct = s.src_direct;
         self.adv_clear_phase = s.clear_phase;
         self.adv_dsee_ai = s.dsee_ai;
         self.adv_dsee_custom = s.dsee_custom;
-        self.adv_dsee_mode = s.dsee_mode.min(crate::advanced::DSEE_MODES.len() - 1);
-        self.adv_vinyl_type = s.vinyl_type.min(crate::advanced::VINYL_TYPES.len() - 1);
+        self.adv_dsee_mode = s.dsee_mode;
+        self.adv_vinyl_type = s.vinyl_type;
         self.adv_tone = s.tone;
         self.set_tone_bands(s.tone_bands);
         // The optional members. Unconditional: for one that is not followed, the caller has

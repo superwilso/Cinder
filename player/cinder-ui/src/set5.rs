@@ -66,8 +66,9 @@ pub enum Kind {
     Card(Glyph, String),
     /// Tiles five to a row, each an icon and a name; the one in use.
     Icons(Vec<(Glyph, String)>, Option<usize>),
-    /// Tiles in two columns, each a name and a line (label, sub): a tap on one is that tile.
-    Tiles(Vec<(String, String)>),
+    /// Tiles in two columns, each a name and a line (label, sub), and the one in use: a tap on one
+    /// is that tile.
+    Tiles(Vec<(String, String)>, Option<usize>),
     /// The label as a full-width button (the live `btns`): `On` is the main action, filled;
     /// `Asking` was tapped once and waits for the second tap.
     Button(crate::parts5::Chip),
@@ -607,7 +608,7 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
         Kind::Slots(t, _) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
         Kind::Icons(t, _) => Some((5, SIDE, SLOT_H, t.len())),
         // One tile takes the width: half a row of nothing is a dead band.
-        Kind::Tiles(t) => Some((t.len().clamp(1, 2) as i32, SIDE, TILE_H, t.len())),
+        Kind::Tiles(t, _) => Some((t.len().clamp(1, 2) as i32, SIDE, TILE_H, t.len())),
         _ => None,
     }
 }
@@ -865,12 +866,17 @@ pub fn draw_rows(
                 }
                 continue;
             }
-            Kind::Tiles(tiles) => {
-                let (nst, sst2) = (label_st(t, &s, t.ink), sub_st(t, &s));
-                for ((name, sub), &(x, oy, w)) in tiles.iter().zip(&at.opts) {
+            Kind::Tiles(tiles, on) => {
+                for (k, ((name, sub), &(x, oy, w))) in tiles.iter().zip(&at.opts).enumerate() {
                     let y = y + oy;
-                    fill_rect(c, x, y, w, at.opt_h, t.panel);
-                    stroke_rect(c, x, y, w, at.opt_h, t.line, 1);
+                    let (mut nst, mut sst2) = (label_st(t, &s, t.ink), sub_st(t, &s));
+                    let (mut bg, mut edge) = (t.panel, t.line);
+                    if *on == Some(k) {
+                        (bg, edge) = (t.acc, t.acc);
+                        (nst.color, sst2.color) = (t.acc_ink, t.acc_ink);
+                    }
+                    fill_rect(c, x, y, w, at.opt_h, bg);
+                    stroke_rect(c, x, y, w, at.opt_h, edge, 1);
                     let room = (w - 2 * PAD) as f32;
                     let name = crate::widgets::fit(f, name, &nst, room);
                     let base = (y + 20) as f32 + s.label * 0.92;
@@ -1236,7 +1242,7 @@ mod tests {
             Row {
                 label: String::new(),
                 sub: String::new(),
-                kind: Kind::Tiles(tiles),
+                kind: Kind::Tiles(tiles, None),
             },
         ];
         for size in [Size::Big, Size::Huge] {

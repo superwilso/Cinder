@@ -776,48 +776,19 @@ fn apply_track(np: &mut Np, t: &cinder_db::Track) {
 }
 
 // Serialise the persisted UI preferences (theme + visualiser + EQ + sound effects) to the file body.
-/// Serialise the setup that is NOT live, so both halves of the A/B pair survive a reboot. The LIVE
-/// one keeps using the existing `eq=` / `sound=` / `balance100=` keys, which means an older build
-/// reading this file still finds exactly what it expects and simply ignores the spare.
-/// Every saved preset, as the spare's keys under `preset<N>_` (`bank_` never occurs in a value),
+/// Every saved preset, its lines under `preset<N>_` (`SoundSetup::body`),
 /// and `preset<N>_name=` when it has a name (one line: `presets::clean_name` drops control chars).
 fn presets_body(p: &[cinder_ui::nav::SoundSetup], names: &[String]) -> String {
     p.iter()
         .enumerate()
         .map(|(i, s)| {
-            let mut b = setup_body(s).replace("bank_", &format!("preset{}_", i + 1));
+            let mut b = s.body(&format!("preset{}_", i + 1));
             if let Some(n) = names.get(i).filter(|n| !n.is_empty()) {
                 b.push_str(&format!("preset{}_name={n}\n", i + 1));
             }
             b
         })
         .collect()
-}
-
-fn setup_body(s: &cinder_ui::nav::SoundSetup) -> String {
-    let eq: Vec<String> = s.eq_bands.iter().map(|b| b.to_string()).collect();
-    let flags = (s.dsee as u8)
-        | (s.vinyl as u8) << 1
-        | (s.vpt as u8) << 2
-        | (s.dc as u8) << 3
-        | (s.norm as u8) << 4
-        | (s.clear as u8) << 5;
-    let tone: Vec<String> = s.tone_bands.iter().map(|b| b.to_string()).collect();
-    // The second line is R5's: a profile is every DSP value, so the spare carries the VPT room, the
-    // DC Phase filter and the whole of Sound ▸ Advanced too. `bank_adv` is `SoundSetup::adv_bits`
-    // — bits 0..=4 of the live `adv=` key, without the linear-amp bit, which no profile owns.
-    // The third line is the optional members (2026-10-04): mono, the linear amp and the DAC EQ.
-    // Always written; they only differ from the live `mono=` / `adv=` bit 5 / `dac_eq=` values
-    // for an item `profile_follow=` names.
-    let dac: Vec<String> = s.dac_eq.iter().map(|b| b.to_string()).collect();
-    format!(
-        "bank_eq={}\nbank_sound={}\nbank_balance={}\nbank_preset={}\n\
-         bank_vpt_mode={}\nbank_dc_type={}\nbank_adv={}\nbank_dsee_mode={}\nbank_vinyl_type={}\nbank_tone={}\n\
-         bank_mono={}\nbank_amp={}\nbank_dac_eq={}\n",
-        eq.join(","), flags, s.balance, s.eq_preset,
-        s.vpt_mode, s.dc_type, s.adv_bits(), s.dsee_mode, s.vinyl_type, tone.join(","),
-        s.mono as u8, s.linear_amp as u8, dac.join(","),
-    )
 }
 
 /// Write `body` to `path` so that a crash or a power cut leaves either the old file or the new
@@ -853,93 +824,15 @@ impl ProfileLoad {
     /// Take one `key=value` line. True if the key was one of ours (whether or not the value
     /// parsed — a garbage value is ignored, never an error: a bad config must not stop a boot).
     fn line(&mut self, k: &str, v: &str) -> bool {
-        let bank = &mut self.bank;
         match k {
+            k if k.starts_with("bank_") => {
+                let rest = &k["bank_".len()..];
+                self.bank_seen |= self.bank.line(rest, v);
+                self.bank_adv_seen |= rest == "adv" && v.parse::<u8>().is_ok();
+            }
             "setup" => {
                 if let Ok(n) = v.parse::<usize>() {
                     self.live_idx = n & 1;
-                }
-            }
-            "bank_sound" => {
-                if let Ok(f) = v.parse::<u8>() {
-                    bank.dsee = f & 1 != 0;
-                    bank.vinyl = f & (1 << 1) != 0;
-                    bank.vpt = f & (1 << 2) != 0;
-                    bank.dc = f & (1 << 3) != 0;
-                    bank.norm = f & (1 << 4) != 0;
-                    bank.clear = f & (1 << 5) != 0;
-                    self.bank_seen = true;
-                }
-            }
-            "bank_balance" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.balance = n.min(cinder_ui::sound::BALANCE_MAX);
-                    self.bank_seen = true;
-                }
-            }
-            "bank_preset" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.eq_preset = n;
-                    self.bank_seen = true;
-                }
-            }
-            "bank_eq" => {
-                for (i, part) in v.split(',').take(10).enumerate() {
-                    // Same clamp, same reason as the live "eq" key — the spare is loaded from the
-                    // same PC-writable file and reaches the same DSP call, where an out-of-range
-                    // band is ZEROED rather than clamped.
-                    if let Ok(g) = part.trim().parse::<i8>() {
-                        bank.eq_bands[i] = g.clamp(-crate::EQ_BAND_MAX, crate::EQ_BAND_MAX);
-                    }
-                }
-                self.bank_seen = true;
-            }
-            // R5: the rest of the spare profile. The enum indices are clamped by `set_setup` when
-            // the spare becomes live; the tone bands are clamped here as well, because the spare is
-            // also what `setup_inactive` hands back to be written.
-            "bank_vpt_mode" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.vpt_mode = n;
-                }
-            }
-            "bank_dc_type" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.dc_type = n;
-                }
-            }
-            "bank_adv" => {
-                if let Ok(n) = v.parse::<u8>() {
-                    bank.set_adv_bits(n);
-                    self.bank_adv_seen = true;
-                }
-            }
-            "bank_dsee_mode" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.dsee_mode = n;
-                }
-            }
-            "bank_vinyl_type" => {
-                if let Ok(n) = v.parse::<usize>() {
-                    bank.vinyl_type = n;
-                }
-            }
-            "bank_tone" => {
-                for (i, part) in v.split(',').take(cinder_ui::tone::BANDS).enumerate() {
-                    if let Ok(n) = part.trim().parse::<i8>() {
-                        bank.tone_bands[i] =
-                            n.clamp(-cinder_ui::tone::BAND_MAX, cinder_ui::tone::BAND_MAX);
-                    }
-                }
-            }
-            // The optional members. Read whether or not they are followed: `restore_setups`
-            // overwrites the ones that are not with the live values.
-            "bank_mono" => bank.mono = v == "1",
-            "bank_amp" => bank.linear_amp = v == "1",
-            "bank_dac_eq" => {
-                for (i, part) in v.split(',').take(cinder_ui::dac_eq::BANDS).enumerate() {
-                    if let Ok(n) = part.trim().parse::<i8>() {
-                        bank.dac_eq[i] = cinder_ui::dac_eq::clamp(n);
-                    }
                 }
             }
             // Sound profiles per output, retired 2026-10-18: taken and ignored.

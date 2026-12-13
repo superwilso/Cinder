@@ -3,12 +3,12 @@
 //!
 //! The levels live in the settings (v0.4's keys). A step answers at once and is written to the
 //! file when the buttons have been still for a moment: a held button is fifty steps.
-// ponytail: whole steps only over Bluetooth; v0.4's half-dB fine volume joins with its screen.
 
 use crate::backend::Cmd;
 use crate::settings;
+use cinder_ui::bt_fine;
 use cinder_ui::overlay::{BT_VOL_MAX, VOL_MAX};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -47,22 +47,75 @@ fn key() -> (&'static str, u8) {
     }
 }
 
-pub fn step(up: bool) {
+/// Fine volume's half-decibels taken off at the source, always 0 on the jack: it goes through the
+/// equalizer, which every output shares.
+static TRIM: AtomicI8 = AtomicI8::new(0);
+
+pub fn trim() -> i8 {
+    TRIM.load(Ordering::SeqCst)
+}
+
+/// The trim for the readout, while fine volume is at work.
+pub fn trim_shown() -> Option<i8> {
+    (on_bt() && substeps() > 0).then(trim)
+}
+
+/// How far one Bluetooth step is split, in dB (0 = off).
+pub fn fine() -> u8 {
+    settings::num("bt_fine", 0).clamp(0, bt_fine::SPAN_MAX.into()) as u8
+}
+
+/// Off, or a new span: the half-decibels start again from the headphones' own level.
+pub fn set_fine(span: u8) -> Option<settings::Save> {
+    TRIM.store(0, Ordering::SeqCst);
+    settings::set("bt_fine", &span.min(bt_fine::SPAN_MAX).to_string())
+}
+
+fn substeps() -> i8 {
+    bt_fine::substeps(fine(), &crate::sound::bands::<10>("eq"))
+}
+
+/// One press. True when the output itself has to move; over Bluetooth with fine volume most
+/// presses only move the trim.
+pub fn step(up: bool) -> bool {
     if held() {
-        return;
+        return false;
     }
     let (key, max) = key();
-    let now = settings::num(key, 0).clamp(0, max as i32);
-    let next = (now + if up { 1 } else { -1 }).clamp(0, max as i32);
-    settings::keep(key, &next.to_string());
-    *MOVED.lock().unwrap() = Some(Instant::now());
+    let mut level = settings::num(key, 0).clamp(0, max.into()) as u8;
+    let moved = if on_bt() {
+        let mut t = trim();
+        let moved = bt_fine::step(up, &mut level, &mut t, substeps());
+        TRIM.store(t, Ordering::SeqCst);
+        moved
+    } else {
+        level = match up {
+            true => (level + 1).min(max),
+            false => level.saturating_sub(1),
+        };
+        true
+    };
+    if moved {
+        settings::keep(key, &level.to_string());
+        *MOVED.lock().unwrap() = Some(Instant::now());
+    }
+    moved
 }
 
 /// The level on the readout's 0..=120, whichever output it is.
 pub fn shown() -> u8 {
     let (key, max) = key();
-    let now = settings::num(key, 0).clamp(0, max as i32);
-    (now * VOL_MAX as i32 / max as i32) as u8
+    let level = settings::num(key, 0).clamp(0, max.into()) as u8;
+    match on_bt() {
+        true => bt_fine::shown(level, trim(), substeps()),
+        false => level,
+    }
+}
+
+/// The shell adds this to every band it gives Sony's equalizer.
+#[no_mangle]
+pub extern "C" fn cinder_get_bt_trim_half_db() -> libc::c_int {
+    trim().into()
 }
 
 /// The writes that are due: none while the buttons still move.
@@ -112,7 +165,10 @@ pub extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
 
 #[no_mangle]
 pub extern "C" fn cinder_set_bt_route(on: libc::c_int) {
-    BT.store(on != 0, Ordering::SeqCst);
+    if BT.swap(on != 0, Ordering::SeqCst) != (on != 0) {
+        // Left in place it would play the jack up to 3 dB down.
+        TRIM.store(0, Ordering::SeqCst);
+    }
 }
 
 #[no_mangle]
@@ -143,6 +199,29 @@ mod tests {
         assert!(due().is_empty());
         cinder_set_bt_route(0);
         assert_eq!(shown(), 120);
+    }
+
+    /// Fine volume: most presses stay in the player, the headphones move once a step, the readout
+    /// says every one, and none of it reaches the jack.
+    #[test]
+    fn fine_volume_splits_a_bluetooth_step() {
+        let _turn = settings::fresh();
+        cinder_set_bt_route(1);
+        cinder_set_bt_volume(40);
+        assert!(step(false), "off: every press is a step");
+        assert!(set_fine(2).is_none(), "no file in a test");
+        let moved: Vec<bool> = (0..4).map(|_| step(false)).collect();
+        assert_eq!(moved, [false, false, false, true]);
+        assert_eq!((settings::cinder_get_bt_volume(), trim()), (38, 0));
+        assert!(!step(false));
+        assert_eq!(cinder_get_bt_trim_half_db(), -1);
+        settings::keep("eq", "-20,0,0,0,0,0,0,0,0,0");
+        assert!(step(false), "no room under this curve: whole steps");
+        settings::keep("eq", "");
+        step(false);
+        assert_ne!(trim(), 0);
+        cinder_set_bt_route(0);
+        assert_eq!(trim(), 0);
     }
 
     /// Line out holds the jack's level; pulling the plug ends it and drops a high level.

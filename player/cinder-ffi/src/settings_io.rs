@@ -55,12 +55,12 @@ pub(crate) fn settings_body(r: &Render) -> String {
     );
     body.push_str(&format!("rx_codec={}\n", r.app.rx_codec_pref()));
     body.push_str(&format!("language={}\n", r.app.language().token()));
-    body.push_str(&setup_body(&r.app.setup_inactive()));
+    body.push_str(&r.app.setup_inactive().body("bank_"));
     // Saved presets (Sound ▸ Presets): the spare's keys, numbered — `preset1_eq=` and so on.
     body.push_str(&presets_body(r.app.presets(), r.app.preset_names()));
     // The sound an album's preset replaced, so a restart mid-album still puts it back after.
     if let Some(prev) = r.app.album_sound_prev() {
-        body.push_str(&setup_body(prev).replace("bank_", "album_prev_"));
+        body.push_str(&prev.body("album_prev_"));
     }
     for (key, n) in r.app.album_sounds() {
         body.push_str(&format!("album_sound={n}\t{}\n", key.replace('\n', " ")));

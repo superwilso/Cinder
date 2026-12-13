@@ -353,7 +353,7 @@ fn followed_members_survive_a_save_and_unfollowed_ones_are_shared() {
         dac_eq: [1, 2, 3, -4, 5],
         ..SoundSetup::default()
     };
-    let body = format!("setup=0\n{}", setup_body(&spare));
+    let body = format!("setup=0\n{}", spare.body("bank_"));
     assert!(
         body.contains("bank_mono=1\nbank_amp=1\nbank_dac_eq=1,2,3,-4,5\n"),
         "{body}"
@@ -409,7 +409,7 @@ fn both_profiles_and_the_output_map_survive_a_save() {
     };
     let body = format!(
         "setup=0\n{}{}jack_eq=10band\nprofile_bt=b\n",
-        setup_body(&spare),
+        spare.body("bank_"),
         presets_body(&[spare, SoundSetup::default()], &["Late night".into()])
     );
 
@@ -486,7 +486,7 @@ fn album_sounds_survive_a_save() {
     let body = format!(
         "{}{}album_sound=1\tKind of Blue\u{1f}Miles Davis\n",
         presets_body(&[SoundSetup::default()], &[]),
-        setup_body(&prev).replace("bank_", "album_prev_"),
+        prev.body("album_prev_"),
     );
     let mut pl = ProfileLoad::default();
     for line in body.lines() {

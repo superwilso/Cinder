@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Presets, Compare and fine Bluetooth volume in v0.5.** Sound ▸ Presets keeps the whole sound under a
+  name: save, load, rename, delete. "Remember for this album" lets an album bring its preset and puts
+  yours back after it. Compare holds two sounds, A and B, to switch between while you listen. Fine
+  volume (Bluetooth ▸ Sound quality) splits one step of the headphones into half decibels, over 1, 2
+  or 3 dB. v0.4's presets, albums and A/B sounds are there already. Not yet checked on the player.
 - **v0.5's Now Playing shows what you hear.** With FM or USB-DAC on, it kept showing the last song,
   paused. Now Playing, the lock screen and the return bar now show the station or the computer's
   sound instead; next and back step through saved stations, and the title opens that source's page.

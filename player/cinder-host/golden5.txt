@@ -51,7 +51,10 @@ fd8fec1a4c5996ae v5/cinder-updates-low-big
 d053e236af723576 v5/cinder-help-big
 fa5be2c9d40d1518 v5/cinder-about-big
 b125238e41aca36e v5/cinder-settings-big
-9d0bf8da0a8f4535 v5/cinder-sound-big
+21f5101ec5aefbc6 v5/cinder-sound-big
+4c31422ac626334f v5/cinder-presets-big
+f2b9a27a740db4a2 v5/cinder-presets-new-big
+1ee89b6ee370868d v5/cinder-presets-none-big
 b21a717f3f938570 v5/cinder-eq-big
 7990f0d131e43e51 v5/cinder-eqs-big
 1544d30dc2ad71ab v5/cinder-dac-eq-big
@@ -59,7 +62,7 @@ b21a717f3f938570 v5/cinder-eq-big
 94bd8bc0eee1278c v5/cinder-nc-big
 06b3adf15fad106c v5/cinder-scapes-big
 4ed464ad4eccb903 v5/cinder-bluetooth-big
-94c05450abac6c8b v5/cinder-bt-quality-big
+18120a7901387596 v5/cinder-bt-quality-big
 15978ca5f5626051 v5/cinder-wifi-big
 9a877c9cfe2d4255 v5/cinder-wifi-off-big
 8213735260ff260f v5/cinder-books-big
@@ -94,6 +97,7 @@ a7cee1eb3c396609 v5/cinder-lib-layout-big
 a2e2018392740bee v5/cinder-shelf-new-big
 a965b5202e934121 v5/cinder-lock-big
 75da47dc4c35f9fd v5/cinder-volume-big
+425b8fb23ee17d5b v5/cinder-volume-fine-big
 4b1cc7bac5779cca v5/cinder-charge-np-big
 677d8b3d57269d3e v5/cinder-charge-header-big
 eebea1cbd22570ed v5/cinder-charge-lock-big
@@ -162,7 +166,10 @@ e7ceb7fb6d4101d2 v5/cinder-welcome-huge
 b5e493665751bc43 v5/cinder-help-huge
 85092ca013e29534 v5/cinder-about-huge
 a9579236157b5754 v5/cinder-settings-huge
-89ad66480fae8eb3 v5/cinder-sound-huge
+54764f47cf43238c v5/cinder-sound-huge
+e0396e6fdf1365cf v5/cinder-presets-huge
+10a87f547fa1fdea v5/cinder-presets-new-huge
+49a4991763305a2a v5/cinder-presets-none-huge
 18b595e60b898f29 v5/cinder-eq-huge
 b93554c0013c0f77 v5/cinder-eqs-huge
 0b74ed3c23a7ea6d v5/cinder-dac-eq-huge
@@ -170,7 +177,7 @@ b93554c0013c0f77 v5/cinder-eqs-huge
 cd4995479dc26af2 v5/cinder-nc-huge
 87c8bbaae6918b2c v5/cinder-scapes-huge
 2bd8cff1791ec5ab v5/cinder-bluetooth-huge
-6aae40e7e6dda7fc v5/cinder-bt-quality-huge
+db5375cb352e5ee7 v5/cinder-bt-quality-huge
 7288aa790e4a7be3 v5/cinder-wifi-huge
 77e65519765f2a76 v5/cinder-wifi-off-huge
 dea4ad9eb448258c v5/cinder-books-huge
@@ -205,6 +212,7 @@ d65d840c62e4da7d v5/cinder-shelf-edit-huge
 531cce59ffa124c6 v5/cinder-shelf-new-huge
 30aeca01a7ee83aa v5/cinder-lock-huge
 aab0a05bf090985e v5/cinder-volume-huge
+0efebf278b38d914 v5/cinder-volume-fine-huge
 e8ac13a6882f93fc v5/cinder-charge-np-huge
 df3d76e32423b0b3 v5/cinder-charge-header-huge
 a031a377f31d980c v5/cinder-charge-lock-huge
@@ -281,7 +289,10 @@ e50d31c701f832f4 v5/zz-look-term-zone-big
 c506eba5f47fcdf3 v5/zz-look-term-help-big
 8b647baf98a4eb3d v5/zz-look-term-about-big
 8fb808c801e74f89 v5/zz-look-term-settings-big
-0b63cac45a05acbd v5/zz-look-term-sound-big
+3648c2bbd688db5a v5/zz-look-term-sound-big
+d9a1cbccc01edef0 v5/zz-look-term-presets-big
+8a537030b1810e78 v5/zz-look-term-presets-new-big
+3b7e83ab1738826b v5/zz-look-term-presets-none-big
 f5d91f3583c25522 v5/zz-look-term-eq-big
 dd397e67d94c1739 v5/zz-look-term-eqs-big
 fca07bed005f7061 v5/zz-look-term-dac-eq-big
@@ -289,7 +300,7 @@ fca07bed005f7061 v5/zz-look-term-dac-eq-big
 708b3092fd0a4baf v5/zz-look-term-nc-big
 e39a10f39b6a154f v5/zz-look-term-scapes-big
 ed7aa0f44a89d94c v5/zz-look-term-bluetooth-big
-a42fe3badc4c7dc1 v5/zz-look-term-bt-quality-big
+da93baf6786aa624 v5/zz-look-term-bt-quality-big
 55bed8cb86570507 v5/zz-look-term-wifi-big
 92f11bf7a8ddd186 v5/zz-look-term-wifi-off-big
 57bf68583bc0c906 v5/zz-look-term-books-big
@@ -324,6 +335,7 @@ b44f7a6002fea977 v5/zz-look-term-system-big
 91485c325d3b2d67 v5/zz-look-term-shelf-new-big
 b578b5909f33cc8f v5/zz-look-term-lock-big
 dbc0d4b9a2ec0238 v5/zz-look-term-volume-big
+5df1f1cdbfa8db0c v5/zz-look-term-volume-fine-big
 50ae4fbd7fee6edd v5/zz-look-term-charge-np-big
 67aef1071c7e0e71 v5/zz-look-term-charge-header-big
 71dd9d07f8dee1eb v5/zz-look-term-charge-lock-big
@@ -392,7 +404,10 @@ d665600bf096701f v5/zz-look-term-zone-huge
 a297cbef8e13497c v5/zz-look-term-help-huge
 46825d25291fc5ab v5/zz-look-term-about-huge
 01c6302ca8bc3110 v5/zz-look-term-settings-huge
-27ca97ec554abbb8 v5/zz-look-term-sound-huge
+1e0ae4ca5e8c7d55 v5/zz-look-term-sound-huge
+0ff1bcdd11a58c85 v5/zz-look-term-presets-huge
+7f83174ff7a9ef36 v5/zz-look-term-presets-new-huge
+46b08725ae93bb39 v5/zz-look-term-presets-none-huge
 69696851db546bac v5/zz-look-term-eq-huge
 28bfbf23a7be9e2b v5/zz-look-term-eqs-huge
 17184e0fc9fc8df7 v5/zz-look-term-dac-eq-huge
@@ -400,7 +415,7 @@ ab05f7a5f9ac611a v5/zz-look-term-vol-curve-huge
 e40dac69656b01cd v5/zz-look-term-nc-huge
 573206d6257522ab v5/zz-look-term-scapes-huge
 e0782a08cf44da8b v5/zz-look-term-bluetooth-huge
-69912493e6504012 v5/zz-look-term-bt-quality-huge
+edc00a2b69a0df44 v5/zz-look-term-bt-quality-huge
 761b6a3f869b9db3 v5/zz-look-term-wifi-huge
 08b650b54594c154 v5/zz-look-term-wifi-off-huge
 abab9a7fc567c76d v5/zz-look-term-books-huge
@@ -435,6 +450,7 @@ d74ed3f4dc5fe21b v5/zz-look-term-shelf-edit-huge
 12281eac5718dc8a v5/zz-look-term-shelf-new-huge
 72e9ce4617241e38 v5/zz-look-term-lock-huge
 ebaf227bd1f4aae2 v5/zz-look-term-volume-huge
+7153edb6192255d6 v5/zz-look-term-volume-fine-huge
 d38aa40ac275a42e v5/zz-look-term-charge-np-huge
 b90b0e92baeb98d7 v5/zz-look-term-charge-header-huge
 cd3a73b8d53b4432 v5/zz-look-term-charge-lock-huge
@@ -511,7 +527,10 @@ a140e94cb9ca0f79 v5/zz-look-wide-welcome-big
 88e5a6b9892b48da v5/zz-look-wide-help-big
 9a43c8f6a70d7714 v5/zz-look-wide-about-big
 fb804f3c074cbade v5/zz-look-wide-settings-big
-7b5a5c59042e9e31 v5/zz-look-wide-sound-big
+11a91bc887e31baa v5/zz-look-wide-sound-big
+af3e2ab39b2a2e2b v5/zz-look-wide-presets-big
+14f69ae346ec2696 v5/zz-look-wide-presets-new-big
+0e617358805fe3b9 v5/zz-look-wide-presets-none-big
 04df37cb5a300700 v5/zz-look-wide-eq-big
 41299b7d29975859 v5/zz-look-wide-eqs-big
 2e1be3a2dc2609d1 v5/zz-look-wide-dac-eq-big
@@ -519,7 +538,7 @@ fb804f3c074cbade v5/zz-look-wide-settings-big
 bbc2c64047420a4c v5/zz-look-wide-nc-big
 6aa9d8562de6a48c v5/zz-look-wide-scapes-big
 72da1a89134a08cd v5/zz-look-wide-bluetooth-big
-fea9e69d358c41ed v5/zz-look-wide-bt-quality-big
+5db881817acc1b84 v5/zz-look-wide-bt-quality-big
 fd145457079345e9 v5/zz-look-wide-wifi-big
 783ace977b67f77d v5/zz-look-wide-wifi-off-big
 7168cd9e63c04255 v5/zz-look-wide-books-big
@@ -554,6 +573,7 @@ f608599ff0390937 v5/zz-look-wide-usb-ask-big
 782362e52a948ddf v5/zz-look-wide-shelf-new-big
 a965b5202e934121 v5/zz-look-wide-lock-big
 9b5b185cfc19da20 v5/zz-look-wide-volume-big
+f0b085fa112915e6 v5/zz-look-wide-volume-fine-big
 5d1fd36d8e563f47 v5/zz-look-wide-charge-np-big
 b5b42f2ff9d718b4 v5/zz-look-wide-charge-header-big
 eebea1cbd22570ed v5/zz-look-wide-charge-lock-big
@@ -622,7 +642,10 @@ f57cea016f6a364b v5/zz-look-wide-updates-low-huge
 ee79132aed509ee5 v5/zz-look-wide-help-huge
 f126cc1230dd7a44 v5/zz-look-wide-about-huge
 3fae0ba957fd5236 v5/zz-look-wide-settings-huge
-be68b964ab6c32e3 v5/zz-look-wide-sound-huge
+352c8a165095bbfc v5/zz-look-wide-sound-huge
+f8deefa9e21406ef v5/zz-look-wide-presets-huge
+fb57534054320eca v5/zz-look-wide-presets-new-huge
+8bafdd1a8af1d04a v5/zz-look-wide-presets-none-huge
 83e6a6021f2f4d29 v5/zz-look-wide-eq-huge
 00dbfb488d37e89b v5/zz-look-wide-eqs-huge
 119bb4d57eea87e7 v5/zz-look-wide-dac-eq-huge
@@ -630,7 +653,7 @@ be68b964ab6c32e3 v5/zz-look-wide-sound-huge
 fcc48d5df7f998b4 v5/zz-look-wide-nc-huge
 76ff63f584b73720 v5/zz-look-wide-scapes-huge
 55168f1416ac25e1 v5/zz-look-wide-bluetooth-huge
-99349a9e8524e17a v5/zz-look-wide-bt-quality-huge
+6e320c4d8f44e7d1 v5/zz-look-wide-bt-quality-huge
 46cfc84bb5b95ee7 v5/zz-look-wide-wifi-huge
 6b4922901b1504f2 v5/zz-look-wide-wifi-off-huge
 7dd811835934302a v5/zz-look-wide-books-huge
@@ -665,6 +688,7 @@ a76fd4779fdffa2d v5/zz-look-wide-shelf-edit-huge
 a1b8e14f4522a4b6 v5/zz-look-wide-shelf-new-huge
 30aeca01a7ee83aa v5/zz-look-wide-lock-huge
 8488f2e01c32b03b v5/zz-look-wide-volume-huge
+70ac7e85cdf80fbd v5/zz-look-wide-volume-fine-huge
 62c0b2ed72b4df05 v5/zz-look-wide-charge-np-huge
 8618f93fcb69637f v5/zz-look-wide-charge-header-huge
 a031a377f31d980c v5/zz-look-wide-charge-lock-huge
@@ -741,7 +765,10 @@ ef7f90d6976ac423 v5/zz-picks-welcome-big
 5497d9b5b95e91c7 v5/zz-picks-help-big
 5c5d926f274965e1 v5/zz-picks-about-big
 6b5426688680263f v5/zz-picks-settings-big
-3986a2b8afb11bc2 v5/zz-picks-sound-big
+8b455c3ac51aca71 v5/zz-picks-sound-big
+542de2a36e16afdc v5/zz-picks-presets-big
+a49e51642a0b06d9 v5/zz-picks-presets-new-big
+6a511fdcbc3665b6 v5/zz-picks-presets-none-big
 61373a798a6cc031 v5/zz-picks-eq-big
 9a5f6b03f5f93120 v5/zz-picks-eqs-big
 e06a299f4068240c v5/zz-picks-dac-eq-big
@@ -749,7 +776,7 @@ b88d39749688e6d8 v5/zz-picks-vol-curve-big
 021022a11ed1cbc3 v5/zz-picks-nc-big
 866f3cbcd3fab70d v5/zz-picks-scapes-big
 01c8fa024f4a0746 v5/zz-picks-bluetooth-big
-eae7298fec3b93c0 v5/zz-picks-bt-quality-big
+951187e74398b95c v5/zz-picks-bt-quality-big
 12be970af4f94150 v5/zz-picks-wifi-big
 dccd500e9cb889c0 v5/zz-picks-wifi-off-big
 1d40d5272db616aa v5/zz-picks-books-big
@@ -784,6 +811,7 @@ ccf942d3dbb167b8 v5/zz-picks-power-menu-big
 a2e2018392740bee v5/zz-picks-shelf-new-big
 a965b5202e934121 v5/zz-picks-lock-big
 1eb9a8af99c535fe v5/zz-picks-volume-big
+5dd22ba68789c9bc v5/zz-picks-volume-fine-big
 b17c2d6bb6216e95 v5/zz-picks-charge-np-big
 30a4401f4275a78f v5/zz-picks-charge-header-big
 eebea1cbd22570ed v5/zz-picks-charge-lock-big
@@ -852,7 +880,10 @@ ea6e31a11972e5d4 v5/zz-picks-updates-ask-huge
 ca1f2469e7f98a8a v5/zz-picks-help-huge
 f29ba4e8fb795939 v5/zz-picks-about-huge
 fd1caaa493bb4ed9 v5/zz-picks-settings-huge
-674a225d77c43d9f v5/zz-picks-sound-huge
+658e3d4272cd0f88 v5/zz-picks-sound-huge
+0da628f4634aa686 v5/zz-picks-presets-huge
+f9102f83f6df385f v5/zz-picks-presets-new-huge
+4c2642a278e7bf7f v5/zz-picks-presets-none-huge
 16b3f239fbcef32d v5/zz-picks-eq-huge
 18728291bc745a8a v5/zz-picks-eqs-huge
 9807c0655d1f97c1 v5/zz-picks-dac-eq-huge
@@ -860,7 +891,7 @@ cf6e260939febeb3 v5/zz-picks-vol-curve-huge
 b31b2d18e1a0bd80 v5/zz-picks-nc-huge
 08013204e41be011 v5/zz-picks-scapes-huge
 46b094ba91960b32 v5/zz-picks-bluetooth-huge
-287a4aa0b50031b2 v5/zz-picks-bt-quality-huge
+fb552b36e4ba0391 v5/zz-picks-bt-quality-huge
 a02c443dfefefe8a v5/zz-picks-wifi-huge
 5c9e56289fe9096b v5/zz-picks-wifi-off-huge
 9d259ef42911bcf1 v5/zz-picks-books-huge
@@ -895,6 +926,7 @@ d65d840c62e4da7d v5/zz-picks-shelf-edit-huge
 531cce59ffa124c6 v5/zz-picks-shelf-new-huge
 30aeca01a7ee83aa v5/zz-picks-lock-huge
 b936a25d2ca71148 v5/zz-picks-volume-huge
+d2102d0cdf6a8082 v5/zz-picks-volume-fine-huge
 853dc6d3c945cb9a v5/zz-picks-charge-np-huge
 91fa2ded1ddd061a v5/zz-picks-charge-header-huge
 a031a377f31d980c v5/zz-picks-charge-lock-huge
@@ -971,7 +1003,10 @@ ef7f90d6976ac423 v5/zz-picks-pill-welcome-big
 5497d9b5b95e91c7 v5/zz-picks-pill-help-big
 5c5d926f274965e1 v5/zz-picks-pill-about-big
 6b5426688680263f v5/zz-picks-pill-settings-big
-3986a2b8afb11bc2 v5/zz-picks-pill-sound-big
+8b455c3ac51aca71 v5/zz-picks-pill-sound-big
+542de2a36e16afdc v5/zz-picks-pill-presets-big
+a49e51642a0b06d9 v5/zz-picks-pill-presets-new-big
+6a511fdcbc3665b6 v5/zz-picks-pill-presets-none-big
 61373a798a6cc031 v5/zz-picks-pill-eq-big
 9a5f6b03f5f93120 v5/zz-picks-pill-eqs-big
 e06a299f4068240c v5/zz-picks-pill-dac-eq-big
@@ -979,7 +1014,7 @@ b88d39749688e6d8 v5/zz-picks-pill-vol-curve-big
 021022a11ed1cbc3 v5/zz-picks-pill-nc-big
 866f3cbcd3fab70d v5/zz-picks-pill-scapes-big
 01c8fa024f4a0746 v5/zz-picks-pill-bluetooth-big
-eae7298fec3b93c0 v5/zz-picks-pill-bt-quality-big
+951187e74398b95c v5/zz-picks-pill-bt-quality-big
 12be970af4f94150 v5/zz-picks-pill-wifi-big
 dccd500e9cb889c0 v5/zz-picks-pill-wifi-off-big
 1d40d5272db616aa v5/zz-picks-pill-books-big
@@ -1014,6 +1049,7 @@ ccf942d3dbb167b8 v5/zz-picks-pill-power-menu-big
 a2e2018392740bee v5/zz-picks-pill-shelf-new-big
 a965b5202e934121 v5/zz-picks-pill-lock-big
 ed391b410df5d449 v5/zz-picks-pill-volume-big
+fc2cd87f2425dee3 v5/zz-picks-pill-volume-fine-big
 30e19e7eb56a5852 v5/zz-picks-pill-charge-np-big
 30a4401f4275a78f v5/zz-picks-pill-charge-header-big
 eebea1cbd22570ed v5/zz-picks-pill-charge-lock-big
@@ -1082,7 +1118,10 @@ ea6e31a11972e5d4 v5/zz-picks-pill-updates-ask-huge
 ca1f2469e7f98a8a v5/zz-picks-pill-help-huge
 f29ba4e8fb795939 v5/zz-picks-pill-about-huge
 fd1caaa493bb4ed9 v5/zz-picks-pill-settings-huge
-674a225d77c43d9f v5/zz-picks-pill-sound-huge
+658e3d4272cd0f88 v5/zz-picks-pill-sound-huge
+0da628f4634aa686 v5/zz-picks-pill-presets-huge
+f9102f83f6df385f v5/zz-picks-pill-presets-new-huge
+4c2642a278e7bf7f v5/zz-picks-pill-presets-none-huge
 16b3f239fbcef32d v5/zz-picks-pill-eq-huge
 18728291bc745a8a v5/zz-picks-pill-eqs-huge
 9807c0655d1f97c1 v5/zz-picks-pill-dac-eq-huge
@@ -1090,7 +1129,7 @@ cf6e260939febeb3 v5/zz-picks-pill-vol-curve-huge
 b31b2d18e1a0bd80 v5/zz-picks-pill-nc-huge
 08013204e41be011 v5/zz-picks-pill-scapes-huge
 46b094ba91960b32 v5/zz-picks-pill-bluetooth-huge
-287a4aa0b50031b2 v5/zz-picks-pill-bt-quality-huge
+fb552b36e4ba0391 v5/zz-picks-pill-bt-quality-huge
 a02c443dfefefe8a v5/zz-picks-pill-wifi-huge
 5c9e56289fe9096b v5/zz-picks-pill-wifi-off-huge
 9d259ef42911bcf1 v5/zz-picks-pill-books-huge
@@ -1125,6 +1164,7 @@ d65d840c62e4da7d v5/zz-picks-pill-shelf-edit-huge
 531cce59ffa124c6 v5/zz-picks-pill-shelf-new-huge
 30aeca01a7ee83aa v5/zz-picks-pill-lock-huge
 4b60dee228f8d4e6 v5/zz-picks-pill-volume-huge
+b58a1fa63cdf0a64 v5/zz-picks-pill-volume-fine-huge
 a55910162408ad3c v5/zz-picks-pill-charge-np-huge
 91fa2ded1ddd061a v5/zz-picks-pill-charge-header-huge
 a031a377f31d980c v5/zz-picks-pill-charge-lock-huge
@@ -1201,7 +1241,10 @@ f32e1037d23e627a v5/zz-topbar-updates-going-big
 9a9f6575a34f9119 v5/zz-topbar-help-big
 87f23a89aa8e7bc7 v5/zz-topbar-about-big
 d5f7f818a6d3d237 v5/zz-topbar-settings-big
-2eb002bb6ef11ee9 v5/zz-topbar-sound-big
+47ef2ebe5f3d3966 v5/zz-topbar-sound-big
+dfbd615a98168c4d v5/zz-topbar-presets-big
+456a0a9403cd9561 v5/zz-topbar-presets-new-big
+d76269ccb77ba39a v5/zz-topbar-presets-none-big
 fdf3a956f7f8af5b v5/zz-topbar-eq-big
 97e566dd1ddb6129 v5/zz-topbar-eqs-big
 005a6920e111760a v5/zz-topbar-dac-eq-big
@@ -1209,7 +1252,7 @@ fdf3a956f7f8af5b v5/zz-topbar-eq-big
 9afee8a01b06716f v5/zz-topbar-nc-big
 56da48fc904343f8 v5/zz-topbar-scapes-big
 e0645d8b48f5b4c8 v5/zz-topbar-bluetooth-big
-20cce35ef339492c v5/zz-topbar-bt-quality-big
+c14ecb6314b6f0a0 v5/zz-topbar-bt-quality-big
 326ea112edf3c1de v5/zz-topbar-wifi-big
 fb72084740c25c36 v5/zz-topbar-wifi-off-big
 05a1490c9769b82c v5/zz-topbar-books-big
@@ -1244,6 +1287,7 @@ ac7cdd00a1ecafd7 v5/zz-topbar-shelf-edit-big
 acda6b31c3a21d72 v5/zz-topbar-shelf-new-big
 d0a8a5068c668a0a v5/zz-topbar-lock-big
 dd6246cfc8498fe2 v5/zz-topbar-volume-big
+c89ef4c12627e788 v5/zz-topbar-volume-fine-big
 0a39ff7f34c2d561 v5/zz-topbar-charge-np-big
 b5ad0dc39f521a64 v5/zz-topbar-charge-header-big
 73b0f9451ec50101 v5/zz-topbar-charge-lock-big
@@ -1312,7 +1356,10 @@ ffb8a3219b437623 v5/zz-topbar-welcome-huge
 9ef900f42137e378 v5/zz-topbar-help-huge
 9683f23a209fcefa v5/zz-topbar-about-huge
 6a49b3ba5c2188fe v5/zz-topbar-settings-huge
-45735077c96cdcef v5/zz-topbar-sound-huge
+5800c101fbd9e9ab v5/zz-topbar-sound-huge
+6b08a0f6a1ebebdc v5/zz-topbar-presets-huge
+b0bf140752283814 v5/zz-topbar-presets-new-huge
+ae0ae32eca02deac v5/zz-topbar-presets-none-huge
 20241511c9a2ee0f v5/zz-topbar-eq-huge
 7d20c29f4dec3d33 v5/zz-topbar-eqs-huge
 bd7539d739d58883 v5/zz-topbar-dac-eq-huge
@@ -1320,7 +1367,7 @@ bd7539d739d58883 v5/zz-topbar-dac-eq-huge
 8187d304681ba3d0 v5/zz-topbar-nc-huge
 207496d02990f2f1 v5/zz-topbar-scapes-huge
 6df130cd10c891a8 v5/zz-topbar-bluetooth-huge
-d060c4aea541b2d2 v5/zz-topbar-bt-quality-huge
+7466bc8181c71c62 v5/zz-topbar-bt-quality-huge
 20744552c693a661 v5/zz-topbar-wifi-huge
 0b800865f9b28b24 v5/zz-topbar-wifi-off-huge
 6603bbbe5d332c6e v5/zz-topbar-books-huge
@@ -1355,6 +1402,7 @@ d65d840c62e4da7d v5/zz-topbar-shelf-edit-huge
 3e59655f9096921e v5/zz-topbar-shelf-new-huge
 dd441cd4a0a101a1 v5/zz-topbar-lock-huge
 ff7a896501e9088c v5/zz-topbar-volume-huge
+f27800d9ce149a0a v5/zz-topbar-volume-fine-huge
 b53b7f71f47cda36 v5/zz-topbar-charge-np-huge
 0534ae78403d8c3b v5/zz-topbar-charge-header-huge
 ee32a176b813cea2 v5/zz-topbar-charge-lock-huge
@@ -1431,7 +1479,10 @@ ea393bb0148a523e v5/zz-slots-welcome-big
 85911f53042939d0 v5/zz-slots-help-big
 4d0343cbd9181c0a v5/zz-slots-about-big
 07eac22e32497708 v5/zz-slots-settings-big
-52949fdf9a7c5c50 v5/zz-slots-sound-big
+83e42a733740eb7c v5/zz-slots-sound-big
+a273e336874d6835 v5/zz-slots-presets-big
+0c228bef0f0f8dac v5/zz-slots-presets-new-big
+7b5130a3cbfa9373 v5/zz-slots-presets-none-big
 d99bed4ca284d472 v5/zz-slots-eq-big
 b1fa0cd23772aa4f v5/zz-slots-eqs-big
 beeb9b6564f811b5 v5/zz-slots-dac-eq-big
@@ -1439,7 +1490,7 @@ beeb9b6564f811b5 v5/zz-slots-dac-eq-big
 0a896d0a13aa5dbe v5/zz-slots-nc-big
 d56d393d155c8696 v5/zz-slots-scapes-big
 06f77e0dc7cfb1b9 v5/zz-slots-bluetooth-big
-6c87c081217948c9 v5/zz-slots-bt-quality-big
+5219138b5890785c v5/zz-slots-bt-quality-big
 3048d4fd978e6a53 v5/zz-slots-wifi-big
 a416bffaf7772f3b v5/zz-slots-wifi-off-big
 e82f0a050e421c2d v5/zz-slots-books-big
@@ -1474,6 +1525,7 @@ d872586488649f73 v5/zz-slots-lib-layout-big
 6829209dace6450c v5/zz-slots-shelf-new-big
 57c9e6aa427737aa v5/zz-slots-lock-big
 43e2b263e9c486b0 v5/zz-slots-volume-big
+47a4535b9a0d358a v5/zz-slots-volume-fine-big
 e90c05bd0c24965f v5/zz-slots-charge-np-big
 9d0978326c8cfcec v5/zz-slots-charge-header-big
 bcfce82b094f70ae v5/zz-slots-charge-lock-big
@@ -1542,7 +1594,10 @@ d766b49f49be7291 v5/zz-slots-zone-huge
 3585966bc7b2b3c8 v5/zz-slots-help-huge
 3d4cf20480bd0929 v5/zz-slots-about-huge
 388e6558fed11ef4 v5/zz-slots-settings-huge
-a0b74b59f8796eea v5/zz-slots-sound-huge
+74d04c9bddfe1587 v5/zz-slots-sound-huge
+1a7aa82b19470a06 v5/zz-slots-presets-huge
+5819a2b8bda941ef v5/zz-slots-presets-new-huge
+5449415732c1e72f v5/zz-slots-presets-none-huge
 ef1307d4a75759f0 v5/zz-slots-eq-huge
 95556fe23370c26b v5/zz-slots-eqs-huge
 50e447cf58e3785c v5/zz-slots-dac-eq-huge
@@ -1550,7 +1605,7 @@ ef1307d4a75759f0 v5/zz-slots-eq-huge
 ca53812043687f87 v5/zz-slots-nc-huge
 b07c7b4062ee1301 v5/zz-slots-scapes-huge
 73c2e53d0681f1b2 v5/zz-slots-bluetooth-huge
-1bcb58f4ec4b93e1 v5/zz-slots-bt-quality-huge
+fb5a136f87365c87 v5/zz-slots-bt-quality-huge
 a1125c6e77600f3a v5/zz-slots-wifi-huge
 92ed45e93ddf353b v5/zz-slots-wifi-off-huge
 9922fd7ad9830c11 v5/zz-slots-books-huge
@@ -1585,6 +1640,7 @@ d65d840c62e4da7d v5/zz-slots-shelf-edit-huge
 a1b68fb8b6c140ba v5/zz-slots-shelf-new-huge
 bf512992f230dee7 v5/zz-slots-lock-huge
 9c22c00e3671ea99 v5/zz-slots-volume-huge
+8e0ed72e6829aa83 v5/zz-slots-volume-fine-huge
 74c74d38592f6a4a v5/zz-slots-charge-np-huge
 be4821d725354dea v5/zz-slots-charge-header-huge
 ccb039326768325d v5/zz-slots-charge-lock-huge
