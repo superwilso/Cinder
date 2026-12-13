@@ -339,6 +339,26 @@ impl Canvas {
         self.unink_span(y0 as usize * W, y1 as usize * W);
     }
 
+    /// What `draw` puts in the box `x, y, w, h`, at `a` of 255 over what was there: a fade.
+    pub fn faded(&mut self, x: i32, y: i32, w: i32, h: i32, a: u8, draw: impl FnOnce(&mut Self)) {
+        if a == 255 {
+            return draw(self);
+        }
+        let row = |c: &mut Self, dy| c.row_run(y + dy, x, w as usize).map(|r| r.1.to_vec());
+        let under: Vec<_> = (0..h).map(|dy| row(self, dy)).collect();
+        draw(self);
+        let (a, ia) = (a as u32, 255 - a as u32);
+        for (dy, old) in (0..h).zip(under) {
+            let (Some(old), Some((_, new))) = (old, self.row_run(y + dy, x, w as usize)) else {
+                continue;
+            };
+            for (n, o) in new.iter_mut().zip(old) {
+                let m = |s: u32| div255(((*n >> s) & 0xff) * a + ((o >> s) & 0xff) * ia) << s;
+                *n = m(16) | m(8) | m(0);
+            }
+        }
+    }
+
     /// `veil` over the box `x, y, w, h` only: Now Playing's cover under the visualiser.
     pub fn veil_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgb888, a: u8) {
         let (x0, x1) = (
@@ -526,7 +546,19 @@ impl DrawTarget for Canvas {
 
 #[cfg(test)]
 mod tests {
-    use super::div255;
+    use super::*;
+
+    #[test]
+    fn faded_is_between_the_two() {
+        let mut c = Canvas::new();
+        c.fill(Rgb888::new(0, 100, 200));
+        let red = |c: &mut Canvas| crate::widgets::fill_rect(c, 440, 10, 40, 5, Rgb888::RED);
+        c.faded(440, 10, 40, 5, 51, red);
+        assert_eq!(c.buf[12 * W + 450], to_u32(Rgb888::new(51, 80, 160)));
+        assert_eq!(c.buf[12 * W + 439], to_u32(Rgb888::new(0, 100, 200)));
+        c.faded(440, 10, 40, 5, 255, red);
+        assert_eq!(c.buf[12 * W + 450], to_u32(Rgb888::RED));
+    }
 
     /// The shift form must agree with real division across everything blending can produce,
     /// otherwise text picks up a colour cast that no test would otherwise catch.

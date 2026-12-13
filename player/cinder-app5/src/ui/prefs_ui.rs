@@ -260,6 +260,16 @@ impl Ui {
             Some(Some(SetHit::Opt(i, k))) => (i, k),
             Some(_) => return ACT_NONE,
         };
+        // Bluetooth and Wi-Fi: the words open the page, the switch switches.
+        if let (set5::Kind::Door(_), Some(Some(SetHit::Opt(..)))) =
+            (&rows[i].kind, sheet5::rows_hit(&rows, &l, x, y))
+        {
+            self.sheet = None;
+            return match acts[i] {
+                What::WifiSwitch => self.open_wifi(crate::wifi::Page::Main),
+                _ => self.open_bt(crate::bt::Page::Main),
+            };
+        }
         let (saves, act) = prefs::choose(acts[i], k, &self.snap);
         self.cmds.extend(saves.into_iter().map(Cmd::Save));
         if acts[i] == What::UseCinder {

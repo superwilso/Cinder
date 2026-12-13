@@ -254,6 +254,69 @@ pub fn bolt(c: &mut Canvas, t: &Theme, xr: f32, base: f32, px: f32) {
     );
 }
 
+/// What one radio is doing, for the link icon (v0.5 only, as [`Charge`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Radio {
+    #[default]
+    Off,
+    /// On, with nothing at the other end: faint.
+    On,
+    /// Headphones connected, or a network joined: bright.
+    Linked,
+}
+
+static BT: AtomicU8 = AtomicU8::new(0);
+static WIFI: AtomicU8 = AtomicU8::new(0);
+
+/// Set by the app each frame.
+pub fn set_link(bt: Radio, wifi: Radio) {
+    BT.store(bt as u8, Ordering::Relaxed);
+    WIFI.store(wifi as u8, Ordering::Relaxed);
+}
+
+const LINK_PX: i32 = 28;
+/// Between the icon (its ring hangs out 5 px) and what is beside it.
+const LINK_GAP: i32 = 14;
+
+/// Room the link icon takes, its gap included: none with both radios off.
+pub fn link_w() -> i32 {
+    match BT.load(Ordering::Relaxed) + WIFI.load(Ordering::Relaxed) {
+        0 => 0,
+        _ => LINK_PX + LINK_GAP,
+    }
+}
+
+/// Bluetooth, Wi-Fi and loading in one icon, its right edge at `xr`: the Wi-Fi sign, with the
+/// Bluetooth rune for its dot when both are on. `busy` puts the ring round it, or alone where
+/// no radio is on. Returns the x that what is left of it must stop before.
+pub fn link(c: &mut Canvas, t: &Theme, xr: i32, mid: i32, busy: Option<f32>) -> i32 {
+    let ink = |r: &AtomicU8| match r.load(Ordering::Relaxed) {
+        0 => None,
+        1 => Some(t.faint),
+        _ => Some(t.ink),
+    };
+    let (bt, wifi) = (ink(&BT), ink(&WIFI));
+    let shown = link_w() > 0;
+    let half = if shown { LINK_PX / 2 } else { 9 };
+    let cx = xr - half;
+    let (x, y, px) = (cx as f32, mid as f32, LINK_PX as f32);
+    match (bt, wifi) {
+        (Some(b), Some(w)) => icons::link(c, x, y, px, b, w),
+        (Some(b), None) => icons::bt(c, x, y, px * 0.86, b),
+        (None, Some(w)) => icons::wifi(c, x, y, px * 0.86, w),
+        (None, None) => {}
+    }
+    if let Some(phase) = busy {
+        let r = if shown { half + 4 } else { 7 };
+        crate::widgets::spinner(c, cx, mid, r, 3, phase, t.acc);
+    }
+    if shown || busy.is_some() {
+        cx - half - LINK_GAP
+    } else {
+        xr
+    }
+}
+
 pub fn status_bar(
     c: &mut Canvas,
     t: &Theme,
@@ -262,6 +325,22 @@ pub fn status_bar(
     badge: &str,
     battery: u8,
     busy: Option<f32>,
+) {
+    status_bar5(c, t, f, clock, badge, battery, busy, None)
+}
+
+/// [`status_bar`] as v0.5 has it: `sleep` is what is left of the sleep timer, after a moon ("" = it is
+/// off), and there is no NIGHT: the screen is dark already, and the line holds enough (owner, 12-13).
+#[allow(clippy::too_many_arguments)]
+pub fn status_bar5(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    clock: &str,
+    badge: &str,
+    battery: u8,
+    busy: Option<f32>,
+    sleep: Option<&str>,
 ) {
     // Big view ▸ Bigger top bar (#51) grows the clock, the battery, the ☰ and the bookmark by a
     // quarter; the codec badge keeps its size so the zone left of the ☰ still holds it. The strip
@@ -302,12 +381,34 @@ pub fn status_bar(
     // the right-hand glyphs into this branch would have "fixed" it by creating a second copy of
     // that layout to keep in step; one path through it cannot drift.
     let degraded = ipc_dead();
-    let right = match busy {
-        Some(phase) => {
-            crate::widgets::spinner(c, BUSY_CX as i32, STATUS_MID as i32, 7, 3, phase, t.acc);
-            BUSY_CX - 13.0
-        }
-        None => zone_right(),
+    let mid = STATUS_MID as i32;
+    let right = if bare {
+        // v0.5: the number alone, at the right margin, as dim as the clock.
+        let bs = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
+        let base = 27.0 + (k - 1.0) * 6.0;
+        let batt = battery.to_string();
+        crate::widgets::right(c, f, 462.0, base, &batt, &bs);
+        let x = 462.0 - text::measure(f, &batt, &bs);
+        bolt(c, t, x, base, 15.0 * k);
+        link(c, t, (x - bolt_w(15.0 * k)) as i32 - LINK_GAP, mid, busy) as f32
+    } else if link_w() > 0 {
+        link(c, t, zone_right() as i32 - 4, mid, busy) as f32
+    } else if let Some(phase) = busy {
+        crate::widgets::spinner(c, BUSY_CX as i32, mid, 7, 3, phase, t.acc);
+        BUSY_CX - 13.0
+    } else {
+        zone_right()
+    };
+    let words = sleep.unwrap_or("");
+    let right = if words.is_empty() || degraded {
+        right
+    } else {
+        let st = sty(Family::Mono, Weight::Regular, 15.0 * k, t.acc, 0.0);
+        let base = 27.0 + (k - 1.0) * 6.0;
+        crate::widgets::right(c, f, right, base, words, &st);
+        let moon = right - text::measure(f, words, &st) - 4.0 - 9.0 * k;
+        icons::moon(c, moon, STATUS_MID, 18.0 * k, t.acc);
+        moon - 9.0 * k - 12.0
     };
     if degraded {
         let wst = sty(Family::Mono, Weight::SemiBold, 12.0, t.acc_ink, 0.10);
@@ -348,7 +449,9 @@ pub fn status_bar(
         let bst = sty(Family::Mono, Weight::Regular, 12.0, t.acc, 0.12);
         let bx = cx + 12.0;
         let avail = zone_text_w(bx, right);
-        if avail > 0.0 {
+        // Beside the sleep countdown the badge shows whole or not at all: "FL…" says nothing.
+        let room = words.is_empty() || text::measure(f, badge, &bst) <= avail;
+        if avail > 0.0 && room {
             let shown = crate::widgets::fit(f, badge, &bst, avail);
             let (ox, ow) = zone_slab(bx, text::measure(f, &shown, &bst), right);
             Rectangle::new(Point::new(ox, 11), Size::new(ow as u32, 21))
@@ -358,7 +461,7 @@ pub fn status_bar(
             nx = text::draw(c, f, bx, 26.0, &shown, &bst);
         }
     }
-    if t.night && !degraded {
+    if t.night && !degraded && sleep.is_none() {
         // NIGHT rides on the END of the badge, so a long badge pushes it further right than the
         // badge itself ever goes. Drawn only when it fits whole: a clipped "NIGH" says less than
         // nothing, and the glyphs behind it matter more than the label does.
@@ -377,15 +480,10 @@ pub fn status_bar(
         icons::menu(c, MENU_CX, STATUS_MID, MENU_W * k, t.dim);
         icons::bookmark(c, SHELF_CX as f32, STATUS_MID, 23.0 * k, t.dim);
     }
-    let batt = format!("{}", battery);
     if bare {
-        // v0.5: the number alone, at the right margin, as dim as the clock.
-        let bs = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
-        let base = 27.0 + (k - 1.0) * 6.0;
-        crate::widgets::right(c, f, 462.0, base, &batt, &bs);
-        bolt(c, t, 462.0 - text::measure(f, &batt, &bs), base, 15.0 * k);
         return;
     }
+    let batt = format!("{}", battery);
     let bs = sty(Family::Mono, Weight::Regular, 13.0 * k, t.faint, 0.04);
     let bwid = text::measure(f, &batt, &bs);
     // The battery's outline keeps its right edge at the nub and grows left and both ways in y.

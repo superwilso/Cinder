@@ -340,6 +340,16 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 screen" and in the code:
 - A page's title shares the status bar's row (60 px at Big). A second row exists only for controls.
 - The return bar is 72 px and shows the artist; the whole bar still opens Now Playing.
+- **Added 12-13 (owner, canvas):** the Library's chips and the return bar leave as a list scrolls down
+  and come back as it scrolls up; the A–Z rail shows only around a scroll (1.5 s, fading in and out), over the rows
+  (`hide5.rs`). They slide with the finger, settle to the nearer side, and are always there at the
+  list's top and foot, so no band is ever empty. Up Next (rows are dragged there), Lyrics (it scrolls
+  by itself) and Search keep their bar.
+- **Added 12-13 (owner, canvas):** one icon beside the battery for Bluetooth, Wi-Fi and loading
+  (`chrome::link`): bright is linked, faint is on, the ring is v0.4's busy rule (library, Bluetooth
+  search and connect, Wi-Fi, FM scan). The bar has no NIGHT, and the sleep timer is a moon and the
+  time left, so the format badge always fits. In the Quick panel a name opens its page and the switch
+  switches (`set5::Kind::Door`).
 - Options in a row stretch to the full width.
 - Album, artist and playlist buttons sit beside the cover; numbered songs take 64 px rows.
 - Six or more sliders in a row stand side by side (the equalizer).
@@ -512,7 +522,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | G3 | Switch 52×30, square (a pill when the theme says so), knob 22 | done (wave 1); the pill variant still square |
 | G4 | Settings rows a fixed height (80 Big, 92 Huge); Settings root rows 88/96 with accent icons and a mono caps value | done (wave 1); icons wait on G2 |
 | G5 | Sheets: a kicker and a title; rows 24/18 with a left icon; "Done" on pickers | done (12-06): Sort's check mark and DIRECTION section with the live wording; sheets without a kicker 16 px shorter. Left: the Filter sheet's rows; the direction buttons are equal halves where live sizes them by their words; at Huge v0.5 keeps 62 px rows so the Sort sheet fits (live overflows; the owner keeps the fitting one) |
-| G6 | A–Z rail on Songs, Albums and Artists; letters with songs in accent, 16/700 | done (12-06), grid too. v0.5 shows the rail only when the list is longer than the screen; live always shows it on an A–Z sort |
+| G6 | A–Z rail on Songs, Albums and Artists; letters with songs in accent, 16/700 | done (12-06), grid too. v0.5 shows the rail only when the list is longer than the screen, and since 12-13 only around a scroll; live always shows it on an A–Z sort |
 | G7 | Volume readout 440×64, bar 8, number 24 bold | done (12-06) |
 | G8 | Song rows: liked badge before the time; ••• smaller and dimmer; playing bars | done (12-06) |
 | G9 | Artists drawn round (list, page, search) | done (12-06) |

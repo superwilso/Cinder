@@ -198,6 +198,8 @@ pub struct Ui {
     slides_at: Option<u32>,
     /// The bolt's last drawn state: None with no pulse, else whether it was the dim half.
     pulse: Option<bool>,
+    /// The busy ring as drawn (`ring`).
+    ring: Option<u64>,
     pub size: Size,
     /// Look ▸ Cover.
     np_cover: np5::Cover,
@@ -265,6 +267,8 @@ pub struct Ui {
     places_scroll: i32,
     /// Momentum after a drag, px/s; [`Ui::tick`] spends it.
     fling_v: f32,
+    /// The bars and the A–Z rail that go and come with a scroll.
+    hide: cinder_ui::hide5::Hide,
     last_tick: Option<std::time::Instant>,
     /// The snapshot last drawn: what a tap acts on.
     snap: std::sync::Arc<Snapshot>,
@@ -318,6 +322,7 @@ impl Ui {
             dirty: true,
             slides_at: None,
             pulse: None,
+            ring: None,
             size: Size::default(),
             np_cover: Default::default(),
             tools: Tool::DEFAULT.to_vec(),
@@ -370,6 +375,7 @@ impl Ui {
             genre_scroll: 0,
             places_scroll: 0,
             fling_v: 0.0,
+            hide: Default::default(),
             last_tick: None,
             snap: Default::default(),
             locked: false,
@@ -502,29 +508,24 @@ impl Ui {
             &self.fonts,
         );
         c.fill(t.bg);
+        // The return bar is in its place, but for the lists that `fit` it below.
+        cinder_ui::hide5::set_bar(0);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
-        // The ring turns while the library builds; seconds mod 8, as v0.4's `busy_phase`.
-        let busy = (s.lib == LoadState::Loading).then(|| {
-            static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-            T0.get_or_init(std::time::Instant::now)
-                .elapsed()
-                .as_secs_f32()
-                % 8.0
-        });
+        self.ring = ring(s.lib == LoadState::Loading);
+        let busy = self.ring.map(|step| step as f32 / 8.0);
         cinder_ui::chrome::set_charge(crate::device::charge(), pulse_dim());
-        cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+        set_link();
         let sleep = Sleep::get();
         let words = match sleep {
             Sleep::Off => String::new(),
-            Sleep::SongEnd => cinder_ui::i18n::text("SLEEP AT SONG END").to_string(),
-            Sleep::At(_) => cinder_ui::ui_format!("SLEEP {}M", sleep.minutes()),
+            Sleep::SongEnd => cinder_ui::i18n::text("END").to_string(),
+            Sleep::At(_) => format!("{}m", sleep.minutes()),
         };
-        if !words.is_empty() {
-            use cinder_ui::text::{Family, Weight};
-            let st = cinder_ui::widgets::sty(Family::Mono, Weight::Regular, 13.0, t.acc, 0.04);
-            let base = cinder_ui::chrome::STATUS_H as f32 / 2.0 + 5.0;
-            cinder_ui::widgets::right(c, f, 392.0, base, &words, &st);
-        }
+        let bar = |c: &mut Canvas| {
+            let (clock, badge, batt) = (np.clock, np.badge, np.battery);
+            cinder_ui::chrome::status_bar5(c, t, f, clock, badge, batt, busy, Some(&words))
+        };
+        bar(c);
         cinder_ui::scale::set_big_bar(false);
         if self.locked {
             let song = cinder_ui::lock5::Song {
@@ -548,10 +549,10 @@ impl Ui {
                 grid: &s.grid,
             };
             let rows = self.order.update(&src, &self.lib);
-            self.lib.scroll_px = self
-                .lib
-                .scroll_px
-                .clamp(0, lib5::max_scroll(self.size, &self.lib, rows.len()));
+            let max = lib5::max_scroll(self.size, &self.lib, rows.len());
+            self.lib.scroll_px = self.lib.scroll_px.clamp(0, max);
+            self.hide.fit(self.lib.scroll_px, max, self.size);
+            (self.lib.up, self.lib.rail) = (self.hide.chips(), self.hide.shade());
             if let Some((albums, edge)) = lib5::grid_wants(&src, rows, &self.lib, self.size) {
                 self.cmds.push(Cmd::GridWant(albums, edge));
             }
@@ -566,6 +567,8 @@ impl Ui {
             let real = s.covers[1].as_ref().filter(|c| Some(c.0) == self.asked[1]);
             p.cover = real.map(|c| &*c.1);
             let l = page5::lay(f, t, &p);
+            self.hide
+                .fit(self.page_scroll, l.max_scroll(self.size), self.size);
             page5::render(c, t, f, &s.thumbs, &|id| s.song(id), &p, &l, &now);
         } else if let Screen::EditList(id) = self.screen {
             let ids = list_ids(s, id);
@@ -588,6 +591,7 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::sound::title(p);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
@@ -596,6 +600,7 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::bt::title(p);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
@@ -613,6 +618,7 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if let Screen::Wifi(p) = self.screen {
@@ -620,13 +626,16 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::wifi::title(p);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if self.screen == Screen::Rules {
             let (rows, _) = crate::smart::rows(&self.rules);
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
-            self.page_scroll = self.page_scroll.clamp(0, l.max_scroll(self.size));
+            let max = l.max_scroll(self.size);
+            self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::smart::title();
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
@@ -635,6 +644,7 @@ impl Ui {
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
+            self.hide.fit(self.page_scroll, max, self.size);
             let title = crate::prefs::title(g);
             let (z, at) = (self.size, self.page_scroll);
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
@@ -689,7 +699,7 @@ impl Ui {
             np5::render(c, t, f, &np, v, &self.tools);
             // A cover under the status bar (Big Art) was drawn over it: the bar goes on top again.
             if np5::cover_under_bar(v) {
-                cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+                bar(c);
             }
             if on(Key::Count) {
                 np5::render_count(c, t, f, v, q.idx + 1, q.list.len());
@@ -717,7 +727,7 @@ impl Ui {
         let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
         if lib5::top_bar() && self.screen != Screen::NowPlaying {
             cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
-            cinder_ui::chrome::status_bar(c, t, f, np.clock, np.badge, np.battery, busy);
+            bar(c);
         } else if !self.locked && !typing && self.screen != Screen::NowPlaying {
             let st = lib5::Status {
                 clock: np.clock,
@@ -1069,12 +1079,14 @@ impl Ui {
             _ => {}
         }
         self.page_scroll = 0;
+        self.hide = Default::default();
         (self.fling_v, self.up_drag, self.sure, self.del) = (0.0, None, None, None);
     }
 
     /// The Library's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
-    /// on it decides only when `x` is given.
-    fn rail_to(&mut self, x: Option<i32>, y: i32) -> bool {
+    /// on it decides only when `x` is given. A `tap` is the letters' alone: the thin bar leaves the
+    /// rows' "•••" in sight, so a tap there is theirs.
+    fn rail_to(&mut self, x: Option<i32>, y: i32, tap: bool) -> bool {
         let s = self.snap.clone();
         let src = lib5::Src {
             lib: &s.library,
@@ -1089,9 +1101,13 @@ impl Ui {
         if x.is_some_and(|x| !cinder_ui::rail5::in_rail(&rail, x, y, self.size)) {
             return false;
         }
+        if tap && matches!(rail, cinder_ui::rail5::Rail::Bar { .. }) {
+            return false;
+        }
         let to = cinder_ui::rail5::scroll_for(&rail, &self.lib, rows.len(), self.size, y);
         if let Some(px) = to {
             (self.lib.scroll_px, self.fling_v, self.dirty) = (px, 0.0, true);
+            self.hide.rail_used();
         }
         to.is_some()
     }
@@ -1099,14 +1115,14 @@ impl Ui {
     /// A touch that starts on the rail: it owns the drag (the shell's scrollbar gesture).
     pub fn sbar_begin(&mut self, x: i32, y: i32) -> bool {
         let here = self.screen == Screen::Library && self.sheet.is_none() && !self.locked;
-        let on = here && self.rail_to(Some(x), y);
+        let on = here && self.hide.rail() && self.rail_to(Some(x), y, false);
         self.sbar = on.then_some(y);
         on
     }
 
     pub fn sbar_track(&mut self, dy: i32) {
         if let Some(y) = self.sbar {
-            self.rail_to(None, y + dy);
+            self.rail_to(None, y + dy, false);
         }
     }
 
@@ -1128,6 +1144,7 @@ impl Ui {
             Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
             _ => {}
         }
+        self.hide = Default::default();
         (self.fling_v, self.up_drag, self.sure, self.del) = (0.0, None, None, None);
         self.dirty = true;
     }
@@ -1259,6 +1276,7 @@ impl Ui {
         };
         self.lib = self.views[at(v)];
         self.lib.scroll_px = 0;
+        self.hide = Default::default();
     }
 
     /// The songs a row stands for, in play order, and the one to start at.
@@ -1312,8 +1330,15 @@ impl Ui {
         ids
     }
 
-    /// A vertical drag: the Library's list follows the finger.
+    /// A vertical drag: the list on screen follows the finger, and what hides with it does.
     pub fn drag(&mut self, dy: i32) {
+        let at = |s: &Ui| s.lib.scroll_px + s.page_scroll;
+        let before = at(self);
+        self.drag_by(dy);
+        self.hide.scrolled(at(self) - before, self.size);
+    }
+
+    fn drag_by(&mut self, dy: i32) {
         if self.locked {
             return;
         }
@@ -1457,6 +1482,8 @@ impl Ui {
             self.pulse = pulse;
             self.dirty = true;
         }
+        // Likewise the ring: a repaint a step, and one to take it down.
+        self.dirty |= ring(self.snap.lib == LoadState::Loading) != self.ring;
         let viz_moved = self.viz_tick(dt as u32);
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
             self.vol_at = None;
@@ -1488,9 +1515,10 @@ impl Ui {
             self.dirty |= line != self.line;
             self.line = line;
         }
+        let sliding = self.hide.tick(dt, self.size, self.sbar.is_some());
         if self.fling_v == 0.0 {
             // A row held at the list's edge scrolls it on, so every frame draws.
-            return self.up_drag.is_some() || viz_moved;
+            return self.up_drag.is_some() || viz_moved || sliding;
         }
         let at = |s: &Ui| (s.lib.scroll_px, s.up_scroll, s.page_scroll, s.type_scroll);
         let before = at(self);
@@ -1744,8 +1772,7 @@ impl Ui {
             return ACT_NONE;
         }
         if self.screen == Screen::Library {
-            if self.sbar_begin(x, y) {
-                self.sbar = None;
+            if self.hide.rail() && self.rail_to(Some(x), y, true) {
                 return ACT_NONE;
             }
             let n = self.order.rows.len();
@@ -2564,16 +2591,11 @@ fn act_sub(s: &Snapshot, id: i64, a: Act) -> String {
 fn tile_subs(s: &Snapshot, queue: &Queue) -> Vec<String> {
     let text = cinder_ui::i18n::text;
     let albums = s.library.albums_flat().len() as u32;
-    let bt = match crate::bt::connected() {
-        _ if crate::settings::cinder_get_bt_on() == 0 => text("Off").to_string(),
-        name if name.is_empty() => text("Not connected").to_string(),
-        name => name,
-    };
     let mut subs = vec![
         cinder_ui::library::n_albums(albums),
         lib5::n_songs(queue.next().len() + queue.now().is_some() as usize),
         crate::sound::summary(),
-        bt,
+        crate::bt::tile_sub(),
     ];
     // In step with `tiles`: Wi-Fi is there only where it is installed.
     if crate::wifi::installed() {
@@ -2620,6 +2642,38 @@ fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
         .copied()
         .filter(|l| (on || l.0 != "Folders") && (books || l.0 != "Audiobooks"))
         .collect()
+}
+
+/// The busy ring's step, eight a second, while something takes seconds and can fail: seen from
+/// every screen, not only the one that started it (v0.4's `Nav::busy`).
+fn ring(loading: bool) -> Option<u64> {
+    static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let busy = loading || crate::bt::busy() || crate::wifi::busy() || crate::fm::scanning();
+    busy.then(|| {
+        (T0.get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis()
+            / 125) as u64
+            % 8
+    })
+}
+
+/// The radios for the status bar's link icon.
+fn set_link() {
+    use cinder_ui::chrome::Radio;
+    let radio = |on: bool, linked: bool| match (on, linked) {
+        (false, _) => Radio::Off,
+        (_, false) => Radio::On,
+        _ => Radio::Linked,
+    };
+    let (bt, wifi) = (
+        crate::bt::on(),
+        crate::wifi::installed() && crate::wifi::on(),
+    );
+    cinder_ui::chrome::set_link(
+        radio(bt, !crate::bt::connected().is_empty()),
+        radio(wifi, crate::wifi::connected()),
+    );
 }
 
 /// The dim half of the charging pulse: odd seconds of a monotonic clock.

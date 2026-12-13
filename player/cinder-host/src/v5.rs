@@ -168,13 +168,29 @@ fn draw(want: impl Fn(&str) -> bool) {
                 let mut c = Canvas::new();
                 c.fill(t.bg);
                 cinder_ui::scale::set_big_bar(bar);
-                cinder_ui::chrome::status_bar(&mut c, &t, &f, np.clock, np.badge, np.battery, None);
+                cinder_ui::chrome::status_bar5(
+                    &mut c,
+                    &t,
+                    &f,
+                    np.clock,
+                    np.badge,
+                    np.battery,
+                    None,
+                    Some(""),
+                );
                 let v = np5::shown(size, np5::Cover::BySize);
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 // As the app: a cover under the status bar (Big Art) gets the bar again on top.
                 if np5::cover_under_bar(v) {
-                    cinder_ui::chrome::status_bar(
-                        &mut c, &t, &f, np.clock, np.badge, np.battery, None,
+                    cinder_ui::chrome::status_bar5(
+                        &mut c,
+                        &t,
+                        &f,
+                        np.clock,
+                        np.badge,
+                        np.battery,
+                        None,
+                        Some(""),
                     );
                 }
                 cinder_ui::scale::set_big_bar(false);
@@ -206,6 +222,9 @@ fn draw(want: impl Fn(&str) -> bool) {
                     (View::Artists, "grid1"),
                     (View::Folders, "compact"),
                     (View::Folders, "in"),
+                    (View::Songs, "scrolling"),
+                    (View::Songs, "fading"),
+                    (View::Songs, "scrolled"),
                 ];
                 let views = View::ALL.map(|v| (v, "")).into_iter().chain(extra);
                 for (v, word) in views {
@@ -224,7 +243,22 @@ fn draw(want: impl Fn(&str) -> bool) {
                         search: true,
                         grid: &Default::default(),
                     };
-                    let rows = Order::default().update(&src, &st).to_vec();
+                    let mut rows = Order::default().update(&src, &st).to_vec();
+                    // Half way: the bars leaving, the A–Z rail there. Then both gone, the rail fading
+                    // after them.
+                    if let "scrolling" | "fading" | "scrolled" = word {
+                        rows = rows.repeat(4);
+                        st.scroll_px = 300;
+                        (st.up, st.rail) = match word {
+                            "scrolling" => (30, 255),
+                            "fading" => (lib5::hides(size)[0], 110),
+                            _ => (lib5::hides(size)[0], 0),
+                        };
+                        cinder_ui::hide5::set_bar(match word {
+                            "scrolling" => 30,
+                            _ => lib5::hides(size)[1],
+                        });
+                    }
                     let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
                     let now = lib5::Playing {
                         id: Some(first.object_id),
@@ -239,11 +273,19 @@ fn draw(want: impl Fn(&str) -> bool) {
                     let mut c = Canvas::new();
                     c.fill(t.bg);
                     cinder_ui::scale::set_big_bar(bar);
-                    cinder_ui::chrome::status_bar(
-                        &mut c, &t, &f, np.clock, np.badge, np.battery, None,
+                    cinder_ui::chrome::status_bar5(
+                        &mut c,
+                        &t,
+                        &f,
+                        np.clock,
+                        np.badge,
+                        np.battery,
+                        None,
+                        Some(""),
                     );
                     cinder_ui::scale::set_big_bar(false);
                     lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
+                    cinder_ui::hide5::set_bar(0);
                     stat(&mut c, &t, &f, &np, size);
                     let tag = if bar { "huge" } else { "big" };
                     save_png(
@@ -467,7 +509,16 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
             let mut c = Canvas::new();
             c.fill(t.bg);
             cinder_ui::scale::set_big_bar(bar);
-            cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+            cinder_ui::chrome::status_bar5(
+                &mut c,
+                t,
+                f,
+                np.clock,
+                np.badge,
+                np.battery,
+                None,
+                Some(""),
+            );
             cinder_ui::scale::set_big_bar(false);
             // As the app: a theme whose cover is already small keeps its layout at night.
             let small = small && !np5::small_cover(&cinder_ui::look::active().sizes);
@@ -505,7 +556,16 @@ fn np_extras(id: &str, t: &Theme, f: &FontSet) {
             let mut c = Canvas::new();
             c.fill(t.bg);
             cinder_ui::scale::set_big_bar(bar);
-            cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+            cinder_ui::chrome::status_bar5(
+                &mut c,
+                t,
+                f,
+                np.clock,
+                np.badge,
+                np.battery,
+                None,
+                Some(""),
+            );
             cinder_ui::scale::set_big_bar(false);
             let v = np5::shown(size, cover);
             np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
@@ -519,18 +579,29 @@ fn np_extras(id: &str, t: &Theme, f: &FontSet) {
 
 /// What the app draws at the right end of every header, or, under Look ▸ Top bar, above it.
 fn stat(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
+    stat_busy(c, t, f, np, size, None);
+}
+
+fn stat_busy(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    size: np5::Size,
+    busy: Option<f32>,
+) {
     if cinder_ui::lib5::top_bar() {
-        use cinder_ui::chrome::{status_bar, STATUS_H};
+        use cinder_ui::chrome::{status_bar5, STATUS_H};
         cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
         cinder_ui::scale::set_big_bar(size == np5::Size::Huge);
-        status_bar(c, t, f, np.clock, np.badge, np.battery, None);
+        status_bar5(c, t, f, np.clock, np.badge, np.battery, busy, Some(""));
         cinder_ui::scale::set_big_bar(false);
         return;
     }
     let s = cinder_ui::lib5::Status {
         clock: np.clock,
         battery: np.battery,
-        busy: None,
+        busy,
     };
     cinder_ui::lib5::status(c, t, f, size, &s);
 }
@@ -558,7 +629,16 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         up5::render(&mut c, t, f, &Default::default(), &row, u, &now);
         stat(&mut c, t, f, np, size);
@@ -619,7 +699,16 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         let l = page5::lay(f, t, p);
         page5::render(&mut c, t, f, &Default::default(), &row, p, &l, &now);
@@ -873,7 +962,16 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         c
     };
@@ -1916,7 +2014,16 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         let l = set5::lay(f, t, size, rows);
         let none = Default::default();
@@ -1944,7 +2051,16 @@ fn viz_np(id: &str, t: &Theme, f: &FontSet, size: np5::Size, bar: bool) {
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         let v = np5::Shown {
             small,
@@ -2089,7 +2205,16 @@ fn themes(
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+        cinder_ui::chrome::status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            None,
+            Some(""),
+        );
         cinder_ui::scale::set_big_bar(false);
         let l = set5::lay(f, t, size, &rows);
         set5::render(
@@ -2169,7 +2294,7 @@ fn lyrics(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
     let mut c = Canvas::new();
     c.fill(t.bg);
     cinder_ui::scale::set_big_bar(bar);
-    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+    cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, np.battery, None, Some(""));
     cinder_ui::scale::set_big_bar(false);
     let none = Default::default();
     lyr5::render(&mut c, t, f, &none, size, Some(&laid), Some(2), 0, &now);
@@ -2193,7 +2318,14 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("Brightness", Kind::Steps(5, 3)),
         row("Night", Kind::Toggle(false)),
         row("Sleep timer", sleep),
-        row("Bluetooth", Kind::Toggle(true)),
+        Row {
+            sub: "WH-1000XM5".into(),
+            ..row("Bluetooth", Kind::Door(true))
+        },
+        Row {
+            sub: "Home".into(),
+            ..row("Wi-Fi", Kind::Door(true))
+        },
     ];
     let power = [
         row("Power off", Kind::Act(false)),
@@ -2265,7 +2397,7 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let mut c = Canvas::new();
     c.fill(t.bg);
     cinder_ui::scale::set_big_bar(huge);
-    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+    cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, np.battery, None, Some(""));
     cinder_ui::scale::set_big_bar(false);
     let song = lock5::Song {
         title: np.title,
@@ -2293,6 +2425,80 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     cinder_ui::overlay::volume5(&mut c, t, f, 64, Some(-3));
     save_png(&c, &format!("v5/{id}-volume-fine-{tag}"));
     charge(id, t, f, np, size);
+    links(id, t, f, np, size);
+}
+
+/// The link icon in every state, one strip a row: Now Playing's bar, a page header and the bar of
+/// Look ▸ Top bar. Then Now Playing with it, loading, and the sleep timer running.
+fn links(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
+    use cinder_ui::chrome::{set_link, status_bar5, Radio::*};
+    let huge = size == np5::Size::Huge;
+    let tag = if huge { "huge" } else { "big" };
+    let states = [
+        (Linked, Linked, None),
+        (Linked, On, Some(0.3)),
+        (On, Linked, None),
+        (Linked, Off, None),
+        (On, Off, Some(0.3)),
+        (Off, Linked, None),
+        (Off, Off, Some(0.3)),
+    ];
+    let mut all = Canvas::new();
+    all.fill(t.bg);
+    let h = cinder_ui::chrome::STATUS_H + 70;
+    for (i, (bt, wifi, busy)) in states.into_iter().enumerate() {
+        set_link(bt, wifi);
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        cinder_ui::scale::set_big_bar(huge);
+        let sleep = ["45m", ""][i % 2];
+        status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            busy,
+            Some(sleep),
+        );
+        cinder_ui::scale::set_big_bar(false);
+        let (w, bar) = (cinder_ui::canvas::W, cinder_ui::chrome::STATUS_H as usize);
+        let at = i * h as usize * w;
+        all.buf[at..at + bar * w].copy_from_slice(&c.buf[..bar * w]);
+        c.fill(t.bg);
+        cinder_ui::lib5::header(&mut c, t, f, size, "Sound quality");
+        stat_busy(&mut c, t, f, np, size, busy);
+        let at = at + bar * w;
+        all.buf[at..at + 68 * w].copy_from_slice(&c.buf[..68 * w]);
+    }
+    save_png(&all, &format!("v5/{id}-link-states-{tag}"));
+
+    set_link(Linked, Linked);
+    for top in [false, true] {
+        cinder_ui::lib5::set_top_bar(top);
+        let mut c = Canvas::new();
+        c.fill(t.bg);
+        cinder_ui::scale::set_big_bar(huge);
+        let words = ["45m", "END"][usize::from(top)];
+        status_bar5(
+            &mut c,
+            t,
+            f,
+            np.clock,
+            np.badge,
+            np.battery,
+            Some(0.3),
+            Some(words),
+        );
+        let v = np5::shown(size, np5::Cover::BySize);
+        np5::render(&mut c, t, f, np, v, &np5::Tool::DEFAULT);
+        cinder_ui::scale::set_big_bar(false);
+        let name = ["link-np", "link-topbar"][usize::from(top)];
+        save_png(&c, &format!("v5/{id}-{name}-{tag}"));
+    }
+    cinder_ui::lib5::set_top_bar(false);
+    set_link(Off, Off);
 }
 
 /// The bolt: Now Playing charging (lit half), a Settings header held by Battery care, the lock
@@ -2310,7 +2516,7 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
     };
     set_charge(Charge::Charging, false);
     let mut c = fresh();
-    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, np.battery, None);
+    cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, np.battery, None, Some(""));
     let v = np5::shown(size, np5::Cover::BySize);
     np5::render(&mut c, t, f, np, v, &np5::Tool::DEFAULT);
     save_png(&c, &format!("v5/{id}-charge-np-{tag}"));
@@ -2352,7 +2558,7 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
     set_charge(Charge::Full, false);
     let mut c = fresh();
     cinder_ui::chrome::set_no_clock(true);
-    cinder_ui::chrome::status_bar(&mut c, t, f, np.clock, np.badge, 100, None);
+    cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, 100, None, Some(""));
     cinder_ui::chrome::set_no_clock(false);
     cinder_ui::scale::set_big_bar(false);
     let song = lock5::Song {

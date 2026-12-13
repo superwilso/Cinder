@@ -415,6 +415,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "EACH OUTPUT USES" => Some("各输出使用的配置"),
         "EDIT" => Some("编辑"),
         "EDITED" => Some("已编辑"),
+        "END" => Some("本曲"),
         "END OF SONG" => Some("本曲结束"),
         "END PREVIEW" => Some("结束巡听"),
         "ENHANCE" => Some("音质增强"),

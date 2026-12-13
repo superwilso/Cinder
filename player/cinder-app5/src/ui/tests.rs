@@ -46,6 +46,7 @@ fn the_transport_answers_and_the_title_opens_this_songs_actions() {
 /// at its ends, a fling carries it, and Back (or the return bar) goes back to Now Playing.
 #[test]
 fn the_library_opens_scrolls_and_goes_back() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     // Enough songs to scroll: the sample's, eight times over.
     lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
@@ -84,7 +85,11 @@ fn the_library_opens_scrolls_and_goes_back() {
     assert!(u.tick());
     assert!(u.lib.scroll_px < max, "the fling carries it up");
     u.stop_fling();
-    assert!(!u.tick());
+    // The bars it left half way settle, then nothing moves.
+    let t0 = std::time::Instant::now();
+    while u.tick() {
+        assert!(t0.elapsed().as_secs() < 10, "they never settle");
+    }
     assert_eq!(u.input(BTN_BACK), ACT_NONE);
     assert_eq!(u.screen, Screen::NowPlaying);
     u.tap(60, 780);
@@ -797,6 +802,16 @@ fn the_side_keys_hold_power_and_the_panel() {
     Sleep::Off.set();
     assert_eq!(tap(&mut u, Group::Quick, SetHit::Row(3)), 26, "Bluetooth");
     assert_eq!(crate::settings::cinder_get_bt_on(), 0);
+    assert_eq!(u.sheet, Some(Sheet::Quick), "its switch keeps the panel up");
+    let list = tap(&mut u, Group::Quick, SetHit::Opt(3, 0));
+    assert_eq!(list, 30, "its words open the page, which asks for the list");
+    assert_eq!(
+        (&u.screen, u.sheet),
+        (&Screen::Bt(crate::bt::Page::Main), None)
+    );
+    assert_eq!(crate::settings::cinder_get_bt_on(), 0, "and switch nothing");
+    assert!(u.pull_open());
+    draw(&mut u, &s);
     u.tap(240, 60);
     assert_eq!(u.sheet, None, "above it closes it");
     let _ = crate::settings::set("v5_quick", "0");
@@ -835,6 +850,11 @@ fn bluetooth_opens_searches_and_answers() {
     assert_eq!(tap(&mut u, Page::Pair, bt::Do::Pair(0)), 32);
     assert_eq!(u.input(BTN_BACK), 31, "leaving stops the search");
     assert_eq!(bt::cinder_get_bt_scanning(), 0);
+    draw(&mut u, &s);
+    assert!(u.ring.is_some(), "the ring turns while it connects");
+    unsafe { bt::cinder_set_bt_connected(c"Speaker".as_ptr()) };
+    assert!(u.moved() && !bt::busy(), "linked: the ring comes down");
+    draw(&mut u, &s);
     unsafe { bt::cinder_bt_prompt_set(1, c"Speaker".as_ptr(), 7) };
     draw(&mut u, &s);
     assert_eq!(u.sheet, Some(Sheet::BtPrompt));
@@ -1227,25 +1247,74 @@ fn back_reopens_the_sheet_a_page_came_from() {
     assert_eq!((u.screen.clone(), u.sheet), (Screen::NowPlaying, None));
 }
 
-/// The A–Z rail (owner 12-01, as v0.4): a tap low on the rail goes to the end of the list, one at
-/// the top to the start, a drag from there follows the finger; a tap left of it is a row.
+/// The Library scrolled down (owner 12-13): the chips and the return bar are gone and rows are in
+/// their place, for taps too; a scroll up brings both back; another screen starts with its bar.
 #[test]
-fn the_rail_scrolls_the_library() {
+fn the_bars_leave_as_the_library_scrolls() {
+    let _turn = crate::settings::fresh();
+    let s = long_library();
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    u.set_view(View::Songs);
+    draw(&mut u, &s);
+    let hit = |u: &Ui, y| {
+        let n = u.order.rows.len();
+        lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, n, 200, y)
+    };
+    let chips = lib5::page_top(u.size) + 10;
+    assert!(!matches!(hit(&u, chips), Some(LibHit::Row(_))));
+    assert_eq!(hit(&u, 790), Some(LibHit::Return));
+    u.drag(400);
+    draw(&mut u, &s);
+    let row = |h| match h {
+        Some(LibHit::Row(k)) => k,
+        h => panic!("{h:?} is not a row"),
+    };
+    for y in chips..790 {
+        assert!(
+            matches!(row(hit(&u, y + 1)) - row(hit(&u, y)), 0 | 1),
+            "{y}"
+        );
+    }
+    u.drag(-100);
+    draw(&mut u, &s);
+    assert!(!matches!(hit(&u, chips), Some(LibHit::Row(_))));
+    assert_eq!(hit(&u, 790), Some(LibHit::Return));
+    u.drag(300);
+    draw(&mut u, &s);
+    assert!(cinder_ui::hide5::bar() > 0);
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    assert_eq!(cinder_ui::hide5::bar(), 0);
+}
+
+fn long_library() -> Arc<Snapshot> {
     let mut lib = cinder_ui::Library::sample();
     lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
     lib.prepare_order();
-    let s = std::sync::Arc::new(Snapshot {
-        library: std::sync::Arc::new(lib),
+    Arc::new(Snapshot {
+        library: Arc::new(lib),
         ..Snapshot::default()
-    });
+    })
+}
+
+/// The A–Z rail (owner 12-01, as v0.4): a tap low on the rail goes to the end of the list, one at
+/// the top to the start, a drag from there follows the finger; a tap left of it is a row. Until
+/// the list scrolls there is no rail, and its place is the rows' (owner 12-13).
+#[test]
+fn the_rail_scrolls_the_library() {
+    let s = long_library();
     let mut u = test_ui();
     u.go(Screen::Library);
     u.set_view(View::Songs);
     draw(&mut u, &s);
     let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
     let max = lib5::max_scroll(u.size, &u.lib, u.order.rows.len());
+    assert!(!u.sbar_begin(ax + 10, ay + 1), "not before a scroll");
+    u.drag(20);
+    draw(&mut u, &s);
     u.tap(ax + 10, ay + ah - 2);
-    assert!(u.lib.scroll_px > 0, "Z is further down");
+    assert!(u.lib.scroll_px > 20, "Z is further down");
     u.tap(ax + 10, ay + 1);
     assert_eq!(u.lib.scroll_px, 0, "# or A is the top");
     assert!(u.sbar_begin(ax + 10, ay + 1));
@@ -1256,6 +1325,20 @@ fn the_rail_scrolls_the_library() {
         !u.sbar_begin(ax - 40, ay + 1),
         "left of the rail is the list's"
     );
+    // The thin bar (a sort that is not by name): dragged, but a tap there is the row's "•••".
+    let by = u
+        .lib
+        .view
+        .sorts()
+        .iter()
+        .position(|s| s.0 == "Recently added");
+    u.lib.set_sort(by.unwrap());
+    draw(&mut u, &s);
+    u.tap(ax + 10, ay + ah / 2);
+    assert_eq!((u.lib.scroll_px, u.sheet), (0, Some(Sheet::Actions)));
+    u.sheet = None;
+    assert!(u.sbar_begin(ax + 10, ay + ah / 2));
+    assert!(u.lib.scroll_px > 0);
 }
 
 /// Look ▸ Theme ▸ Adjust (owner 12-03): the chosen tile tapped again opens it, as does its row;

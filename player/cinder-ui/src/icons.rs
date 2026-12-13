@@ -747,6 +747,24 @@ pub fn wifi(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     vdisc(c, cx, cy, s, 12.0, 19.0, 1.8, col);
 }
 
+/// Both radios at once: the Wi-Fi sign's two outer arcs over a Bluetooth rune in place of its dot.
+pub fn link(c: &mut Canvas, cx: f32, cy: f32, s: f32, bt: Rgb888, wifi: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    for r in [9.4, 14.0] {
+        polyline(c, cx, cy, s, wifi, w, &arc_pts(12.0, 16.5, r, 225.0, 315.0));
+    }
+    let rune = [
+        (8.0, 13.2),
+        (16.0, 19.6),
+        (12.0, 23.0),
+        (12.0, 9.8),
+        (16.0, 13.2),
+        (8.0, 19.6),
+    ];
+    polyline(c, cx, cy, s, bt, w, &rune);
+}
+
 /// A soundscape: two waves, one over the other. The Menu's Soundscapes row.
 pub fn waves(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

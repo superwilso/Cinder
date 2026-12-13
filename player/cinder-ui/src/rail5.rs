@@ -5,7 +5,7 @@
 //! ui.rs: `let rail = rail5::for_list(..)` (keep it while rows/sort are unchanged), then on a touch
 //! or drag with `rail5::in_rail(rail, x, y, size)` true, `rail5::hit(rail, rail5::area(size), x, y)`
 //! gives a row index: set `scroll_px = row * row_h` clamped to `lib5::max_scroll`.
-//! While a rail shows, rows end [`INSET`] px early, so the Songs "more" dots sit left of it.
+//! It shows only around a scroll (`hide5`), over the rows' right end: they keep the whole width.
 
 use crate::canvas::{Canvas, W};
 use crate::lib5::{geo, Line, Src, State, View, SIDE};
@@ -17,9 +17,8 @@ use crate::widgets::{fill_rect, sty};
 
 /// Hit column width: the strip at the glass's edge, where a thumb lands; a drag that wanders off
 /// it keeps scrolling.
-pub const HIT_W: i32 = 32;
-/// How much earlier rows end while a rail shows.
-pub const INSET: i32 = 34;
+/// The letters are drawn on a strip this wide: enough to cover the rows' "•••" whole.
+pub const HIT_W: i32 = 42;
 /// The status/gesture band the rail never covers.
 const TOP_MIN: i32 = 44;
 
@@ -85,11 +84,6 @@ pub fn rail_from(buckets: Option<Vec<u8>>, rows: usize, page: usize, row_h: i32)
         }
     }
     Rail::Letters { first }
-}
-
-/// Is there a rail for a list of `rows` items? Only when its lines do not fit one screen.
-pub fn shown(rows: usize, size: Size, st: &State) -> bool {
-    edge() != Edge::Off && crate::lib5::lines(size, st, rows) > crate::lib5::page_lines(size, st)
 }
 
 type Key = (
@@ -214,11 +208,13 @@ pub fn hit(rail: &Rail, area: (i32, i32, i32, i32), _x: i32, y: i32) -> Option<u
 pub fn scroll_for(rail: &Rail, st: &State, rows: usize, size: Size, y: i32) -> Option<i32> {
     let l = crate::lib5::line(size, st);
     let at = hit(rail, area(size), 0, y)?;
-    let line = match rail {
-        Rail::Letters { .. } => at / l.per,
-        _ => at,
+    let px = match rail {
+        // The row goes under whatever of the chips shows.
+        Rail::Letters { .. } if at / l.per > 0 => (at / l.per) as i32 * l.h + st.up,
+        Rail::Letters { .. } => 0,
+        _ => at as i32 * l.h,
     };
-    Some((line as i32 * l.h).min(crate::lib5::max_scroll(size, st, rows)))
+    Some(px.min(crate::lib5::max_scroll(size, st, rows)))
 }
 
 pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scroll_px: i32) {
@@ -227,7 +223,8 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scr
         Rail::None => {}
         Rail::Letters { first } => {
             let step = ah as f32 / 27.0;
-            fill_rect(c, W as i32 - 34, ay, 1, ah, t.line);
+            fill_rect(c, W as i32 - HIT_W, ay, HIT_W, ah, t.bg);
+            fill_rect(c, W as i32 - HIT_W, ay, 1, ah, t.line);
             let px = (step * 0.78).min(16.0);
             for (i, &ch) in AZ_LETTERS.iter().enumerate() {
                 let col = if first[i].is_some() { t.acc } else { t.dim };
@@ -235,14 +232,7 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scr
                 let base = ay as f32 + step * (i as f32 + 0.5) + px * 0.35;
                 let g = (ch as char).to_string();
                 let w = crate::text::measure(f, &g, &st);
-                crate::text::draw(
-                    c,
-                    f,
-                    W as f32 - HIT_W as f32 / 2.0 - 1.0 - w / 2.0,
-                    base,
-                    &g,
-                    &st,
-                );
+                crate::text::draw(c, f, W as f32 - HIT_W as f32 / 2.0 - w / 2.0, base, &g, &st);
             }
         }
         Rail::Bar { rows, page, row_h } => {
@@ -298,8 +288,7 @@ mod tests {
         assert_eq!(hit(&r, a, 0, 27 * 10 - 1), Some(5));
     }
 
-    /// Settings ▸ Library ▸ Edge bar: Scroll bar never shows letters, Off shows nothing and gives
-    /// the rows their room back.
+    /// Settings ▸ Library ▸ Edge bar: Scroll bar never shows letters, Off shows nothing.
     #[test]
     fn the_edge_setting_is_obeyed() {
         let mut l = Library::sample();
@@ -324,7 +313,6 @@ mod tests {
         ));
         set_edge(Edge::Off);
         assert_eq!(for_list(&src, &rows, &st, Size::Big), Rail::None);
-        assert!(!shown(200, Size::Big, &st));
         set_edge(Edge::Letters);
         assert!(matches!(
             for_list(&src, &rows, &st, Size::Big),

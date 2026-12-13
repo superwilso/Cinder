@@ -17,6 +17,8 @@ const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
 const PAD: i32 = 16;
+/// Where a [`Kind::Door`]'s rule is: the switch's side is the switch and 24 px before it.
+const DOOR_X: i32 = W as i32 - SIDE - crate::kit::SWITCH_W - 24;
 /// A [`Kind::Bar`]'s thickness.
 const BAR_H: i32 = 8;
 /// A [`Kind::Slots`] tile's height.
@@ -36,6 +38,9 @@ pub enum Kind {
     /// A row of the Settings root: [`Nav`](Kind::Nav) with an accent icon and a taller row.
     Entry(String, Glyph),
     Toggle(bool),
+    /// A switch whose words open its page: a tap left of the rule is `Opt(i, 0)`, right of it
+    /// (the switch) `Row(i)`.
+    Door(bool),
     /// One of these words.
     Pick(Vec<String>, usize),
     /// A level, 1..=n.
@@ -285,6 +290,7 @@ fn band_track(h: i32) -> (i32, i32) {
 fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
     match k {
         Kind::Toggle(_) => crate::kit::SWITCH_W as f32 + 20.0,
+        Kind::Door(_) => (W as i32 - SIDE - DOOR_X) as f32 + 34.0,
         Kind::Nav(v) if v.is_empty() => 36.0,
         Kind::Nav(v) => text::measure(f, v, &value_st(t, s)) + 52.0,
         Kind::Entry(v, _) => text::measure(f, &entry_value(v), &entry_value_st(t)) + 52.0,
@@ -307,9 +313,29 @@ fn value_st(t: &Theme, s: &Style) -> TextStyle {
     sty(Family::Sans, Weight::SemiBold, s.sub, t.acc, 0.0)
 }
 
-/// The rows at their own, fixed heights; a short page leaves the rest of the body empty.
+/// [`lay`] for a sheet, which does not scroll: rows that would run under its bar (the Quick panel at
+/// Huge) give up the air above and below their words until they fit.
 pub fn lay_tight(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
-    lay(f, t, size, rows)
+    let mut l = lay(f, t, size, rows);
+    let over = l.h - 16 - crate::sheet5::ROWS_ROOM;
+    let bare = |r: &Laid1| r.opts.is_empty() && r.col.is_none();
+    let n = l.rows.iter().filter(|r| bare(r)).count() as i32;
+    if over <= 0 || n == 0 {
+        return l;
+    }
+    let (s, cut) = (style(size), (over + n - 1) / n);
+    let mut up = 0;
+    for r in &mut l.rows {
+        r.y -= up;
+        if bare(r) {
+            let words = r.label.len() as f32 * s.label * 1.2 + r.sub.len() as f32 * s.sub * 1.3;
+            let take = cut.min(r.h - words as i32 - 8).max(0);
+            r.h -= take;
+            up += take;
+        }
+    }
+    l.h -= up;
+    l
 }
 
 pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
@@ -634,7 +660,7 @@ pub fn slider_at(
     scroll: i32,
     (x, y): (i32, i32),
 ) -> Option<usize> {
-    if y < top(size) || y >= lib5::ret_top(size) {
+    if y < top(size) || y >= lib5::geo(size).foot_now() {
         return None;
     }
     let cy = y - top(size) + scroll;
@@ -698,6 +724,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
                     && (oy - 5..oy + r.opt_h + 5).contains(&(cy - r.y))
             })
             .map(|k| SetHit::Opt(i, k)),
+        Kind::Door(_) if x < DOOR_X => Some(SetHit::Opt(i, 0)),
         _ => Some(SetHit::Row(i)),
     }
 }
@@ -717,7 +744,7 @@ pub fn render(
 ) {
     let g = lib5::geo(size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.foot()));
+    draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.foot_now()));
     lib5::header(c, t, f, size, title);
     crate::parts5::return_bar(c, t, f, thumbs, size, top(size), now);
 }
@@ -943,13 +970,19 @@ pub fn draw_rows(
         }
         let mid = y + at.h / 2;
         match &r.kind {
-            Kind::Toggle(on) => crate::parts5::switch(
-                c,
-                t,
-                rx - crate::kit::SWITCH_W,
-                mid - crate::kit::SWITCH_H / 2,
-                *on,
-            ),
+            Kind::Toggle(on) | Kind::Door(on) => {
+                if matches!(r.kind, Kind::Door(_)) {
+                    icons::chevron(c, (DOOR_X - 18) as f32, mid as f32, 18.0, t.dim);
+                    fill_rect(c, DOOR_X, mid - 20, 1, 40, t.ctrl());
+                }
+                crate::parts5::switch(
+                    c,
+                    t,
+                    rx - crate::kit::SWITCH_W,
+                    mid - crate::kit::SWITCH_H / 2,
+                    *on,
+                )
+            }
             Kind::Nav(v) => {
                 icons::chevron(c, (rx - 8) as f32, mid as f32, 18.0, t.dim);
                 let st = value_st(t, &s);
@@ -1074,6 +1107,38 @@ pub fn draw_rows(
 mod tests {
     use super::*;
 
+    /// The Quick panel, Wi-Fi included, ends above the sheet's Close bar at both sizes.
+    #[test]
+    fn a_sheet_keeps_its_last_row() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let row = |label: &str, sub: &str, kind| Row {
+            label: label.into(),
+            sub: sub.into(),
+            kind,
+        };
+        let sleep = ["Off", "15", "30", "45", "60", "Song end"];
+        let rows = [
+            row("Brightness", "", Kind::Steps(5, 3)),
+            row("Night", "", Kind::Toggle(false)),
+            row(
+                "Sleep timer",
+                "",
+                Kind::Pick(sleep.map(String::from).into(), 2),
+            ),
+            row("Bluetooth", "WH-1000XM5", Kind::Door(true)),
+            row("Wi-Fi", "Home", Kind::Door(true)),
+        ];
+        for size in [Size::Big, Size::Huge] {
+            let l = lay_tight(&f, &t, size, &rows);
+            let last = l.rows.last().unwrap();
+            assert!(last.y + last.h <= crate::sheet5::ROWS_ROOM, "{size:?}");
+            for w in l.rows.windows(2) {
+                assert_eq!(w[0].y + w[0].h, w[1].y, "no gap, no overlap");
+            }
+        }
+    }
+
     #[test]
     fn taps_land_on_what_is_drawn() {
         let _scale = crate::text::scale_guard();
@@ -1101,6 +1166,7 @@ mod tests {
             row("Fact", Kind::Info("short".into())),
             row("Restart", Kind::Act(false)),
             row("Balance", Kind::Slider(-20, 20, 6, "+3 dB".into())),
+            row("Wi-Fi", Kind::Door(true)),
         ];
         for size in [Size::Big, Size::Huge] {
             let l = lay(&f, &t, size, &rows);
@@ -1124,6 +1190,13 @@ mod tests {
             assert!(r.sub.len() > 1, "a long line wraps");
             assert_eq!(tap(240, at(2).0 + 10), None, "a heading is not a target");
             assert_eq!(tap(470, 790), Some(SetHit::PlayPause));
+            let door = |x| rows_hit(&rows, &l, x, l.rows[8].y + 10);
+            assert_eq!(door(40), Some(SetHit::Opt(8, 0)), "its words");
+            assert_eq!(
+                door(W as i32 - SIDE - 5),
+                Some(SetHit::Row(8)),
+                "its switch"
+            );
             let (y, r) = at(7);
             let track = y + r.opts[0].1 + 10;
             let s = (track - 500).max(0);

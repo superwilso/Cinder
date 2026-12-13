@@ -18,6 +18,20 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Lists get the whole screen while you scroll, in v0.5.** Scrolling down slides the Library's
+  Shuffle / Sort / Filter strip and the playing bar away; scrolling up brings both back, and they are
+  always there at the top and the end of a list. The playing bar does the same on album, artist,
+  playlist and settings pages. The A–Z bar (or scroll bar) fades in while you scroll and out 1.5 s
+  later, so rows and covers use the full width. Not yet checked on the player.
+- **One icon for Bluetooth, Wi-Fi and loading, in v0.5.** Beside the battery on every screen: the
+  Wi-Fi sign, with the Bluetooth rune as its dot when both are on. Bright is connected, faint is on
+  with nothing connected, and a ring turns round it while the player searches, connects or loads; the
+  ring used to turn only while the library loaded. To make room, the sleep timer is a moon with the
+  minutes left (END for the end of the song), in Look ▸ Top bar too, and the word NIGHT is gone. Not
+  yet checked on the player.
+- **The Quick panel opens Bluetooth and Wi-Fi, in v0.5.** Tap the name for its page, the switch to
+  turn it on or off. Each shows what it is connected to. At Huge the Wi-Fi row no longer runs under
+  Close. Not yet checked on the player.
 - **Larger text in v0.5.** At Big, the default, list and settings text is now the size of Sony's own
   player or a little larger; it was 6 to 10 % smaller. Huge goes up with it, about 18 % over Big. Every
   page, sheet and built-in theme moved together. With the whole cover showing, Now Playing's artist

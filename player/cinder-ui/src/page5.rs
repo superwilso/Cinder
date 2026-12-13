@@ -470,7 +470,7 @@ pub fn render<'a>(
 ) {
     let g = lib5::geo(p.size);
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
-    let (tp, rt) = (top(p.size), g.foot());
+    let (tp, rt) = (top(p.size), g.foot_now());
     let sy = |y: i32| tp + y - p.scroll;
     let hero = hero(p.size);
     if p.scroll < hero {

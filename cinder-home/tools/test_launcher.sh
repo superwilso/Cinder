@@ -22,7 +22,7 @@ build_launcher() {   # $1 = sandbox root
         -e "s#/system/vendor/cinder/audio_dac#$R/cinder_dac#g" \
         -e "s#^sleep 3\$#sleep 0#" -e "s#    sleep 3\$#    sleep 0#" \
         -e "s#^    sleep 1\$#    sleep 0#" \
-        -e "s#^sync\$#true#" -e "s#; sync#; true#g" \
+        -e "s#^\( *\)sync\$#\1true#" -e "s#; sync#; true#g" \
         -e "s#^RESPAWN_HEALTHY_S=30#RESPAWN_HEALTHY_S=2#" \
         -e "s#^RESPAWN_MAX_TOTAL=10#RESPAWN_MAX_TOTAL=4#" \
   > "$R/launch.sh"

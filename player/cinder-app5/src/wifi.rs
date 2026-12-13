@@ -75,6 +75,11 @@ pub fn connected() -> bool {
     with(|s| s.status.state == State::Connected)
 }
 
+/// Something is under way: the radio, a join or a scan (the ring in the status bar).
+pub fn busy() -> bool {
+    with(|s| s.scanning || matches!(s.status.state, State::Busy | State::Connecting))
+}
+
 /// The last status, whole.
 #[allow(dead_code)] // ponytail: as `connected`
 pub fn status() -> Status {

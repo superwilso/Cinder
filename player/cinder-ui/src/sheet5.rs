@@ -47,6 +47,9 @@ fn common_hit(top: i32, y: i32) -> Option<SheetHit> {
     }
 }
 
+/// The most a sheet of rows can hold: its handle and head under the status bar, down to Close.
+pub(crate) const ROWS_ROOM: i32 = CLOSE_TOP - 20 - HEAD - crate::chrome::STATUS_H;
+
 /// A sheet of settings rows (the quick panel, the power menu): as tall as they are.
 pub fn rows_top(l: &crate::set5::Laid) -> i32 {
     (CLOSE_TOP - 20 - HEAD - l.h).max(crate::chrome::STATUS_H)

@@ -945,6 +945,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 })
                 .to_string(),
             ),
+            Flag("bt_on", d, _) => Kind::Door(settings::flag("bt_on", d)),
             Flag(key, d, _) => Kind::Toggle(settings::flag(key, d)),
             Choice(key, opts, d, _) => Kind::Pick(words(opts), at(opts, key, d)),
             Steps(key, n, d, _) => {
@@ -957,7 +958,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             ),
             Night => Kind::Toggle(settings::night()),
             WifiSwitch if !crate::wifi::installed() => continue,
-            WifiSwitch => Kind::Toggle(crate::wifi::on()),
+            WifiSwitch => Kind::Door(crate::wifi::on()),
             NetClock if !crate::wifi::installed() => continue,
             NetClock => Kind::Toggle(settings::flag(crate::clock::NET_KEY, false)),
             Zone => crate::zone::row(),
@@ -1030,6 +1031,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
             (Version, _) => sub = crate::device::build_line(),
             (NetClock, _) => sub = crate::clock::net_sub(),
+            (Flag("bt_on", ..), _) => sub = crate::bt::tile_sub(),
+            (WifiSwitch, _) => sub = crate::wifi::tile_sub(),
             (Slot, _) => {
                 sub = cinder_ui::ui_format!("Button {n}", n = open_slot().unwrap_or(0) + 1);
             }

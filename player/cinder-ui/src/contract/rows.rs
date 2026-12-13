@@ -18,7 +18,7 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
                 g.cover, g.row_h
             ));
         }
-        let l = crate::rows5::lay(g, sl, (crate::lib5::SIDE, crate::rail5::INSET), true, false);
+        let l = crate::rows5::lay(g, sl, (crate::lib5::SIDE, 0), true, false);
         let title = l.end - l.text - TIME_W;
         if title < W as i32 / 3 {
             errs.push(format!(

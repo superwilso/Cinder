@@ -660,9 +660,9 @@ type GradKey = (u32, i32, u16, u32);
 /// (album id, edge, source edge, sample of the source's bytes) — see `scaled_cached`.
 type ScaleKey = (i64, i32, usize, u64);
 
-/// Largest square this will cache. 96×96×3 B is 27 KB; 132 (Big view's grid cover, 52 KB) is the
+/// Largest square this will cache. 96×96×3 B is 27 KB; 142 (v0.5's grid, three across, 60 KB) is the
 /// ceiling for anything that is drawn per frame on this device. Bigger art is a real cover's job.
-const CACHE_MAX_EDGE: i32 = 132;
+pub(crate) const CACHE_MAX_EDGE: i32 = 142;
 
 /// Cap on cached swatches. A 48×48 entry is ~6.9 KB and a 96×96 one ~27 KB, so 64 entries is
 /// bounded at a few hundred KB — deliberately modest, for the allocator reason above. ~13 rows are
@@ -683,7 +683,7 @@ thread_local! {
     /// rows that are actually on screen. See `block_cached`.
     static GRAD_CACHE: std::cell::RefCell<std::collections::HashMap<GradKey, (u64, Image)>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
-    /// `scaled_cached`'s entries: 64 at 60 px is ~0.7 MB; at Big view's 132 px grid cover, ~3.3 MB.
+    /// `scaled_cached`'s entries: 64 at 60 px is ~0.7 MB; at v0.5's 142 px grid cover, ~3.9 MB.
     static SCALED: std::cell::RefCell<std::collections::HashMap<ScaleKey, (u64, Image)>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
     /// Monotonic per-thread counter for the above. Wrapping is not a concern: at one tick per

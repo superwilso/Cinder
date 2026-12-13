@@ -9,6 +9,7 @@ use cinder_ui::set5::{Kind, Row};
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -48,6 +49,8 @@ struct State {
     absolute: bool,
     /// The row of the last connect, forget or pair, for the shell to take once.
     row: Option<usize>,
+    /// When a connect was asked for. The shell never says one failed, so it ends by itself.
+    connecting: Option<Instant>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -83,6 +86,13 @@ pub fn scanning() -> bool {
     with(|s| s.scanning)
 }
 
+/// Looking for devices, or connecting to one: the ring in the status bar (v0.4's rule, and its
+/// 30 s for a connect nothing came of).
+pub fn busy() -> bool {
+    const CONNECT: Duration = Duration::from_secs(30);
+    on() && with(|s| s.scanning || s.connecting.is_some_and(|t| t.elapsed() < CONNECT))
+}
+
 pub fn set_scanning(on: bool) {
     change(|s| s.scanning = on);
 }
@@ -116,6 +126,15 @@ pub enum Do {
     Answer(bool),
 }
 
+/// The Places tile's line: what it is connected to, or Off.
+pub fn tile_sub() -> String {
+    match connected() {
+        _ if !on() => text("Off").to_string(),
+        name if name.is_empty() => text("Not connected").to_string(),
+        name => name,
+    }
+}
+
 pub fn title(p: Page) -> &'static str {
     text(match p {
         Page::Main => "Bluetooth",
@@ -125,7 +144,7 @@ pub fn title(p: Page) -> &'static str {
     })
 }
 
-fn on() -> bool {
+pub fn on() -> bool {
     settings::flag("bt_on", true)
 }
 
@@ -303,7 +322,7 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
         Do::Switch => (flip("bt_on"), ACT_TOGGLE),
         Do::Device(i) => {
             let up = with(|s| s.paired.get(i).is_some_and(|d| d.connected));
-            change(|s| s.row = Some(i));
+            change(|s| (s.row, s.connecting) = (Some(i), (!up).then(Instant::now)));
             (None, if up { ACT_DISCONNECT } else { ACT_CONNECT })
         }
         Do::Forget(i) => {
@@ -311,7 +330,7 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
             (None, ACT_FORGET)
         }
         Do::Pair(i) => {
-            change(|s| s.row = Some(i));
+            change(|s| (s.row, s.connecting) = (Some(i), Some(Instant::now())));
             (None, ACT_PAIR)
         }
         Do::Scan => {
@@ -432,7 +451,7 @@ pub extern "C" fn cinder_pending_bt_device() -> libc::c_int {
 pub unsafe extern "C" fn cinder_set_bt_connected(name: *const c_char) {
     let name = words(name);
     if name != connected() {
-        change(|s| s.connected = name);
+        change(|s| (s.connected, s.connecting) = (name, None));
     }
 }
 

@@ -190,6 +190,10 @@ pub struct State {
     pub layout: Layout,
     /// Covers across in [`Layout::Grid`], 1 to 5.
     pub across: u8,
+    /// How far the chips are slid up behind the header, px, never past `scroll_px` (`hide5`).
+    pub up: i32,
+    /// How solid the A–Z rail or scroll bar is, 0 (away) to 255 (`hide5`: only around a scroll).
+    pub rail: u8,
 }
 
 impl State {
@@ -557,7 +561,15 @@ impl Geo {
         if self.ret_edge == 1 {
             list - self.ret_h
         } else {
-            H as i32 - self.ret_h
+            H as i32 - self.ret_h + crate::hide5::bar()
+        }
+    }
+    /// Where the rows on screen end: [`Geo::foot`], further down while the return bar is away.
+    /// How far a list scrolls keeps to `foot`.
+    pub(crate) fn foot_now(&self) -> i32 {
+        match self.ret_edge {
+            1 => self.foot(),
+            _ => self.foot() + crate::hide5::bar(),
         }
     }
     pub(crate) fn text_x(&self) -> i32 {
@@ -664,16 +676,6 @@ pub fn n_songs(n: usize) -> String {
     }
 }
 
-/// How much earlier list rows end, to leave the right edge to the A–Z rail or scroll bar. A grid
-/// keeps the room always, so its cells do not change size with the list's length.
-fn inset(rows: usize, size: Size, st: &State) -> i32 {
-    if st.layout == Layout::Grid || crate::rail5::shown(rows, size, st) {
-        crate::rail5::INSET
-    } else {
-        0
-    }
-}
-
 /// Where the Search and layout squares start: the chips end before it.
 fn squares_x(g: &Geo) -> i32 {
     W as i32 - SIDE - 2 * g.chip_h - 8
@@ -706,7 +708,7 @@ pub(crate) fn cells(size: Size, across: u8) -> Cells {
         _ => 16,
     };
     let x0 = 14;
-    let room = W as i32 - x0 - SIDE - crate::rail5::INSET + 14;
+    let room = W as i32 - 2 * x0;
     let big = size == Size::Huge;
     let (title_px, sub_px) = match n {
         4 | 5 => (if big { 20.0 } else { 18.0 }, 0.0),
@@ -761,6 +763,16 @@ pub fn max_scroll(size: Size, st: &State, rows: usize) -> i32 {
     (lines(size, st, rows) as i32 * l.h - (g.foot() - g.list_top())).max(0)
 }
 
+/// How much of the chips (with the return bar, when a theme has it up there) and of the return bar
+/// at the foot hides while a list scrolls, px.
+pub fn hides(size: Size) -> [i32; 2] {
+    let g = geo(size);
+    [
+        g.chips_h + g.gap(),
+        if g.ret_edge == 1 { 0 } else { g.ret_h },
+    ]
+}
+
 pub fn hit(
     f: &FontSet,
     t: &Theme,
@@ -771,16 +783,18 @@ pub fn hit(
     y: i32,
 ) -> Option<LibHit> {
     let g = geo(size);
-    if on_bar(size, g.list_top(), y) {
+    // The header first: what slides up goes behind it.
+    if y < g.chips_top() {
+        return Some(LibHit::View);
+    }
+    let top = g.list_top() - st.up;
+    if on_bar(size, top, y) {
         return Some(return_hit(size, x));
     }
-    if y >= g.list_top() {
+    if y >= top {
+        // The app asks `rail5` before this.
         let l = line(size, st);
         let li = (y - g.list_top() + st.scroll_px) / l.h;
-        let end = W as i32 - inset(rows, size, st);
-        if x >= end || li < 0 {
-            return None; // the rail's: the app asks `rail5` first
-        }
         let i = if st.layout == Layout::Grid {
             let k = cells(size, st.across);
             let col = (x - k.x0 + k.gap / 2).div_euclid(k.cell + k.gap);
@@ -794,25 +808,22 @@ pub fn hit(
         let more = match st.layout {
             _ if !matches!(st.view, View::Songs | View::Folders) => false,
             Layout::Grid => false,
-            _ => crate::rows5::more_hit(size, inset(rows, size, st), x),
+            _ => crate::rows5::more_hit(size, 0, x),
         };
         let at = if more { LibHit::More } else { LibHit::Row };
         return (i < rows).then_some(at(i));
     }
-    if y >= g.chips_top() {
-        if x >= W as i32 - SIDE - g.chip_h {
-            return Some(LibHit::Search);
-        }
-        if x >= squares_x(g) {
-            return Some(LibHit::Layout);
-        }
-        let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
-        return chip_rects(f, t, g, size, st)
-            .iter()
-            .position(|&(cx, w)| (cx..cx + w).contains(&x))
-            .map(|i| hits[i]);
+    if x >= W as i32 - SIDE - g.chip_h {
+        return Some(LibHit::Search);
     }
-    Some(LibHit::View)
+    if x >= squares_x(g) {
+        return Some(LibHit::Layout);
+    }
+    let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
+    chip_rects(f, t, g, size, st)
+        .iter()
+        .position(|&(cx, w)| (cx..cx + w).contains(&x))
+        .map(|i| hits[i])
 }
 
 /// Makes the square cover just drawn at (x, y) round: the corners go back to the page colour.
@@ -913,7 +924,7 @@ pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(
         return None;
     }
     let l = line(size, st);
-    let first = (st.scroll_px / l.h).max(0) as usize * l.per;
+    let first = ((st.scroll_px - st.up) / l.h).max(0) as usize * l.per;
     let n = (2 * page_lines(size, st) + 2) * l.per;
     let lib = src.lib;
     let flat = (st.view == View::Albums).then(|| lib.albums_flat());
@@ -939,7 +950,7 @@ fn grid_cover(c: &mut Canvas, t: &Theme, src: &Src, it: &Item, x: i32, y: i32, e
     let sized = |img: &crate::art::Image| img.w == edge as usize && img.h == edge as usize;
     match src.grid.get(&it.album) {
         Some(img) if sized(img) => crate::art::draw_image(c, t, x, y, img, t.art_op()),
-        _ if edge <= 132 || !src.thumbs.contains_key(&it.album) => {
+        _ if edge <= crate::art::CACHE_MAX_EDGE || !src.thumbs.contains_key(&it.album) => {
             cover(c, t, src.thumbs, it.album, it.art, x, y, edge)
         }
         _ => fill_rect(c, x, y, edge, edge, t.panel),
@@ -960,7 +971,7 @@ fn grid<'a>(
     item: &dyn Fn(usize) -> Item<'a>,
 ) {
     let g = geo(size);
-    let (lt, rt) = (g.list_top(), g.foot());
+    let (lt, rt) = (g.list_top(), g.foot_now());
     let l = line(size, st);
     let k = cells(size, st.across);
     for (n, &i) in rows.iter().enumerate().skip(first) {
@@ -1003,9 +1014,9 @@ pub fn render(
     fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
 
     // The list first, so the header and the bars cover a row scrolled under them.
-    let (lt, rt) = (g.list_top(), g.foot());
+    let (lt, rt) = (g.list_top(), g.foot_now());
     let l = line(size, st);
-    let first = (st.scroll_px / l.h).max(0) as usize * l.per;
+    let first = ((st.scroll_px - st.up) / l.h).max(0) as usize * l.per;
     let flat = (st.view == View::Albums).then(|| lib.albums_flat());
     // The song a row stands for: every Songs row, and a Folders row that is a track.
     let song = |i: usize| match st.view {
@@ -1083,7 +1094,7 @@ pub fn render(
                 let r = crate::rows5::Row {
                     y,
                     h: l.h,
-                    x: (SIDE, inset(rows.len(), size, st)),
+                    x: (SIDE, 0),
                     title: &s.title,
                     second: sec.as_deref(),
                     time: &s.dur,
@@ -1110,8 +1121,7 @@ pub fn render(
             let mut it = item(i);
             let songs = song(i).is_some();
             // Compact songs take the row slots but the cover (compact has none by design).
-            let rs = (compact && songs)
-                .then(|| crate::rows5::compact(size, inset(rows.len(), size, st)));
+            let rs = (compact && songs).then(|| crate::rows5::compact(size, 0));
             let mark = it.on.then(|| {
                 rs.as_ref()
                     .map_or(crate::rows5::Mark::Bars, |r| r.0.playing)
@@ -1134,7 +1144,7 @@ pub fn render(
                     round_corners(c, t, SIDE, cy, g.cover);
                 }
             }
-            let mut bx = W as i32 - SIDE - inset(rows.len(), size, st);
+            let mut bx = W as i32 - SIDE;
             let (mut tx, cy) = (if it.new { SIDE } else { tx }, y + l.h / 2);
             if let Some((s, ly)) = &rs {
                 (tx, bx) = (ly.text, ly.end);
@@ -1147,7 +1157,7 @@ pub fn render(
                 let s = song(i).unwrap();
                 it.sub = crate::rows5::second(size, &s.artist, &s.art, s.year).unwrap_or_default();
             } else if songs {
-                bx = W as i32 - inset(rows.len(), size, st) - crate::page5::MORE_W;
+                bx = W as i32 - crate::page5::MORE_W;
                 crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
             }
             let mut w = (bx - tx) as f32;
@@ -1198,20 +1208,11 @@ pub fn render(
         );
     }
 
-    // The header: the view's name with its caret (the picker).
-    fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
-    if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders) {
-        // Inside a folder the header names it and Back goes up.
-        header(c, t, f, size, name);
-    } else {
-        let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
-        let mid = (g.top + g.head_h / 2) as f32;
-        icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
-    }
-
     // The chips: Shuffle filled, the others outlined with their caption.
+    let top = lt - st.up;
+    fill_rect(c, 0, g.chips_top(), W as i32, top - g.chips_top(), t.bg);
     let (word, cap) = chip_styles(t, g);
-    let cy = g.chips_top();
+    let cy = g.chips_top() - st.up;
     if src.search {
         let x = W as i32 - SIDE - g.chip_h;
         crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
@@ -1251,11 +1252,28 @@ pub fn render(
             }
         }
     }
-    fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
 
-    let rail = crate::rail5::for_list(src, rows, st, size);
-    crate::rail5::draw(c, t, f, &rail, size, st.scroll_px);
-    crate::parts5::return_bar(c, t, f, src.thumbs, size, g.list_top(), now);
+    if st.rail > 0 {
+        let rail = crate::rail5::for_list(src, rows, st, size);
+        let (x, y, w, h) = crate::rail5::area(size);
+        c.faded(x, y, w, h, st.rail, |c| {
+            crate::rail5::draw(c, t, f, &rail, size, st.scroll_px)
+        });
+    }
+    crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
+
+    // The header last, over the chips on their way up: the view's name with its caret (the picker).
+    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
+    if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders) {
+        // Inside a folder the header names it and Back goes up.
+        header(c, t, f, size, name);
+    } else {
+        let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
+        let mid = (g.top + g.head_h / 2) as f32;
+        icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
+    }
+    let rule = (top - g.gap()).max(g.chips_top()) - 1;
+    fill_rect(c, 0, rule, W as i32, 1, t.line);
 }
 
 /// The layout square's picture: four squares for a grid, four lines for Compact, covers with lines
@@ -1283,14 +1301,15 @@ fn layout_icon(c: &mut Canvas, t: &Theme, l: Layout, cx: i32, cy: i32) {
     }
 }
 
-/// The room the clock and battery keep at the header's right end (none under the top bar).
+/// The room the link icon, clock and battery keep at the header's right end (none under the top bar).
 pub fn clock_w(size: Size) -> i32 {
     if top_bar() {
         return 16;
     }
+    let link = crate::chrome::link_w();
     match size {
-        Size::Big => 140,
-        Size::Huge => 152,
+        Size::Big => 140 + link,
+        Size::Huge => 152 + link,
     }
 }
 
@@ -1383,10 +1402,8 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
     crate::chrome::bolt(c, t, xr - num, base, px);
     let x = xr - text::measure(f, "100", &st) - 14.0 - crate::chrome::bolt_w(px);
     right(c, f, x, base, s.clock, &st);
-    if let Some(phase) = s.busy {
-        let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;
-        crate::widgets::spinner(c, x, mid, 7, 3, phase, t.acc);
-    }
+    let x = x as i32 - text::measure(f, s.clock, &st) as i32 - 14;
+    crate::chrome::link(c, t, x, mid, s.busy);
 }
 
 /// The clock, where a tap goes to Now Playing.
@@ -1536,14 +1553,22 @@ mod tests {
                     assert_eq!(at(x, row1), Some(LibHit::Row(l.per + col as usize)));
                 }
                 assert!(
-                    k.x0 + across as i32 * k.cell + (across as i32 - 1) * k.gap
-                        <= W as i32 - SIDE - crate::rail5::INSET + 14
+                    k.x0 + across as i32 * k.cell + (across as i32 - 1) * k.gap <= W as i32 - 14
                 );
                 assert_eq!(
                     at(squares_x(g) + 4, g.chips_top() + 10),
                     Some(LibHit::Layout)
                 );
             }
+        }
+    }
+
+    /// Three across is the Library's usual grid: its covers must fit the cache, or each one is a
+    /// plain square until its own picture is in.
+    #[test]
+    fn three_across_fits_the_cover_cache() {
+        for size in [Size::Big, Size::Huge] {
+            assert!(cells(size, 3).cell <= crate::art::CACHE_MAX_EDGE);
         }
     }
 
