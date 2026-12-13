@@ -254,6 +254,8 @@ struct Render {
     cast_ids: Vec<i64>,
     cast_shown: Option<usize>,
     cast_was_on: bool,
+    /// The cast song the listen clocks are timing; `None` while they time the player's own.
+    cast_listen: Option<i64>,
     /// The playing file's CUE sheet, when one sits beside it (`cue.rs`).
     cue: Option<cue::Sheet>,
     /// The Winamp style's skin (`wsz.rs`), read the first time that style draws.
@@ -554,6 +556,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
         cast_ids: Vec::new(),
         cast_shown: None,
         cast_was_on: false,
+        cast_listen: None,
         cue: None,
         skin: None,
         tape: None,
@@ -8630,37 +8633,74 @@ pub extern "C" fn cinder_scrobble_tick(playing: libc::c_int) {
         let now = std::time::Instant::now();
         let dt = now.saturating_duration_since(r.last_scrob).as_millis() as u64;
         r.last_scrob = now;
-        // Preview time is never listen credit, irrespective of duration, pauses, or how many
-        // times the user samples a candidate. Refresh the anchor so exiting cannot accrue it.
-        if r.zappin_resume_hold {
-            return;
-        }
-        if let Some(s) = r.scrob.as_mut() {
-            // Clamp: a long stall (deferred init, USB-MSC) must not credit minutes of listening
-            // that never happened.
-            s.tick_ms(playing != 0, dt.min(5000));
-        }
-        // The play counter, by the same rule and the same clock, whether or not the scrobble log
-        // is being written. The shell does not call this while the volume is with a PC, so the
-        // write below never lands on a volume that is not ours.
-        if let Some(path) = r
-            .listen
-            .tick_ms(playing != 0, dt.min(5000))
-            .map(str::to_string)
-        {
-            let st = r.stats.count_play(&path, now_unix() as i64);
-            r.stats_changed = std::time::Instant::now();
-            if let Some(id) = r
-                .last_track
-                .as_ref()
-                .filter(|t| t.filename == path)
-                .map(|t| t.object_id)
-            {
-                r.app.set_track_stat(id, st);
-                r.dirty = true;
+        scrobble_tick(r, playing != 0, dt);
+    }
+}
+
+/// Time the song being heard, for the scrobble log and the play counter.
+fn scrobble_tick(r: &mut Render, mut playing: bool, dt: u64) {
+    // Preview time is never listen credit, irrespective of duration, pauses, or how many
+    // times the user samples a candidate. Refresh the anchor so exiting cannot accrue it.
+    if r.zappin_resume_hold {
+        return;
+    }
+    // While a speaker has the music the player is paused: the cast's song is the listen.
+    if casting(r) {
+        let st = cast::status();
+        playing = st.on && st.playing;
+        let id = r.cast_ids.get(st.index).copied();
+        if id.is_some() && id != r.cast_listen {
+            let track = id.and_then(|id| r.db.as_ref()?.track_by_object_id(id).ok().flatten());
+            if let Some(t) = track {
+                time_track(r, &t);
+                r.cast_listen = id;
             }
         }
-        flush_stats(r, false);
+    } else if playing && r.cast_listen.take().is_some() {
+        // The cast is over and the player plays again: back to its own song.
+        if let Some(t) = r.last_track.clone() {
+            time_track(r, &t);
+        }
+    }
+    if let Some(s) = r.scrob.as_mut() {
+        // Clamp: a long stall (deferred init, USB-MSC) must not credit minutes of listening
+        // that never happened.
+        s.tick_ms(playing, dt.min(5000));
+    }
+    // The play counter, by the same rule and the same clock, whether or not the scrobble log
+    // is being written. The shell does not call this while the volume is with a PC, so the
+    // write below never lands on a volume that is not ours.
+    if let Some(path) = r.listen.tick_ms(playing, dt.min(5000)).map(str::to_string) {
+        let st = r.stats.count_play(&path, now_unix() as i64);
+        r.stats_changed = std::time::Instant::now();
+        let id = r.cast_listen.or_else(|| {
+            let t = r.last_track.as_ref().filter(|t| t.filename == path)?;
+            Some(t.object_id)
+        });
+        if let Some(id) = id {
+            r.app.set_track_stat(id, st);
+            r.dirty = true;
+        }
+    }
+    flush_stats(r, false);
+}
+
+/// Point both listen clocks at `t`; the same song again is not a new listen.
+fn time_track(r: &mut Render, t: &cinder_db::Track) {
+    let length_s = (t.duration_raw.unwrap_or(0).max(0) / 1000) as u32;
+    let (artist, title) = lyrics::scrobble_names(&t.filename, &t.artist, &t.album_artist, &t.title);
+    r.listen.set_track(&t.filename, length_s);
+    if let Some(s) = r.scrob.as_mut() {
+        s.set_track(
+            scrobble::Track {
+                artist,
+                album: t.album.clone(),
+                title,
+                track_no: t.track_no.max(0) as u32,
+                length_s,
+            },
+            now_unix(),
+        );
     }
 }
 

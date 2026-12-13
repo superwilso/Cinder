@@ -3,7 +3,7 @@
 //! place among the open folder's tracks with [`TRACK`] set, so a row says what it is by itself.
 
 use crate::lib5::State;
-use crate::model::{Library, SongRow};
+use crate::model::{FolderRow, Library, SongRow};
 
 /// The top bit: the player is 32-bit, so no index ever reaches it.
 const TRACK: usize = 1 << (usize::BITS - 1);
@@ -39,8 +39,16 @@ pub fn up(lib: &Library, cur: usize) -> Option<usize> {
 
 /// The open folder's name, for the header; None at the top level.
 pub fn title<'a>(lib: &'a Library, st: &State) -> Option<&'a str> {
-    let f = lib.folders.get(st.folder?)?;
-    Some(&f.name)
+    lib.folders.get(st.folder?).map(label)
+}
+
+/// A folder's name; a volume is said as the player's or the card's, not as its mount path.
+pub fn label(f: &FolderRow) -> &str {
+    match &*f.name {
+        "/contents" => crate::i18n::text("Player"),
+        "/contents_ext" => crate::i18n::text("SD card"),
+        name => name,
+    }
 }
 
 /// The rows: subfolders (Z–A when reversed), then the tracks in the order the files are in.

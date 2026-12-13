@@ -353,12 +353,14 @@ pub fn rows(lib: &Library) -> (Vec<Row>, Vec<Do>) {
             row(
                 text("No audiobooks yet"),
                 text("Put books in the LEARNING folder over USB"),
-                Kind::Hero(Glyph::Library),
+                Kind::Hero(Glyph::Book),
             ),
             Do::Nothing,
         ));
         let note = text("One folder per book. The player keeps your place in each one.");
         out.push((row(note, "", Kind::Note), Do::Nothing));
+        let path = text("LEARNING / Book name / 01.mp3");
+        out.push((row(path, "", Kind::Note), Do::Nothing));
         return out.into_iter().unzip();
     }
     let mut head = String::new();

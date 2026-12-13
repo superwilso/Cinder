@@ -767,12 +767,16 @@ impl Ui {
                     &names,
                     sel,
                     self.lib.desc,
-                    Some(dir_words()),
+                    Some(dir_words(self.lib.view)),
                 );
             }
             Some(Sheet::Filter) => {
                 let kicker = self.lib.view.name().to_uppercase();
-                let head = (&*kicker, cinder_ui::i18n::text("Filter"));
+                let title = match self.lib.view {
+                    View::Folders => "Folders are not filtered",
+                    _ => "Filter",
+                };
+                let head = (&*kicker, cinder_ui::i18n::text(title));
                 let g = genre_name(&s.library, self.lib.genre);
                 let on = |b| Some(b);
                 let rows = match self.lib.view {
@@ -788,11 +792,8 @@ impl Ui {
                             on: on(self.lib.smart),
                         },
                     ],
-                    View::Folders => vec![sheet5::Switch {
-                        label: "Folders are not filtered",
-                        sub: "They show the drive as it is",
-                        on: None,
-                    }],
+                    // Folders show the drive as it is: the title says so, with no rows.
+                    View::Folders => Vec::new(),
                     _ => vec![
                         sheet5::Switch {
                             label: "Liked",
@@ -1515,13 +1516,11 @@ impl Ui {
                 Sheet::Filter => {
                     let lists = self.lib.view == View::Playlists;
                     let n = match self.lib.view {
-                        View::Folders => 1,
+                        View::Folders => 0,
                         View::Playlists => 2,
                         _ => 3,
                     };
                     match sheet5::filter_hit(n, y) {
-                        // Folders are not filtered: the one row does nothing.
-                        SheetHit::Item(_) if self.lib.view == View::Folders => {}
                         SheetHit::Item(0) if lists => {
                             self.lib.own = !self.lib.own;
                             self.lib.scroll_px = 0;
@@ -2346,9 +2345,13 @@ fn left_text(s: &Snapshot, next: &[i64]) -> String {
     }
 }
 
-/// The Sort sheet's direction pair: one wording for every sort, as the live player's.
-fn dir_words() -> [&'static str; 2] {
-    ["A to Z, newest, most", "Reversed"]
+/// The Sort sheet's direction pair: one wording for every sort, as the live player's. Folders only
+/// sort by name.
+fn dir_words(view: View) -> [&'static str; 2] {
+    match view {
+        View::Folders => ["A to Z", "Reversed"],
+        _ => ["A to Z, newest, most", "Reversed"],
+    }
 }
 
 /// The genre picker's items: (filter, name, songs), "Any genre" first, then most songs first.

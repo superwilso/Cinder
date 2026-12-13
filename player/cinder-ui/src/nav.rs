@@ -2819,6 +2819,18 @@ impl App {
             return;
         }
         self.locked = held;
+        // A running Receiver stays in the stack under the Lock screen: the mode is on only while
+        // its page is there, and Hold in a pocket must not end the stream (12-13 player log).
+        if self.rx_on() {
+            if held {
+                self.stack.push(Screen::Lock);
+                return;
+            }
+            if self.current() == Screen::Lock {
+                self.stack.pop();
+                return;
+            }
+        }
         self.go(if held {
             Screen::Lock
         } else {

@@ -16,7 +16,7 @@ pub(super) fn layout_rows(st: &lib5::State) -> Vec<Row> {
     let names = [text("List"), text("Compact"), text("Grid")];
     let n = if st.view == View::Folders { 2 } else { 3 };
     let mut rows = vec![Row {
-        label: text("Layout"),
+        label: text("Show as"),
         sub: String::new(),
         kind: Kind::Pick(names[..n].into(), at.min(n - 1)),
     }];

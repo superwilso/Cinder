@@ -95,6 +95,7 @@ pub enum Glyph {
     Lock,
     /// A computer on the cable (USB storage).
     Usb,
+    Book,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -159,6 +160,7 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Playback => icons::play,
         Glyph::Sound => icons::sound,
         Glyph::Library => icons::library,
+        Glyph::Book => icons::book,
         Glyph::Gestures => icons::phone,
         Glyph::Power => icons::battery,
         Glyph::Clock => icons::clock,

@@ -79,6 +79,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **Bluetooth Receiver with the screen off (#64).** Cinder no longer enters early suspend while the
   receiver is on. It did, off the cable, and an iPhone's stream could stick and loop, after which
   leaving the mode hung. *Device-unverified: needs a long screen-off session with a phone.*
+- **Hold no longer switches the Receiver off.** Flipping the switch left the Receiver page, which
+  ended the stream.
+- **Songs cast to a speaker are scrobbled and counted.** None were. *Host-tested; needs a speaker.*
 - **A hung Sony call restarts Cinder, not the player.** Cinder now restarts itself once per boot and
   comes back paused where it was. *Device-verified with a test hook on the dev build.*
 - **A respawned Cinder brings itself up.** After a crash restart it came back with no library and no

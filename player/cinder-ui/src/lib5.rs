@@ -1028,7 +1028,7 @@ pub fn render(
                     let d = &lib.folders[i];
                     Item {
                         dir: true,
-                        ..Item::plain(&d.name, n_songs(d.total as usize), 0, "")
+                        ..Item::plain(crate::folders5::label(d), n_songs(d.total as usize), 0, "")
                     }
                 }
             },

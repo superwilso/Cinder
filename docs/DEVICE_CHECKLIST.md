@@ -1416,7 +1416,8 @@ Host-tested only (`cinder-home/tools/test_guard.sh`, `crashstreak_selftest.cpp`)
 
 | # | What | Do | Expect | If not |
 |---|---|---|---|---|
-| 64.1 | Receiver, screen off | Cable OUT, iPhone on AAC, receiver on, let the screen go dark, 30 min | Plays on; the log has no `early suspend` while `rx: sink` shows 5 | Open. Plug the cable in before restarting and save a report |
+| 64.1 | Receiver, screen off | Cable OUT, iPhone on AAC, receiver on, let the screen go dark, 30 min | Plays on; the log has no `early suspend` while `rx: sink` shows 5 | **12-13: no crash, no early suspend**, sink 5 from 191 s to 1425 s (about 20 min). Disconnects seen: Back tapped at 40 s (by design), sink 5→4→5 for 10 s at 81 s, Hold ended the mode at 170 s (fixed, 64.5) |
 | 64.2 | Old behaviour, for comparison | Only if 64.1 stalls: check the log for `early suspend`; if there is none, try `Use Sony's receiver` (21.10) with the screen dark | Says whether Sony's receiver stalls on its own | Open: then reverse engineering (analysis/RE_bt_receiver.md) |
 | 64.3 | Soft restart | `adb shell 'touch /tmp/cinder_fake_ipc_dead; chown system:system /tmp/cinder_fake_ipc_dead'` (dev) | Cinder restarts in ~5 s, same uptime, same song and position, plays on the first press | **Pass 12-13** (jack; Bluetooth not tried) |
 | 64.4 | Soft restart over Bluetooth | 64.3 with headphones connected and music playing | The link and playback come back | Open |
+| 64.5 | Hold with the Receiver on | Receiver streaming; flip Hold on, then off | Keeps playing under the lock screen; comes back to the Receiver page | Open (host-tested 12-13) |

@@ -10149,6 +10149,21 @@ fn the_status_bar_does_not_end_the_receiver() {
     );
 }
 
+/// Hold in a pocket used to replace the stack with the Lock screen, which ended the Receiver.
+#[test]
+fn hold_keeps_the_receiver_on() {
+    let mut a = unlocked();
+    a.bt_on = true;
+    a.push(Screen::Receiver);
+    a.rx_on = true;
+    a.set_hold(true);
+    assert_eq!(a.current(), Screen::Lock);
+    assert!(a.rx_on(), "still receiving while held");
+    a.set_hold(false);
+    assert_eq!(a.current(), Screen::Receiver);
+    assert!(a.rx_on());
+}
+
 /// Receiver ▸ Use Sony's receiver restarts the device, so the row only ASKS; the confirm acts.
 #[test]
 fn sony_receiver_row_asks_before_restarting() {

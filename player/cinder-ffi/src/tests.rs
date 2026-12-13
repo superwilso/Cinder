@@ -2473,6 +2473,7 @@ fn zappin_render() -> Render {
         cast_ids: Vec::new(),
         cast_shown: None,
         cast_was_on: false,
+        cast_listen: None,
         cue: None,
         skin: None,
         tape: None,
@@ -3191,4 +3192,43 @@ fn undo_pickup_puts_the_list_back() {
     r.pickup_undo = Some(undo());
     undo_pickup(&mut r);
     assert_eq!(r.app.context()[0].object_id, 7);
+}
+
+/// 2026-12-09, an evening on a Sonos: not one of the songs was scrobbled or counted.
+#[test]
+fn a_cast_song_is_scrobbled() {
+    let _cast = cast::tests::E2E.lock().unwrap_or_else(|e| e.into_inner());
+    let path = std::env::temp_dir().join(format!("cinder_cast_scrob_{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut r = zappin_render();
+    r.db = Some(fixture_db());
+    r.scrob = Some(scrobble::Scrobbler::new(path.clone(), "test"));
+    r.cast_ids = vec![1, 3];
+    r.cast_was_on = true;
+    let at = |index, playing| {
+        cast::tests::set_status_for_test(Some(cast::Status {
+            on: true,
+            index,
+            playing,
+            ..Default::default()
+        }))
+    };
+    let lines = || {
+        let log = std::fs::read_to_string(&path).unwrap_or_default();
+        log.lines().filter(|l| !l.starts_with('#')).count()
+    };
+    at(0, false);
+    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
+    assert_eq!(lines(), 0, "paused on the speaker");
+    at(0, true);
+    // The player itself is paused all along.
+    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
+    assert_eq!(lines(), 1);
+    at(1, true);
+    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
+    cast::tests::set_status_for_test(None);
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(lines(), 2);
+    assert!(log.contains("Atlas Hands") && log.contains("Harvest Moon"));
+    let _ = std::fs::remove_file(&path);
 }
