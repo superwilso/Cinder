@@ -171,7 +171,7 @@ pub fn sheet_foot(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
 
 /// A sheet's title, under the handle at `y`.
 pub fn sheet_title(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
-    let st = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
+    let st = sty(Family::Sans, Weight::ExtraBold, 31.0, t.ink, 0.0);
     let s = fit(f, title, &st, (W as i32 - 2 * crate::lib5::SIDE) as f32);
     text::draw(c, f, crate::lib5::SIDE as f32, (y + 32) as f32, &s, &st);
 }
@@ -240,7 +240,7 @@ pub fn toolbar(
     let lst = sty(
         Family::Sans,
         Weight::SemiBold,
-        if size == Size::Huge { 20.0 } else { 18.0 },
+        if size == Size::Huge { 23.0 } else { 20.0 },
         t.ink,
         0.0,
     );

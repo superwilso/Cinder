@@ -253,7 +253,7 @@ pub fn search(
                 Hit::Album(_) => "ALBUMS",
                 _ => "SONGS",
             };
-            let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
+            let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.12);
             let words = crate::i18n::text(words);
             text::draw(c, f, SIDE as f32, (y - 12) as f32, words, &st);
         }

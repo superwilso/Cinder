@@ -415,7 +415,7 @@ mod tests {
         assert!(e.contains("Like sits in the seek bar's band"), "{e}");
         let e = all(&[("big.transport", "633 pitch 120")]);
         assert!(
-            e.contains("`size.now_playing.big.row_top`: 544 × 88 at -32,633 runs off"),
+            e.contains("`size.now_playing.big.row_top`: 544 × 84 at -32,633 runs off"),
             "{e}"
         );
         let e = all(&[("huge.page", "cover 432 @ 24,44")]);

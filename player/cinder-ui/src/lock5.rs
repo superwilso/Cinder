@@ -145,7 +145,7 @@ pub fn render(
             );
         }
     }
-    let st = sty(Family::Sans, Weight::Regular, 17.0, t.faint, 0.0);
+    let st = sty(Family::Sans, Weight::Regular, 19.0, t.faint, 0.0);
     let words = crate::i18n::text("Locked. Slide Hold to unlock");
     center(c, f, l.hint.0 as f32, l.hint.1 as f32, words, &st);
 }

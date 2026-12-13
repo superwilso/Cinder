@@ -41,7 +41,7 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, band: (i32, i32)
     // line colour; levels (-60..0 dB) need a device test of a tap on the PCM.
     for (k, name) in ["L", "R"].into_iter().enumerate() {
         let by = y + 30 + k as i32 * 44;
-        let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.08);
+        let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.08);
         crate::text::draw(c, f, SIDE as f32, (by + BAR_H) as f32, name, &st);
         fill_rect(c, SIDE + 30, by, w - 30, BAR_H, t.line);
     }

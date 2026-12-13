@@ -17,7 +17,7 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, right, stroke_rect, sty};
 
-/// Big is the default and is meant at v0.4's 130 % text (owner 11-30: "130 % is the new 100");
+/// Big is the default, with letters the stock player's size or larger (owner 12-13; `lib5::BIG`);
 /// Huge is for anyone who wants it bigger still, or needs it. (Compact is v0.4's screen.)
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Size {
@@ -114,24 +114,24 @@ pub(crate) const BIG: Geo = Geo {
     cover_top: 44,
     cover_h: 480,
     title_top: 524,
-    title_px: 30.0,
-    title_lh: 36,
-    artist_px: 18.0,
+    title_px: 34.0,
+    title_lh: 38,
+    artist_px: 22.0,
     heart: 60,
     heart_icon: 34.0,
-    rail_top: 584,
-    rail_bot: 612,
+    rail_top: 590,
+    rail_bot: 618,
     rail_h: 8,
     thumb: 26,
-    times_px: 17.0,
-    times_base: 630,
-    row_top: 633,
-    row_h: 88,
+    times_px: 19.0,
+    times_base: 635,
+    row_top: 638,
+    row_h: 84,
     side_w: 64,
     side_icon: 34.0,
     skip_w: 88,
     skip_icon: 50.0,
-    play_w: 88,
+    play_w: 84,
     play_icon: 48.0,
     bar_top: 724,
     bar_icon: 26.0,
@@ -144,18 +144,18 @@ pub(crate) const BIG_CROP: Geo = Geo {
     cover_top: 44,
     cover_h: 404,
     title_top: 458,
-    title_px: 36.0,
-    title_lh: 42,
-    artist_px: 21.0,
+    title_px: 38.0,
+    title_lh: 44,
+    artist_px: 26.0,
     heart: 72,
     heart_icon: 40.0,
-    rail_top: 530,
-    rail_bot: 574,
+    rail_top: 538,
+    rail_bot: 578,
     rail_h: 8,
     thumb: 28,
-    times_px: 19.0,
-    times_base: 592,
-    row_top: 607,
+    times_px: 21.0,
+    times_base: 597,
+    row_top: 608,
     row_h: 100,
     side_w: 72,
     side_icon: 38.0,
@@ -173,17 +173,17 @@ pub(crate) const HUGE: Geo = Geo {
     cover_top: 44,
     cover_h: 328,
     title_top: 382,
-    title_px: 42.0,
-    title_lh: 48,
-    artist_px: 25.0,
+    title_px: 47.0,
+    title_lh: 52,
+    artist_px: 30.0,
     heart: 70,
     heart_icon: 48.0,
-    rail_top: 464,
+    rail_top: 472,
     rail_bot: 518,
     rail_h: 10,
     thumb: 28,
-    times_px: 23.0,
-    times_base: 540,
+    times_px: 26.0,
+    times_base: 545,
     row_top: 559,
     row_h: 124,
     side_w: 70,
@@ -707,7 +707,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         parts_of_themes(c, t, f, np, g, sl);
     }
     if np.lyrics && sl.lyrics != Corner::Hidden {
-        let st = sty(Family::Mono, Weight::Regular, 13.0, t.ink, 0.14);
+        let st = sty(Family::Mono, Weight::Regular, 15.0, t.ink, 0.14);
         let (x, y, w, h) = lyrics_rect(v);
         fill_rect(c, x, y, w, h, t.panel);
         stroke_rect(c, x, y, w, h, t.ctrl(), 1);
@@ -862,7 +862,7 @@ fn total(elapsed: &str, remaining: &str) -> Option<String> {
 fn parts_of_themes(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, g: &Geo, sl: &Slots) {
     use crate::i18n::text as tr;
     if let Some((x, y, brackets)) = sl.codec {
-        let st = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.14);
+        let st = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.14);
         let words = match (brackets, np.badge.is_empty()) {
             (true, true) => format!("// {}", tr("NOW PLAYING")),
             (true, false) => format!("// {} [{}]", tr("NOW PLAYING"), np.badge),
@@ -902,7 +902,7 @@ fn parts_of_themes(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, g: &
         }
     }
     if let Some((x, y, w, h)) = sl.facts {
-        let ls = sty(Family::Mono, Weight::Regular, 12.0, t.faint, 0.14);
+        let ls = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.14);
         let row = h / 3;
         let px = (row as f32 * 0.4).min(g.artist_px + 2.0);
         let vs = sty(Family::Sans, Weight::Regular, px, t.ink, 0.0);

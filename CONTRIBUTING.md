@@ -26,8 +26,12 @@ tools/shell_check.sh                # bash -n + pinned shellcheck over the shell
 cinder-home/harness/run.sh          # boots the real main.cpp against fake Sony services
 bash cinder-home/tools/test_launcher.sh   # 55 cases over the escape ladder
 (cd player && cargo test --release)
+bash tools/fetch_payload.sh         # once per clone: the installer embeds it, and its tests need it
 (cd installer && cargo test --release)
 ```
+
+`fetch_payload.sh` downloads the last release's player files and checks them. If you built your own
+into `cinder-home/dist`, they are replaced; keep a copy first.
 
 The linter is **pinned** (`shellcheck-py==0.11.0.1`) and CI runs the same scripts you do. A gate
 whose version floats is a gate that can turn red with no source change — that has happened here.

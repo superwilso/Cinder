@@ -959,11 +959,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     let home = |v: &str, g| Kind::Entry(v.to_string(), g);
     let groups = [
         row("Size", "Text, rows and buttons", home("Big", Glyph::Size)),
-        row(
-            "Look",
-            "Brightness, theme, colours, edge bar",
-            home("", Glyph::Look),
-        ),
+        row("Look", "Brightness, theme, colours", home("", Glyph::Look)),
         row(
             "Sound",
             "Equalizers, effects, output",

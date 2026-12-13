@@ -24,12 +24,13 @@
 // correct no matter which threads are sleeping. It only jumps once nothing is still executing app
 // code, tracked by a per-thread flag that `cinder_harness_record` sets: a thread that is running
 // has not yet said when it wants to wake, and jumping past it is exactly the bug above. A thread
-// that exits without ever sleeping again would block that forever, so quiescence in REAL time is
-// the fallback — 20 ms, against frames that take microseconds.
+// that exits or blocks without ever sleeping again would stop that forever, so after 20 ms of REAL
+// time the kernel is asked what each one is doing, and those are dropped (drop_stuck_runners).
 #include "harness.h"
 
 #include <pthread.h>
 #include <sched.h>
+#include <semaphore.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -38,6 +39,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/syscall.h>
@@ -92,7 +94,9 @@ __thread int t_role = T_NEW;
 
 struct Waiter { pthread_t th; long long target; };
 std::vector<Waiter>* g_waiters = nullptr;   // threads parked with a wake target
-int       g_running = 0;                    // threads known to be executing app code right now
+// Threads known to be executing app code right now, and since when (real ms) each has been seen
+// blocked: 0 = it was runnable at the last look. See drop_stuck_runners.
+std::map<pid_t, long long>* g_running = nullptr;
 long long g_last_move_real = 0;             // real ms of the last clock jump — the stall fallback
 
 struct Lock {
@@ -104,6 +108,7 @@ void ensure() {
     if (!g_trace)  g_trace  = new std::vector<Call>();
     if (!g_script) g_script = new std::vector<Script>();
     if (!g_waiters) g_waiters = new std::vector<Waiter>();
+    if (!g_running) g_running = new std::map<pid_t, long long>();
     if (!g_state) g_state = new std::vector<std::pair<std::string, long long> >();
     if (!g_names) g_names = new std::vector<std::string>();
     if (!g_name_id) g_name_id = new std::map<std::string, int>();
@@ -173,28 +178,65 @@ void watchdog_or_die() {
     _exit(3);
 }
 
+pid_t my_tid() {
+    static __thread pid_t tid = 0;
+    if (tid == 0) tid = (pid_t)syscall(SYS_gettid);
+    return tid;
+}
+
 // This thread is about to execute app code. Called from cinder_harness_record (with the lock held),
 // so any thread that touches the app is counted even if it has never slept — which is the whole
 // point: the frame loop is mid-frame, not parked, at the moment healthy_timer first sleeps.
 void mark_running() {
-    if (t_role == T_NEW) { t_role = T_RUNNING; g_running++; }
+    if (t_role == T_NEW) { t_role = T_RUNNING; (*g_running)[my_tid()] = 0; }
+}
+
+// The kernel's word on one of our threads: 'R' runnable, 'S'/'D' blocked, 0 = it has exited.
+char thread_state(pid_t tid) {
+    char path[64], line[256];
+    std::snprintf(path, sizeof path, "/proc/self/task/%d/stat", (int)tid);
+    const int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_RDONLY);   // not the faked open()
+    if (fd < 0) return 0;
+    const long n = syscall(SYS_read, fd, line, sizeof line - 1);
+    syscall(SYS_close, fd);
+    if (n <= 0) return 0;
+    line[n] = 0;
+    const char* p = std::strrchr(line, ')');   // the name field can hold spaces
+    return p && p[1] == ' ' ? p[2] : 0;
+}
+
+// Drop the runners that will not say when they want to wake: gone, or blocked for 20 ms. One that
+// is runnable is only waiting for a core and is never dropped. Until 12-13 this went by elapsed
+// time alone, so on a busy machine the clock jumped past a frame loop that was mid-frame, and
+// scenarios that count frames or attempts failed there and nowhere else (async-library-never).
+void drop_stuck_runners() {
+    const long long now = real_ms();
+    for (std::map<pid_t, long long>::iterator it = g_running->begin(); it != g_running->end();) {
+        const char st = thread_state(it->first);
+        if (st == 0 || (st != 'R' && it->second != 0 && now - it->second >= 20)) {
+            g_running->erase(it++);
+            continue;
+        }
+        it->second = st == 'R' ? 0 : it->second != 0 ? it->second : now;
+        ++it;
+    }
 }
 
 // Jump to the earliest wake time anybody is waiting for, if nothing is still running. Caller holds
 // the lock.
 void try_advance() {
     if (!g_waiters || g_waiters->empty()) return;
-    if (g_running > 0) {
+    if (!g_running->empty()) {
         // Something is executing app code and has not said when it wants to wake. Normally we wait
         // for it — but a thread that exits without sleeping again would stall the clock for good,
         // and the app has exactly one of those: healthy_timer sleeps nine seconds, clears the
-        // bad-boot counter and returns. So give up on the runners after 20 ms of real time with no
-        // progress, and FORGET them — otherwise every later advance pays that 20 ms again, which
-        // turned a two-second suite into a four-minute one. A frame takes microseconds, so this
-        // cannot fire on a thread that is genuinely working, and a forgotten thread re-counts
+        // bad-boot counter and returns. So after 20 ms of real time with no progress, FORGET the ones
+        // that have exited or are blocked — otherwise every later advance pays that 20 ms again,
+        // which turned a two-second suite into a four-minute one. A forgotten thread re-counts
         // itself when it next returns from a sleep.
         if (real_ms() - g_last_move_real < 20) return;
-        g_running = 0;
+        drop_stuck_runners();
+        if (!g_running->empty()) return;
     }
     long long earliest = (*g_waiters)[0].target;
     for (size_t i = 1; i < g_waiters->size(); i++)
@@ -244,7 +286,7 @@ void sleep_for(long long ms) {
 
     mark_running();
     t_role = T_SLEEPING;
-    if (g_running > 0) g_running--;   // may already be 0 if the stall fallback forgot us
+    g_running->erase(my_tid());
     Waiter w; w.th = pthread_self(); w.target = target;
     g_waiters->push_back(w);
 
@@ -266,7 +308,7 @@ void sleep_for(long long ms) {
             break;
         }
     t_role = T_RUNNING;
-    g_running++;
+    (*g_running)[my_tid()] = 0;
 }
 
 } // namespace
@@ -419,7 +461,7 @@ void cinder_harness_reset(void) {
     cinder_harness_delays_armed = 0;
     g_now_ms = 0;
     g_waiters->clear();
-    g_running = 0;
+    g_running->clear();
     g_passive_target = 0;
     g_last_move_real = 0;
     g_started_real = 0;
@@ -538,7 +580,7 @@ int cinder_harness_each_name(const char* prefix, void (*fn)(const char* name, in
 
 void cinder_harness_clock_passive(void) {
     Lock l; ensure();
-    if (t_role == T_RUNNING) g_running--;
+    if (t_role == T_RUNNING) g_running->erase(my_tid());
     t_role = T_PASSIVE;
 }
 
@@ -557,6 +599,39 @@ unsigned int sleep(unsigned int sec) {
     sleep_for((long long)sec * 1000);
     return 0;
 }
+
+// A thread counts as running from the moment it is created, not from its first call into a fake:
+// on a busy machine it may not get a core for a while, and the clock ran 55 s ahead of the library
+// thread before it had opened anything. run.sh links with --wrap=pthread_create. The creator waits
+// until the new thread has counted itself, so there is no gap between the two.
+int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
+
+struct Spawn { void* (*fn)(void*); void* arg; sem_t counted; };
+
+static void* spawned(void* p) {
+    Spawn* sp = (Spawn*)p;
+    void* (*fn)(void*) = sp->fn;
+    void* arg = sp->arg;
+    { Lock l; ensure(); mark_running(); }
+    sem_post(&sp->counted);   // `sp` is on the creator's stack: not ours from here on
+    void* r = fn(arg);
+    { Lock l; g_running->erase(my_tid()); }
+    return r;
+}
+
+int __wrap_pthread_create(pthread_t* th, const pthread_attr_t* at, void* (*fn)(void*), void* arg) {
+    Spawn sp; sp.fn = fn; sp.arg = arg;
+    sem_init(&sp.counted, 0, 0);
+    const int rc = __real_pthread_create(th, at, spawned, &sp);
+    if (rc == 0) while (sem_wait(&sp.counted) != 0) {}   // EINTR: the app's watchdog uses signals
+    sem_destroy(&sp.counted);
+    return rc;
+}
+
+// The app flushes the player's disks before a power-off. Passed through, that waits for every disk
+// of the machine running the tests: autooff-idle asks twelve times, and one mount that does not
+// answer hangs it for good (12-13, a snap's FUSE mount under WSL).
+void sync(void) { cinder_harness_record("sync", 0); }
 
 // poll(), virtualised. The frame loop waits on its input descriptors with poll() rather than
 // usleep() once input is up — which is right on the device (an event returns immediately at any

@@ -137,14 +137,14 @@ struct Style {
 fn entry_style(size: Size) -> Style {
     match size {
         Size::Big => Style {
-            label: 25.0,
-            sub: 19.0,
+            label: 28.0,
+            sub: 22.0,
             min: 88,
         },
         Size::Huge => Style {
-            label: 28.0,
-            sub: 21.0,
-            min: 96,
+            label: 32.0,
+            sub: 25.0,
+            min: 104,
         },
     }
 }
@@ -158,7 +158,7 @@ fn entry_value(v: &str) -> String {
 }
 
 fn entry_value_st(t: &Theme) -> TextStyle {
-    sty(Family::Mono, Weight::Regular, 14.0, t.acc, 0.08)
+    sty(Family::Mono, Weight::Regular, 16.0, t.acc, 0.08)
 }
 
 fn glyph(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, col: Rgb888) {
@@ -196,21 +196,21 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
 /// The hero's tile, its label's px and its line height: the live player's 88 px tile and `heroF`.
 const HERO_TILE: i32 = 88;
 fn hero_st(t: &Theme, size: Size) -> TextStyle {
-    let px = if size == Size::Huge { 35.0 } else { 30.0 };
+    let px = if size == Size::Huge { 38.0 } else { 33.0 };
     sty(Family::Sans, Weight::ExtraBold, px, t.ink, 0.0)
 }
 
 fn style(size: Size) -> Style {
     match size {
         Size::Big => Style {
-            label: 24.0,
-            sub: 18.0,
-            min: 80,
-        },
-        Size::Huge => Style {
             label: 28.0,
             sub: 21.0,
-            min: 92,
+            min: 84,
+        },
+        Size::Huge => Style {
+            label: 32.0,
+            sub: 25.0,
+            min: 96,
         },
     }
 }
@@ -757,7 +757,7 @@ pub fn draw_rows(
                 0
             };
         if r.kind == Kind::Sec {
-            let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
+            let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.12);
             text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
             continue;
         }
@@ -1160,7 +1160,7 @@ mod tests {
             sub: String::new(),
             kind,
         };
-        for (size, plain, root) in [(Size::Big, 80, 88), (Size::Huge, 92, 96)] {
+        for (size, plain, root) in [(Size::Big, 84, 88), (Size::Huge, 96, 104)] {
             let rows = [
                 row(Kind::Nav(String::new())),
                 row(Kind::Entry("Big".into(), Glyph::Size)),

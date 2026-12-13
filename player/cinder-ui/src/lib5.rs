@@ -449,56 +449,58 @@ crate::sizes::size_table! {
 
 // The title shares the status bar's row (owner 12-01: use the whole screen; boards "Space"), so a
 // page has one row above its content, and a second only for controls.
-// Big = v0.4's 130 % (owner 11-30, board "Big at 130 % · Library").
+// Big = the stock player's letters or a little larger (owner 12-13). Stock draws a row in SST at 26 px
+// and its second line at 22; SST's letters are 7 % taller than Hanken's at the same size, so that is
+// 28 and 24 here. It was v0.4's 130 % (25 and 21), 6 % (capitals) to 10 % (small letters) smaller than stock.
 pub(crate) const BIG: Geo = Geo {
     top: 0,
     head_h: 60,
-    head_px: 30.0,
+    head_px: 32.0,
     caret: 22.0,
     search: 28.0,
     chips_h: 68,
     chip_h: 56,
-    chip_px: 20.0,
+    chip_px: 22.0,
     chip_icon: 22.0,
     row_h: 88,
     cover: 64,
     gap: 16,
-    title_px: 25.0,
-    sub_px: 21.0,
-    title_base: 40,
-    sub_base: 67,
+    title_px: 28.0,
+    sub_px: 24.0,
+    title_base: 39,
+    sub_base: 68,
     ret_h: 72,
     ret_edge: 0,
     ret_cover: 56,
-    ret_title_px: 22.0,
-    ret_sub_px: 18.0,
+    ret_title_px: 25.0,
+    ret_sub_px: 21.0,
     play: 56,
     row_max: 120,
 };
 
-// Huge = 150 %, for more or for easier reading (board "Huge at 150 % · Library").
+// Huge = about 18 % over Big, for easier reading (owner 12-13: "a step up from that").
 pub(crate) const HUGE: Geo = Geo {
     top: 0,
     head_h: 68,
-    head_px: 35.0,
+    head_px: 38.0,
     caret: 22.0,
     search: 28.0,
     chips_h: 76,
     chip_h: 64,
-    chip_px: 23.0,
+    chip_px: 26.0,
     chip_icon: 22.0,
     row_h: 104,
     cover: 76,
     gap: 16,
-    title_px: 29.0,
-    sub_px: 24.0,
-    title_base: 47,
-    sub_base: 77,
+    title_px: 33.0,
+    sub_px: 28.0,
+    title_base: 46,
+    sub_base: 80,
     ret_h: 84,
     ret_edge: 0,
     ret_cover: 62,
-    ret_title_px: 25.0,
-    ret_sub_px: 20.0,
+    ret_title_px: 29.0,
+    ret_sub_px: 24.0,
     play: 64,
     row_max: 136,
 };
@@ -609,7 +611,7 @@ fn chip_words(st: &State) -> [(&'static str, &'static str); 3] {
 fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
     (
         sty(Family::Sans, Weight::SemiBold, g.chip_px, t.ink, 0.0),
-        sty(Family::Mono, Weight::Regular, 12.0, t.faint, 0.1),
+        sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.1),
     )
 }
 
@@ -707,8 +709,8 @@ pub(crate) fn cells(size: Size, across: u8) -> Cells {
     let room = W as i32 - x0 - SIDE - crate::rail5::INSET + 14;
     let big = size == Size::Huge;
     let (title_px, sub_px) = match n {
-        4 | 5 => (if big { 18.0 } else { 16.0 }, 0.0),
-        3 => (if big { 21.0 } else { 19.0 }, if big { 18.0 } else { 16.0 }),
+        4 | 5 => (if big { 20.0 } else { 18.0 }, 0.0),
+        3 => (if big { 24.0 } else { 21.0 }, if big { 21.0 } else { 18.0 }),
         _ => (g.title_px, g.sub_px),
     };
     Cells {
@@ -1070,7 +1072,7 @@ pub fn render(
         let compact = st.layout == Layout::Compact;
         let tx = if compact { SIDE } else { g.text_x() };
         let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-        let dur_st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.06);
+        let dur_st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.06);
         for (k, &i) in rows.iter().enumerate().skip(first) {
             let y = lt + k as i32 * l.h - st.scroll_px;
             if y >= rt {

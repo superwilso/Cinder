@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Larger text in v0.5.** At Big, the default, list and settings text is now the size of Sony's own
+  player or a little larger; it was 6 to 10 % smaller. Huge goes up with it, about 18 % over Big. Every
+  page, sheet and built-in theme moved together. With the whole cover showing, Now Playing's artist
+  line has less room and stays smaller than Sony's; Look ▸ Cover ▸ Crop gives it the full size. Not
+  yet checked on the player.
 - **Presets, Compare and fine Bluetooth volume in v0.5.** Sound ▸ Presets keeps the whole sound under a
   name: save, load, rename, delete. "Remember for this album" lets an album bring its preset and puts
   yours back after it. Compare holds two sounds, A and B, to switch between while you listen. Fine

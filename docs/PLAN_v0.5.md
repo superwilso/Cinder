@@ -24,6 +24,12 @@ it. Big keeps the full-width cover; Huge keeps the inset one (the full width tak
 there). Compact stays under Advanced. **Changed 12-01 (owner): the cover is whole by default.** At Big it
 is 480 × 480 and the title (30/18 px), time bar, play row (88 px) and toolbar (76 px) give way; at
 Huge it is 328, as before. Crop is the other choice under Look ▸ Cover, with the earlier layout. New boards "Size v2" on the canvas; the build follows them.
+**Changed 12-13 (owner): Big matches the stock player's letters or is a little larger, and Huge is a
+step up from that.** Measured on 480 × 800 captures of Walkman One, whose app has the same
+text-size code and font files as stock 1.02 (it changes row heights and gaps only): rows are SST 26 px
+with a 22 px second line. SST's letters are about 7 % taller than Hanken Grotesk's at the same size, so Big's
+rows are 28 / 24 px (were 25 / 21) and Huge's 33 / 28 (were 29 / 24). Now Playing at Big with the whole
+cover is 34 / 22 (stock: about 33 / 26, under a 400 px cover).
 
 ## What v0.5 is
 v0.5.0 is a separate Cinder app, built alongside v0.4 in this repo. It replaces v0.4 when it is
@@ -483,7 +489,7 @@ Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Libra
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
-| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (130 %), Huge (150 %), Compact under Advanced | same | partial: the Size sheet does not grow at Huge | merge: one choice sets text, rows, bar and icons |
+| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (stock's letters), Huge (about 18 % more), Compact under Advanced | same | partial: the Size sheet does not grow at Huge | merge: one choice sets text, rows, bar and icons |
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |

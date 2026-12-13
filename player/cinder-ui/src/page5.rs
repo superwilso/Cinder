@@ -497,7 +497,7 @@ pub fn render<'a>(
     let y = sy(l.title.len() as i32 * lh) + (16.0 + g.sub_px * 0.35) as i32;
     let s = fit(f, p.sub, &sub, (W as i32 - SIDE - tx) as f32);
     text::draw(c, f, tx as f32, y as f32, &s, &sub);
-    let mono = sty(Family::Mono, Weight::Regular, 15.0, t.dim, 0.04);
+    let mono = sty(Family::Mono, Weight::Regular, 17.0, t.dim, 0.04);
     let fy = sy(l.facts_y);
     for (i, s) in p.facts.iter().enumerate() {
         let base = (fy + i as i32 * l.facts_lh + (l.facts_lh - 20) / 2 + 15) as f32;
@@ -568,7 +568,7 @@ fn item<'a>(
     let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
     match it {
         Item::Sec(_) | Item::Head(_) => {
-            let st = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.14);
+            let st = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.14);
             let s = match it {
                 Item::Sec(words) => crate::i18n::text(words),
                 Item::Head(s) => s,
@@ -632,7 +632,7 @@ fn item<'a>(
             let base = (y + h / 2) as f32 + g.title_px * 0.35;
             text::draw(c, f, SIDE as f32, base, crate::i18n::text(name), &tst);
             let (word, ink) = if *on { ("On", t.acc) } else { ("Off", t.dim) };
-            let st = sty(Family::Mono, Weight::Regular, 14.0, ink, 0.06);
+            let st = sty(Family::Mono, Weight::Regular, 16.0, ink, 0.06);
             right(
                 c,
                 f,
@@ -669,7 +669,7 @@ fn item<'a>(
         Item::Stats(cells) => {
             let (vs, ls) = (
                 sty(Family::Sans, Weight::Bold, g.sub_px + 2.0, t.ink, 0.0),
-                sty(Family::Mono, Weight::Regular, 12.0, t.faint, 0.12),
+                sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12),
             );
             let cw =
                 (W as i32 - 2 * SIDE - 8 * (cells.len() as i32 - 1)) / cells.len().max(1) as i32;

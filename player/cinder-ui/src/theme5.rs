@@ -271,8 +271,8 @@ pub enum TrialHit {
 
 fn trial_px(size: Size) -> (f32, f32, f32) {
     match size {
-        Size::Big => (22.0, 18.0, 20.0),
-        Size::Huge => (25.0, 20.0, 23.0),
+        Size::Big => (25.0, 21.0, 23.0),
+        Size::Huge => (29.0, 24.0, 27.0),
     }
 }
 

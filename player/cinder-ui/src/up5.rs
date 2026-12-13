@@ -328,10 +328,10 @@ fn song(
 }
 
 fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, words: &str, action: &str) {
-    let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.12);
+    let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.12);
     text::draw(c, f, SIDE as f32, (y + 33) as f32, words, &st);
     if !action.is_empty() {
-        let st = sty(Family::Mono, Weight::Regular, 14.0, t.dim, 0.12);
+        let st = sty(Family::Mono, Weight::Regular, 16.0, t.dim, 0.12);
         right(c, f, (W as i32 - SIDE) as f32, (y + 33) as f32, action, &st);
     }
 }
@@ -430,7 +430,7 @@ pub fn render<'a>(
     lib5::header(c, t, f, u.size, words);
     let cy = chips_top(u.size);
     // How much there is, where the chips leave room.
-    let st = sty(Family::Mono, Weight::Regular, 15.0, t.dim, 0.0);
+    let st = sty(Family::Mono, Weight::Regular, 17.0, t.dim, 0.0);
     let end = chip_rects(f, t, u).last().map_or(SIDE, |r| r.0 + r.1);
     for (i, s) in u.left.split("  ").enumerate() {
         if ((W as i32 - SIDE - end - 8) as f32) > text::measure(f, s, &st) {

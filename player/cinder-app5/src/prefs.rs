@@ -148,11 +148,7 @@ fn lines(g: Group) -> &'static [Line] {
     match g {
         Group::All => &[
             ("Size", "Text, rows and buttons", Size),
-            (
-                "Look",
-                "Brightness, theme, colours, edge bar",
-                Open(Group::Look),
-            ),
+            ("Look", "Brightness, theme, colours", Open(Group::Look)),
             ("Sound", "Equalizers, effects, output", OpenSound),
             ("Playback", "Start screen, the Shelf", Open(Group::Playback)),
             ("Library", "Folders, sorting, rebuild", Open(Group::Library)),

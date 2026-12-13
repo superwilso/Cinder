@@ -121,7 +121,7 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, (y, _): (i32, i3
     for ((x, w), word, lit_up) in states {
         let s = if lit_up { Chip::On } else { Chip::Off };
         let ink = chip(c, t, x, y + 8, w, g.btn_h, s);
-        let st = sty(Family::Sans, Weight::SemiBold, 19.0, ink, 0.0);
+        let st = sty(Family::Sans, Weight::SemiBold, 21.0, ink, 0.0);
         let base = (y + 8 + g.btn_h / 2) as f32 + st.size * 0.35;
         center(c, f, (x + w / 2) as f32, base, word, &st);
     }

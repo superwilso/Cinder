@@ -26,8 +26,8 @@ pub fn top(size: Size) -> i32 {
 
 fn px(size: Size) -> f32 {
     match size {
-        Size::Big => 29.0,
-        Size::Huge => 34.0,
+        Size::Big => 32.0,
+        Size::Huge => 38.0,
     }
 }
 

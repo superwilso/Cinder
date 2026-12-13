@@ -103,7 +103,7 @@ build "$OUT/stubs.o"      "$OUT/stubs.cpp"                  "${WARN[@]}" -Wno-un
 "$CXX" -o "$OUT/harness" \
     "$OUT/main.o" "$OUT/preload_glue.o" "$OUT/harness.o" "$OUT/fake_easel.o" "$OUT/fake_pst.o" \
     "$OUT/fakefs.o" "$OUT/fakeinput.o" \
-    "$OUT/scenarios.o" "$OUT/stubs.o" "${FFI_LIB[@]}" "${LDFLAGS[@]}" -lpthread || {
+    "$OUT/scenarios.o" "$OUT/stubs.o" "${FFI_LIB[@]}" "${LDFLAGS[@]}" -Wl,--wrap=pthread_create -lpthread || {
     echo "harness: FAILED to link" >&2; exit 1; }
 
 if [ $# -gt 0 ]; then

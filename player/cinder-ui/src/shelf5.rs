@@ -40,15 +40,15 @@ crate::sizes::size_table! {
 pub(crate) const BIG: Geo = Geo {
     row: 84,
     pin_h: 138,
-    name_px: 24.0,
-    sub_px: 18.0,
+    name_px: 28.0,
+    sub_px: 21.0,
 };
 
 pub(crate) const HUGE: Geo = Geo {
     row: 96,
     pin_h: 150,
-    name_px: 28.0,
-    sub_px: 21.0,
+    name_px: 32.0,
+    sub_px: 25.0,
 };
 
 /// The active theme's numbers at `size` (Cinder's unless it sets any).
@@ -206,7 +206,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
         let word = fit(f, word, &st, (EDIT_W - 12) as f32);
         center(c, f, (bx + EDIT_W / 2) as f32, (by + 33) as f32, &word, &st);
     }
-    let sec = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.14);
+    let sec = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.14);
     let name_st = sty(Family::Sans, Weight::SemiBold, name_px, t.ink, 0.0);
     let sub_st = sty(Family::Sans, Weight::Regular, sub_px, t.dim, 0.0);
     if l.hint {
@@ -313,7 +313,7 @@ fn pin(
 }
 
 const LABEL_PAD: i32 = 10;
-const KIND_PX: f32 = 15.0;
+const KIND_PX: f32 = 17.0;
 
 fn name_lines(f: &FontSet, name: &str, st: &TextStyle) -> Vec<String> {
     let w = (PIN_W - 2 * LABEL_PAD) as f32;

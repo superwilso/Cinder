@@ -186,8 +186,6 @@ static void remount_exfat_sd(void)
     }
 }
 
-/* Unmount, lazily if a holder is still closing. The lazy path is safe here because the gadget only
- * needs the block device free, and the kernel drops the last reference once the holder closes. */
 /* A REAL unmount, never a lazy one.
  *
  * This used to fall back to umount2(MNT_DETACH), which was actively dangerous here. MNT_DETACH

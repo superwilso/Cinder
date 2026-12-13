@@ -304,7 +304,7 @@ pub(crate) fn song_row_liked(
         }
         end -= 22 + r.gap;
     } else if s.time && !r.time.is_empty() {
-        let st = sty(Family::Mono, Weight::Regular, 14.0, t.faint, 0.06);
+        let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.06);
         right(c, f, end as f32, (mid + 5) as f32, r.time, &st);
         end -= text::measure(f, r.time, &st).ceil() as i32 + r.gap;
     }
@@ -322,7 +322,7 @@ pub(crate) fn song_row_liked(
     let ccy = y + (r.h - g.cover) / 2;
     match (l.cover, r.num) {
         (Some(x), Some(n)) => {
-            let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.0);
+            let st = sty(Family::Mono, Weight::Regular, 18.0, t.faint, 0.0);
             text::draw(c, f, x as f32, (mid + 6) as f32, &n.to_string(), &st);
         }
         (Some(x), None) => {

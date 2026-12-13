@@ -33,7 +33,7 @@ is a red tick there.
 - [ ] `cinder-home/harness/run.sh`
 - [ ] `bash cinder-home/tools/test_launcher.sh`
 - [ ] `(cd player && cargo test --release)`
-- [ ] `(cd installer && cargo test --release)`
+- [ ] `bash tools/fetch_payload.sh` (once per clone), then `(cd installer && cargo test --release)`
 
 ## Device verification
 

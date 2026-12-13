@@ -17,11 +17,9 @@
 
 int main(void)
 {
-    if (umount("/contents") == 0)
-        return 0;
-    /* A lingering holder (e.g. a media file mid-close) — detach lazily so the gadget can still
-     * bind; the kernel frees the block device once the last reference drops. */
-    if (umount2("/contents", MNT_DETACH) == 0)
-        return 0;
-    return 1;
+    /* A REAL unmount or nothing. This used to fall back to MNT_DETACH, which succeeds while a file
+     * is still open: the mount point goes, the filesystem stays live, and the PC then gets the same
+     * partition to write. Two writers corrupt the library; a refused hand-over costs nothing.
+     * cinder-msc.c's unmount_hard_for is the same rule, with retries. */
+    return umount("/contents") == 0 ? 0 : 1;
 }

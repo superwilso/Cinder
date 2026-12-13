@@ -83,7 +83,7 @@ pub fn rows_hit(
 
 /// A short message over what is at the bottom of the screen: its foot is 12 px above `bot`.
 pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
-    let st = sty(Family::Sans, Weight::SemiBold, 20.0, t.ink, 0.0);
+    let st = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
     let s = fit(f, words, &st, (W as i32 - 2 * SIDE - 48) as f32);
     let w = 48 + text::measure(f, &s, &st).ceil() as i32;
     let (x, y) = ((W as i32 - w) / 2, bot - 12 - 56);
@@ -97,7 +97,7 @@ const TOAST_ACT: i32 = 112;
 
 /// [`toast`] the width of the screen, with `action` (Undo) on its right.
 pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str, action: &str) {
-    let st = sty(Family::Sans, Weight::SemiBold, 20.0, t.ink, 0.0);
+    let st = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
     let (x, y, w) = (SIDE, bot - 12 - 56, W as i32 - 2 * SIDE);
     let s = fit(f, words, &st, (w - TOAST_ACT - 24) as f32);
     fill_rect(c, x, y, w, 56, t.panel);
@@ -105,7 +105,7 @@ pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str,
     text::draw(c, f, (x + 20) as f32, (y + 35) as f32, &s, &st);
     let ax = x + w - TOAST_ACT;
     fill_rect(c, ax, y + 12, 1, 32, t.ctrl());
-    let act = sty(Family::Sans, Weight::Bold, 20.0, t.acc, 0.0);
+    let act = sty(Family::Sans, Weight::Bold, 22.0, t.acc, 0.0);
     center(
         c,
         f,
@@ -278,7 +278,7 @@ pub fn places_max_scroll(size: Size, total: usize) -> i32 {
 /// (SensMe, Preview, Audiobooks) are passed only while they are switched on. `scroll` px down.
 pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile], scroll: i32) {
     let y = panel_with(c, t, f, PL_TOP, "Close");
-    let hst = sty(Family::Sans, Weight::ExtraBold, 28.0, t.ink, 0.0);
+    let hst = sty(Family::Sans, Weight::ExtraBold, 31.0, t.ink, 0.0);
     text::draw(
         c,
         f,
@@ -291,9 +291,9 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
     let l = lay(grid::grid(size), total);
     let g = l.g;
     // Three columns leave a tile 138 px: 24 px cuts "Bluetooth"; the board's 20 fits.
-    let name_px = if g.tile_cols == 3 { 20.0 } else { 24.0 };
+    let name_px = if g.tile_cols == 3 { 22.0 } else { 27.0 };
     let nst = sty(Family::Sans, Weight::Bold, name_px, t.ink, 0.0);
-    let sst = sty(Family::Sans, Weight::Regular, 18.0, t.dim, 0.0);
+    let sst = sty(Family::Sans, Weight::Regular, 21.0, t.dim, 0.0);
     c.set_clip_y(TILE_TOP, CLOSE_TOP);
     for (i, &Tile { name, sub, icon }) in tiles.iter().enumerate().take(l.tiles) {
         let (x, ty) = tile_at(&l, i);
@@ -327,7 +327,7 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
     if l.tiles > 0 {
         hline(c, l.list_top - scroll, t.line);
     }
-    let lst = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
+    let lst = sty(Family::Sans, Weight::SemiBold, 25.0, t.ink, 0.0);
     for j in 0..total - l.tiles {
         let (x, ly) = li_at(&l, j);
         let ly = ly - scroll;
@@ -404,8 +404,8 @@ const FILT_H: i32 = 80;
 /// Row title, row subtitle and sheet title sizes: the live player's `sT`, `sS` and `sheetH`.
 fn px(size: Size) -> (f32, f32, f32) {
     match size {
-        Size::Big => (24.0, 18.0, 28.0),
-        Size::Huge => (28.0, 21.0, 32.0),
+        Size::Big => (28.0, 21.0, 31.0),
+        Size::Huge => (32.0, 25.0, 36.0),
     }
 }
 
@@ -423,7 +423,7 @@ fn kicker_head(
     kicker: &str,
     title: &str,
 ) {
-    let k = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
+    let k = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.16);
     text::draw(c, f, SIDE as f32, (y + 14) as f32, kicker, &k);
     let st = sty(Family::Sans, Weight::Bold, px(size).2, t.ink, 0.0);
     let s = fit(f, title, &st, (W as i32 - 2 * SIDE) as f32);
@@ -501,7 +501,7 @@ pub fn sort(
         y += oh;
     }
     if dir.is_some() {
-        let k = sty(Family::Mono, Weight::Regular, 13.0, t.faint, 0.16);
+        let k = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.16);
         text::draw(
             c,
             f,
@@ -526,7 +526,7 @@ pub fn sort(
         let on = (i == 1) == desc;
         let state = if on { Chip::On } else { Chip::Off };
         let ink = crate::parts5::chip(c, t, x, y + 16, w, SEG_H, state);
-        let st = sty(Family::Sans, Weight::SemiBold, 19.0, ink, 0.0);
+        let st = sty(Family::Sans, Weight::SemiBold, 21.0, ink, 0.0);
         let s = fit(f, crate::i18n::text(d), &st, (w - 16) as f32);
         center(
             c,
@@ -661,7 +661,7 @@ pub fn genres(
 ) {
     let (top, list) = (genre_top(items.len()), genre_list(items.len()));
     let y0 = panel_with(c, t, f, top, "Done");
-    let num = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.06);
+    let num = sty(Family::Mono, Weight::Regular, 17.0, t.faint, 0.06);
     let first = (scroll / OPT_H).max(0) as usize;
     for (i, (name, n)) in items.iter().enumerate().skip(first) {
         let y = list + i as i32 * OPT_H - scroll;
