@@ -489,6 +489,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Free space on the player and the card" => Some("播放器和存储卡的剩余空间"),
         "Friday" => Some("星期五"),
         "From a computer. A charger only charges" => Some("连接电脑时；充电器仅充电"),
+        "From the PC" => Some("来自电脑"),
         "From the bottom: the Shelf" => Some("从底部向上：打开书签架"),
         "From the computer to" => Some("从电脑到"),
         "From the computer to the headphone jack" => Some("从电脑到耳机插孔"),

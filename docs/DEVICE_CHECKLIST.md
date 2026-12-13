@@ -1435,4 +1435,5 @@ Needs v0.5 on the player, with the installer's volume curve and "Mono and sounds
 | 65.4 | Headphone EQ and Crossfeed | Copy an AutoEQ profile to `cinder_eq`, pick it; More effects ▸ Crossfeed on | Both are heard; both are still on after a restart | Open |
 | 65.5 | Soundscapes | Places ▸ Soundscapes: tap Rain while paused, then play a song, move both levels, tap Rain again | Rain on its own, then under the music at its own level, then off; the line under the tiles says which | Open |
 | 65.6 | Noise cancelling | Needs Sony's NC earphones | The row appears with the plug and goes with it; each mode is heard | Open |
+| 65.8 | Now Playing says what is heard | Pause a song, turn FM on, open Now Playing; next, back; lock; then pick a song. Again with USB-DAC | The frequency, then the saved stations; the same on the lock screen and return bar; the pick turns FM off and shows the song. USB-DAC shows From the PC and its rate | Open |
 | 65.7 | Back to v0.4 | Install v0.4 again | The same DAC EQ, curve, crossfeed and soundscape settings | Open |

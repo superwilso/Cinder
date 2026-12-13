@@ -294,16 +294,16 @@ Rules for this work:
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code on 12-13: `cinder-app5` still stubs 58 of the shell's `cinder_*` calls (128 on
+Counted from the code on 12-13: `cinder-app5` still stubs 57 of the shell's `cinder_*` calls (128 on
 12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
 |---|---|
 | Needed before anyone else runs it | nothing: the first start, Help, the build in About and the charging sign (#71) were built 12-08 (row 59 untested on the player) |
 | Sizes | the Size sheet does not grow at Huge |
-| Now Playing | live sources (radio, AirPlay, DLNA). The visualiser was built 12-08 |
+| Now Playing | internet radio, AirPlay and DLNA details, which come with their screens (`live.rs`). FM and USB-DAC were built 12-13. The visualiser was built 12-08 |
 | Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
-| FM, USB-DAC, BT receiver | the BT receiver; "Playing from" on Now Playing for FM and USB-DAC. Line out was built 12-07, FM and USB-DAC 12-09 |
+| FM, USB-DAC, BT receiver | the BT receiver. Line out was built 12-07, FM and USB-DAC 12-09 |
 | Sound | presets and compare, Bluetooth fine volume. DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
 | Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
@@ -384,7 +384,7 @@ nothing, so each needs a board before it is built:
 | Media servers: folders, then songs | `media_server.rs` | a toast |
 | Playlist cover: automatic, an album, a picture | `playlist_cover.rs` | none |
 | Wi-Fi: join failed, Wi-Fi off, nothing found | `wifi.rs` | none |
-| Live sources on Now Playing (radio, FM, AirPlay, media server, receiver, USB-DAC) | 51.45 | a toast |
+| Live sources on Now Playing (radio, AirPlay, media server, receiver) | 51.45 | the source's name; FM and USB-DAC in full (12-13, 65.8) |
 | Empty states: no music, no audiobooks, SensMe not analysed, no presets, no servers | various | search, filter and Up Next only |
 | CUE tracks on an album page | `album_cue` | none |
 

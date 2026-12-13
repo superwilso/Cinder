@@ -286,6 +286,22 @@ pub fn choose(d: Do, k: usize, part: Option<TunerHit>) -> Option<i32> {
     }
 }
 
+/// Next and back on Now Playing: tune to the saved station after (or before) the dial, round the
+/// ends. None with no station saved.
+pub fn step(dir: i32) -> Option<i32> {
+    let (k, mut list) = (khz(), stations());
+    list.sort_unstable();
+    let to = match dir > 0 {
+        true => list.iter().position(|&x| x > k).unwrap_or(0),
+        false => list
+            .iter()
+            .rposition(|&x| x < k)
+            .unwrap_or(list.len().saturating_sub(1)),
+    };
+    let at = stations().iter().position(|x| Some(x) == list.get(to))?;
+    choose(Do::Preset, at, None)
+}
+
 /// The writes of the dial and the stations, once each after they move (a tap, or the shell's
 /// seek and scan reports on the clock tick); none when nothing moved.
 pub fn due() -> Vec<settings::Save> {

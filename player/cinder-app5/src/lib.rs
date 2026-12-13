@@ -20,6 +20,7 @@ mod dev;
 mod device;
 mod fm;
 mod lists;
+mod live;
 mod looks;
 #[allow(dead_code)] // the lyrics, radio and scrobbling halves of v0.4's net.rs are not wired here yet
 #[path = "../../cinder-ffi/src/net.rs"]

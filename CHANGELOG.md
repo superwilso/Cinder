@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **v0.5's Now Playing shows what you hear.** With FM or USB-DAC on, it kept showing the last song,
+  paused. Now Playing, the lock screen and the return bar now show the station or the computer's
+  sound instead; next and back step through saved stations, and the title opens that source's page.
+  A file that is not in the library no longer wears the last song's cover. Not yet checked on the
+  player.
 - **The rest of Sound, and Soundscapes, in v0.5.** Sound ▸ Equalizers gains DAC EQ (five bands in the
   codec, for the headphone jack), Volume curve (Sony, Smooth or Mine) and Headphone EQ; More effects
   gains Crossfeed; Noise cancelling appears while Sony's earphones are in. Places ▸ Soundscapes has the
@@ -84,6 +89,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+- **Picking a song turns FM off.** Both could play at once. With USB-DAC on, a song that starts is
+  what Now Playing shows. Not yet checked on the player.
 - **Bluetooth Receiver with the screen off (#64).** Cinder no longer enters early suspend while the
   receiver is on. It did, off the cable, and an iPhone's stream could stick and loop, after which
   leaving the mode hung. *Device-unverified: needs a long screen-off session with a phone.*

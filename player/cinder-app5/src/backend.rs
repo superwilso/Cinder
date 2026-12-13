@@ -285,6 +285,7 @@ fn name_playing(s: &mut Snapshot) {
                 .map_or(name, |(stem, _)| stem)
                 .to_string();
             s.artist.clear();
+            s.art.clear();
         }
     }
 }

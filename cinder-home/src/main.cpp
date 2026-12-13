@@ -10043,7 +10043,9 @@ static int live_source(bool* playing) {
     if (g_fm_on) return CINDER_LIVE_FM;
     if (g_rx_active) return CINDER_LIVE_RECEIVER;
     // The cached flag, not gadget_in_dac_mode(): that runs getprop (~47 ms) and this is every second.
-    if (cinder_get_usb_dac() != 0) return CINDER_LIVE_USB_DAC;
+    // A song started while the DAC is on is what is heard, so it is what is shown.
+    if (cinder_get_usb_dac() != 0 && !(g_playing && cinder_audio_is_playing()))
+        return CINDER_LIVE_USB_DAC;
     return 0;
 }
 
@@ -10303,6 +10305,10 @@ void carry_out(int act) {
             // Play the tapped track inside its album context: drain the pending-play URI list the
             // UI resolved (cinder_pending_play_*), hand PlayerService a NodeTrackSequence, start
             // at the tapped index. Guarded: JSON->Node + SetTrackSequence are Sony-service calls.
+            // FM mixes with the player instead of giving way to it, so it goes off first (the
+            // radio and AirPlay do in ambient_yield_for_music). Before the play, so that the
+            // resume it arms is cancelled below.
+            if (g_fm_on) run_guarded("carry_out: FM off for a song", 8, fm_off_now);
             run_guarded("carry_out: play selected track", 10, []() {
                 // The user chose their own sequence, so the one the last boot left behind is dead.
                 // Without this a resume armed at boot would still be waiting, and the next ▶ after

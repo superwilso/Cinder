@@ -230,8 +230,6 @@ pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_live_source(_a0: libc::c_int, _a1: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_airplay_meta(
     _a0: *const libc::c_char,
     _a1: *const libc::c_char,

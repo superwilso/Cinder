@@ -100,6 +100,11 @@ fn to_bt(s: &Live) -> bool {
     !crate::bt::connected().is_empty() && !llusb(s)
 }
 
+/// What the PC sends, or nothing while it sends nothing.
+pub fn format_now() -> String {
+    with(|s| s.fmt.map(format_line).unwrap_or_default())
+}
+
 fn format_line(fmt: (u32, u32, u32)) -> String {
     let (rate, bits, _) = fmt;
     let khz = if rate % 1000 == 0 {

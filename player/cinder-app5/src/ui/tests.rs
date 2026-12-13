@@ -1752,3 +1752,84 @@ fn wifi_pages_switch_join_and_forget() {
     assert_eq!(u.screen, Screen::Wifi(crate::wifi::Page::Networks));
     crate::wifi::reset();
 }
+
+/// Whatever makes the sound is what Now Playing, the lock screen and the return bar say (owner
+/// 12-13): FM and USB-DAC take the song's place, and the song is there again after.
+#[test]
+fn now_playing_says_what_is_heard() {
+    use cinder_ui::live::{FM, USB_DAC};
+    let _turn = crate::settings::fresh();
+    crate::settings::keep("fm_khz", "97300");
+    crate::settings::keep("fm_stations", "88100,97300,104900");
+    let mut s = (*held_snap()).clone();
+    let id = s.library.songs[0].object_id;
+    let song = Want {
+        slot: Slot::Now,
+        song: id,
+        edge: 480,
+    };
+    let img = cinder_ui::art::gradient_image(&cinder_ui::theme::Theme::day(), 480, 480, "a", 1.0);
+    (s.title, s.now_id, s.total_ms) = ("Atlas Hands".into(), Some(id), 200_000);
+    s.covers[0] = Some((song, Arc::new(img)));
+    let s = Arc::new(s);
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    assert_eq!(u.snap.title, "Atlas Hands");
+    let with_song = u.canvas.buf.clone();
+
+    u.set_live((FM, true));
+    assert!(u.dirty, "a change repaints");
+    draw(&mut u, &s);
+    assert_ne!(u.canvas.buf, with_song);
+    let words = |u: &Ui| {
+        let s = &u.snap;
+        [&s.title, &s.artist, &s.badge, &s.elapsed, &s.remaining].map(|w| w.clone())
+    };
+    assert_eq!(words(&u), ["97.3 MHz", "FM radio", "FM", "LIVE", "P2"]);
+    assert!(u.snap.playing && u.snap.now_id.is_none());
+    let l = np5::layout(BIG, false, 4);
+    let at = |h| l.at(h).unwrap().centre();
+    assert!(!u.scrub_hit(l.rail.x0 + 50, l.rail.y), "nowhere to seek");
+    // Next and back step round the saved stations; play/pause is the shell's, never a new list.
+    assert_eq!(u.tap(at(Hit::Next).0, at(Hit::Next).1), crate::fm::ACT_TUNE);
+    assert_eq!(crate::fm::khz(), 104_900);
+    assert_eq!(u.input(BTN_NEXT), crate::fm::ACT_TUNE);
+    assert_eq!(crate::fm::khz(), 88_100, "round the end");
+    assert_eq!(u.swipe(1, 240, 200), crate::fm::ACT_TUNE);
+    assert_eq!(crate::fm::khz(), 104_900, "and back round it");
+    assert_eq!(u.input(BTN_PLAY), ACT_PLAYPAUSE);
+    crate::settings::keep("fm_stations", "");
+    assert_eq!(u.input(BTN_NEXT), ACT_NONE, "no stations, nowhere to go");
+    u.tap(at(Hit::Info).0, at(Hit::Info).1);
+    assert_eq!(u.screen, Screen::Fm, "the title opens the radio");
+    u.back();
+
+    // The song that was paused, tapped: it starts again at its place, FM or not.
+    u.snap = crate::live::view(&s, (FM, true));
+    u.q().play(&[id], 0, &s.files);
+    u.q().moved_to(61_000);
+    assert_eq!(u.play(&[id], 0), ACT_PLAY_INDEX);
+    assert_eq!((pending(&u).0.len(), u.q().take_seek()), (1, 61_000));
+
+    u.set_live((USB_DAC, true));
+    draw(&mut u, &s);
+    assert_eq!(u.snap.title, "From the PC");
+    assert_eq!(u.snap.artist, "USB-DAC");
+    assert_eq!(u.input(BTN_NEXT), ACT_NEXT, "the shell drops it");
+
+    u.set_live((0, false));
+    draw(&mut u, &s);
+    assert_eq!(
+        (u.snap.title.as_str(), u.snap.now_id),
+        ("Atlas Hands", Some(id))
+    );
+    assert_eq!(u.canvas.buf, with_song, "the song and its cover are back");
+
+    // A file the library does not have must not wear the last song's cover.
+    let alone = Arc::new(Snapshot {
+        now_id: None,
+        ..(*s).clone()
+    });
+    draw(&mut u, &alone);
+    assert_ne!(u.canvas.buf, with_song);
+}

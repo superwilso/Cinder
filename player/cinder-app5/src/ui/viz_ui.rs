@@ -35,7 +35,8 @@ impl Ui {
     pub(super) fn viz_tick(&mut self, dt_ms: u32) -> bool {
         let decayed = viz::decay(dt_ms);
         let shown = self.viz_shown();
-        let playing = shown && self.snap.playing;
+        // A live source's sound is not in the player's own buffer: the bars rest.
+        let playing = shown && self.snap.playing && self.live.0 == 0;
         viz::set_wanted(playing);
         if self.sheet == Some(Sheet::Viz) {
             // The tiles are drawn moving.

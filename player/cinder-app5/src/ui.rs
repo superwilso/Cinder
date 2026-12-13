@@ -277,6 +277,8 @@ pub struct Ui {
     wifi_rev: u64,
     /// FM's and USB-DAC's revs, summed: either moving repaints.
     live_rev: u64,
+    /// What makes the sound when it is not the library (`live.rs`).
+    live: crate::live::Source,
     /// Its search was opened here, and ends when its page is left.
     searching: bool,
     /// When the volume last moved: its readout shows for a moment.
@@ -375,6 +377,7 @@ impl Ui {
             bt_rev: 0,
             wifi_rev: 0,
             live_rev: 0,
+            live: (0, false),
             searching: false,
             vol_at: None,
             scrub: None,
@@ -391,6 +394,7 @@ impl Ui {
     }
 
     pub fn draw(&mut self, s: &std::sync::Arc<Snapshot>) {
+        let s = &crate::live::view(s, self.live);
         self.snap = s.clone();
         self.apply_prefs();
         self.q().sync_keys(&s.library.songs);
@@ -437,7 +441,10 @@ impl Ui {
             np.viz_sig = vsig.as_ref();
         }
         let vfade = vz.as_ref().and_then(|_| self.viz_label_fade());
-        let real = s.covers[0].as_ref().filter(|c| Some(c.0) == self.asked[0]);
+        // A file that is not in the library asks for no cover, and must not keep the last one's.
+        let real = s.covers[0]
+            .as_ref()
+            .filter(|c| Some(c.0) == self.asked[0] && Some(c.0.song) == s.now_id);
         np.art_full = match real {
             Some((_, img)) => Some(img),
             None => self.cover.as_ref().map(|c| &c.2),
@@ -945,7 +952,15 @@ impl Ui {
         let (ok, aside, kept) = {
             let mut q = self.q();
             let (ok, aside) = q.play_from(place, ids, start, &self.snap.files);
-            (ok, aside, q.take_kept())
+            let kept = q.take_kept();
+            // A live source has the output, so the paused song is started again, at its place.
+            let restart = ok && kept && self.live.0 != 0;
+            if restart {
+                let (at, ms) = (q.idx, q.position_ms());
+                q.jump(at, &self.snap.files);
+                q.start_at(ms);
+            }
+            (ok, aside, kept && !restart)
         };
         self.up_scroll = UP_HOME;
         self.say_aside(aside);
@@ -965,11 +980,34 @@ impl Ui {
 
     /// ▶: a list made by adding songs to nothing starts here.
     fn play_pause(&mut self) -> i32 {
+        if self.live.0 != 0 {
+            return ACT_PLAYPAUSE; // the live source's own (the shell's `live_transport`)
+        }
         let mut q = self.q();
         if q.take_armed() && q.jump(0, &self.snap.files) {
             return ACT_PLAY_INDEX;
         }
         ACT_PLAYPAUSE
+    }
+
+    /// Next (1) or back (-1): on FM the next saved station, else the shell's skip.
+    fn skip(&mut self, dir: i32) -> i32 {
+        if self.live.0 == cinder_ui::live::FM {
+            let act = crate::fm::step(dir);
+            self.cmds
+                .extend(crate::fm::due().into_iter().map(Cmd::Save));
+            return act.unwrap_or(ACT_NONE);
+        }
+        if dir > 0 {
+            ACT_NEXT
+        } else {
+            ACT_PREV
+        }
+    }
+
+    pub fn set_live(&mut self, live: crate::live::Source) {
+        self.dirty |= self.live != live;
+        self.live = live;
     }
 
     /// Ask for a big cover, once per song and size.
@@ -1855,8 +1893,8 @@ impl Ui {
                 self.keep("repeat", now);
                 ACT_REPEAT
             }
-            Some(Hit::Next) => ACT_NEXT,
-            Some(Hit::Prev) => ACT_PREV,
+            Some(Hit::Next) => self.skip(1),
+            Some(Hit::Prev) => self.skip(-1),
             Some(Hit::Lyrics) => {
                 self.go(Screen::Lyrics);
                 ACT_NONE
@@ -1865,6 +1903,10 @@ impl Ui {
                 self.cmds.extend(self.snap.now_id.map(Cmd::Like));
                 ACT_NONE
             }
+            // A live source has no song sheet: the title opens its own screen.
+            Some(Hit::Info) if self.live.0 == cinder_ui::live::FM => self.open_fm(),
+            Some(Hit::Info) if self.live.0 == cinder_ui::live::USB_DAC => self.open_usbdac(),
+            Some(Hit::Info) if self.live.0 != 0 => ACT_NONE,
             Some(Hit::Info) => {
                 self.open_actions(self.snap.now_id.unwrap_or(0));
                 ACT_NONE
@@ -2163,8 +2205,7 @@ impl Ui {
             return ACT_NONE;
         }
         match self.screen {
-            Screen::NowPlaying if dir < 0 => return ACT_NEXT,
-            Screen::NowPlaying => return ACT_PREV,
+            Screen::NowPlaying => return self.skip(-dir),
             Screen::Library => {
                 let n = self.order.rows.len();
                 let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
@@ -2230,8 +2271,8 @@ impl Ui {
             // (51.64 run 3, 11-30): the shell asks, and anything but Sleep does nothing.
             BTN_POWER => ACT_SLEEP,
             BTN_PLAY => self.play_pause(),
-            BTN_NEXT => ACT_NEXT,
-            BTN_PREV => ACT_PREV,
+            BTN_NEXT => self.skip(1),
+            BTN_PREV => self.skip(-1),
             BTN_VOLUP | BTN_VOLDOWN if crate::volume::held() => {
                 self.say(cinder_ui::i18n::text("Line out: the volume is fixed"));
                 ACT_NONE

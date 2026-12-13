@@ -2376,6 +2376,35 @@ static void book_play_fixture(long long seek_ms, long long play_rc) {
     cinder_harness_run();
 }
 
+// FM mixes with the player, so a song picked over it needs FM off first; Now Playing then goes back
+// from the radio to the library.
+static void s_fm_off_for_a_song(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    const long long taps[] = {40 /* CINDER_ACT_FM_POWER */, 8 /* CINDER_ACT_PLAY_INDEX */};
+    cinder_harness_script_seq("cinder_tap", taps, 2);
+    cinder_harness_script("cinder_fm_playing", 1);
+    cinder_harness_script("cinder_pending_play_count", 3);
+    cinder_harness_script("cinder_pending_play_uri", 5);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_tap_at(30000, 240, 400);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_tuner_start"), 1, "FM came on");
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "then a song was picked");
+    check(cinder_harness_last_before("cinder_tuner_stop", "cinder_audio_play_tracks") == 1,
+          "and FM went off before it started");
+    check(cinder_harness_last_before("cinder_resume_rearm", "cinder_resume_cancel") == 1,
+          "the resume FM's end arms does not outlive the pick");
+    int on = -1, off = -1;
+    for (int i = 0; i < cinder_harness_count("cinder_set_live_source"); ++i) {
+        const long long k = cinder_harness_arg("cinder_set_live_source", i);
+        if (k == 4 && on < 0) on = i;
+        if (k == 0) off = i;
+    }
+    check(on >= 0 && off > on, "Now Playing was told FM, then the library again");
+}
+
 static void s_book_seek(void) {
     book_play_fixture(754000, 0);
     check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the book's chapters were handed over");
@@ -3382,6 +3411,7 @@ static const Scenario kScenarios[] = {
      "leaving and re-entering receiver mode reapplies codec capabilities"},
     {"rx-no-player-service", s_rx_missing_service_degrades,
      "a missing receiver service keeps Home alive"},
+    {"fm-off-for-a-song", s_fm_off_for_a_song, "a song picked while FM plays turns it off first"},
     {"rx-ldac-fault", s_rx_ldac_fault_keeps_ipc_kill_switch,
      "a guarded LDAC fault keeps the shared Sony IPC kill switch in force"},
     {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
