@@ -27,6 +27,8 @@
 #include <sys/wait.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
 #include <dirent.h>
 #include <ctime>
 #include <time.h>   // clock_gettime/CLOCK_MONOTONIC (drag velocity timing)
@@ -51,6 +53,7 @@
 // The render core: the Rust Cinder UI, built as a glibc C-ABI staticlib
 // (player/cinder-ffi -> libcinder_ffi.a). C ABI, so the renderer stays in Rust while
 // this shell stays C++/libc++. See player/cinder-ffi/include/cinder.h.
+#include "crash_streak.h"
 #include "cinder.h"
 #include "cinder_effects.h"
 #include "eq_range.h"   // cinder_eq_clamp_gain — the trim below must obey the DSP's own range rule
@@ -77,6 +80,10 @@
 #include "airplay_meta.h"   // the AirPlay sender's song, from shairport-sync's metadata pipe (host-tested)
 // The playback-control shim over Sony's PlayerService (cinder-audio/player_shim.cpp).
 #include "cinder_audio.h"
+
+// ipc_dead_restart_tick ends the process through this. Outside the namespace so the off-device
+// harness can record the call instead of dying.
+void (*g_ipc_restart_exit)(int) = _exit;
 
 namespace {
 
@@ -175,6 +182,54 @@ void dump_maps() {
     std::fclose(m);
     std::fflush(stderr);
 }
+// WHO FAULTED, AND WHAT WAS ON ITS STACK (2026-12-12). The Receiver crash of 12-11 was a SIGBUS in
+// libc++'s shared_ptr release with a three-frame backtrace that ended at the signal trampoline:
+// libc++ has no unwind tables here, so backtrace() cannot walk out of it, and nothing said whether
+// the thread was ours or one of Sony's. This adds the thread's name and the top of its stack. Any
+// word in the stack that falls inside an executable region of the maps dump below is a return
+// address; resolved against the map, those are the frames the unwinder could not walk.
+// async-signal-safe: prctl, write, read on a pipe. The stack is copied THROUGH a pipe, because
+// write(2) from an unreadable address returns EFAULT where a plain load would fault a second time.
+int g_stack_pipe[2] = {-1, -1};
+void stack_pipe_init() {
+    if (pipe(g_stack_pipe) != 0) { g_stack_pipe[0] = g_stack_pipe[1] = -1; return; }
+    for (int i = 0; i < 2; i++) fcntl(g_stack_pipe[i], F_SETFL, fcntl(g_stack_pipe[i], F_GETFL) | O_NONBLOCK);
+}
+static char* hex_put(char* o, unsigned long v) {
+    static const char d[] = "0123456789abcdef";
+    for (int sh = 28; sh >= 0; sh -= 4) *o++ = d[(v >> sh) & 15];
+    return o;
+}
+void dump_fault_thread_and_stack(void* uc_) {
+    char buf[96] = "[cinder-home] fault thread: ";
+    size_t n = std::strlen(buf);
+    char name[17] = {0};
+    prctl(PR_GET_NAME, (unsigned long)name, 0, 0, 0);
+    for (size_t i = 0; name[i] && n < sizeof buf - 24; i++) buf[n++] = name[i];
+    const char t[] = " tid=0x";
+    for (size_t i = 0; i < sizeof t - 1; i++) buf[n++] = t[i];
+    n = (size_t)(hex_put(buf + n, (unsigned long)syscall(SYS_gettid)) - buf);
+    buf[n++] = '\n';
+    ssize_t w0 = write(2, buf, n); (void)w0;
+#if defined(__arm__)
+    if (g_stack_pipe[0] < 0) return;
+    ucontext_t* uc = static_cast<ucontext_t*>(uc_);
+    unsigned w[64];
+    ssize_t got = write(g_stack_pipe[1], (const void*)uc->uc_mcontext.arm_sp, sizeof w);
+    if (got <= 0) return;
+    got = read(g_stack_pipe[0], w, (size_t)got);
+    if (got <= 0) return;
+    char out[8 + 64 * 9 + 2]; size_t o = 0;
+    const char hdr[] = "stack: ";
+    for (size_t i = 0; i < sizeof hdr - 1; i++) out[o++] = hdr[i];
+    for (ssize_t i = 0; i < got / 4; i++) { o = (size_t)(hex_put(out + o, w[i]) - out); out[o++] = ' '; }
+    out[o++] = '\n';
+    ssize_t w1 = write(2, out, o); (void)w1;
+#else
+    (void)uc_;
+#endif
+}
+
 void log_fault(int sig, void* uc_, siginfo_t* si, const char* tag) {
     unsigned long pc = 0, lr = 0;
 #if defined(__arm__)
@@ -185,6 +240,7 @@ void log_fault(int sig, void* uc_, siginfo_t* si, const char* tag) {
 #endif
     std::fprintf(stderr, "[cinder-home] *** %s : sig=%d PC=0x%08lx LR=0x%08lx addr=%p ***\n",
                  tag, sig, pc, lr, si ? si->si_addr : (void*)0);
+    dump_fault_thread_and_stack(uc_);
     void* bt[24];
     int n = backtrace(bt, 24);
     std::fprintf(stderr, "--- backtrace (%d frames) ---\n", n);
@@ -258,6 +314,17 @@ void latch_bad_boot_counter() {
     close(fd);
 }
 
+// THE CRASH STREAK (2026-12-12): see crash_streak.h. latch_bad_boot_counter() above used to run on
+// EVERY fatal exit, so one crash after hours of healthy running put the player on stock for good.
+// Now a crash is counted (/data/cinder/crash_streak); the first leaves the bad-boot counter alone —
+// it reads 0, the boot having proven itself — so the reboot after the crash runs Cinder, and with
+// it whatever Sony state the crash poisoned. A second inside ten healthy minutes latches. A heap
+// abort latches at once. clear_crash_streak_maybe() below ends the streak.
+static const char* const CRASH_STREAK = "/data/cinder/crash_streak";
+void record_crash(bool latch_now) {
+    if (crash_streak_latches(crash_streak_record(CRASH_STREAK), latch_now)) latch_bad_boot_counter();
+}
+
 void fault_handler(int sig, siginfo_t* si, void* uc_) {
     // SIGABRT is NEVER recoverable — not even inside a guard. glibc raises it when it detects
     // heap corruption *inside malloc with the arena lock held*; a siglongjmp "recovery" leaves
@@ -270,7 +337,7 @@ void fault_handler(int sig, siginfo_t* si, void* uc_) {
                                 " — no recovery possible, latching bad-boot + exiting ***\n";
         ssize_t w = write(2, m, sizeof m - 1); (void)w;
         fsync(2);                   // the only record of this abort — see log_fault
-        latch_bad_boot_counter();   // a post-health crash must still auto-revert
+        record_crash(true);         // a corrupt heap is latched at once, not counted
         _exit(42);
     }
     // A WATCHDOG THAT WENT TO THE WRONG THREAD IS NOT A FAULT — it is a misdelivery, and the only
@@ -306,10 +373,10 @@ void fault_handler(int sig, siginfo_t* si, void* uc_) {
     }
     log_fault(sig, uc_, si,
               sig == SIGALRM ? "WATCHDOG (un-guarded hang)" : "FATAL SIGNAL");
-    // Same reasoning as the SIGABRT path: if we already declared ourselves healthy, only the
-    // crash itself can put the counter back, so record it before dying.
-    latch_bad_boot_counter();
-    _exit(42);  // die fast -> appmgr reboots -> bad-boot counter reverts to stock
+    // If we already declared ourselves healthy the bad-boot counter reads 0, so only the crash can
+    // record itself — as a streak, so that one crash is survived and a loop is not (see above).
+    record_crash(false);
+    _exit(42);  // die fast -> appmgr reboots; a second crash inside ten minutes reverts to stock
 }
 
 void install_diagnostics() {
@@ -330,6 +397,7 @@ void install_diagnostics() {
     // later in-handler backtrace after a *hang* (SIGALRM) doesn't allocate at a moment the heap
     // lock might be held by the interrupted thread.
     void* warm[4]; backtrace(warm, 4);
+    stack_pipe_init();
     alarm(20);  // construction watchdog: if we never paint, _exit before appmgr's own timeout
 }
 
@@ -1991,7 +2059,18 @@ void deferred_up() {
 // to mount, this write went nowhere, the launcher's increment went nowhere too, and the device
 // looped on the boot logo with the safety net silently disabled. /data is ext4 and USB-MSC never
 // touches it. The path MUST stay in step with $BOOTCOUNT in deploy/install_cinderhome.sh.
+// Ten healthy minutes end a crash streak (record_crash). Ticked from the same place as the reset
+// above, and it keeps ticking after it: the reset is a one-shot, this is not.
+void clear_crash_streak_maybe() {
+    static bool done = false;
+    if (done || !g_counter_reset || g_first_paint_at == 0) return;
+    if (now_ms() - g_first_paint_at < 600000) return;
+    ::unlink(CRASH_STREAK);
+    done = true;
+}
+
 void mark_healthy_maybe() {
+    clear_crash_streak_maybe();
     // A frame alone is not proof any more: it paints before Sony's framework is up.
     if (g_counter_reset || g_first_paint_at == 0 || !g_foreground) return;
     if (now_ms() - g_first_paint_at >= 8000) {
@@ -6372,9 +6451,16 @@ static void rx_prepare_wait() {
 }
 
 static void rx_close_ipc() {
+    // A line BEFORE each call: on 2026-12-11 this whole function hung for the guard's 10 s while an
+    // iPhone was streaming, and the only line it wrote was the summary below, which never came. The
+    // log could not say which of the four calls it was.
+    clog_("rx: close: StopSound");
     int ss = rx_call0(RXS_StopSound);
+    clog_("rx: close: RequestDisconnection");
     int dc = rx_call0(RXS_RequestDisconnection);
+    clog_("rx: close: RequestStopConnectWait");
     int sw = rx_call0(RXS_RequestStopConnectWait);
+    clog_("rx: close: discoverable off");
     rx_discoverable(false);
     char m[128];
     std::snprintf(m, sizeof m, "rx: StopSound rc=%d, RequestDisconnection rc=%d, "
@@ -6437,6 +6523,14 @@ static const char* const RX_MARK = "/tmp/cinder_bt_rx";   // read by cinder-aac'
 void apply_receiver() {
     const bool on = cinder_get_rx_on() != 0;
     if (on == g_rx_active) return;
+    if (on && g_ipc_dead) {
+        // Every step of entering is a guarded Sony call and each one would be skipped, so the page
+        // would say "waiting for a phone" for ever. Entering after the client was unwound is also
+        // what the 2026-12-11 crash did, 25 s before a SIGBUS in Sony's shared_ptr release.
+        static bool said = false;
+        if (!said) { said = true; clog_("rx: not entering receiver mode: Sony IPC is dead for this boot, restart first"); }
+        return;
+    }
     if (on) {
         g_rx_active = true;   // FIRST: the reconnect ladder stands aside from here on
         clog_("rx: entering receiver mode");
@@ -6762,6 +6856,50 @@ static void rescan_campaign_arm() {
 }
 
 static bool g_msc_active = false;   // between enter and exit (gates /contents writers + watcher)
+
+// ── A DEAD SONY IPC: RESTART CINDER, NOT THE PLAYER (2026-12-13) ─────────────────────────────
+// A recovered Sony call leaves the client libraries unusable for the life of the PROCESS (see
+// g_ipc_dead): no audio and no Bluetooth until the owner restarts the player, and any later stray
+// call can fault. A new process has new clients. So a few seconds after the death — long enough for
+// the banner to be seen and the log to land — exit 43, which the launcher's supervisor respawns
+// without counting it as a crash (an older launcher hands 43 to appmgr, which reboots: also a
+// cure). ONCE per boot, marked in /tmp: if Sony's own service is the thing that is wedged the new
+// process will die the same way, and then the banner stays and no loop starts. Never while the
+// drive is handed to a PC or an update is being written.
+static const char* const IPC_RESTARTED = "/tmp/cinder_ipc_restarted";
+static const int IPC_RESTART_RC = 43;            // the launcher's `43)` in install_cinderhome.sh
+void ipc_dead_restart_tick() {
+#ifdef CINDER_DEV
+    // Test hook: a real dead IPC needs a Sony call to hang. `touch /tmp/cinder_fake_ipc_dead`.
+    if (!g_ipc_dead && ::unlink("/tmp/cinder_fake_ipc_dead") == 0) {
+        clog_("guard: /tmp/cinder_fake_ipc_dead — treating Sony IPC as dead (dev test)");
+        g_ipc_dead = true;
+        cinder_set_ipc_dead(1);
+    }
+#endif
+    static long long dead_at = 0;
+    static bool decided = false;
+    if (!g_ipc_dead || decided) return;
+    const long long now = now_ms();
+    if (dead_at == 0) { dead_at = now; return; }
+    if (now - dead_at < 4000 || g_msc_active || g_wifi_updating) return;
+    decided = true;
+    if (FILE* f = std::fopen(IPC_RESTARTED, "r")) {   // fopen, not access: the harness fakes it
+        std::fclose(f);
+        clog_("guard: Cinder has already restarted once this boot for a dead Sony IPC — staying up; "
+              "restart the player to get audio back");
+        return;
+    }
+    FILE* mark = std::fopen(IPC_RESTARTED, "w");
+    if (!mark) return;                           // cannot mark it, so cannot bound it: stay up
+    std::fclose(mark);
+    clog_("guard: restarting Cinder to get Sony's clients back (once per boot)");
+    cinder_resume_flush();                       // come back where the music was, paused
+    std::fflush(nullptr);
+    fsync(2);
+    g_ipc_restart_exit(IPC_RESTART_RC);
+}
+
 
 // What this player actually runs, in /contents/cinder_running.txt, for the installer: its
 // "installed" line used to come from a stamp it wrote itself before the update ran, so an update
@@ -8671,12 +8809,15 @@ static volatile sig_atomic_t g_ap_out_open = 0;
 struct Audible {
     bool library, receiver, radio, usb_dac, ambient, net;
     bool any() const { return library || receiver || radio || usb_dac || ambient || net; }
-    // Sources stage 1 has never been run under. Library music and a soundscape have (jack and
-    // Bluetooth, 2026-09-28 and 10-04) and the receiver has ridden the same test since it shipped;
-    // the radio is an analogue path through the codec and USB-DAC has the gadget streaming, and
-    // neither has been through the early-suspend chain. They hold the SoC awake until one has.
+    // Sources that must hold the SoC out of stage 1. Library music and a soundscape have run under
+    // it (jack and Bluetooth, 2026-09-28 and 10-04). The radio is an analogue path through the codec
+    // and USB-DAC has the gadget streaming, and neither has been through the early-suspend chain.
     // Internet radio also needs the Wi-Fi link awake, which early suspend has never been run with.
-    bool unproven_in_stage1() const { return radio || usb_dac || net; }
+    // The Bluetooth receiver was let through from the day it shipped and it should not have been
+    // (#64): off the cable, with the screen dark, an iPhone's stream stuck, looped and then hung the
+    // close (2026-12-11, `early suspend` 6 s before the owner woke it to get out). Sony's receive
+    // path has never been shown to survive stage 1, so it is on this list until it is.
+    bool unproven_in_stage1() const { return receiver || radio || usb_dac || net; }
 };
 static Audible audible_now() {
     Audible a;
@@ -12601,6 +12742,21 @@ void* render_driver(void*) {
             // Before deferred_up: the pass that finishes bring-up goes round once more, so touch opens
             // ahead of the first housekeeping (~430 ms of it), not after (measured 11-30).
             const bool was_settled = g_bringup_settled;
+            // A RESPAWNED cinder-home is never foregrounded. appmgr activates and foregrounds the
+            // child IT started (the launcher), once; a process the supervisor starts after a crash
+            // or a soft restart gets onInitialize and onPostInitialize and nothing more. Without
+            // this it came up as a screen with no library, no resume and no audio — seen on the
+            // player 2026-12-13, and true of every crash respawn before it. The launcher says which
+            // runs are respawns; an older launcher says nothing and nothing changes.
+            static const bool respawned = std::getenv("CINDER_RESPAWN") != nullptr;
+            if (respawned && !g_foreground) {
+                static long long waiting_since = 0;
+                if (waiting_since == 0) waiting_since = bring_now;
+                else if (bring_now - waiting_since >= 1500) {
+                    clog_("respawn: appmgr foregrounds only the first run — bringing up without it");
+                    g_foreground = true;
+                }
+            }
             if (g_foreground) deferred_up();
             // Re-kill the boot animation: dense while a respawn is actually plausible, then rare,
             // then NOT AT ALL. The animation is dead within the first seconds and the only thing
@@ -13420,6 +13576,7 @@ void* render_driver(void*) {
             volume_limit_tick();              // the safe-listening cap, applied when it is flipped
             HK_MARK();
             mark_healthy_maybe();             // clear the bad-boot counter once proven good
+            ipc_dead_restart_tick();          // a dead Sony IPC restarts Cinder, once per boot
             // Screenshot-on-demand: drop /tmp/cinder_screenshot.req and the next frame is written
             // to /tmp/cinder_screen.png. A polled flag file (no new IPC
             // primitive — the safety model here is best-effort polled file I/O).

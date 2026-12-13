@@ -15,7 +15,7 @@ the whole design: the 2026-07-26 brick happened because every escape that existe
 | 0b | **Press POWER while the Sony logo shows → stock**, for that boot only (verified 2026-09-11). Once or twice while the logo is up: a press in its first second or two is before the kernel, and after the launcher runs (~10 s) is too late. Holding POWER to switch on is one press and never counts. | The kernel's own log and a shell. No filesystem, no counter. |
 | 1 | **Bad-boot counter** hits `MAXBAD=4` → stock, by itself. | A writable `/data` (ext4). |
 | 2 | `/contents/cinderhome_off` over USB-MSC → stock. | A mountable `/contents` + a PC. |
-| 3 | `/contents/cinderhome_clear` over USB-MSC → clears the latch, tries again. | Same. |
+| 3 | `/contents/cinderhome_clear` over USB-MSC → clears the latch, tries again. Since 2026-12-12 it also brings back an `.appcfg` that the boot guard's Home-app backstop reverted (the guard re-points it early in that boot, before the Home app starts, and the launcher then clears its own latch). | Same. |
 | 4 | Flash `cinder_home_uninstall.upg`. | The Sony updater boots. |
 | 5 | `cinder-rescue restore` from your own backup (Step 3): the broken partitions, or `--parts all`. | Nothing but the preloader in boot0. Never touches `/contents`. Takes a `cinder-rescue` backup or a wbrt one, but only of this player. |
 | 6 | `wbrt` eMMC restore (Step 4). | Nothing — but it rolls back `/contents` too. |
@@ -118,7 +118,8 @@ code falls through to the old reboot-and-count behaviour rather than disabling t
 |---|---|---|
 | 132–136, 139, 141, 158/159 | ILL / TRAP / ABRT / BUS / FPE / SEGV / PIPE / XCPU-XFSZ | **respawn** |
 | 0 | deliberate exit — Settings ▸ System ▸ Boot to stock arms its flag then `_exit(0)` and *relies* on appmgr rebooting | hand back |
-| 42 | self-diagnosed fatal (guard / watchdog), whose contract is "die fast so the counter reverts" | hand back |
+| 43 | Cinder asks to be restarted: a Sony call hung and its client libraries are unusable (since 2026-12-13) | **restart it once per boot**, not counted as a crash; a second ask hands back |
+| 42 | self-diagnosed fatal (guard / watchdog): die fast and reboot. The first one in ten healthy minutes is only counted (`/data/cinder/crash_streak`); a second latches the counter to stock (a heap abort latches at once) | hand back |
 | 143 / 137 | SIGTERM / SIGKILL — somebody killed us on purpose | hand back |
 | anything else | unknown | hand back |
 
@@ -141,7 +142,7 @@ alone for ~4 boot attempts.
 If it's stable enough to mount as USB-MSC, the installer does this for you: open it and choose
 **Fix a problem**, then **Start Cinder again** (clears the latch and retries the installed build),
 **Use Sony's player once**, or **Keep using Sony's player** (until you choose Start Cinder again).
-Each drops or removes one of the files below on the player's drive. By hand, from Linux:
+Each drops or removes one of the files below on the player's drive. If the boot guard's Home-app backstop had switched Cinder off (`/db/cinder-guard/log` says "LIMIT REACHED"), the clear file is also what turns it back on: that boot re-points the Home app early and comes up on Cinder with its latch cleared. Until 2026-12-12 it did not, and the only way back was a reinstall. By hand, from Linux:
 ```bash
 tools/flash.sh --clear-latch             # arms cinderhome_clear -> retry the installed build
 : > /tmp/cinderhome_off

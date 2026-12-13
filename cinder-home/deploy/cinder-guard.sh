@@ -30,6 +30,9 @@ LOG=$STATE/log
 APPCFG=/system/vendor/sony/bin/HgrmMediaPlayerApp.appcfg
 REAL=$APPCFG.real
 LAUNCHER_COUNT=/data/cinder/bootcount
+MSC_CLEAR=/contents/cinderhome_clear   # the drive's "start Cinder again" file; the launcher consumes it
+LAUNCH=/system/vendor/cinder/bin/cinderhome-launch.sh
+HOME_BIN=/system/vendor/cinder/bin/cinder-home
 MAX=3
 
 mkdir -p $STATE 2>/dev/null
@@ -153,8 +156,9 @@ fi
 # and it has a cost nobody should carry by default: the launcher takes the cable escape BEFORE it
 # touches its counter, so a counter left at 1 by a boot that was switched off early stays at 1
 # through every boot with the cable in — and three of those in a row would take Cinder off the
-# player for good, with no file on /contents that brings it back. The launcher's own latch can be
-# cleared with /contents/cinderhome_clear; an .appcfg this script reverted cannot.
+# player for good. The launcher's own latch can be cleared with /contents/cinderhome_clear, and
+# since 2026-12-12 the same file brings back an .appcfg this script reverted (see "Already on
+# stock" below). Before that it did not, and two clears on the owner's player changed nothing.
 # So: on only where someone asked for it, by creating $STATE/backstop_on.
 if [ ! -f "$STATE/backstop_on" ]; then
     exit 0
@@ -163,6 +167,36 @@ fi
 # Already on stock: the .appcfg does not point at Cinder's launcher. Leave it alone; this is how
 # the device sits after a revert, and re-arming here would undo the user's own choice.
 if ! grep -q 'cinderhome-launch.sh' "$APPCFG" 2>/dev/null; then
+    # ...unless the owner asked for Cinder back. /contents/cinderhome_clear (tools/flash.sh
+    # --clear-latch, or the installer's "Start Cinder again") is that ask. It used to clear only the
+    # LAUNCHER's latch, which cannot run while the .appcfg names Sony's app, so a revert made here
+    # was permanent until a reinstall (2026-12-11: two clears, a night on stock). The file is left
+    # where it is: the launcher consumes it on the boot this brings back, and clears its own latch.
+    # Only when the launcher and the binary are still on the player: after an uninstall there is
+    # nothing to point at, and this must not write an .appcfg that names a file that is not there.
+    # /contents is mounted by init `on fs`, before bootswitcher.sh runs; checked anyway.
+    if [ -f "$MSC_CLEAR" ] && grep -q ' /contents ' /proc/mounts 2>/dev/null \
+       && [ -x "$LAUNCH" ] && [ -x "$HOME_BIN" ]; then
+        _log "cinderhome_clear is on the drive — putting Cinder back"
+        mount -o remount,rw /system 2>/dev/null
+        # The installer's own four lines, written the way it writes them: temp file, verified,
+        # then moved into place. Mode 0644 as the installer leaves it; appmgr (uid 100) must read it.
+        { echo "name: HgrmMediaPlayerApp"; echo "command: $LAUNCH"; echo "type: Home"; echo "hidden: false"; } \
+            > "$APPCFG.guardtmp" 2>/dev/null
+        chmod 0644 "$APPCFG.guardtmp" 2>/dev/null
+        if grep -q "^command: $LAUNCH\$" "$APPCFG.guardtmp" 2>/dev/null \
+           && grep -q '^type: Home$' "$APPCFG.guardtmp" 2>/dev/null; then
+            mv "$APPCFG.guardtmp" "$APPCFG" 2>/dev/null
+            echo 0 > $COUNT 2>/dev/null
+            _log "Cinder is back in the .appcfg — the launcher clears its own latch on this boot"
+        else
+            rm "$APPCFG.guardtmp" 2>/dev/null
+            _log "RE-ARM ABORTED — the new .appcfg did not verify, left on stock"
+        fi
+        sync
+        mount -o remount,ro /system 2>/dev/null
+        exit 0
+    fi
     _log "appcfg already on stock — standing down"
     exit 0
 fi

@@ -58,6 +58,9 @@ static const char* kMountsNoContents =
     "/emmc@usrdata /data ext4 rw,nodev,noexec,noatime 0 0\n";
 
 static void healthy_device(void) {
+    // A fake /tmp, so the app's marker files (the once-per-boot restart mark) stay in this
+    // scenario's tree: a write is only redirected when its directory exists there.
+    cinder_harness_fs_write("/tmp/.harness", "");
     cinder_harness_script("cinder_frames_presented", 1);
     cinder_harness_script("cinder_render_init", 0);
     cinder_harness_script("cinder_db_open", 0);
@@ -1998,6 +2001,54 @@ static void s_bt_case_no_strike(void) {
           "headphones that paused and then left: stage 1 runs on the next link");
 }
 
+// ── a respawned run brings itself up: appmgr only foregrounds the first ──────────────────────
+static void s_respawn_brings_up(void) {
+    healthy_device();
+    ::setenv("CINDER_RESPAWN", "1", 1);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    ::unsetenv("CINDER_RESPAWN");
+    check_eq(cinder_harness_count("easel:OnForeground"), 0, "the fake appmgr did not foreground it");
+    check_eq(cinder_harness_count("cinder_db_open"), 1, "…and it opened the library anyway, once");
+}
+
+// ── the receiver holds the SoC out of early suspend (#64) ────────────────────────────────────
+static void s_rx_holds_stage1(void) {
+    suspend_fixture();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_rx_service_enable(1);
+    cinder_harness_state_set("rx_on", 0);
+    cinder_harness_state_set_at(18000, "rx_on", 1);
+    cinder_harness_run();
+    check(cinder_harness_count("rx:RequestStartConnectWait") >= 1, "receiver mode was entered");
+    check(std::strncmp(power_state(), "mem", 3) != 0,
+          "screen dark in receiver mode: stage 1 never wrote `mem`");
+}
+
+// ── a dead Sony IPC restarts Cinder, once per boot ───────────────────────────────────────────
+static void ipc_death_fixture(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_rx_service_enable(1);
+    cinder_harness_rx_fault_ldac(1);
+    cinder_harness_state_set("rx_on", 0);
+    cinder_harness_state_set_at(18000, "rx_on", 1);
+    cinder_harness_set_budget_ms(40000);
+}
+static void s_ipc_dead_restarts(void) {
+    ipc_death_fixture();
+    cinder_harness_run();
+    check_eq(cinder_harness_count("ipc:restart"), 1, "one restart was asked for, not one a tick");
+    check_eq(cinder_harness_arg("ipc:restart", 0), 43, "with the launcher's restart code");
+}
+static void s_ipc_dead_restarts_once_a_boot(void) {
+    ipc_death_fixture();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
+    cinder_harness_run();
+    check_eq(cinder_harness_count("ipc:restart"), 0, "already restarted this boot: the banner stays");
+}
+
+
 // ── Sony's volume service is told the jack level, once it settles (owner's log 11-09) ─────────
 // The service keeps its own copy and writes it back on a wake or a route change; told nothing, its
 // stale 58 came back over Cinder's 37-40 after every Bluetooth disconnect and wake.
@@ -3274,6 +3325,10 @@ static const Scenario kScenarios[] = {
      "a missing receiver service keeps Home alive"},
     {"rx-ldac-fault", s_rx_ldac_fault_keeps_ipc_kill_switch,
      "a guarded LDAC fault keeps the shared Sony IPC kill switch in force"},
+    {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
+    {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
+    {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
+    {"ipc-dead-once-a-boot", s_ipc_dead_restarts_once_a_boot, "no second soft restart in one boot"},
     {"rx-pref-ldac", s_rx_pref_ldac_only, "LDAC receiver preference is mapped to service capability flags"},
     {"rx-pref-aac", s_rx_pref_aac_only, "AAC receiver preference is mapped to service capability flags"},
     {"rx-pref-sbc", s_rx_pref_sbc_only, "SBC preference disables AAC and LDAC offers"},

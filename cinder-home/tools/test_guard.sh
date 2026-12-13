@@ -22,13 +22,17 @@ chmod +x "$T/stub/mount" "$T/stub/sync"
 R=; GUARD=
 fresh() {   # fresh [nobusybox] — a new scratch player with Cinder installed and healthy
     R="$T/r$RANDOM$RANDOM"; mkdir -p "$R/db" "$R/data/cinder" "$R/system/vendor/sony/bin" \
-        "$R/system/vendor/cinder" "$R/system/bin" "$R/xbin"
+        "$R/system/vendor/cinder/bin" "$R/system/bin" "$R/xbin" "$R/contents"
+    : > "$R/system/vendor/cinder/bin/cinderhome-launch.sh"; : > "$R/system/vendor/cinder/bin/cinder-home"
+    chmod +x "$R/system/vendor/cinder/bin/cinderhome-launch.sh" "$R/system/vendor/cinder/bin/cinder-home"
+    echo "/emmc@contents /contents vfat rw 0 0" > "$R/mounts"
     if [ "${1:-}" != nobusybox ]; then
         printf '#!/bin/sh\ncmd="$1"; shift\nexec "$cmd" "$@"\n' > "$R/xbin/busybox"; chmod +x "$R/xbin/busybox"
     fi
     GUARD="$R/guard.sh"
     sed -e "s#/db/cinder-guard#$R/db/cinder-guard#g" -e "s#/system/#$R/system/#g" \
         -e "s#/data/cinder#$R/data/cinder#g" -e "s#/xbin/busybox#$R/xbin/busybox#g" \
+        -e "s#/contents/#$R/contents/#g" -e "s#/proc/mounts#$R/mounts#g" \
         "$HERE/deploy/cinder-guard.sh" > "$GUARD"
     printf 'name: HgrmMediaPlayerApp\ncommand: /system/vendor/cinder/bin/cinderhome-launch.sh\n' \
         > "$R/system/vendor/sony/bin/HgrmMediaPlayerApp.appcfg"
@@ -125,6 +129,36 @@ check "not asked for: any number of unproven boots leave Cinder in place" "$(gre
 check "…and nothing is counted" "$([ -e "$R/db/cinder-guard/count" ] && echo counted || echo none)" none
 wrapper; boot; boot
 check "…while the wrapper's trial still runs without it" "$(which_hago)" sony
+
+echo "…and getting Cinder back from the drive"
+revert() { echo 2 > "$R/data/cinder/bootcount"; boot; boot; boot; }
+fresh; revert
+check "setup: three unproven boots put Sony's app in" "$(grep -c '^command: HgrmMediaPlayerApp$' "$(APP)")" 1
+boot
+check "reverted, nothing on the drive: stays on Sony's app" "$(grep -c '^command: HgrmMediaPlayerApp$' "$(APP)")" 1
+: > "$R/contents/cinderhome_clear"; boot
+check "cinderhome_clear on the drive: Cinder is back" "$(grep -c '^command: .*/vendor/cinder/bin/cinderhome-launch.sh$' "$(APP)")" 1
+check "…with the whole stock contract" "$(grep -c -E '^(name: HgrmMediaPlayerApp|type: Home|hidden: false)$' "$(APP)")" 3
+check "…readable by appmgr (0644, as the installer leaves it)" "$(stat -c %a "$(APP)")" 644
+check "…the file stays for the launcher to consume" "$([ -e "$R/contents/cinderhome_clear" ] && echo there || echo gone)" there
+check "…the guard's own count starts again" "$(cat "$R/db/cinder-guard/count")" 0
+boot
+check "…and a later boot leaves it alone" "$(logged 'putting Cinder back')" 1
+
+fresh; revert; : > "$R/contents/cinderhome_clear"; rm "$R/system/vendor/cinder/bin/cinderhome-launch.sh"; boot
+check "the launcher is gone (uninstalled): nothing is pointed at it" "$(grep -c cinderhome-launch "$(APP)")" 0
+
+fresh; revert; : > "$R/contents/cinderhome_clear"; chmod -x "$R/system/vendor/cinder/bin/cinder-home"; boot
+check "the binary is not executable: stays on Sony's app" "$(grep -c cinderhome-launch "$(APP)")" 0
+
+fresh; revert; : > "$R/contents/cinderhome_clear"; : > "$R/mounts"; boot
+check "/contents is not mounted: the file is not believed" "$(grep -c cinderhome-launch "$(APP)")" 0
+
+fresh; revert; : > "$R/contents/cinderhome_clear"; rm "$R/db/cinder-guard/backstop_on"; boot
+check "backstop not asked for: the guard does not touch the .appcfg" "$(grep -c cinderhome-launch "$(APP)")" 0
+
+fresh; : > "$R/contents/cinderhome_clear"; boot
+check "Cinder already in: the file changes nothing" "$(logged 'putting Cinder back')" 0
 
 fresh; head -c 80000 /dev/zero | tr '\0' 'x' > "$R/db/cinder-guard/log"; boot
 check "a log past 64 KB is cut back" "$([ "$(stat -c %s "$R/db/cinder-guard/log")" -lt 20000 ] && echo cut || echo long)" cut

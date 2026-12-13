@@ -402,7 +402,12 @@ long long cinder_harness_state_get(const char* key, long long fallback) {
     return fallback;
 }
 
+// The app's soft restart (main.cpp ipc_dead_restart_tick) ends the process; here it is recorded.
+extern void (*g_ipc_restart_exit)(int);
+static void fake_ipc_restart(int rc) { cinder_harness_record("ipc:restart", rc); }
+
 void cinder_harness_reset(void) {
+    g_ipc_restart_exit = fake_ipc_restart;
     Lock l; ensure();
     g_trace->clear();
     g_script->clear();

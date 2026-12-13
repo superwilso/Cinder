@@ -226,6 +226,15 @@ echo "crash supervisor:"
 scenario "SEGV once -> respawns and survives"     cinder 'stub_crash_then_ok $R 139 1'
 check "  ran cinder-home twice" "$(runs_of "$LAST_R")" 2
 
+# The respawned run is told so: appmgr foregrounds only the first, and the app has to know.
+stub_envmark()      { { stub_head "$1"; printf 'echo "${CINDER_RESPAWN:-no}" >> "%s/env"\n[ "$n" -le 1 ] && exit 139\nsleep 3\nexit 0\n' "$1"; } > "$1/cinder"; chmod +x "$1/cinder"; }
+scenario "a respawn is marked as one"               cinder 'stub_envmark $R'
+check "  first run unmarked, respawn marked" "$(tr '\n' ' ' < "$LAST_R/env")" "no 1 "
+scenario "rc 43 (dead Sony IPC) -> restarted"      cinder 'stub_crash_then_ok $R 43 1'
+check "  ran cinder-home twice" "$(runs_of "$LAST_R")" 2
+scenario "rc 43 a second time -> handed back"       cinder 'stub_always $R 43 0'
+check "  restarted once, not in a loop" "$(runs_of "$LAST_R")" 2
+
 scenario "3 fast crashes -> hands boot to stock"  stock  'stub_always $R 139 0'
 check "  gave up after MAX_FAST" "$(runs_of "$LAST_R")" 3
 

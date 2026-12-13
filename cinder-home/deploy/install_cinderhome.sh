@@ -1391,8 +1391,10 @@ can_write "$LOGF" || LOGF=""
 #   respawn:     132 ILL  133 TRAP  134 ABRT  135 BUS  136 FPE  139 SEGV  141 PIPE  158/159
 #   hand back:   0   deliberate exit (Settings ▸ Boot to stock arms its flag then _exit(0), and
 #                    relies on appmgr rebooting us — respawning would break it)
-#                42  self-diagnosed fatal (guard/watchdog `_exit(42)`), whose whole contract is
-#                    "die fast so the bad-boot counter reverts to stock"
+#                42  self-diagnosed fatal (guard/watchdog `_exit(42)`): die fast, reboot. It records
+#                    itself in /data/cinder/crash_streak; the first one is survived, a second inside
+#                    ten healthy minutes latches the bad-boot counter (since 2026-12-12; before that
+#                    every one latched, and a single crash cost a trip to a PC)
 #                143/137 SIGTERM/SIGKILL — somebody killed us ON PURPOSE (appmgr's
 #                    DoKillAndWait, a shutdown, or `kill` from an adb shell). Fighting that would
 #                    make the app unkillable.
@@ -1566,11 +1568,25 @@ while : ; do
     t0=$(uptime_s)
     run_home "$@"
     rc=$?
+    # Every run after this one is a respawn, and appmgr will not foreground it: cinder-home has to
+    # bring itself up (see `respawn:` in main.cpp).
+    export CINDER_RESPAWN=1
     t1=$(uptime_s)
     ran=$((t1 - t0))
     [ "$ran" -lt 0 ] && ran=0
 
     case "$rc" in
+        # 43 = cinder-home asked to be restarted: a Sony call hung, its client libraries are unusable
+        # for the life of that process, and a new one has new ones (2026-12-13). Not a crash, so it
+        # spends none of the respawn budget and touches no counter. Once per boot here as well as in
+        # the app: a second ask is handed back, and appmgr's reboot is the cure then.
+        43) if [ "${restarts:-0}" -lt 1 ]; then
+                restarts=1
+                log_sv "cinder-home asked to be restarted after ${ran}s (Sony IPC was dead) — restarting it"
+                continue
+            fi
+            log_sv "cinder-home asked to be restarted again — handing back to appmgr"
+            exit "$rc" ;;
         132|133|134|135|136|139|141|158|159) ;;    # a crash — fall through and respawn
         # 126/127 = the shell could not START the file (truncated or half-copied binary, missing
         # library, bad permissions; issue #62's black screen). Exiting here would hand appmgr a

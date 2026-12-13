@@ -76,6 +76,17 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+- **Bluetooth Receiver with the screen off (#64).** Cinder no longer enters early suspend while the
+  receiver is on. It did, off the cable, and an iPhone's stream could stick and loop, after which
+  leaving the mode hung. *Device-unverified: needs a long screen-off session with a phone.*
+- **A hung Sony call restarts Cinder, not the player.** Cinder now restarts itself once per boot and
+  comes back paused where it was. *Device-verified with a test hook on the dev build.*
+- **A respawned Cinder brings itself up.** After a crash restart it came back with no library and no
+  audio, because Sony's app manager only foregrounds the first run. *Device-verified.*
+- **One crash no longer lands you on stock.** A second within ten minutes still does.
+  *Device-unverified.*
+- **"Start Cinder again" also works after the boot guard switched Cinder off.** *Device-unverified.*
+
 ## [0.4.5] — 2026-12-11
 
 ### Fixed

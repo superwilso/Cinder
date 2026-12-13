@@ -1399,3 +1399,24 @@ Audiobooks component and at least two books (one folder each) under `LEARNING`.
 | 62.6 | Bookmarks | Bookmark while it plays; tap the mark; tap its × | "Bookmarked"; the mark lists as "Chapter · 12:40"; a tap plays from there; × removes it. The marks file holds the line until removed | Open |
 | 62.7 | Sleep at chapter end | Book page ▸ Sleep at chapter end On; let the chapter end | Playback pauses at the chapter's end and the option is Off again. Music with the option on plays on | Open |
 | 62.8 | Speed (test only) | No control yet: find whether PlayerService can play a book faster without a pitch shift | A note in the plan saying whether a Speed row can be built | Open |
+
+## 63 — 2026-12-12 — Recovery after a crash: the guard re-arm and the crash streak
+
+Host-tested only (`cinder-home/tools/test_guard.sh`, `crashstreak_selftest.cpp`). Needs the dev build with `--preload` on the player. Back up first; a failed boot lands on stock and `tools/flash.sh install` brings it back.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 63.1 | One crash is survived | Wait for a real fatal exit (there is no test hook, and never `kill -11` cinder-home), then watch the next boot | `crash_streak` reads 1, `bootcount` stays 0, the next boot is Cinder | Open |
+| 63.2 | A second crash latches | Repeat within 10 minutes | `crash_streak` reads 2, `bootcount` is 4, the next boot is stock | Open |
+| 63.3 | Ten healthy minutes clear it | After a boot with `crash_streak` set, wait 10 minutes | The file is gone | Open |
+| 63.4 | The guard brings Cinder back | `adb shell` as root: put Sony's `.appcfg.real` over the `.appcfg`, drop `/contents/cinderhome_clear` (or `tools/flash.sh --clear-latch`), reboot | `/db/cinder-guard/log` says "putting Cinder back", the boot comes up on Cinder, the clear file is gone (the launcher consumed it) | Open |
+| 63.5 | The fault record names the thread | Next real fault | The log has `fault thread: <name> tid=…` and a `stack:` line before the backtrace | Open |
+
+## 64 — 2026-12-13 — Receiver stall (#64), soft restart, respawn
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 64.1 | Receiver, screen off | Cable OUT, iPhone on AAC, receiver on, let the screen go dark, 30 min | Plays on; the log has no `early suspend` while `rx: sink` shows 5 | Open. Plug the cable in before restarting and save a report |
+| 64.2 | Old behaviour, for comparison | Only if 64.1 stalls: check the log for `early suspend`; if there is none, try `Use Sony's receiver` (21.10) with the screen dark | Says whether Sony's receiver stalls on its own | Open: then reverse engineering (analysis/RE_bt_receiver.md) |
+| 64.3 | Soft restart | `adb shell 'touch /tmp/cinder_fake_ipc_dead; chown system:system /tmp/cinder_fake_ipc_dead'` (dev) | Cinder restarts in ~5 s, same uptime, same song and position, plays on the first press | **Pass 12-13** (jack; Bluetooth not tried) |
+| 64.4 | Soft restart over Bluetooth | 64.3 with headphones connected and music playing | The link and playback come back | Open |

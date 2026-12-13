@@ -290,6 +290,8 @@ if [ "$MODE" = "clearlatch" ]; then
     say "    Rebooting a lot this session? ${C_B}tools/flash.sh --cable-off${C_0} stops that,"
     say "    and ${C_B}--cable-on${C_0} puts the escape back when you are finished."
   fi
+  say "    If the boot guard had switched Cinder off (/db/cinder-guard/log: LIMIT REACHED), the same"
+  say "    file turns it back on: that boot re-points the Home app before it starts (since 2026-12-12)."
   warn "One-shot 'Boot to stock' can also be latched on /data (once_stock), which USB-MSC cannot"
   warn "reach. If this boot still lands on stock, clear it with: adb shell rm /data/cinder/once_stock"
   exit 0

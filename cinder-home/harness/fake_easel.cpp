@@ -15,6 +15,7 @@
 // render-driver note). Here it returns, and the harness then waits out the run budget on the main
 // thread while the app's own render_driver worker does the work. The app cannot tell the
 // difference: it never depended on OnForeground blocking, only on the worker existing.
+#include <cstdlib>
 #include "../src/easel_abi.hpp"
 #include "harness.h"
 
@@ -75,8 +76,12 @@ void ApplicationBase::run(int, char**, const char* name,
     // same name — that pairing is what the device does and what main.cpp is written against.
     OnInitialize();     if (g_cb.init)       g_cb.init();
     OnPostInitialize(); if (g_cb.post_init)  g_cb.post_init();
-    OnActivate();       if (g_cb.activate)   g_cb.activate();
-    OnForeground();     if (g_cb.foreground) g_cb.foreground();
+    // A process the launcher's supervisor respawned is not activated or foregrounded: appmgr did
+    // that for the first child only.
+    if (!std::getenv("CINDER_RESPAWN")) {
+        OnActivate();       if (g_cb.activate)   g_cb.activate();
+        OnForeground();     if (g_cb.foreground) g_cb.foreground();
+    }
 
     // From here the app's own threads decide when virtual time moves — they sleep once per frame,
     // and the clock jumps to the earliest wake anybody is waiting for. THIS thread is waiting for
