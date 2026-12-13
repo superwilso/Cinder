@@ -74,6 +74,7 @@ impl Ui {
         }
         let k = fm5::dial_khz(x);
         if let Some(act) = fm::choose(fm::Do::Tuner, 0, Some(fm5::TunerHit::Dial(k))) {
+            self.slide_act = act;
             sound_ui::SLID.store(act, std::sync::atomic::Ordering::SeqCst);
             self.dirty = true;
         }

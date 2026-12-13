@@ -160,6 +160,7 @@ drifted apart.
 | Escape text for JSON / XML | `net::json_str`, `cast::escape` / `cast::unescape` | `player/cinder-ffi/src/{net,cast}.rs` |
 | A private temp dir for request bodies | `net::private_tmp` (mode 0700) | `player/cinder-ffi/src/net.rs` |
 | Bytes as lowercase hex (installer) | `llusbdac::hex` | `installer/src/llusbdac.rs` |
+| Tell `libcinder_mono.so` something through `/tmp` (crossfeed, headphone EQ, ReplayGain) | `mono_flags::tmp_flag`, `crossfeed`, `hpeq_play` | `player/cinder-core/src/mono_flags.rs` |
 | A monotonic clock in the shell | `now_ms()` | `cinder-home/src/main.cpp` |
 | Start the pst framework in a probe mode | `start_probe_framework()` | `cinder-home/src/probe.cpp` |
 | The Settings screen in a host preview | `sample_settings(page)`; write a PNG with `write_png` | `player/cinder-host/src/main.rs` |

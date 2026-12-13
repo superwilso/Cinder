@@ -34,6 +34,7 @@ mod shelf;
 mod sleep;
 mod smart;
 mod sound;
+mod sound_pages;
 mod stubs;
 mod ui;
 mod updates;
@@ -212,6 +213,7 @@ pub extern "C" fn cinder_set_play_position(
     }
     // Once a second: a change of mode reaches the files here.
     rg::sync(None);
+    sound_pages::sync();
     backend().send(Cmd::Position {
         cur_ms,
         total_ms,
@@ -709,6 +711,13 @@ pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_in
 pub extern "C" fn cinder_scrub_to(x: libc::c_int, y: libc::c_int) -> libc::c_int {
     let mut g = ui().lock().unwrap();
     g.as_mut().map_or(-1, |u| u.scrub_to(x, y))
+}
+
+/// The "audio stopped" banner (`cinder.h`). One atomic store: the shell calls this straight after
+/// abandoning a hung Sony call, where a lock could never come back.
+#[no_mangle]
+pub extern "C" fn cinder_set_ipc_dead(dead: libc::c_int) {
+    cinder_ui::chrome::set_ipc_dead(dead.clamp(0, 2) as u8);
 }
 
 /// What a slider's move asks for, once.

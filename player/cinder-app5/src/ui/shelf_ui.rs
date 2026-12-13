@@ -103,6 +103,7 @@ impl Ui {
             Screen::UpNext => Place::UpNext,
             Screen::Lyrics => Place::Lyrics,
             Screen::Bt(_) => Place::Bt,
+            Screen::Sound(crate::sound::Page::Nc) => return None,
             Screen::Sound(p) => Place::Sound(*p),
             Screen::Settings(g) => Place::Settings(*g),
             Screen::EditList(id) => Place::Playlist(*id, list_name(&self.snap, *id)),

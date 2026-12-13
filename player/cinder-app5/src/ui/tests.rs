@@ -851,6 +851,7 @@ fn bluetooth_opens_searches_and_answers() {
 fn a_sound_slider_follows_the_finger() {
     use crate::sound::{self, Page};
     let _turn = crate::settings::fresh();
+    crate::settings::keep("jack_eq", "10band");
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     u.sheet = Some(Sheet::Places);
@@ -873,7 +874,25 @@ fn a_sound_slider_follows_the_finger() {
     unsafe { sound::cinder_get_eq_bands(eq.as_mut_ptr()) };
     assert_eq!(eq[0], 20);
     assert_eq!(u.scrub_end(), -1);
+    assert_eq!(
+        take_slid(),
+        12,
+        "again on the lift: the shell may have dropped the last move"
+    );
     assert!(!u.scrub_hit(240, cinder_ui::set5::top(u.size) + 4));
+    // A DAC EQ band runs a helper: not while the finger moves.
+    crate::sound_pages::cinder_set_vol_curve_available(1);
+    u.go(Screen::Sound(Page::Dac));
+    draw(&mut u, &s);
+    let (rows, _) = sound::rows(Page::Dac);
+    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    let at = |y| cinder_ui::set5::slider_at(u.size, &rows, &l, 0, (30, y));
+    let y = (44..700).find(|&y| at(y) == Some(2)).unwrap() + 100;
+    assert!(u.scrub_hit(30, y));
+    u.scrub_to(30, y - 20);
+    assert_eq!(take_slid(), 0);
+    u.scrub_end();
+    assert_eq!(take_slid(), crate::sound_pages::ACT_DAC_EQ);
 }
 
 /// The stubs the shell reads a 0 from as an answer: 0 here sent every skip to the song's start.

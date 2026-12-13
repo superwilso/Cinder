@@ -453,7 +453,8 @@ void cinder_notify_seek_ms(int ms);
  *
  * LOCK-FREE by contract — it is reached from the guard's siglongjmp recovery path, where taking a
  * mutex could deadlock against the call that was just abandoned. It stores one atomic and returns.
- * One-way: nothing but a restart clears it. */
+ * 1 = the player is about to restart itself ("RESTARTING"), 2 = it cannot yet, so the owner is asked
+ * to ("RESTART"). Nothing but a restart takes it down. */
 void cinder_set_ipc_dead(int dead);
 int  cinder_scrub_hit(int x, int y);
 /* Both coordinates: the Now Playing rail, the UI-scale slider and the balance slider are

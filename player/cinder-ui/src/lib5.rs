@@ -1351,17 +1351,24 @@ pub struct Status<'a> {
     pub busy: Option<f32>,
 }
 
+/// The "audio stopped" banner's type, and the width its words have.
+pub(crate) fn ipc_dead_st(t: &Theme) -> crate::text::TextStyle {
+    sty(Family::Sans, Weight::Bold, 16.5, t.acc_ink, 0.0)
+}
+pub(crate) fn ipc_dead_room(size: Size) -> f32 {
+    (W as i32 - clock_w(size) - BACK_W - 16) as f32
+}
+
 pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
     let g = geo(size);
     let mid = g.top + g.head_h / 2;
     // The sound service is gone: that outranks a title (`chrome::status_bar` says the same).
     if crate::chrome::ipc_dead() {
-        let st = sty(Family::Sans, Weight::Bold, 18.0, t.acc_ink, 0.0);
+        let st = ipc_dead_st(t);
         let x = BACK_W;
         let w = W as i32 - clock_w(size) - x;
         fill_rect(c, x, mid - 18, w, 36, t.acc);
-        let words = crate::i18n::text("AUDIO STOPPED \u{2014} RESTART");
-        let words = fit(f, words, &st, (w - 16) as f32);
+        let words = fit(f, crate::chrome::ipc_dead_text(), &st, ipc_dead_room(size));
         text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
     }
     let px = g.ret_sub_px - 2.0;

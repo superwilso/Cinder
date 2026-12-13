@@ -7,7 +7,7 @@ use crate::icons;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, sty};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
@@ -117,15 +117,24 @@ pub fn status_hit(x: i32, y: i32) -> Option<StatusTap> {
 // A process global, like the marquee clock and `text::set_scale_idx`, rather than a parameter: it
 // is set from the guard's RECOVERY path, which has just siglongjmp'd and must not take a lock to
 // report itself. An atomic store is the whole of it.
-static IPC_DEAD: AtomicBool = AtomicBool::new(false);
+static IPC_DEAD: AtomicU8 = AtomicU8::new(0);
 
-/// Latch the "Sony IPC is dead for this boot" indicator. One-way: nothing clears it but a restart,
-/// which is exactly what the flag means.
-pub fn set_ipc_dead(dead: bool) {
-    IPC_DEAD.store(dead, Ordering::Relaxed);
+/// Latch the "Sony IPC is dead for this boot" indicator: 1 while the shell is about to restart by
+/// itself, 2 while it cannot and the owner can. Only a restart takes it down.
+pub fn set_ipc_dead(state: u8) {
+    IPC_DEAD.store(state, Ordering::Relaxed);
 }
 pub fn ipc_dead() -> bool {
-    IPC_DEAD.load(Ordering::Relaxed)
+    IPC_DEAD.load(Ordering::Relaxed) != 0
+}
+
+/// The banner's words: restarting by itself, and please restart it.
+const IPC_WORDS: [&str; 2] = [
+    "AUDIO STOPPED \u{2014} RESTARTING",
+    "AUDIO STOPPED \u{2014} RESTART",
+];
+pub fn ipc_dead_text() -> &'static str {
+    crate::i18n::text(IPC_WORDS[(IPC_DEAD.load(Ordering::Relaxed) == 2) as usize])
 }
 
 /// The x everything in the status bar's LEFT ZONE must stop before: the left edge of the menu
@@ -323,7 +332,7 @@ pub fn status_bar(
         // right answer there: the banner is a hint, and the way out of the screen is not.
         let avail = zone_text_w(wx, right);
         if avail > 0.0 {
-            let msg = crate::widgets::fit(f, "AUDIO STOPPED \u{2014} RESTART", &wst, avail);
+            let msg = crate::widgets::fit(f, ipc_dead_text(), &wst, avail);
             let (bx, bw) = zone_slab(wx, text::measure(f, &msg, &wst), right);
             fill_rect(c, bx, 10, bw, 23, t.acc);
             text::draw(c, f, wx, 26.0, &msg, &wst);
@@ -814,7 +823,7 @@ mod degraded_tests {
     }
 
     fn shot(dead: bool, battery: u8) -> Canvas {
-        set_ipc_dead(dead);
+        set_ipc_dead(dead as u8);
         let t = Theme::day();
         let f = FontSet::load();
         let mut c = Canvas::new();
@@ -835,7 +844,7 @@ mod degraded_tests {
         // The battery lives at the far right: number ~x 430..450, outline + nub 452..472.
         let normal = ink(&shot(false, 88), 425, CW as i32, 10, 34, bg);
         let warned = ink(&shot(true, 88), 425, CW as i32, 10, 34, bg);
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         assert!(
             normal > 0,
             "sanity: the battery is drawn in the normal state"
@@ -862,7 +871,7 @@ mod degraded_tests {
         };
         let normal = band(false);
         let warned = band(true);
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         assert!(
             normal.0 > 0 && normal.1 > 0,
             "sanity: both glyphs draw normally"
@@ -871,6 +880,34 @@ mod degraded_tests {
             warned, normal,
             "menu and shelf glyphs must be untouched by the banner"
         );
+    }
+
+    /// Cut short, the banner loses the word that says what is happening.
+    #[test]
+    fn the_banners_words_fit_both_bars() {
+        let _scale = crate::text::scale_guard();
+        let f = FontSet::load();
+        let t = Theme::day();
+        for words in IPC_WORDS {
+            for k in [1.0, 1.25] {
+                let clock = sty(Family::Mono, Weight::Regular, 15.0 * k, t.dim, 0.06);
+                let wx = 18.0 + text::measure(&f, "14:32", &clock) + 12.0;
+                let w = text::measure(
+                    &f,
+                    words,
+                    &sty(Family::Mono, Weight::SemiBold, 12.0, t.ink, 0.10),
+                );
+                assert!(
+                    w <= zone_text_w(wx, zone_right()),
+                    "{words} on v0.4's bar: {w}"
+                );
+            }
+            for size in [crate::np5::Size::Big, crate::np5::Size::Huge] {
+                let room = crate::lib5::ipc_dead_room(size);
+                let w = text::measure(&f, words, &crate::lib5::ipc_dead_st(&t));
+                assert!(w <= room, "{words} on v0.5's: {w} in {room}");
+            }
+        }
     }
 
     /// The banner slab CANNOT reach the menu glyph, whatever the text measures.
@@ -925,7 +962,7 @@ mod degraded_tests {
     fn the_busy_ring_keeps_its_place() {
         let _g = latch_lock();
         let _scale = crate::text::scale_guard();
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         let t = Theme::day();
         let bg = crate::canvas::to_u32(t.bg);
         let ring = |badge: &str, busy: Option<f32>| {
@@ -946,7 +983,7 @@ mod degraded_tests {
     fn a_long_codec_badge_never_reaches_the_glyphs() {
         let _g = latch_lock();
         let _scale = crate::text::scale_guard();
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         let bands = |t: &Theme, badge: &str| {
             let f = FontSet::load();
             let mut c = Canvas::new();
@@ -986,7 +1023,7 @@ mod degraded_tests {
         // The badge/banner zone sits between the clock and the menu glyph.
         let quiet = ink(&shot(false, 50), 60, 300, 8, 36, bg);
         let loud = ink(&shot(true, 50), 60, 300, 8, 36, bg);
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         assert!(
             loud > quiet * 2,
             "the warning should dominate the zone the codec badge occupies ({loud} vs {quiet})"
@@ -998,10 +1035,10 @@ mod degraded_tests {
     #[test]
     fn the_latch_persists_across_frames() {
         let _g = latch_lock();
-        set_ipc_dead(true);
+        set_ipc_dead(1);
         assert!(ipc_dead());
         assert!(ipc_dead(), "reading it must not clear it");
-        set_ipc_dead(false);
+        set_ipc_dead(0);
         assert!(!ipc_dead());
     }
 }

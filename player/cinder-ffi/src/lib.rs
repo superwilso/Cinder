@@ -37,8 +37,8 @@ use cinder_core::library::{
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
 use cinder_core::viz_feed::VizFeed;
 use cinder_core::{
-    art_cache, art_load, books, cue, likes, lyrics, mdns, pcm_tap, playlists, present, scrobble,
-    stats, write_atomic,
+    art_cache, art_load, books, cue, likes, lyrics, mdns, mono_flags, pcm_tap, playlists, present,
+    scrobble, stats, write_atomic,
 };
 
 pub use settings_io::cinder_settings_load;
@@ -1547,10 +1547,10 @@ fn viz_tap(r: &mut Render) -> bool {
 /// path in cinder-home — i.e. immediately after a `siglongjmp` out of a faulted Sony call — and
 /// anything that took `cell().lock()` there could deadlock against whatever the abandoned call
 /// was holding, or block on a mutex whose owner no longer exists. An atomic store cannot.
-/// One-way: only a restart clears it, which is exactly what the banner tells the user to do.
+/// Only a restart takes the banner down: 1 says one is coming, 2 asks the owner for it.
 #[no_mangle]
 pub extern "C" fn cinder_set_ipc_dead(dead: libc::c_int) {
-    cinder_ui::chrome::set_ipc_dead(dead != 0);
+    cinder_ui::chrome::set_ipc_dead(dead.clamp(0, 2) as u8);
 }
 
 /// How many grid covers one worker pass reads. Each is a 27 KB file; a screen of the grid is 12 to
@@ -4273,89 +4273,13 @@ fn drive_tick(r: &mut Render) {
     }
 }
 
-/// Keep `/tmp/cinder_crossfeed` in step with the switch (libcinder_mono.so polls it every 250 ms).
-/// Written on a change, and once at start so a flag left by a crash never outlives the setting.
-fn crossfeed_flag(on: bool) {
-    static LAST: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
-    if LAST.swap(on as i8, std::sync::atomic::Ordering::Relaxed) == on as i8 {
-        return;
-    }
-    match tmp_flag("/tmp/cinder_crossfeed", on.then_some(b"")) {
-        Ok(()) => eprintln!("cinder-ffi: crossfeed {}", if on { "on" } else { "off" }),
-        Err(e) => eprintln!("cinder-ffi: crossfeed flag: {e}"),
-    }
-}
-
-/// Where libcinder_mono.so reads the headphone EQ's filters (`cinder-home/src/hp_eq.h`).
-const HPEQ_FILE: &str = "/tmp/cinder_hpeq";
-
-/// The headphone EQ profiles on the drive, by file name without `.txt`.
-fn hpeq_names(r: &Render) -> Vec<String> {
-    let names = r
-        .hpeq_dir
-        .as_ref()
-        .and_then(|d| std::fs::read_dir(d).ok())
-        .map(|d| {
-            d.filter_map(|e| e.ok()?.file_name().into_string().ok())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    cinder_ui::hp_eq::profile_names(names)
-}
-
-/// Play the profile `stem` ("" = none): write the control file the sound service reads (whole, by
-/// rename, so it never reads half a file) and show the name on the Advanced row. A profile that
-/// cannot be read or understood plays nothing, and the error says why.
+/// Play the headphone EQ profile `stem` ("" = none) and show its name on the Advanced row.
 fn hpeq_play(r: &mut Render, stem: &str) -> Result<(), String> {
-    let profile = if stem.is_empty() {
-        Ok(None)
-    } else {
-        r.hpeq_dir
-            .as_ref()
-            .ok_or_else(|| "no drive".to_string())
-            .and_then(|d| {
-                std::fs::read_to_string(d.join(format!("{stem}.txt"))).map_err(|e| e.to_string())
-            })
-            .and_then(|t| cinder_ui::hp_eq::parse(&t))
-            .map(Some)
-    };
-    let playing = profile.as_ref().ok().and_then(|p| p.as_ref());
-    let written = match playing {
-        Some(p) => {
-            let tmp = format!("{HPEQ_FILE}.new");
-            tmp_flag(&tmp, Some(cinder_ui::hp_eq::control(p).as_bytes()))
-                .and_then(|_| std::fs::rename(&tmp, HPEQ_FILE))
-        }
-        None => tmp_flag(HPEQ_FILE, None),
-    };
-    if let Err(e) = written {
-        eprintln!("cinder-ffi: headphone EQ file: {e}");
-    }
-    let label = if playing.is_some() {
-        cinder_ui::hp_eq::label(stem)
-    } else {
-        ""
-    };
+    let res = mono_flags::hpeq_play(r.hpeq_dir.as_deref(), stem);
+    let label = res.as_ref().map_or("", |_| cinder_ui::hp_eq::label(stem));
     r.app.set_hp_eq(label);
     r.dirty = true;
-    profile.map(|_| ())
-}
-
-/// A control file for libcinder_mono.so (it runs in the sound service, another uid): `Some` writes
-/// it world-readable, `None` removes it.
-fn tmp_flag(path: &str, body: Option<&[u8]>) -> std::io::Result<()> {
-    match body {
-        Some(b) => std::fs::write(path, b).and_then(|_| {
-            std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o644))
-        }),
-        None => std::fs::remove_file(path).or_else(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                Ok(())
-            } else {
-                Err(e)
-            }
-        }),
-    }
+    res
 }
 
 /// Sound ▸ Advanced ▸ ReplayGain: gains as Q24 multipliers in two files libcinder_mono.so and the
@@ -4393,7 +4317,7 @@ fn replaygain_flag(r: &mut Render) {
         // An untagged song is written as unity, so the rename still replaces the last song's gain.
         let q = (mode != 0 && !path.is_empty())
             .then(|| lyrics::replaygain(path).q24(mode == 2).unwrap_or(1 << 24));
-        match tmp_flag(
+        match mono_flags::tmp_flag(
             FILES[slot],
             q.map(|q| format!("{q}\n")).as_deref().map(str::as_bytes),
         ) {
@@ -5465,7 +5389,7 @@ fn carry_action_now(r: &mut Render, a: &cinder_ui::nav::Action) -> Option<libc::
         Action::VolCurveChanged => 60,
         Action::Stop => 61,
         Action::NextHpEq => {
-            let names = hpeq_names(r);
+            let names = mono_flags::hpeq_names(r.hpeq_dir.as_deref());
             let Some(next) = cinder_ui::hp_eq::next(&names, &r.hpeq_pref).cloned() else {
                 let _ = hpeq_play(r, "");
                 r.hpeq_pref.clear();
@@ -8414,7 +8338,7 @@ pub extern "C" fn cinder_clock_tick() {
             }
         }
         // Sound ▸ Advanced ▸ Crossfeed: the sound service's library reads this flag.
-        crossfeed_flag(r.app.opt(Opt::Crossfeed));
+        mono_flags::crossfeed(r.app.opt(Opt::Crossfeed));
         // Sound ▸ Advanced ▸ ReplayGain: catches a change of mode (a song change is caught as
         // it happens, below).
         replaygain_flag(r);

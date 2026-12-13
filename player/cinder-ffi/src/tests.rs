@@ -2279,13 +2279,13 @@ fn the_headphone_eq_row_cycles_the_profiles_and_writes_the_filters() {
 
     tap(&mut r);
     assert_eq!(r.hpeq_pref, "A ParametricEQ");
-    let body = std::fs::read_to_string(HPEQ_FILE).unwrap();
+    let body = std::fs::read_to_string(mono_flags::HPEQ_FILE).unwrap();
     assert!(body.lines().any(|l| l.starts_with("44100 ")), "{body}");
 
     tap(&mut r);
     assert_eq!(r.hpeq_pref, "b", "the broken file is where the row stands");
     assert!(
-        !std::path::Path::new(HPEQ_FILE).exists(),
+        !std::path::Path::new(mono_flags::HPEQ_FILE).exists(),
         "and it plays nothing"
     );
 
@@ -2295,7 +2295,7 @@ fn the_headphone_eq_row_cycles_the_profiles_and_writes_the_filters() {
     assert_eq!(r.hpeq_pref, "A ParametricEQ", "and round again");
     tap(&mut r);
     tap(&mut r);
-    assert!(!std::path::Path::new(HPEQ_FILE).exists());
+    assert!(!std::path::Path::new(mono_flags::HPEQ_FILE).exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

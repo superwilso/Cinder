@@ -1384,7 +1384,17 @@ mod tests {
                 }
             }
         }
-        for p in [Page::Main, Page::Eqs, Page::Eq, Page::Tone, Page::More] {
+        for p in [
+            Page::Main,
+            Page::Eqs,
+            Page::Eq,
+            Page::Tone,
+            Page::More,
+            Page::Dac,
+            Page::Curve,
+            Page::Nc,
+            Page::Scapes,
+        ] {
             for d in sound::rows(p).1 {
                 if let D::Flag(k, ..) | D::FxType(_, k, _) | D::AdvType(_, k, _) = d {
                     note(k, format!("{p:?}"));

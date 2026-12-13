@@ -27,6 +27,10 @@ CONTENTS=(cinder_settings.conf cinder_bt.conf cinder_advanced.conf cinder_liked.
           cinder_loved.tsv cinder_stats.tsv cinder_voltable.conf cinder_ram_suspend)
 CONTENTS_DIRS=(cinder_palettes cinder_playlists)
 DATA=(queue.conf resume.conf bt_vol_answers)
+# v0.5's own files, newer than some saved states: loading a state without one leaves the player's
+# alone (`fresh` still removes them).
+KEEP=(/contents/cinder_v5.conf /contents/cinder_books.tsv /contents/cinder_books_marks.tsv
+      /data/cinder/shelf5.conf)
 STAGE=/data/local/tmp/cinder_state
 
 die() { echo "player_state: $*" >&2; exit 1; }
@@ -36,6 +40,7 @@ paths() {
     for f in "${CONTENTS[@]}"; do echo "/contents/$f"; done
     for f in "${DATA[@]}"; do echo "/data/cinder/$f"; done
     for d in "${CONTENTS_DIRS[@]}"; do echo "/contents/$d/"; done
+    printf '%s\n' "${KEEP[@]}"
 }
 
 cmd="${1:-}"; name="${2:-}"
@@ -77,6 +82,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 $(paths | while read -r p; do
     q="${p%/}"; item="$(dirname "$q" | tr / _)__$(basename "$q")"
+    case " ${KEEP[*]} " in *" $q "*) [ "$name" = fresh ] || [ -e "$dir/$item" ] || continue;; esac
     echo "\$BB rm -rf '$q'"
     echo "[ -e '$STAGE/$item' ] && \$BB cp -a '$STAGE/$item' '$q'"
     case "$q" in /data/cinder/*) echo "[ -e '$q' ] && chown system:system '$q' && chmod 600 '$q'";; esac

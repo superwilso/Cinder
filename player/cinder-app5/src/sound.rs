@@ -5,6 +5,7 @@
 
 use crate::rg;
 use crate::settings::{self, Save};
+use crate::sound_pages as pages;
 use cinder_ui::advanced::{DSEE_MODES, VINYL_TYPES};
 use cinder_ui::data::{EQ_BANDS, EQ_PRESETS};
 use cinder_ui::i18n::text;
@@ -19,6 +20,10 @@ pub enum Page {
     Eq,
     Tone,
     More,
+    Dac,
+    Curve,
+    Nc,
+    Scapes,
 }
 
 /// What a row changes.
@@ -46,10 +51,23 @@ pub enum Do {
     Band(usize),
     ToneBand(usize),
     ClearBass,
+    // sound_pages.rs
+    JackEq,
+    DacPreset,
+    DacBand(usize),
+    CurvePick,
+    CurvePoint(usize),
+    HpEq,
+    Crossfeed,
+    NcMode,
+    NcModel,
+    Scape,
+    ScapeAlone,
+    ScapeMusic,
 }
 
 const ACT_EQ: i32 = 12;
-const ACT_SOUND: i32 = 14;
+pub const ACT_SOUND: i32 = 14;
 const ACT_BALANCE: i32 = 38;
 const ACT_MONO: i32 = 46;
 
@@ -68,16 +86,20 @@ static CLEAR_BASS: AtomicBool = AtomicBool::new(false);
 /// ±10 dB in Sony's half-decibels.
 const BAND_MAX: i32 = 20;
 
-fn bits(key: &str) -> u8 {
+pub fn bits(key: &str) -> u8 {
     settings::num(key, 0).clamp(0, 63) as u8
 }
 
-fn bands<const N: usize>(key: &str) -> [i8; N] {
+pub fn bands<const N: usize>(key: &str) -> [i8; N] {
+    bands_in(key, -BAND_MAX, BAND_MAX)
+}
+
+pub fn bands_in<const N: usize>(key: &str, lo: i32, hi: i32) -> [i8; N] {
     let mut out = [0; N];
     let kept = settings::get(key).unwrap_or_default();
     for (o, v) in out.iter_mut().zip(kept.split(',')) {
         let v = v.trim().parse::<i32>().unwrap_or(0);
-        *o = v.clamp(-BAND_MAX, BAND_MAX) as i8;
+        *o = v.clamp(lo, hi) as i8;
     }
     out
 }
@@ -93,8 +115,7 @@ fn index(key: &str, n: usize) -> usize {
 
 /// What Sony's ten bands get: flat while the codec carries the jack's curve (`jack_eq=dac`).
 fn eq_for_dsp() -> [i8; 10] {
-    let on_codec = settings::get("jack_eq").as_deref() == Some("dac");
-    if on_codec && !crate::volume::on_bt() {
+    if pages::on_codec() && pages::output() == cinder_ui::profile::Output::Jack {
         return [0; 10];
     }
     bands("eq")
@@ -107,6 +128,10 @@ pub fn title(p: Page) -> &'static str {
         Page::Eq => "Equalizer",
         Page::Tone => "Tone control",
         Page::More => "More effects",
+        Page::Dac => "DAC EQ",
+        Page::Curve => "Volume curve",
+        Page::Nc => "Noise cancelling",
+        Page::Scapes => "Soundscapes",
     })
 }
 
@@ -134,7 +159,19 @@ pub fn summary() -> String {
     }
 }
 
+/// Half-decibels in words.
+pub fn db(half: i8) -> String {
+    match half {
+        0 => "0 dB".to_string(),
+        h if h % 2 == 0 => format!("{:+} dB", h / 2),
+        h => format!("{:+.1} dB", f32::from(h) / 2.0),
+    }
+}
+
 pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
+    if let Some(rows) = pages::rows(p) {
+        return rows.into_iter().unzip();
+    }
     let mut out: Vec<(Row, Do)> = Vec::new();
     let mut put = |label: &str, sub: &str, kind: Kind, d: Do| {
         let row = Row {
@@ -158,11 +195,6 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
         };
         Kind::Pick(words, at)
     };
-    let db = |half: i8| match half {
-        0 => "0 dB".to_string(),
-        h if h % 2 == 0 => format!("{:+} dB", h / 2),
-        h => format!("{:+.1} dB", f32::from(h) / 2.0),
-    };
     let (w1, ca) = (
         W1_CHAIN.load(Ordering::SeqCst),
         !NO_CLEAR_AUDIO.load(Ordering::SeqCst),
@@ -171,7 +203,7 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
         Page::Main => {
             put(
                 text("Equalizers"),
-                text("Ten bands, tone, Clear Bass"),
+                text("Ten bands, tone, DAC EQ, Clear Bass, volume curve"),
                 nav(),
                 Do::Open(Page::Eqs),
             );
@@ -213,7 +245,7 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
             }
             put(
                 text("More effects"),
-                text("Vinyl, VPT, DC Phase, DSEE types, amplifier"),
+                text("Vinyl, VPT, DC Phase, DSEE types, crossfeed"),
                 nav(),
                 Do::Open(Page::More),
             );
@@ -235,6 +267,10 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(settings::flag("mono", false)),
                 Do::Mono,
             );
+            if pages::nc_in() {
+                let word = Kind::Nav(pages::nc_word());
+                put(text("Noise cancelling"), "", word, Do::Open(Page::Nc));
+            }
             put(text("OUTPUT"), "", Kind::Sec, Do::None);
             put(
                 text("Volume limit"),
@@ -268,15 +304,33 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 nav(),
                 Do::Open(Page::Tone),
             );
+            put(
+                text("DAC EQ"),
+                text("Five bands in the codec chip, on the headphone jack"),
+                Kind::Nav(pages::dac_word()),
+                Do::Open(Page::Dac),
+            );
             if CLEAR_BASS.load(Ordering::SeqCst) {
                 let v = settings::num("clear_bass", 0).clamp(0, 10);
                 let kind = Kind::Slider(0, 10, v, v.to_string());
                 put(text("Clear Bass"), "", kind, Do::ClearBass);
             }
+            let (hp, d) = pages::hpeq_row();
+            put(&hp.label, &hp.sub, hp.kind, d);
+            put(
+                text("Volume curve"),
+                text("Your own headphone curve"),
+                Kind::Nav(pages::curve_word()),
+                Do::Open(Page::Curve),
+            );
         }
         Page::Eq => {
             let words = EQ_PRESETS.iter().map(|p| nice(p.0)).collect();
-            let sub = text("Moving a band makes it your own");
+            // With the codec carrying the jack's curve these bands are silent there: say so.
+            let sub = match pages::on_codec() {
+                true => text("For Bluetooth. The headphone jack uses DAC EQ"),
+                false => text("Moving a band makes it your own"),
+            };
             put(
                 text("Preset"),
                 sub,
@@ -340,12 +394,19 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
                 );
             }
             put(
+                text("Crossfeed"),
+                text("Softens hard left and right"),
+                Kind::Toggle(settings::flag("crossfeed", false)),
+                Do::Crossfeed,
+            );
+            put(
                 text("Linear headphone amplifier"),
                 text("Uses more battery"),
                 Kind::Toggle(on(adv, 5)),
                 Do::Adv(5),
             );
         }
+        Page::Dac | Page::Curve | Page::Nc | Page::Scapes => {}
     }
     out.into_iter().unzip()
 }
@@ -419,18 +480,25 @@ pub fn choose(d: Do, k: i32) -> (Vec<Save>, i32) {
             (vec![], 0)
         }
         Do::Preset => match EQ_PRESETS.get(k as usize) {
-            Some(p) => (save("eq", list(&p.1)), ACT_EQ),
+            Some(p) => {
+                let mut out = pages::pin_jack_eq();
+                out.extend(save("eq", list(&p.1)));
+                (out, ACT_EQ)
+            }
             None => (vec![], 0),
         },
         Do::Band(i) => {
             let all: [i8; 10] = bands("eq");
-            (band("eq", all.into(), i), ACT_EQ)
+            let mut out = pages::pin_jack_eq();
+            out.extend(band("eq", all.into(), i));
+            (out, ACT_EQ)
         }
         Do::ToneBand(i) => {
             let all: [i8; 3] = bands("tone");
             (band("tone", all.into(), i), ACT_SOUND)
         }
         Do::ClearBass => (save("clear_bass", k.clamp(0, 10).to_string()), ACT_SOUND),
+        d => pages::choose(d, k),
     }
 }
 
@@ -553,6 +621,7 @@ mod tests {
     #[test]
     fn choices_are_kept_and_shown() {
         let _turn = settings::fresh();
+        settings::keep("jack_eq", "10band");
         let d = Do::FxType(VPT, "vpt_mode", VPT_MODES.len());
         assert_eq!(choose(d, 3).1, ACT_SOUND);
         assert_eq!((cinder_get_sound_flags(), cinder_get_vpt_mode()), (4, 2));

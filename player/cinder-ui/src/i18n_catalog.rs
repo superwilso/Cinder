@@ -138,6 +138,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "ARTIST Z-A" => Some("歌手 Z-A"),
         "ARTISTS" => Some("歌手"),
         "AUDIO STOPPED — RESTART" => Some("音频已停止，请重启"),
+        "AUDIO STOPPED — RESTARTING" => Some("音频已停止，正在重启"),
         "AUTO" => Some("自动"),
         "About 50 ms, jack only." => Some("约 50 毫秒，仅耳机插孔。"),
         "Accent" => Some("强调色"),

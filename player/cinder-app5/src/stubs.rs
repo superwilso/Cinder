@@ -120,8 +120,6 @@ pub unsafe extern "C" fn cinder_brightness_wake() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_ipc_dead(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_mem_report(
     _a0: *mut libc::c_char,
     _a1: libc::c_int,
@@ -197,29 +195,9 @@ pub unsafe extern "C" fn cinder_toast_key(_a0: *const libc::c_char) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_rescan_refused() {}
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_nc_plug(_a0: libc::c_int, _a1: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_nc(
-    _a0: *mut libc::c_char,
-    _a1: *mut libc::c_char,
-    _a2: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_dac_eq(_a0: *mut libc::c_schar) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_vol_curve(_a0: *mut libc::c_uchar) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
     -1
 }
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_vol_curve_available(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_rx_on() -> libc::c_int {
     0
@@ -248,28 +226,9 @@ pub unsafe extern "C" fn cinder_get_bt_trim_half_db() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_set_mono_shim(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_ambient(
-    _a0: *mut libc::c_int,
-    _a1: *mut libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_ambient_route(_a0: libc::c_int) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_take_profile_apply() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_profile_output() -> libc::c_int {
-    0
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_live_source(_a0: libc::c_int, _a1: libc::c_int) {}
 #[no_mangle]

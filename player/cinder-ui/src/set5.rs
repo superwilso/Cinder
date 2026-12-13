@@ -64,6 +64,8 @@ pub enum Kind {
     /// A card: an icon, the label and the line under it, and the button word at its right. A tap
     /// anywhere on it is the button.
     Card(Glyph, String),
+    /// Tiles five to a row, each an icon and a name; the one in use.
+    Icons(Vec<(Glyph, String)>, Option<usize>),
     /// Tiles in two columns, each a name and a line (label, sub): a tap on one is that tile.
     Tiles(Vec<(String, String)>),
     /// The label as a full-width button (the live `btns`): `On` is the main action, filled;
@@ -96,6 +98,15 @@ pub enum Glyph {
     /// A computer on the cable (USB storage).
     Usb,
     Book,
+    // The soundscapes.
+    Rain,
+    Storm,
+    Beach,
+    Stream,
+    Wind,
+    Fire,
+    Night,
+    Noise,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +180,14 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Wifi => icons::wifi,
         Glyph::Lock => icons::lock,
         Glyph::Usb => icons::usb,
+        Glyph::Rain => icons::rain,
+        Glyph::Storm => icons::storm,
+        Glyph::Beach => icons::beach,
+        Glyph::Stream => icons::waves,
+        Glyph::Wind => icons::wind,
+        Glyph::Fire => icons::fire,
+        Glyph::Night => icons::moon,
+        Glyph::Noise => icons::noise,
     };
     f(c, cx, cy, px, col);
 }
@@ -245,7 +264,7 @@ pub fn top(size: Size) -> i32 {
     g.top + g.head_h + g.gap()
 }
 
-const BANDS: usize = 6;
+const BANDS: usize = 5;
 const BAND_X: i32 = 14;
 /// Above and below a band's track: its value and its name.
 const BAND_TOP: i32 = 52;
@@ -301,7 +320,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
     let slides = |r: &Row| matches!(r.kind, Kind::Slider(..));
     let mut i = 0;
     while let Some(r) = rows.get(i) {
-        // Six sliders or more in a row are bands: side by side, all in view.
+        // Five sliders or more in a row are bands: side by side, all in view.
         let n = rows[i..].iter().take_while(|r| slides(r)).count();
         if n >= BANDS {
             let h = (lib5::ret_top(size) - top(size) - y - 16).max(340);
@@ -472,7 +491,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         let n = match &r.kind {
             Kind::Pick(words, _) => {
                 // The canvas rule: equal columns. Up to 3, or up to 5 short words, one line;
-                // four with a long one 2x2; else 3 columns.
+                // four with a long one 2x2; else 3 columns, or 2 when a word would be cut off.
                 let k = words.len().max(1);
                 let cols = if k <= 3 || (k <= 5 && words.iter().all(|w| w.chars().count() <= 7)) {
                     k
@@ -481,7 +500,16 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
                 } else {
                     3
                 };
-                let w = (W as i32 - 2 * SIDE - 8 * (cols as i32 - 1)) / cols as i32;
+                let width =
+                    |cols: usize| (W as i32 - 2 * SIDE - 8 * (cols as i32 - 1)) / cols as i32;
+                let st = chip_st(&s, t.ink);
+                let cut = |w: &String| text::measure(f, w, &st) > (width(cols) - 16) as f32;
+                let cols = if cols > 2 && words.iter().any(cut) {
+                    2
+                } else {
+                    cols
+                };
+                let w = width(cols);
                 for i in 0..words.len() {
                     let (c, l) = ((i % cols) as i32, (i / cols) as i32);
                     opts.push((SIDE + c * (w + 8), oy + l * (CHIP_H + 8), w));
@@ -565,7 +593,7 @@ fn grow(rows: &mut [Laid1], y: &mut i32, room: i32) {
 fn grid_max(k: &Kind) -> i32 {
     match k {
         Kind::Themes(..) => crate::theme5::theme_tile_max(),
-        Kind::Swatches(..) => crate::theme5::SWATCH_MAX,
+        Kind::Swatches(..) | Kind::Icons(..) => crate::theme5::SWATCH_MAX,
         _ => 0,
     }
 }
@@ -577,6 +605,7 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
         Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
         Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
         Kind::Slots(t, _) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
+        Kind::Icons(t, _) => Some((5, SIDE, SLOT_H, t.len())),
         // One tile takes the width: half a row of nothing is a dead band.
         Kind::Tiles(t) => Some((t.len().clamp(1, 2) as i32, SIDE, TILE_H, t.len())),
         _ => None,
@@ -658,6 +687,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Themes(..)
         | Kind::Swatches(..)
         | Kind::Slots(..)
+        | Kind::Icons(..)
         | Kind::Tiles(..) => r
             .opts
             .iter()
@@ -815,6 +845,23 @@ pub fn draw_rows(
                     let name = crate::widgets::fit(f, name, &st, (w - 8) as f32);
                     let nx = x as f32 + (w as f32 - text::measure(f, &name, &st)) / 2.0;
                     text::draw(c, f, nx, (y + at.opt_h - 14) as f32, &name, &st);
+                }
+                continue;
+            }
+            Kind::Icons(tiles, sel) => {
+                for (k, ((g, name), &(x, oy, w))) in tiles.iter().zip(&at.opts).enumerate() {
+                    let (y, on) = (y + oy, *sel == Some(k));
+                    let (bg, line, ink, icon) = match on {
+                        true => (t.acc, t.acc, t.acc_ink, t.acc_ink),
+                        false => (t.panel, t.line, t.ink, t.acc),
+                    };
+                    fill_rect(c, x, y, w, at.opt_h, bg);
+                    stroke_rect(c, x, y, w, at.opt_h, line, 1);
+                    let mid = (x + w / 2) as f32;
+                    glyph(c, *g, mid, (y + at.opt_h / 2 - 14) as f32, icon);
+                    let st = sty(Family::Sans, Weight::SemiBold, s.sub - 2.0, ink, 0.0);
+                    let name = crate::widgets::fit(f, name, &st, (w - 8) as f32);
+                    center(c, f, mid, (y + at.opt_h - 14) as f32, &name, &st);
                 }
                 continue;
             }

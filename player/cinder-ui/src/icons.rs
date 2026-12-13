@@ -762,6 +762,84 @@ pub fn waves(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     }
 }
 
+// The soundscapes' own (the live player's ICON paths rain, wave2, wind, fire and noise; a storm is
+// the rain's cloud with a bolt).
+
+fn cloud(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let mut pts = arc_pts(7.0, 10.0, 4.0, 90.0, 270.0);
+    pts.extend(arc_pts(12.5, 8.0, 5.0, 210.0, 360.0));
+    pts.extend(arc_pts(17.0, 11.0, 3.0, 290.0, 450.0));
+    pts.push((7.0, 14.0));
+    polyline(c, cx, cy, s, col, stroke_w(s), &pts);
+}
+
+pub fn rain(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    cloud(c, cx, cy, s, col);
+    for (x, y, to) in [(8.0, 18.0, 21.0), (12.0, 17.0, 21.0), (16.0, 18.0, 21.0)] {
+        polyline(c, cx, cy, s, col, stroke_w(s), &[(x, y), (x, to)]);
+    }
+}
+
+pub fn storm(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    cloud(c, cx, cy, s, col);
+    let bolt = [(13.0, 14.5), (10.0, 18.0), (14.0, 18.0), (11.0, 22.0)];
+    polyline(c, cx, cy, s, col, stroke_w(s), &bolt);
+}
+
+/// Two long waves rolling in, each a curl higher than the last.
+pub fn beach(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    for y in [8.0, 14.0, 20.0] {
+        let pts: Vec<(f32, f32)> = (0..=14)
+            .map(|i| {
+                let x = 2.0 + 20.0 * i as f32 / 14.0;
+                (x, y - 1.8 * ((x - 2.0) * std::f32::consts::PI / 4.0).sin())
+            })
+            .collect();
+        polyline(c, cx, cy, s, col, stroke_w(s), &pts);
+    }
+}
+
+pub fn wind(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let mut up = vec![(3.0, 9.0)];
+    up.extend(arc_pts(14.0, 6.0, 3.0, 90.0, -180.0));
+    let mut down = vec![(3.0, 14.0)];
+    down.extend(arc_pts(18.0, 17.0, 3.0, 270.0, 540.0));
+    for pts in [up, down] {
+        polyline(c, cx, cy, s, col, stroke_w(s), &pts);
+    }
+}
+
+pub fn fire(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let mut pts = vec![(12.0, 3.0), (13.5, 7.0), (16.0, 10.0), (17.0, 13.5)];
+    pts.extend(arc_pts(12.0, 15.0, 5.0, 0.0, 180.0));
+    pts.extend([
+        (7.5, 12.0),
+        (9.0, 10.0),
+        (11.0, 13.0),
+        (11.0, 8.0),
+        (12.0, 3.0),
+    ]);
+    polyline(c, cx, cy, s, col, stroke_w(s), &pts);
+}
+
+pub fn noise(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    for (x, a, b) in [
+        (4.0, 8.0, 16.0),
+        (8.0, 5.0, 19.0),
+        (12.0, 9.0, 15.0),
+        (16.0, 4.0, 20.0),
+        (20.0, 8.0, 16.0),
+    ] {
+        polyline(c, cx, cy, s, col, stroke_w(s), &[(x, a), (x, b)]);
+    }
+}
+
 /// Help: a question mark in a ring. The Menu's Help & controls row.
 pub fn help(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

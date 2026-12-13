@@ -6857,17 +6857,22 @@ static void rescan_campaign_arm() {
 
 static bool g_msc_active = false;   // between enter and exit (gates /contents writers + watcher)
 
-// ── A DEAD SONY IPC: RESTART CINDER, NOT THE PLAYER (2026-12-13) ─────────────────────────────
+// ── A DEAD SONY IPC: RESTART CINDER, THEN THE PLAYER (2026-12-13) ────────────────────────────
 // A recovered Sony call leaves the client libraries unusable for the life of the PROCESS (see
-// g_ipc_dead): no audio and no Bluetooth until the owner restarts the player, and any later stray
-// call can fault. A new process has new clients. So a few seconds after the death — long enough for
-// the banner to be seen and the log to land — exit 43, which the launcher's supervisor respawns
-// without counting it as a crash (an older launcher hands 43 to appmgr, which reboots: also a
-// cure). ONCE per boot, marked in /tmp: if Sony's own service is the thing that is wedged the new
-// process will die the same way, and then the banner stays and no loop starts. Never while the
-// drive is handed to a PC or an update is being written.
+// g_ipc_dead): no audio and no Bluetooth, and any later stray call can fault. A new process has new
+// clients. So a few seconds after the death — long enough for the banner to be seen and the log to
+// land — exit 43, which the launcher's supervisor respawns without counting it as a crash (an older
+// launcher hands 43 to appmgr, which reboots: also a cure). ONCE per boot, marked in /tmp.
+//
+// A second death in the same boot means Sony's own service is the thing that is wedged, so the
+// whole player restarts, as Sony's hang checker does. Bounded so that it can never loop onto stock:
+// not before the bad-boot counter is cleared, and not in the first ten minutes of a boot. Until
+// then the banner asks the owner, who is quicker.
+//
+// Never while the drive is handed to a PC or an update is being written.
 static const char* const IPC_RESTARTED = "/tmp/cinder_ipc_restarted";
 static const int IPC_RESTART_RC = 43;            // the launcher's `43)` in install_cinderhome.sh
+static const long long IPC_REBOOT_MIN_UP_MS = 600000;   // CLOCK_MONOTONIC: since the player started
 void ipc_dead_restart_tick() {
 #ifdef CINDER_DEV
     // Test hook: a real dead IPC needs a Sony call to hang. `touch /tmp/cinder_fake_ipc_dead`.
@@ -6877,27 +6882,46 @@ void ipc_dead_restart_tick() {
         cinder_set_ipc_dead(1);
     }
 #endif
-    static long long dead_at = 0;
-    static bool decided = false;
-    if (!g_ipc_dead || decided) return;
+    static long long due_at = 0, retry_at = 0;
+    static int again = -1;                       // has Cinder already restarted this boot?
+    static int said = 1;                         // the banner, as the guard left it
+    if (!g_ipc_dead) return;
+    if (again < 0) {
+        FILE* f = std::fopen(IPC_RESTARTED, "r");   // fopen, not access: the harness fakes it
+        again = f != nullptr;
+        if (f) std::fclose(f);
+        if (again)
+            clog_("guard: Cinder has already restarted once this boot for a dead Sony IPC — the "
+                  "player restarts next, once it has been up ten minutes");
+    }
+    const auto say = [](int state) {
+        if (said != state) cinder_set_ipc_dead(said = state);
+    };
     const long long now = now_ms();
-    if (dead_at == 0) { dead_at = now; return; }
-    if (now - dead_at < 4000 || g_msc_active || g_wifi_updating) return;
-    decided = true;
-    if (FILE* f = std::fopen(IPC_RESTARTED, "r")) {   // fopen, not access: the harness fakes it
-        std::fclose(f);
-        clog_("guard: Cinder has already restarted once this boot for a dead Sony IPC — staying up; "
-              "restart the player to get audio back");
+    if (g_msc_active || g_wifi_updating || now < retry_at ||
+        (again && (!g_counter_reset || now < IPC_REBOOT_MIN_UP_MS))) {
+        due_at = 0;
+        say(2);
         return;
     }
-    FILE* mark = std::fopen(IPC_RESTARTED, "w");
-    if (!mark) return;                           // cannot mark it, so cannot bound it: stay up
-    std::fclose(mark);
-    clog_("guard: restarting Cinder to get Sony's clients back (once per boot)");
-    cinder_resume_flush();                       // come back where the music was, paused
-    std::fflush(nullptr);
-    fsync(2);
-    g_ipc_restart_exit(IPC_RESTART_RC);
+    say(1);
+    if (due_at == 0) { due_at = now; return; }
+    if (now - due_at < 4000) return;
+    if (!again) {
+        again = 1;
+        FILE* mark = std::fopen(IPC_RESTARTED, "w");
+        if (!mark) return;                       // cannot bound it: the player's restart is bounded
+        std::fclose(mark);
+        clog_("guard: restarting Cinder to get Sony's clients back (once per boot)");
+        cinder_resume_flush();                   // come back where the music was, paused
+        std::fflush(nullptr);
+        fsync(2);
+        g_ipc_restart_exit(IPC_RESTART_RC);
+        return;
+    }
+    if (!retry_at) clog_("guard: Sony IPC died again after Cinder's restart — restarting the player");
+    power_action(true);                          // returns only when it failed
+    retry_at = now_ms() + POWER_RETRY_MS;
 }
 
 
@@ -13507,7 +13531,9 @@ void* render_driver(void*) {
                     g_msc_watch_exit = false;
                 }
             } else if (usb_data_host() && !dev_skip_auto_msc() && !cinder_get_usb_dac()
-                       && !g_msc_user_off && !g_reload_busy) {
+                       && !g_msc_user_off && !g_reload_busy && !g_ipc_dead) {
+                // Not with Sony's IPC dead: the guard refuses the hand-over, so the screen came up
+                // once a second over a drive the PC never got. The restart brings this back.
                 // USB-DAC EXCLUDES auto-MSC, and that is why plain DAC mode never worked.
                 // `sys.sony.config=uac` reconfigures the gadget to `audio_func,adb`, which
                 // enumerates — so `usb_data_host()` goes true within ~2 s and this branch handed
@@ -13576,7 +13602,7 @@ void* render_driver(void*) {
             volume_limit_tick();              // the safe-listening cap, applied when it is flipped
             HK_MARK();
             mark_healthy_maybe();             // clear the bad-boot counter once proven good
-            ipc_dead_restart_tick();          // a dead Sony IPC restarts Cinder, once per boot
+            ipc_dead_restart_tick();          // a dead Sony IPC restarts Cinder, then the player
             // Screenshot-on-demand: drop /tmp/cinder_screenshot.req and the next frame is written
             // to /tmp/cinder_screen.png. A polled flag file (no new IPC
             // primitive — the safety model here is best-effort polled file I/O).

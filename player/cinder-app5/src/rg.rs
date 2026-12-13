@@ -44,16 +44,9 @@ fn after<'a>(cur: &str, seq: &'a [String]) -> &'a str {
 }
 
 fn write(path: &str, body: Option<String>) {
-    let r = match body {
-        Some(b) => std::fs::write(path, b).and_then(|_| {
-            std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o644))
-        }),
-        None => std::fs::remove_file(path),
-    };
-    if let Err(e) = r {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            eprintln!("cinder-app5: replaygain {path}: {e}");
-        }
+    let body = body.as_ref().map(String::as_bytes);
+    if let Err(e) = cinder_core::mono_flags::tmp_flag(path, body) {
+        eprintln!("cinder-app5: replaygain {path}: {e}");
     }
 }
 

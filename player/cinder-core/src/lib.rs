@@ -13,6 +13,7 @@ pub mod library;
 pub mod likes;
 pub mod lyrics;
 pub mod mdns;
+pub mod mono_flags;
 pub mod ovl;
 pub mod pcm_tap;
 pub mod playlists;

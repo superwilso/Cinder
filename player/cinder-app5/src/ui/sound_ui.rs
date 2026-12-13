@@ -70,7 +70,10 @@ impl Ui {
             let v = set5::slider_value(z, &l, at, i, (*lo, *hi), (x, y));
             let (saves, act) = sound::choose(acts[i], v);
             self.slide_saves = saves;
-            SLID.store(act, Ordering::SeqCst);
+            self.slide_act = act;
+            if !crate::sound_pages::on_lift(acts[i]) {
+                SLID.store(act, Ordering::SeqCst);
+            }
             self.dirty = true;
         }
     }
@@ -79,7 +82,22 @@ impl Ui {
         if self.sliding.take().is_some() {
             let saves = std::mem::take(&mut self.slide_saves);
             self.cmds.extend(saves.into_iter().map(Cmd::Save));
+            // Once more: the shell drops moves that come too fast, and the last may be one.
+            SLID.store(std::mem::take(&mut self.slide_act), Ordering::SeqCst);
         }
+    }
+
+    /// Something a Sound page shows changed on its own.
+    pub fn sound_changed(&mut self) {
+        self.dirty |= matches!(self.screen, Screen::Sound(_));
+    }
+
+    /// Sony's NC earphones came or went: their page goes with them.
+    pub fn nc_plug_changed(&mut self) {
+        if self.screen == Screen::Sound(Page::Nc) && !crate::sound_pages::nc_in() {
+            self.back();
+        }
+        self.sound_changed();
     }
 }
 

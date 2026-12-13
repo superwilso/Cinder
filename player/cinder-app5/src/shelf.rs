@@ -52,12 +52,15 @@ const GROUPS: [(&str, Group); 9] = [
     ("system", Group::System),
     ("about", Group::About),
 ];
-const SOUNDS: [(&str, sound::Page); 5] = [
+const SOUNDS: [(&str, sound::Page); 8] = [
     ("main", sound::Page::Main),
     ("eqs", sound::Page::Eqs),
     ("eq", sound::Page::Eq),
     ("tone", sound::Page::Tone),
     ("more", sound::Page::More),
+    ("dac", sound::Page::Dac),
+    ("curve", sound::Page::Curve),
+    ("scapes", sound::Page::Scapes),
 ];
 
 fn word<T: PartialEq>(all: &[(&'static str, T)], v: &T) -> &'static str {
@@ -136,6 +139,7 @@ impl Place {
             "queue" => Place::UpNext,
             "eq" => Place::Sound(sound::Page::Eq),
             "sound" => Place::Sound(sound::Page::Main),
+            "soundscape" => Place::Sound(sound::Page::Scapes),
             "bt" => Place::Bt,
             "settings" => Place::Settings(Group::All),
             _ => return None,
@@ -204,6 +208,7 @@ impl Place {
             Place::Lyrics => place(text("Lyrics"), icons::lyrics),
             Place::Bt => place(text("Bluetooth"), icons::bt),
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
+            Place::Sound(sound::Page::Scapes) => place(text("Soundscapes"), icons::waves),
             Place::Sound(p) => place(sound::title(*p), icons::eq),
         }
     }

@@ -936,6 +936,7 @@
   "Sets the headphone's level · no button beep": "调整耳机音量，不发送按键提示音",
   "Sends key presses · on if volume won't change": "发送按键指令；音量不变时可开启",
   "AUDIO STOPPED — RESTART": "音频已停止，请重启",
+  "AUDIO STOPPED — RESTARTING": "音频已停止，正在重启",
   "{word} · BATTERY CARE ON": "{word} · 电池保养已开启",
   "ARROW · LEFT EDGE": "返回箭头 · 屏幕左边缘",
   "SWIPE ←": "向左滑动",

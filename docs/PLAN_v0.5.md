@@ -294,7 +294,7 @@ Rules for this work:
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code on 12-09: `cinder-app5` still stubs 69 of the shell's `cinder_*` calls (128 on
+Counted from the code on 12-13: `cinder-app5` still stubs 58 of the shell's `cinder_*` calls (128 on
 12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
@@ -304,7 +304,7 @@ Counted from the code on 12-09: `cinder-app5` still stubs 69 of the shell's `cin
 | Now Playing | live sources (radio, AirPlay, DLNA). The visualiser was built 12-08 |
 | Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
 | FM, USB-DAC, BT receiver | the BT receiver; "Playing from" on Now Playing for FM and USB-DAC. Line out was built 12-07, FM and USB-DAC 12-09 |
-| Sound | noise cancelling, DAC EQ, volume curve, presets and compare, headphone EQ, crossfeed, soundscapes, Bluetooth fine volume |
+| Sound | presets and compare, Bluetooth fine volume. DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
 | Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 
@@ -460,10 +460,10 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
 | Sound: DSEE, Vinyl, VPT, DC Phase, normaliser, balance and mono, presets, EQ | Places ▸ Sound | same | done; look differs (B3) | keep |
-| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | same | partial: ReplayGain built 12-07 (Sound ▸ Even the volume: Off, Tags, Normaliser; Album gain); no headphone EQ, crossfeed, DAC EQ or volume curve | keep |
-| EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | same | partial: EQ and Tone only | keep |
-| Noise cancelling (Sony NC earphones only) | under Sound, when they are in | same | missing | keep |
-| Soundscapes | Places list | same | missing | keep |
+| Advanced: Clear Phase, DSEE AI, DSEE HX custom, Vinyl type, Tone control, headphone amp, DAC EQ, Clear Bass, volume curve, crossfeed, ReplayGain, headphone EQ | Sound ▸ More effects | same | built: ReplayGain 12-07 (Sound ▸ Even the volume: Off, Tags, Normaliser; Album gain); crossfeed here, DAC EQ, volume curve and headphone EQ under Sound ▸ Equalizers, 12-13 | keep |
+| EQ, Tone, DAC EQ, Volume curve, Presets screens | under Sound | same | partial: no Presets (12-13) | keep |
+| Noise cancelling (Sony NC earphones only) | under Sound, when they are in | same | built 12-13 | keep |
+| Soundscapes | Places list | same | built 12-13 | keep |
 
 ### Bluetooth, radio, Wi-Fi
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |

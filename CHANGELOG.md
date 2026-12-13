@@ -18,6 +18,14 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **The rest of Sound, and Soundscapes, in v0.5.** Sound ▸ Equalizers gains DAC EQ (five bands in the
+  codec, for the headphone jack), Volume curve (Sony, Smooth or Mine) and Headphone EQ; More effects
+  gains Crossfeed; Noise cancelling appears while Sony's earphones are in. Places ▸ Soundscapes has the
+  ten sounds and a level for each case: on its own, and with music. All on v0.4's settings. Not yet
+  checked on the player.
+- **v0.5's equalizer works on the headphone jack.** It was silent there: Sony's ten bands were held
+  flat for the codec's, and the codec was never given its curve. The last position of a dragged
+  slider or the radio dial could also be saved without being applied.
 - **Folders and Audiobooks in v0.5.** The Library's Show list has Folders: the drive as it is, a
   folder at a time, its subfolders and then its songs; a song plays its folder from there, and Back
   goes up a level. Places ▸ Audiobooks lists the books by author with how far you are, and a book's
@@ -84,6 +92,11 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **Songs cast to a speaker are scrobbled and counted.** None were. *Host-tested; needs a speaker.*
 - **A hung Sony call restarts Cinder, not the player.** Cinder now restarts itself once per boot and
   comes back paused where it was. *Device-verified with a test hook on the dev build.*
+- **A second one restarts the player by itself.** The banner now says AUDIO STOPPED — RESTARTING. It
+  waits until the player has been up ten minutes, and while a computer has the drives or an update is
+  being written; until then it says RESTART, as before. *Host-tested; device-unverified.*
+- **A hung Sony call with a computer connected no longer flashes the USB screen every second.** The
+  automatic USB storage waits for the restart. *Host-tested.*
 - **A respawned Cinder brings itself up.** After a crash restart it came back with no library and no
   audio, because Sony's app manager only foregrounds the first run. *Device-verified.*
 - **One crash no longer lands you on stock.** A second within ten minutes still does.

@@ -1463,7 +1463,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
     )];
     let slide = |lo, hi, v, w: &str| Kind::Slider(lo, hi, v, w.to_string());
     let sound = [
-        row("Equalizers", "Ten bands, tone, Clear Bass", nav("")),
+        row(
+            "Equalizers",
+            "Ten bands, tone, DAC EQ, Clear Bass, volume curve",
+            nav(""),
+        ),
         row(
             "ClearAudio+",
             "Sony’s own setting for everything below",
@@ -1486,7 +1490,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ),
         row(
             "More effects",
-            "Vinyl, VPT, DC Phase, DSEE types, amplifier",
+            "Vinyl, VPT, DC Phase, DSEE types, crossfeed",
             nav(""),
         ),
         row("Balance", "", slide(0, 100, 50, "Centre")),
@@ -1524,6 +1528,111 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row("4k Hz", "", slide(-20, 20, 6, "+3 dB")),
         row("8k Hz", "", slide(-20, 20, 8, "+4 dB")),
         row("16k Hz", "", slide(-20, 20, 10, "+5 dB")),
+    ];
+    // Sound's own pages (`cinder-app5/src/sound_pages.rs`).
+    let eqs = [
+        row("Equalizer", "Ten bands", nav("Rock")),
+        row("Tone control", "Bass, middle, treble", nav("")),
+        row(
+            "DAC EQ",
+            "Five bands in the codec chip, on the headphone jack",
+            nav("Bass +"),
+        ),
+        row("Clear Bass", "", slide(0, 10, 3, "3")),
+        row(
+            "Headphone EQ",
+            "",
+            words(&["Off", "HD 600", "IER-M7", "MDR-1AM2"], 2),
+        ),
+        row("Volume curve", "Your own headphone curve", nav("Smooth")),
+    ];
+    let dac = [
+        row(
+            "Use on the headphone jack",
+            "In place of the ten bands, which stay for Bluetooth",
+            Kind::Toggle(true),
+        ),
+        row(
+            "",
+            "",
+            words(
+                &[
+                    "Flat",
+                    "Bass +",
+                    "Treble +",
+                    "Treble −",
+                    "Voice",
+                    "Ten bands",
+                ],
+                1,
+            ),
+        ),
+        row("Bass", "", slide(-24, 12, 8, "+4 dB")),
+        row("400", "", slide(-24, 12, 4, "+2 dB")),
+        row("1.5k", "", slide(-24, 12, 0, "0 dB")),
+        row("4k", "", slide(-24, 12, -6, "-3 dB")),
+        row("Treble", "", slide(-24, 12, 2, "+1 dB")),
+    ];
+    let curve = [
+        row("", "", words(&["Sony", "Smooth", "Mine"], 1)),
+        row(
+            "Along the bottom: the volume you choose. Upright: how loud it is.",
+            "",
+            Kind::Note,
+        ),
+        row("0", "", slide(0, 120, 0, "0")),
+        row("20", "", slide(0, 120, 17, "17")),
+        row("40", "", slide(0, 120, 33, "33")),
+        row("60", "", slide(0, 120, 50, "50")),
+        row("80", "", slide(0, 120, 67, "67")),
+        row("100", "", slide(0, 120, 83, "83")),
+        row("120", "", slide(0, 120, 100, "100")),
+    ];
+    let nc = [
+        row(
+            "Mode",
+            cinder_ui::nc::MODES[1].1,
+            words(&cinder_ui::nc::MODES.map(|m| m.0), 1),
+        ),
+        row(
+            "Your earphones",
+            "The plug cannot say which model it is, so pick yours.",
+            words(&cinder_ui::nc::MODELS.map(|m| m.0), 0),
+        ),
+    ];
+    let scapes = [
+        row(
+            "",
+            "",
+            Kind::Icons(
+                [
+                    (Glyph::Rain, "Rain"),
+                    (Glyph::Storm, "Storm"),
+                    (Glyph::Beach, "Beach"),
+                    (Glyph::Stream, "Stream"),
+                    (Glyph::Wind, "Wind"),
+                    (Glyph::Fire, "Fire"),
+                    (Glyph::Night, "Night"),
+                    (Glyph::Noise, "White"),
+                    (Glyph::Noise, "Pink"),
+                    (Glyph::Noise, "Dark"),
+                ]
+                .map(|(g, n)| (g, n.to_string()))
+                .into(),
+                Some(0),
+            ),
+        ),
+        row(
+            "Playing over the music. Tap it again to stop.",
+            "",
+            Kind::Note,
+        ),
+        row(
+            "On its own",
+            "While nothing plays",
+            slide(0, 20, 12, "60 %"),
+        ),
+        row("With music", "", slide(0, 20, 6, "30 %")),
     ];
     let quality = [
         row(
@@ -1711,6 +1820,11 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("settings", "Settings", &groups[..]),
         ("sound", "Sound", &sound[..]),
         ("eq", "Equalizer", &eq[..]),
+        ("eqs", "Equalizers", &eqs[..]),
+        ("dac-eq", "DAC EQ", &dac[..]),
+        ("vol-curve", "Volume curve", &curve[..]),
+        ("nc", "Noise cancelling", &nc[..]),
+        ("scapes", "Soundscapes", &scapes[..]),
         ("bluetooth", "Bluetooth", &bt[..]),
         ("bt-quality", "Sound quality", &quality[..]),
         ("wifi", "Wi-Fi", &wifi[..]),

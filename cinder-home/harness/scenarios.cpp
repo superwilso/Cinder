@@ -205,7 +205,10 @@ static void s_rx_ldac_fault_keeps_ipc_kill_switch(void) {
     check_eq(cinder_harness_count("rx:SetLDAC"), 1, "LDAC fake raised SIGSEGV inside its guard");
     check_eq(cinder_harness_count("rx:RequestStartConnectWait"), 0,
              "the shared IPC kill switch suppresses wait after a guarded fault");
-    check_eq(cinder_harness_count("cinder_set_ipc_dead"), 1,
+    // Up to Cinder's own restart: a real one ends the process there, the fake one returns.
+    const long long restart = cinder_harness_first_ms("ipc:restart");
+    check(restart > 18000, "Cinder restarts itself after the fault");
+    check_eq(cinder_harness_count_between("cinder_set_ipc_dead", 0, restart), 1,
              "the guarded fault reports Sony IPC as dead to the UI");
     check_eq(cinder_harness_arg("cinder_set_ipc_dead", 0), 1,
              "the reported Sony IPC kill switch is set, not cleared");
@@ -2041,11 +2044,67 @@ static void s_ipc_dead_restarts(void) {
     check_eq(cinder_harness_count("ipc:restart"), 1, "one restart was asked for, not one a tick");
     check_eq(cinder_harness_arg("ipc:restart", 0), 43, "with the launcher's restart code");
 }
+static const char* const kRestart = "system:/system/vendor/cinder/bin/cinder-power restart";
+static long long last_banner(void) {
+    const int n = cinder_harness_count("cinder_set_ipc_dead");
+    return n ? cinder_harness_arg("cinder_set_ipc_dead", n - 1) : 0;
+}
 static void s_ipc_dead_restarts_once_a_boot(void) {
     ipc_death_fixture();
     cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
     cinder_harness_run();
-    check_eq(cinder_harness_count("ipc:restart"), 0, "already restarted this boot: the banner stays");
+    check_eq(cinder_harness_count("ipc:restart"), 0, "already restarted this boot");
+    check_eq(cinder_harness_count(kRestart), 0, "and the player is not up ten minutes yet");
+    check_eq(last_banner(), 2, "so the banner asks the owner");
+}
+// The second death in a boot: the whole player restarts, once it has been up ten minutes. Here the
+// helper always fails, so it is also tried again, slowly, and the owner is asked meanwhile.
+static void s_ipc_dead_restarts_the_player(void) {
+    ipc_death_fixture();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
+    cinder_harness_set_budget_ms(1300000);
+    cinder_harness_run();
+    const long long at = cinder_harness_first_ms(kRestart);
+    std::printf("  .... the player restarts at %lldms\n", at);
+    check_range(at, 600000, 610000, "not in the first ten minutes of a boot");
+    check_range(cinder_harness_count(kRestart), 2, 3, "a helper that failed is tried again every 5 min");
+    check_eq(cinder_harness_count("ipc:restart"), 0, "Cinder itself is not restarted again");
+    check_eq(last_banner(), 2, "a restart that failed asks the owner");
+    const int n = cinder_harness_count("cinder_set_ipc_dead");
+    check(n >= 3 && cinder_harness_arg("cinder_set_ipc_dead", 2) == 1, "RESTARTING before it goes");
+}
+static void s_ipc_dead_unproven_boot(void) {
+    ipc_death_fixture();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
+    cinder_harness_fs_mkdir("/data/cinder/bootcount");   // a write to it fails
+    cinder_harness_set_budget_ms(1300000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count(kRestart), 0, "never with the bad-boot counter still set");
+}
+static void plug_into_pc_at(long long ms) {
+    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/present", "1\n");
+    cinder_harness_fs_write_at(ms, "/sys/class/android_usb/android0/state", "CONFIGURED\n");
+}
+static void s_ipc_dead_then_usb(void) {
+    ipc_death_fixture();
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(300000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_show_usb_storage"), 0, "no USB storage it cannot hand over");
+}
+static void s_ipc_dead_waits_for_usb(void) {
+    ipc_death_fixture();
+    cinder_harness_state_set_at(18000, "rx_on", 0);
+    cinder_harness_state_set_at(120000, "rx_on", 1);
+    cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(900000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_show_usb_storage"), 1, "the drive is with the PC");
+    check(cinder_harness_count("cinder_set_ipc_dead") >= 1, "and the IPC died meanwhile");
+    check_eq(cinder_harness_count(kRestart), 0, "so the player does not restart under it");
 }
 
 
@@ -3329,6 +3388,10 @@ static const Scenario kScenarios[] = {
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
     {"ipc-dead-once-a-boot", s_ipc_dead_restarts_once_a_boot, "no second soft restart in one boot"},
+    {"ipc-dead-player", s_ipc_dead_restarts_the_player, "a second death restarts the player"},
+    {"ipc-dead-unproven", s_ipc_dead_unproven_boot, "no restart while the boot is unproven"},
+    {"ipc-dead-usb", s_ipc_dead_waits_for_usb, "no restart under USB storage"},
+    {"ipc-dead-then-usb", s_ipc_dead_then_usb, "no USB storage screen while the IPC is dead"},
     {"rx-pref-ldac", s_rx_pref_ldac_only, "LDAC receiver preference is mapped to service capability flags"},
     {"rx-pref-aac", s_rx_pref_aac_only, "AAC receiver preference is mapped to service capability flags"},
     {"rx-pref-sbc", s_rx_pref_sbc_only, "SBC preference disables AAC and LDAC offers"},

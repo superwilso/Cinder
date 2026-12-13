@@ -271,6 +271,7 @@ pub struct Ui {
     /// The slider in the finger's hand, and the writes its last move makes.
     sliding: Option<usize>,
     slide_saves: Vec<crate::settings::Save>,
+    slide_act: i32,
     /// The Bluetooth change last drawn.
     bt_rev: u64,
     wifi_rev: u64,
@@ -370,6 +371,7 @@ impl Ui {
             locked: false,
             sliding: None,
             slide_saves: Vec::new(),
+            slide_act: 0,
             bt_rev: 0,
             wifi_rev: 0,
             live_rev: 0,
@@ -1625,6 +1627,13 @@ impl Ui {
                     let act = self.open_usbdac();
                     self.sheet = None;
                     return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Soundscapes") =>
+                {
+                    self.go(Screen::Sound(crate::sound::Page::Scapes));
                 }
                 (Sheet::Places, SheetHit::Item(i))
                     if i.checked_sub(tiles().len())

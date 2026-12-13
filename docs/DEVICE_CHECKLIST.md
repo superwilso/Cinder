@@ -1421,3 +1421,18 @@ Host-tested only (`cinder-home/tools/test_guard.sh`, `crashstreak_selftest.cpp`)
 | 64.3 | Soft restart | `adb shell 'touch /tmp/cinder_fake_ipc_dead; chown system:system /tmp/cinder_fake_ipc_dead'` (dev) | Cinder restarts in ~5 s, same uptime, same song and position, plays on the first press | **Pass 12-13** (jack; Bluetooth not tried) |
 | 64.4 | Soft restart over Bluetooth | 64.3 with headphones connected and music playing | The link and playback come back | Open |
 | 64.5 | Hold with the Receiver on | Receiver streaming; flip Hold on, then off | Keeps playing under the lock screen; comes back to the Receiver page | Open (host-tested 12-13) |
+| 64.6 | The second restart is the player's | Dev build, up more than 10 min, music on the jack: do 64.3 twice (the second once music plays again) | First: Cinder restarts. Second: the banner says AUDIO STOPPED — RESTARTING, the player restarts by itself and comes back to Cinder, paused where it was, `bootcount` 0 | Open (host-tested 12-13) |
+
+## 65 — 2026-12-13 — v0.5: the rest of Sound, and Soundscapes
+
+Needs v0.5 on the player, with the installer's volume curve and "Mono and soundscapes over music" options.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 65.1 | The equalizer on the jack | Sound ▸ Equalizers ▸ DAC EQ, switch on, drag Bass to the top and let go | Clearly more bass once the finger lifts; the log has `dac eq: applied` | Open |
+| 65.2 | It follows the output | Set the ten bands to Rock, connect Bluetooth headphones, then disconnect | Bluetooth has Rock; the jack has the DAC EQ again, each within a second or two | Open |
+| 65.3 | Volume curve | Equalizers ▸ Volume curve ▸ Smooth, then Mine, drag 60, then Sony | Each is heard at volume 60; Sony puts Sony's back; Mine returns as it was left | Open |
+| 65.4 | Headphone EQ and Crossfeed | Copy an AutoEQ profile to `cinder_eq`, pick it; More effects ▸ Crossfeed on | Both are heard; both are still on after a restart | Open |
+| 65.5 | Soundscapes | Places ▸ Soundscapes: tap Rain while paused, then play a song, move both levels, tap Rain again | Rain on its own, then under the music at its own level, then off; the line under the tiles says which | Open |
+| 65.6 | Noise cancelling | Needs Sony's NC earphones | The row appears with the plug and goes with it; each mode is heard | Open |
+| 65.7 | Back to v0.4 | Install v0.4 again | The same DAC EQ, curve, crossfeed and soundscape settings | Open |
