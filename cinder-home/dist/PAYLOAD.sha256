@@ -2,8 +2,8 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.4.6-rc1
-9235dd95ed41789b443a4be53fde4abd7f5e7c075e565b61fd0e0531e515abec  cinder-home/dist/stable/cinder-home
+tag v0.4.6-rc2
+5cf16052d40a00a8d3f472ed65f694a5b9ac37848bfcffd0a9c206e3d6f73b69  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/stable/cinder-power
 9dc63ca6de6b5bf421507684c4cf8bfde9e6c634efd1eb9a82c7b19a1b4e0d2a  cinder-home/dist/stable/cinder-msc
@@ -19,7 +19,7 @@ d19da2ffafef79069d9cd7e04e2bf088cc1f8bc2dc1133014929941a5595da30  cinder-home/di
 4c33563bd44109c5fa070084a8408521698495aad1d21843afa8641617e414af  cinder-home/dist/stable/cinder-preload.sh
 ebb1a6a13fbc7489428420cf286d6748ef83da0356f9447818c68652c83292e3  cinder-home/dist/stable/cinder-fastboot.sh
 a951edd742eec8576513ff088600f829de386d00bffd42048e17d4f6c682f0fd  cinder-home/dist/stable/libcinder_aac.so
-dff7193abb824377177c6b67056ab226c6e43c9b1d16e438c2402c7ab24c5a0b  cinder-home/dist/stable/libfdk-aac-enc.so
+77187c5ea38b83f0b2c9c04ea4e72d513cee318e53e2df6644617f699297e944  cinder-home/dist/stable/libfdk-aac-enc.so
 3230a2c86cbdc8421df202c0bfa7c794d53b55db79722ebe38d89db4d4793a68  cinder-home/dist/stable/libcinder_atrac.so
 0619050629d50e0159156c117be385e79b9f4751aba783de3b5051287ec4161b  cinder-home/dist/stable/libcinder_fmrec.so
 7251d066338b8b0f0dfbc3175dcadb2a93a1d0091a3c6e028f4bc0df869ab9e5  cinder-home/dist/stable/libcinder_btwatch.so
@@ -38,7 +38,7 @@ ce2380fe81caee8343a5efc538aafee9eede8fb98efd0f5b90512fe443cfe7ea  cinder-home/di
 47cda56b3d0d5fcfee723c69f40639cdb764a361a78e04d249ddcaf1915d13e8  cinder-home/dist/stable/wifi-openssl
 89a02ea402c78621de1d3bbda996fbfa0f6b0a61135ea3f8fdda372741901809  cinder-home/dist/stable/wifi-shairport-sync-ap2
 bbb9ec21973fa367d81c7c09768259f62d7e0adb1926a90526c9f5b3e8cb4d2e  cinder-home/dist/stable/wifi-nqptp
-d70e4152006a171f4af7ecf2427c445b6df070afef0f76944208167e460e3b03  cinder-home/dist/stable/wifi-libfdk-aac-dec.so
+460a23f1fe3a5c924fc833c288daa2ccc38aa5cb94e5edffdcec06438eae51c8  cinder-home/dist/stable/wifi-libfdk-aac-dec.so
 c5709c627ae98e90c14c5f6ee25d521d004cafc0facf77281b1afe08819f0137  cinder-home/dist/stable/wifi-wifi-up.sh
 5241b2189a0b8029a7f62340e95b59c548ed12ff8324e22539780eca0e140247  cinder-home/dist/stable/wifi-wifi-down.sh
 44e984d7bf960303b6502b6378a9f745d19554b739d089e46f300995d9c9c64c  cinder-home/dist/stable/wifi-dhcp.sh
@@ -50,7 +50,7 @@ cd43d8750ace0f06980793142738e1b748fffcab86f77bd0e4d552afc932264d  cinder-home/di
 cc75f5170f5477eb4520017df35561ae8d844bf96dd412e7d58db95a13da18b2  cinder-home/dist/stable/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/stable/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/stable/cinder_survey.nw-wm1a.upg
-8338ab7a9241c9503a014bba75c35862de6fb5917d65765a2681eab3a4dce5bc  cinder-home/dist/dev/cinder-home
+c49591b831fc936fa735e1a49a17852843c114006551b1de928523123fe9a279  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/dev/cinder-power
 9dc63ca6de6b5bf421507684c4cf8bfde9e6c634efd1eb9a82c7b19a1b4e0d2a  cinder-home/dist/dev/cinder-msc
@@ -66,7 +66,7 @@ d19da2ffafef79069d9cd7e04e2bf088cc1f8bc2dc1133014929941a5595da30  cinder-home/di
 4c33563bd44109c5fa070084a8408521698495aad1d21843afa8641617e414af  cinder-home/dist/dev/cinder-preload.sh
 ebb1a6a13fbc7489428420cf286d6748ef83da0356f9447818c68652c83292e3  cinder-home/dist/dev/cinder-fastboot.sh
 a951edd742eec8576513ff088600f829de386d00bffd42048e17d4f6c682f0fd  cinder-home/dist/dev/libcinder_aac.so
-dff7193abb824377177c6b67056ab226c6e43c9b1d16e438c2402c7ab24c5a0b  cinder-home/dist/dev/libfdk-aac-enc.so
+77187c5ea38b83f0b2c9c04ea4e72d513cee318e53e2df6644617f699297e944  cinder-home/dist/dev/libfdk-aac-enc.so
 3230a2c86cbdc8421df202c0bfa7c794d53b55db79722ebe38d89db4d4793a68  cinder-home/dist/dev/libcinder_atrac.so
 0619050629d50e0159156c117be385e79b9f4751aba783de3b5051287ec4161b  cinder-home/dist/dev/libcinder_fmrec.so
 7251d066338b8b0f0dfbc3175dcadb2a93a1d0091a3c6e028f4bc0df869ab9e5  cinder-home/dist/dev/libcinder_btwatch.so
@@ -85,7 +85,7 @@ ce2380fe81caee8343a5efc538aafee9eede8fb98efd0f5b90512fe443cfe7ea  cinder-home/di
 47cda56b3d0d5fcfee723c69f40639cdb764a361a78e04d249ddcaf1915d13e8  cinder-home/dist/dev/wifi-openssl
 89a02ea402c78621de1d3bbda996fbfa0f6b0a61135ea3f8fdda372741901809  cinder-home/dist/dev/wifi-shairport-sync-ap2
 bbb9ec21973fa367d81c7c09768259f62d7e0adb1926a90526c9f5b3e8cb4d2e  cinder-home/dist/dev/wifi-nqptp
-d70e4152006a171f4af7ecf2427c445b6df070afef0f76944208167e460e3b03  cinder-home/dist/dev/wifi-libfdk-aac-dec.so
+460a23f1fe3a5c924fc833c288daa2ccc38aa5cb94e5edffdcec06438eae51c8  cinder-home/dist/dev/wifi-libfdk-aac-dec.so
 c5709c627ae98e90c14c5f6ee25d521d004cafc0facf77281b1afe08819f0137  cinder-home/dist/dev/wifi-wifi-up.sh
 5241b2189a0b8029a7f62340e95b59c548ed12ff8324e22539780eca0e140247  cinder-home/dist/dev/wifi-wifi-down.sh
 44e984d7bf960303b6502b6378a9f745d19554b739d089e46f300995d9c9c64c  cinder-home/dist/dev/wifi-dhcp.sh
@@ -97,4 +97,4 @@ cd43d8750ace0f06980793142738e1b748fffcab86f77bd0e4d552afc932264d  cinder-home/di
 cc75f5170f5477eb4520017df35561ae8d844bf96dd412e7d58db95a13da18b2  cinder-home/dist/dev/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/dev/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/dev/cinder_survey.nw-wm1a.upg
-f71a595dfbd2e8b9322a6ba1e1d90bfdf33ce7376388a08fdf5bdd4875e4fc4c  cinder-home/dist/dev/cinder-probe
+6243aa06b27807b1ace283181923c8dc2bd7c4003f75e32d38c2af50d5356503  cinder-home/dist/dev/cinder-probe
