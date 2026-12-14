@@ -14,10 +14,12 @@
 mod airplay;
 mod artist_photos;
 mod drive;
+mod media_servers;
 mod remote;
 #[cfg(test)]
 mod settings_example;
 mod settings_io;
+mod speakers;
 mod tape_load;
 mod wsz;
 
@@ -35,10 +37,12 @@ use cinder_core::{
     playlists, present, renderer, scrobble, stats, write_atomic,
 };
 
+use media_servers::{media_job, media_np, media_open, media_show_now, media_tick, MediaJob};
 pub use settings_io::cinder_settings_load;
 use settings_io::save_settings;
 #[cfg(test)]
 use settings_io::{read_settings, settings_body, settings_mirror};
+use speakers::{cast_songs, cast_start, casting, speakers_scan, speakers_tick};
 
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::opt::Opt;
@@ -3664,199 +3668,6 @@ fn play_index(r: &mut Render, object_id: i64) -> Option<libc::c_int> {
     }
 }
 
-// ── Settings ▸ Wi-Fi ▸ Speakers: casting to a speaker on the network (cast.rs) ───────────────────
-// While a cast is on, the transport keys go to the speaker, and a song, album, playlist or shuffle
-// chosen in the library is cast too (the player's own sequence is built as usual and the speaker is
-// given it). An audiobook, SensMe or a Zappin preview is the player's own: it ends the cast first.
-// "Play here" ends it and the player carries on from the speaker's song and position.
-// ponytail: an Up Next edit during a cast does not reach the speaker until the next pick; send the
-// new list with the edit if people queue while casting.
-
-static SPEAKERS_FOUND: Mutex<Option<Result<Vec<cast::Speaker>, String>>> = Mutex::new(None);
-static SPEAKERS_SCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn speakers_scan() {
-    use std::sync::atomic::Ordering;
-    if SPEAKERS_SCANNING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("cinder-ssdp".into())
-        .stack_size(192 * 1024)
-        .spawn(|| {
-            let r = cast::discover(std::time::Duration::from_millis(3000));
-            match &r {
-                Ok(v) => eprintln!(
-                    "cinder-ffi: speakers: {} found{}",
-                    v.len(),
-                    v.iter()
-                        .map(|s| format!(" · {} ({})", s.name, s.model))
-                        .collect::<String>()
-                ),
-                Err(e) => eprintln!("cinder-ffi: speakers: search failed: {e}"),
-            }
-            *SPEAKERS_FOUND.lock().unwrap() = Some(r);
-            SPEAKERS_SCANNING.store(false, Ordering::SeqCst);
-        });
-    if spawned.is_err() {
-        SPEAKERS_SCANNING.store(false, Ordering::SeqCst);
-        *SPEAKERS_FOUND.lock().unwrap() = Some(Err("could not start the search".into()));
-    }
-}
-
-// ── Settings ▸ Wi-Fi ▸ Media servers (media.rs) ─────────────────────────────────────────────────
-// The search and each folder run on a thread (the network can take seconds); the frame loop's
-// `media_tick` hands the result to the page. One at a time: the page ignores taps while it waits.
-
-enum MediaJob {
-    Search,
-    /// Browse folder `id` of the server, to be the page's level `depth`, titled `title`.
-    Browse {
-        server: media::Server,
-        id: String,
-        depth: usize,
-        title: String,
-    },
-    /// Search the server for `query`, the results to be level `depth`.
-    Find {
-        server: media::Server,
-        query: String,
-        depth: usize,
-    },
-}
-
-enum MediaDone {
-    Servers(Result<Vec<media::Server>, String>),
-    Folder {
-        depth: usize,
-        title: String,
-        got: Result<Vec<media::Entry>, String>,
-        /// A folder (the page offers a search in it), not a search's results.
-        searchable: bool,
-    },
-}
-
-static MEDIA_DONE: Mutex<Option<MediaDone>> = Mutex::new(None);
-
-fn media_job(job: MediaJob) {
-    let spawned = std::thread::Builder::new()
-        .name("cinder-media".into())
-        .stack_size(192 * 1024)
-        .spawn(move || {
-            let done = match job {
-                MediaJob::Search => {
-                    MediaDone::Servers(media::discover(std::time::Duration::from_millis(3000)))
-                }
-                MediaJob::Browse {
-                    server,
-                    id,
-                    depth,
-                    title,
-                } => MediaDone::Folder {
-                    depth,
-                    title,
-                    got: media::browse(&server, &id),
-                    searchable: true,
-                },
-                MediaJob::Find {
-                    server,
-                    query,
-                    depth,
-                } => MediaDone::Folder {
-                    depth,
-                    got: media::search(&server, &query),
-                    title: query,
-                    searchable: false,
-                },
-            };
-            *MEDIA_DONE.lock().unwrap() = Some(done);
-        });
-    if spawned.is_err() {
-        *MEDIA_DONE.lock().unwrap() =
-            Some(MediaDone::Servers(Err("could not start the search".into())));
-    }
-}
-
-/// A server's or folder's entries as the page's rows.
-fn media_rows(v: &[media::Entry]) -> Vec<cinder_ui::media_server::Entry> {
-    v.iter()
-        .map(|e| match e {
-            media::Entry::Folder { title, count, .. } => cinder_ui::media_server::Entry {
-                title: title.clone(),
-                sub: count
-                    .map(|n| cinder_ui::ui_format!("{n} items", n = n))
-                    .unwrap_or_default(),
-                folder: true,
-                unplayable: false,
-            },
-            media::Entry::Song(s) => cinder_ui::media_server::Entry {
-                title: s.title.clone(),
-                sub: [s.artist.as_str(), s.album.as_str()]
-                    .iter()
-                    .filter(|x| !x.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-                folder: false,
-                unplayable: s.url.is_empty(),
-            },
-        })
-        .collect()
-}
-
-/// Row `index` of the page's level `depth` was tapped: open the server or folder, or play the song
-/// and the rest of its folder.
-fn media_open(r: &mut Render, depth: usize, index: usize) {
-    if depth == 0 {
-        let Some(sv) = r.media_servers.get(index).cloned() else {
-            return;
-        };
-        r.media_levels.clear();
-        r.media_server = Some(sv.clone());
-        media_job(MediaJob::Browse {
-            id: "0".into(),
-            depth: 1,
-            title: sv.name.clone(),
-            server: sv,
-        });
-        return;
-    }
-    r.media_levels.truncate(depth);
-    let (Some(sv), Some(level)) = (r.media_server.clone(), r.media_levels.get(depth - 1)) else {
-        return;
-    };
-    match level.get(index) {
-        Some(media::Entry::Folder { id, title, .. }) => media_job(MediaJob::Browse {
-            server: sv,
-            id: id.clone(),
-            depth: depth + 1,
-            title: title.clone(),
-        }),
-        Some(media::Entry::Song(_)) => {
-            let songs: Vec<media::Song> = level
-                .iter()
-                .filter_map(|e| match e {
-                    media::Entry::Song(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .collect();
-            let start = level[..index]
-                .iter()
-                .filter(|e| matches!(e, media::Entry::Song(_)))
-                .count();
-            if media::play(songs, start) {
-                media_show_now(r);
-            } else {
-                r.app.notify("Not a format the player plays");
-            }
-        }
-        None => {}
-    }
-    r.dirty = true;
-}
-
-static MEDIA_ART: Mutex<Option<(String, cinder_ui::art::Image)>> = Mutex::new(None);
-
 /// Now Playing goes back to the library's song, paused, after something else had it.
 fn show_library_np(r: &mut Render) {
     r.np.playing = false;
@@ -3934,101 +3745,6 @@ fn live_np(r: &mut Render, kind: u8, playing: bool) {
     r.dirty = true;
 }
 
-/// Now Playing while a server's song plays: its title, artist, progress and cover. When the songs
-/// end, the library's song goes back.
-fn media_np(r: &mut Render) {
-    let Some((song, i, _)) = media::now() else {
-        if r.media_np.take().is_some() {
-            show_library_np(r);
-        }
-        return;
-    };
-    if r.media_np.as_ref().map(|m| m.0) != Some(i) {
-        r.media_np = Some((i, song.art.clone()));
-        r.np.title = song.title.clone();
-        r.np.artist = song.artist.clone();
-        r.np.liked = false;
-        r.art_full = None;
-        r.art_thumb = None;
-        bake_gradient_art(r);
-        // Not a library song: no library cover may claim the slot.
-        r.art_key = Some(-1);
-        if !song.art.is_empty() {
-            let url = song.art.clone();
-            let _ = std::thread::Builder::new()
-                .name("cinder-media-art".into())
-                .stack_size(256 * 1024)
-                .spawn(move || {
-                    if let Ok((200, b)) = cast::http_bytes("GET", &url, &[], "") {
-                        if let Some(img) = art_load::decode(&b) {
-                            *MEDIA_ART.lock().unwrap() = Some((url, img));
-                        }
-                    }
-                });
-        }
-    }
-    if let Some((url, img)) = MEDIA_ART.lock().unwrap().take() {
-        if r.media_np.as_ref().is_some_and(|m| m.1 == url) {
-            r.art_full = Some(img.scaled_to(480, 480));
-            r.art_thumb = Some(img.scaled_to(92, 92));
-        }
-    }
-    let (pos, paused) = media::position().unwrap_or((0, false));
-    r.np.playing = !paused;
-    if r.scrub_ms.is_none() {
-        set_progress(&mut r.np, pos, song.dur_ms);
-    }
-    r.dirty = true;
-}
-
-/// The page's strip: the song playing from a server and its place in the folder.
-fn media_show_now(r: &mut Render) {
-    let line = media::now()
-        .map(|(s, i, n)| format!("{} ({i}/{n})", s.title))
-        .unwrap_or_default();
-    r.app.media_set_playing(&line);
-    media_np(r);
-    r.dirty = true;
-}
-
-fn media_tick(r: &mut Render) {
-    if media::active() || r.media_np.is_some() {
-        media_np(r);
-    }
-    let Some(done) = MEDIA_DONE.lock().unwrap().take() else {
-        return;
-    };
-    match done {
-        MediaDone::Servers(Ok(v)) => {
-            let rows = v
-                .iter()
-                .map(|s| cinder_ui::media_server::Entry {
-                    title: s.name.clone(),
-                    folder: true,
-                    ..Default::default()
-                })
-                .collect();
-            r.media_servers = v;
-            r.app.media_set_servers(rows);
-        }
-        MediaDone::Folder {
-            depth,
-            title,
-            got: Ok(v),
-            searchable,
-        } => {
-            r.media_levels.truncate(depth - 1);
-            r.app.media_push(depth, &title, media_rows(&v), searchable);
-            r.media_levels.push(v);
-        }
-        MediaDone::Servers(Err(e)) | MediaDone::Folder { got: Err(e), .. } => {
-            eprintln!("cinder-ffi: media servers: {e}");
-            r.app.media_fail(&e);
-        }
-    }
-    r.dirty = true;
-}
-
 /// How long the song on Now Playing is, for a drag on its bar: the speaker's during a cast.
 fn seek_length(r: &Render) -> i64 {
     // A live source (radio, AirPlay, FM, …) cannot be moved from here: its bar shows the time
@@ -4042,55 +3758,6 @@ fn seek_length(r: &Render) -> i64 {
     }
 }
 
-/// A cast this renderer started is on (`cast.rs` keeps one cast for the process; the flag keeps a
-/// renderer from acting on one it did not start, as host tests running side by side would).
-fn casting(r: &Render) -> bool {
-    r.cast_was_on && cast::active()
-}
-
-/// Up Next as songs for a speaker, and where the song playing is in it. Rows whose file is gone
-/// are left out (and counted, so the start still points at the right song).
-fn cast_songs(r: &Render) -> (Vec<cast::Song>, usize) {
-    let ctx = r.app.context();
-    let ids: Vec<i64> = if ctx.is_empty() {
-        r.last_track.iter().map(|t| t.object_id).collect()
-    } else {
-        ctx.iter().map(|s| s.object_id).collect()
-    };
-    let cur = if ctx.is_empty() {
-        0
-    } else {
-        r.app.context_idx()
-    };
-    r.db.as_ref()
-        .map(|db| cast::songs_of(db, &ids, cur))
-        .unwrap_or_default()
-}
-
-/// Cast Up Next to `sp` from the song playing, `start_ms` into it.
-fn cast_start(r: &mut Render, sp: cast::Speaker, start_ms: i64) {
-    let (songs, start) = cast_songs(r);
-    let name = sp.name.clone();
-    r.cast_ids = songs.iter().map(|s| s.object_id).collect();
-    r.cast_shown = None;
-    match cast::start(sp, songs, start, start_ms) {
-        Ok(()) => {
-            r.cast_was_on = true;
-            r.app.set_cast(
-                Some(name.clone()),
-                cinder_ui::ui_format!("CONNECTING · {}", name),
-            );
-        }
-        Err(e) => {
-            eprintln!("cinder-ffi: cast: could not start on {name}: {e}");
-            r.app.set_cast(None, e);
-        }
-    }
-    r.dirty = true;
-}
-
-/// The cast's state into the UI, once a tick: the Speakers page, and Now Playing (the song, its
-/// cover, play/pause and the position all come from the speaker while it has the music).
 /// Share the drive while its switch is on and Wi-Fi is connected; stop it otherwise.
 fn drive_tick(r: &mut Render) {
     let want = r.app.wifi_drive() && r.app.wifi_connected();
@@ -4248,7 +3915,8 @@ fn mdns_tick(r: &mut Render) {
 }
 static MDNS_GAVE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn cast_tick(r: &mut Render) {
+/// What Wi-Fi's features bring, once a tick.
+fn net_tick(r: &mut Render) {
     renderer_tick(r);
     drive_tick(r);
     mdns_tick(r);
@@ -4260,61 +3928,7 @@ fn cast_tick(r: &mut Render) {
         r.dirty = true;
     }
     media_tick(r);
-    if let Some(found) = SPEAKERS_FOUND.lock().unwrap().take() {
-        let list = found.unwrap_or_default();
-        r.app.set_speakers(
-            list.iter()
-                .map(|s| (s.name.clone(), s.model.clone()))
-                .collect(),
-        );
-        r.speakers = list;
-        r.dirty = true;
-    }
-    let st = cast::status();
-    if st.on && r.cast_was_on {
-        if r.cast_shown != Some(st.index) {
-            r.cast_shown = Some(st.index);
-            let track = r.cast_ids.get(st.index).and_then(|oid| {
-                r.db.as_ref()
-                    .and_then(|db| db.track_by_object_id(*oid).ok().flatten())
-            });
-            // The speaker's song, all of it: its cover (claimed, or the decoder drops it), its
-            // heart, and Up Next's place, which the speaker moves through on its own.
-            if let Some(t) = track {
-                apply_track(&mut r.np, &t);
-                r.np.liked = r.liked.contains(&t.object_id);
-                show_cover(r, t.object_id);
-                r.app.track_started(t.object_id, false);
-                fill_track_info(r, &t, false);
-            }
-        }
-        r.np.playing = st.playing;
-        // A finger on the bar owns it until it lifts.
-        if r.scrub_ms.is_none() {
-            set_progress(&mut r.np, st.pos_ms, st.dur_ms);
-        }
-        let state = if st.playing { "PLAYING" } else { "PAUSED" };
-        let line = match st.volume {
-            Some(v) => cinder_ui::ui_format!("{} · {} · VOLUME {}", state, st.speaker, v),
-            None => cinder_ui::ui_format!("{} · {}", state, st.speaker),
-        };
-        r.app.set_cast(Some(st.speaker.clone()), line);
-        r.dirty = true;
-    } else if r.cast_was_on {
-        r.cast_was_on = false;
-        r.cast_shown = None;
-        r.np.playing = false;
-        r.app.set_cast(None, st.note.clone());
-        if st.note == cast::PLAYED_TO_THE_END {
-            r.app.notify_format(
-                "Played to the end · songs you play in the next 10 minutes go to {name}",
-                vec![("name", st.speaker.clone())],
-            );
-        } else if !st.note.is_empty() {
-            r.app.notify(&st.note);
-        }
-        r.dirty = true;
-    }
+    speakers_tick(r);
 }
 
 // Internet radio ▸ FIND: radio-browser.info, searched off the render thread; a result tapped is
@@ -8178,7 +7792,7 @@ pub extern "C" fn cinder_clock_tick() {
         // it happens, below).
         replaygain_flag(r);
         // Settings ▸ Wi-Fi ▸ Speakers: a search's result, and a cast's state.
-        cast_tick(r);
+        net_tick(r);
         // Settings ▸ Wi-Fi ▸ Options ▸ Fetch missing album art: the song playing has no cover.
         if r.app.opt(Opt::WifiArt) && r.app.wifi_connected() {
             let none = *COVER_NONE.lock().unwrap();
@@ -9023,7 +8637,7 @@ static COVER_THREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// Move Now Playing's position on by real time: the service's last position, interpolated, or the
 /// local estimate. Called from the ~1 Hz clock tick with the time since the last one.
 fn advance_position(r: &mut Render, now: std::time::Instant, dt: i64) {
-    // Not during a cast: the speaker's position is the one shown (cast_tick), and this clock
+    // Not during a cast: the speaker's position is the one shown (speakers_tick), and this clock
     // runs on the paused player's, so it dragged the bar back every second.
     if r.scrub_ms.is_none()
         && !casting(r)
@@ -9988,7 +9602,7 @@ pub extern "C" fn cinder_set_play_position(
 ) -> libc::c_int {
     let mut guard = cell().lock().unwrap();
     let Some(r) = guard.as_mut() else { return -2 };
-    // A cast has the music: Now Playing follows the speaker (cast_tick), not the paused player.
+    // A cast has the music: Now Playing follows the speaker (speakers_tick), not the paused player.
     // A live source has it the same way (live_np).
     if casting(r) || r.live.is_some() {
         return 0;
@@ -10057,7 +9671,7 @@ pub extern "C" fn cinder_set_now_playing_uri(
     let Some(r) = guard.as_mut() else { return -2 };
     r.np.battery = battery.clamp(0, 100) as u8;
     if casting(r) || r.live.is_some() {
-        return 0; // the speaker's song (cast_tick) or the live source (live_np) stays on Now Playing
+        return 0; // the speaker's song (speakers_tick) or the live source (live_np) stays on Now Playing
     }
     r.np.playing = playing != 0;
     r.dirty = true; // now-playing changed -> repaint

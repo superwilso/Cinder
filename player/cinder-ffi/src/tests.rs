@@ -927,7 +927,7 @@ fn track_fills_now_playing_and_times() {
     assert!((np.progress - 0.5).abs() < 1e-6);
 }
 
-fn fixture_db() -> cinder_db::Db {
+pub(crate) fn fixture_db() -> cinder_db::Db {
     cinder_db::Db::open_in_memory_with(|conn| {
             conn.execute_batch(
                 r#"
@@ -2197,46 +2197,6 @@ fn phone_remote_end_to_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 2026-11-11, casting to a Sonos: the 1 Hz tick moved the bar on from the PAUSED player's
-/// last position and length, so Now Playing jumped between that and the speaker's every second.
-#[test]
-fn a_cast_keeps_the_speakers_position_on_now_playing() {
-    let _cast = cast::test_support::E2E
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    cast::test_support::set_status_for_test(Some(cast::Status {
-        on: true,
-        playing: true,
-        pos_ms: 58_000,
-        dur_ms: 60_000,
-        ..Default::default()
-    }));
-    let mut r = zappin_render();
-    r.cast_was_on = true;
-    r.np.playing = true;
-    set_progress(&mut r.np, 58_000, 60_000);
-    // The player's own, paused song: a stale anchor 114 s into five minutes.
-    (r.cur_duration_ms, r.play_pos_ms, r.real_pos_ms) = (300_000, 114_000, 114_000);
-    let now = std::time::Instant::now();
-    r.real_pos_at = now - std::time::Duration::from_secs(5);
-    advance_position(&mut r, now, 1_000);
-    let shown = (r.np.elapsed.clone(), r.np.remaining.clone());
-    let drag_over = seek_length(&r);
-    cast::test_support::set_status_for_test(None);
-    assert_eq!(
-        shown,
-        ("0:58".to_string(), "-0:02".to_string()),
-        "the speaker's place stays"
-    );
-    assert_eq!(
-        drag_over, 60_000,
-        "a drag on the bar spans the speaker's song"
-    );
-    // With no cast the same tick moves the player's own bar, as before.
-    advance_position(&mut r, now, 1_000);
-    assert_eq!(r.np.elapsed, "1:59");
-}
-
 /// 2026-11-11: Track information stayed empty after a restart until the player itself played
 /// a song, and never followed a speaker's songs. Both now fill it through this one helper.
 #[test]
@@ -2393,7 +2353,7 @@ fn a_live_source_owns_now_playing_until_it_ends() {
     assert!(r.live.is_none());
 }
 
-fn zappin_render() -> Render {
+pub(crate) fn zappin_render() -> Render {
     let present = Sink::Threaded(present::PresentThread::start(|| Ok(ZappinNullPresent)).unwrap());
     let np = Np {
         codec: "—".into(),
@@ -3194,45 +3154,4 @@ fn undo_pickup_puts_the_list_back() {
     r.pickup_undo = Some(undo());
     undo_pickup(&mut r);
     assert_eq!(r.app.context()[0].object_id, 7);
-}
-
-/// 2026-12-09, an evening on a Sonos: not one of the songs was scrobbled or counted.
-#[test]
-fn a_cast_song_is_scrobbled() {
-    let _cast = cast::test_support::E2E
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let path = std::env::temp_dir().join(format!("cinder_cast_scrob_{}", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let mut r = zappin_render();
-    r.db = Some(fixture_db());
-    r.scrob = Some(scrobble::Scrobbler::new(path.clone(), "test"));
-    r.cast_ids = vec![1, 3];
-    r.cast_was_on = true;
-    let at = |index, playing| {
-        cast::test_support::set_status_for_test(Some(cast::Status {
-            on: true,
-            index,
-            playing,
-            ..Default::default()
-        }))
-    };
-    let lines = || {
-        let log = std::fs::read_to_string(&path).unwrap_or_default();
-        log.lines().filter(|l| !l.starts_with('#')).count()
-    };
-    at(0, false);
-    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
-    assert_eq!(lines(), 0, "paused on the speaker");
-    at(0, true);
-    // The player itself is paused all along.
-    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
-    assert_eq!(lines(), 1);
-    at(1, true);
-    (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
-    cast::test_support::set_status_for_test(None);
-    let log = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(lines(), 2);
-    assert!(log.contains("Atlas Hands") && log.contains("Harvest Moon"));
-    let _ = std::fs::remove_file(&path);
 }

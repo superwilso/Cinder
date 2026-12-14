@@ -136,19 +136,25 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-14
+
 - **A playlist finds a song the PC renamed.** The playlist kept the old file name, so it counted the
   song and did not show it. The song is now found again by the artist and title the playlist keeps.
   *Host-tested.*
 - **One artist, one entry, whichever apostrophe the tags use.** An album tagged D'Angelo and one
   tagged D’Angelo were two artists. The spelling most songs have is the one shown. *Host-tested.*
 - **Picking a song turns FM off.** Both could play at once. With USB-DAC on, a song that starts is
-  what Now Playing shows. Not yet checked on the player.
+  what Now Playing shows. *Device-verified for FM; USB-DAC not yet checked on the player.*
 - **Bluetooth Receiver with the screen off (#64).** Cinder no longer enters early suspend while the
   receiver is on. It did, off the cable, and an iPhone's stream could stick and loop, after which
   leaving the mode hung. *Device-unverified: needs a long screen-off session with a phone.*
 - **Hold no longer switches the Receiver off.** Flipping the switch left the Receiver page, which
   ended the stream. *Device-verified with an iPhone, a short flip.*
-- **Songs cast to a speaker are scrobbled and counted.** None were. *Host-tested; needs a speaker.*
+- **Songs cast to a speaker are scrobbled and counted.** None were. *Device-verified on a Sonos.*
+- **Play goes on with the speaker's song after a cast stops by itself.** When Wi-Fi went off or the
+  speaker was lost, Now Playing kept the speaker's song, but Play went on with the song the cast had
+  begun with, under the wrong title. It now plays the song shown, from where the speaker got to.
+  *Host-tested; the resume itself is device-verified.*
 - **A hung Sony call restarts Cinder, not the player.** Cinder now restarts itself once per boot and
   comes back paused where it was. It lets go of Sony's player first: with a song playing, the old
   session kept the audio and nothing would play afterwards. If Sony's player does not let go, the
@@ -1232,7 +1238,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 Releases 0.1.0 to 0.3.22: [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 
-[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.6-rc1...HEAD
+[0.4.6]: https://github.com/superwilso/Cinder/compare/v0.4.5...v0.4.6-rc1
 [0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/superwilso/Cinder/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/superwilso/Cinder/compare/v0.4.2...v0.4.3

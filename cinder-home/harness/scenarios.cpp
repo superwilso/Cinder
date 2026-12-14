@@ -3398,6 +3398,35 @@ static void s_resume_seek_failure_is_ignored_without_preview(void) {
              "the bar follows the requested offset, as on main");
 }
 
+// 12-14: a cast that ended on the song it began with. The player is still paused on that song, so the
+// list goes in place, and nothing moved it to where the speaker got to.
+static void resume_on_the_same_song(int service_ms) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 1);
+    cinder_harness_script("cinder_resume_take_pending", 1);
+    cinder_harness_script("cinder_pending_play_count", 1);
+    cinder_harness_pending_play_uri_set(0, "/music/first.flac");
+    cinder_harness_state_set("shell_audio_uri_override", 1);
+    cinder_harness_script("cinder_play_position_ms", 98000);
+    cinder_harness_play_position(service_ms, 304000);
+    cinder_harness_script("cinder_resume_load", 1); // paused, so the first press is a Play
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_set_budget_ms(23000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 0, "the song is not reopened");
+    check_eq(cinder_harness_count("cinder_audio_play"), 1, "and it plays");
+}
+static void s_resume_same_song_elsewhere(void) {
+    resume_on_the_same_song(12000);
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 1, "it moves once");
+    check_eq(cinder_harness_arg("cinder_audio_seek_ms", 0), 98000, "…to the place asked for");
+}
+static void s_resume_same_song_in_place(void) {
+    resume_on_the_same_song(97000);
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 0, "a second's difference is no seek");
+}
+
 struct Scenario { const char* name; void (*fn)(void); const char* what; };
 // ── a long press on a still finger ───────────────────────────────────────────────────────────
 // 2026-10-24 on the player: a held song row played on the lift instead of queueing. The hold tick
@@ -3420,6 +3449,8 @@ static void s_still_finger_is_a_hold(void) {
 static const Scenario kScenarios[] = {
     {"zappin-restore-zero", s_zappin_restore_zero_checkpoint, "restore an exact zero bookmark after preview"},
     {"zappin-restore-different-uri", s_zappin_restore_different_uri_checkpoint, "restore a bookmark belonging to another URI"},
+    { "resume-same-song-elsewhere", s_resume_same_song_elsewhere, "Play goes on where a speaker left the same song" },
+    { "resume-same-song-in-place", s_resume_same_song_in_place, "…and does not seek when it is there already" },
     { "book-seek", s_book_seek, "an audiobook starts at the place the listener left it" },
     { "book-no-seek-for-music", s_book_no_seek_for_music, "…and music is never sought to" },
     { "book-no-seek-when-play-failed", s_book_no_seek_when_play_failed, "…nor is a play that did not start" },
