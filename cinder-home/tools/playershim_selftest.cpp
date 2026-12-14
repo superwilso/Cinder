@@ -233,6 +233,10 @@ int main() {
     cinder_audio_seek_ms(30000);
     seq("a seek while playing pauses round it", {"State1", "Seek0:30000", "State2"});
     g_cb_moved_at_ms = 0;
+    cinder_audio_seek_ms(40000);
+    seq("so does one right after a Play, before the position has moved", {"State1", "Seek0:40000", "State2"});
+    cinder_audio_pause();
+    g_calls.clear();
     cinder_audio_seek_ms(1000);
     seq("a seek while paused stays paused", {"Seek0:1000"});
     char buf[128];

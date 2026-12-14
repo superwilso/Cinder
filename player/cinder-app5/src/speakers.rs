@@ -347,6 +347,7 @@ fn start(sp: Speaker, u: &mut Ui) -> Option<i32> {
     }
     // With the music already on a speaker the player is paused.
     let radio = u.live().0 == cinder_ui::live::RADIO;
+    crate::receiver::end();
     // A server's song is the radio's stream: the stop is the radio's.
     if crate::servers::end() {
         return Some(crate::radio::ACT_STOP);

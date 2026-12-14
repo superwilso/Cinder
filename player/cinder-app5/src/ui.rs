@@ -34,6 +34,7 @@ mod folders_ui;
 mod hold;
 mod layout_ui;
 mod prefs_ui;
+mod receiver_ui;
 mod rules_ui;
 mod servers_ui;
 mod shelf_ui;
@@ -1049,7 +1050,7 @@ impl Ui {
 
     /// ▶: a list made by adding songs to nothing starts here.
     fn play_pause(&mut self) -> i32 {
-        if self.live.0 != 0 || crate::servers::on() {
+        if self.live.0 != 0 || crate::servers::on() || crate::receiver::on() {
             return ACT_PLAYPAUSE; // the live source's own (the shell's `live_transport`)
         }
         let mut q = self.q();
@@ -1323,6 +1324,7 @@ impl Ui {
         let secs = (self.screen == Screen::UsbDac).then(crate::usbdac::secs);
         crate::fm::rev()
             + crate::usbdac::rev()
+            + crate::receiver::rev()
             + crate::radio::rev()
             + crate::speakers::rev()
             + crate::servers::rev(self.screen == Screen::NowPlaying)
@@ -2008,7 +2010,11 @@ impl Ui {
             Some(Hit::Info) if self.live.0 == cinder_ui::live::RADIO => {
                 self.open_wifi(crate::wifi::Page::Radio)
             }
-            Some(Hit::Info) if self.live.0 != 0 || crate::servers::on() => ACT_NONE,
+            Some(Hit::Info) if self.live.0 == cinder_ui::live::RECEIVER => {
+                self.open_bt(crate::bt::Page::Receiver)
+            }
+            Some(Hit::Info) if crate::servers::on() => self.open_server_folder(),
+            Some(Hit::Info) if self.live.0 != 0 => ACT_NONE,
             Some(Hit::Info) => {
                 self.open_actions(self.snap.now_id.unwrap_or(0));
                 ACT_NONE

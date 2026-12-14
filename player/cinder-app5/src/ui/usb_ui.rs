@@ -117,6 +117,7 @@ mod tests {
 
     #[test]
     fn nothing_opens_over_the_storage_screen() {
+        let _turn = crate::settings::fresh();
         let mut u = ui();
         u.show_usb_storage();
         assert!(!u.pull_begin(0), "no pull-down panel");
@@ -127,6 +128,7 @@ mod tests {
 
     #[test]
     fn the_ask_sheet_enters_or_closes() {
+        let _turn = crate::settings::fresh();
         let mut u = ui();
         u.ask_usb_storage();
         assert_eq!(u.sheet, Some(Sheet::UsbAsk));
@@ -156,6 +158,7 @@ mod tests {
 
     #[test]
     fn show_usb_storage_raises_the_screen_once() {
+        let _turn = crate::settings::fresh();
         let mut u = ui();
         u.show_usb_storage();
         u.show_usb_storage();

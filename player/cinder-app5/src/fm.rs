@@ -96,6 +96,12 @@ pub fn on() -> bool {
     with(|s| s.playing)
 }
 
+/// Something else takes the sound: the tuner is off (its power action follows).
+pub fn off() {
+    with(|s| (s.playing, s.power) = (false, false));
+    REV.fetch_add(1, Ordering::SeqCst);
+}
+
 /// The dial, in kHz.
 pub fn khz() -> i32 {
     settings::num("fm_khz", 97_300).clamp(MIN_KHZ, MAX_KHZ)

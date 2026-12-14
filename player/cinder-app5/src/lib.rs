@@ -27,6 +27,7 @@ mod prefs;
 mod presets;
 mod queue;
 mod radio;
+mod receiver;
 mod resume;
 mod rg;
 mod servers;
@@ -114,7 +115,7 @@ pub extern "C" fn cinder_index_scan() -> libc::c_int {
 /// [`with_ui`], for what answers with an action: while a speaker has the music the transport is its.
 fn act_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
     with_ui(|u| {
-        let act = servers::carry(f(u));
+        let act = servers::carry(receiver::carry(f(u)));
         speakers::carry(u, act)
     })
 }

@@ -111,6 +111,8 @@ pub enum Glyph {
     Folder,
     /// A speaker on the network.
     Speaker,
+    /// A phone.
+    Phone,
     // The soundscapes.
     Rain,
     Storm,
@@ -197,6 +199,7 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Note => icons::note,
         Glyph::Folder => icons::folder,
         Glyph::Speaker => icons::speaker,
+        Glyph::Phone => icons::phone,
         Glyph::Rain => icons::rain,
         Glyph::Storm => icons::storm,
         Glyph::Beach => icons::beach,

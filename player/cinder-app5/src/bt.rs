@@ -18,6 +18,8 @@ pub enum Page {
     Pair,
     Quality,
     Forget,
+    /// The Bluetooth receiver (`receiver.rs`).
+    Receiver,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -98,7 +100,7 @@ pub fn set_scanning(on: bool) {
 }
 
 const ACT_CODEC: i32 = 17;
-const ACT_TOGGLE: i32 = 26;
+pub const ACT_TOGGLE: i32 = 26;
 const ACT_DISCONNECT: i32 = 27;
 const ACT_CONNECT: i32 = 28;
 const ACT_FORGET: i32 = 29;
@@ -124,6 +126,8 @@ pub enum Do {
     Enhanced,
     Fine,
     Answer(bool),
+    /// A row of the Receiver page.
+    Rx(crate::receiver::Do),
 }
 
 /// The Places tile's line: what it is connected to, or Off.
@@ -141,6 +145,7 @@ pub fn title(p: Page) -> &'static str {
         Page::Pair => "Pair a new device",
         Page::Quality => "Sound quality",
         Page::Forget => "Forget a device",
+        Page::Receiver => return crate::receiver::title(),
     })
 }
 
@@ -200,6 +205,8 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                     }
                     _ => text("Codec, LDAC, headphone volume").to_string(),
                 };
+                let (hint, state) = crate::receiver::entry();
+                put(text("Receiver"), hint, nav(state), Do::Open(Page::Receiver));
                 put(
                     text("Sound quality"),
                     &sub,
@@ -265,6 +272,10 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 Kind::Pick(words.into(), crate::volume::fine().into()),
                 Do::Fine,
             );
+        }
+        Page::Receiver => {
+            let (rows, acts) = crate::receiver::rows(asking);
+            return (rows, acts.into_iter().map(Do::Rx).collect());
         }
         Page::Forget => {
             let paired = with(|s| s.paired.clone());
@@ -346,6 +357,8 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
         // The shell reads the trim by itself.
         Do::Fine => (crate::volume::set_fine(k.min(3) as u8), 0),
         Do::Answer(yes) => (None, if yes { ACT_YES } else { ACT_NO }),
+        // The page's own taps carry their words and action (`receiver::choose`).
+        Do::Rx(_) => (None, 0),
     }
 }
 

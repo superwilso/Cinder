@@ -212,7 +212,7 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | Question | Decision |
 |---|---|
 | A theme and size (`density`) | A suggestion only. The listener's Size wins; a theme that names a size shows "Made for Huge · Use Huge" in its trial bar, and one tap switches. It never switches by itself |
-| `base =` | Built-in themes only, one level deep |
+| `base =` | Built-in themes only, one level deep. Not built: the parser refuses the key (12-14); the editor copies the whole file instead |
 | `author`, `about`, `version` | Added in T3. The player shows author and about under the name; Flint compares `version` |
 | Editor home (T6) | GitHub Pages on cinder-themes, and the same page bundled in Flint for offline use |
 | Licence of shared themes | MIT, as the cinder-themes repo; stated on the submit form |
@@ -224,7 +224,7 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 ### The themes site (T6–T8)
 Planned 2026-12-02. [cinder-themes](https://github.com/superwilso/cinder-themes) becomes a site on GitHub
 Pages for themes and palettes: a gallery, an editor, and a way to submit. Cinder's own README and docs stay
-on GitHub. The pages go on the design canvas for the owner's comments before they are built.
+on GitHub. The pages go on the design canvas for the owner's comments before they are built (drawn 12-14).
 
 Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There is no web framework.
 
@@ -236,11 +236,13 @@ Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There
 | Submit | The issue form: one `theme.conf` pasted in, as palettes are now. A theme with assets comes as a pull request |
 
 **One check, the same pixels:**
-- On every push, CI runs `cinder-host --check-theme` (T4), built from a pinned Cinder tag. It checks each
-  theme and renders its preview PNGs. Palettes keep the flint-core checker.
+- On every push, CI runs `cinder-host --check-theme` (T4), built from a pinned Cinder tag. Its speed
+  check (10 % over Cinder's own) compares two timings and can refuse a theme that is fine (once in 12 runs, 12-14):
+  repeat it before CI and the site depend on it. It checks each theme and renders its preview PNGs. Palettes keep the flint-core checker.
 - `actions/deploy-pages` publishes the generated site.
 - The editor is `cinder-ui` built for `wasm32-unknown-unknown`. Its only dependencies are embedded-graphics
-  and fontdue, and its fonts are bundled. A small `cinder-wasm` crate in Cinder exports one call: draw this
+  and fontdue, and its fonts are bundled. Tried 12-14: it builds as it is, draws Now Playing from a
+  `theme.conf` in 2–5 ms, the same screens as on the player, and is 705 KB to download. A small `cinder-wasm` crate in Cinder exports one call: draw this
   screen, at this size, by day or night, with this `theme.conf`, giving RGBA pixels and the verdicts.
 
 **Order (11 days):**
@@ -317,7 +319,7 @@ Rules for this work:
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
 
 ## What is left
-Counted from the code on 12-14: `cinder-app5` still stubs 46 of the shell's `cinder_*` calls (128 on
+Counted from the code on 12-14: `cinder-app5` still stubs 43 of the shell's `cinder_*` calls (128 on
 12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
@@ -326,7 +328,7 @@ Counted from the code on 12-14: `cinder-app5` still stubs 46 of the shell's `cin
 | Sizes | the Size sheet does not grow at Huge |
 | Now Playing | AirPlay and DLNA details, which come with their screens (`live.rs`). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
 | Wi-Fi | phone remote, AirPlay, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
-| FM, USB-DAC, BT receiver | the BT receiver. Line out was built 12-07, FM and USB-DAC 12-09 |
+| FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
 | Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
@@ -417,7 +419,7 @@ nothing, so each needs a board before it is built:
 | Media servers: folders, then songs | `media_server.rs` | built 12-14 (`servers.rs`, `ui/servers_ui.rs`) |
 | Playlist cover: automatic, an album, a picture | `playlist_cover.rs` | none |
 | Wi-Fi: join failed, Wi-Fi off, nothing found | `wifi.rs` | none |
-| Live sources on Now Playing (radio, AirPlay, media server, receiver) | 51.45 | the source's name; FM and USB-DAC in full (12-13, 65.8) |
+| Live sources on Now Playing (radio, AirPlay, media server, receiver) | 51.45 | the source's name; FM and USB-DAC in full (12-13, 65.8); a tap on the title opens the source's own page, a server song's its folder (12-14) |
 | Empty states: no music, no audiobooks, SensMe not analysed, no presets, no servers | various | search, filter and Up Next only |
 | CUE tracks on an album page | `album_cue` | none |
 
@@ -442,7 +444,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Help & controls | Places list ▸ Help | same | built 12-08 | keep |
 | USB storage mode (modal) | same, plus Storage ▸ When a cable is in (Ask, USB storage, Charge only) | same | built 12-08 (rows 57.1–57.4 untested on the player) | keep |
 | Keyboard (search, rename, Wi-Fi password) | same | not drawn (a browser text box) | done (12-08: the Wi-Fi password, with a note under the title) | keep |
-| Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | partial: G7 | keep |
+| Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | done (12-06) | keep |
 | Side keys, Power, Hold | shell, unchanged | — | done (shell) | keep |
 
 ### Now Playing
@@ -450,13 +452,13 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 |---|---|---|---|---|
 | Transport, drag-to-seek, shuffle, repeat, like | Now Playing | same | done | keep |
 | Pager: cover, spectrum, level, and its dots | Tap the cover to swap cover and visualiser; swipe it for the next style; hold it to choose | tap the cover to swap; a fading label | built 12-08 with the visualiser | merge: all 13 styles, the level page is the Meters style, and a label that fades replaces the dots (owner comment 11-30; the gestures are a proposal) |
-| Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | same; icons ~2 px, labels ink 600 | partial: G2 | merge |
+| Toolbar button (Bluetooth, Sound, EQ, Menu) | Toolbar of 4 you choose (default Library, Up Next, Bluetooth, Places) | same; icons ~2 px, labels ink 600 | done (12-06) | merge |
 | Track number "3 / 12" (opt-in) | Look ▸ Theme ▸ Adjust; drawn between the times (12-03) | shown, does nothing yet (owner 12-03) | done | keep |
 | Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | same | done | keep |
-| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | same | unchecked | keep |
+| Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | same | done (12-03) | keep |
 | Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | same | done | keep (owner 12-01) |
-| Back arrow on Now Playing (opt-in) | Buttons and gestures | same | unchecked | keep |
-| Swipe up / swipe down destinations | Buttons and gestures | same | unchecked | keep |
+| Back arrow on Now Playing (opt-in) | Buttons and gestures | same | missing | keep |
+| Swipe up / swipe down destinations | Buttons and gestures | same | done (12-07) | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
 | Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | keep |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
@@ -472,9 +474,9 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | done 12-06: smart playlists are saved views (P8) | merge |
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | partial (12-07): Playback ▸ Shuffle saves v0.4's `shuffle_by`; the hold on the chip is missing | keep |
-| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | partial: G6 | keep, grown (owner 12-01) |
+| A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | done (12-06) | keep, grown (owner 12-01) |
 | Swipe a row to queue | same | same | partial: the row does not move with the finger | keep |
-| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | partial: P1–P4 | keep |
+| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | done (12-06) | keep |
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
 | Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists done 12-06 (P8); covers and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
@@ -487,7 +489,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 ### Up Next
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
-| Up Next: drag, remove, clear, mix, save as playlist, time left, previously played | Up Next | Previously played above Now Playing, shown by scrolling up; opens at Now Playing | partial: P5 | keep |
+| Up Next: drag, remove, clear, mix, save as playlist, time left, previously played | Up Next | Previously played above Now Playing, shown by scrolling up; opens at Now Playing | done (12-06) | keep |
 
 ### Sound
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -504,7 +506,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial: look differs (B3) | keep |
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3); fine volume built 12-13 (65.12) | keep |
 | Bluetooth debug log | Advanced | same | missing | Advanced |
-| BT Receiver | Bluetooth ▸ Receiver | same, without the pairing code | missing | keep |
+| BT Receiver | Bluetooth ▸ Receiver | the pairing code on the page; it stays on when the page is left, until its switch or other music ends it | done (12-14), untested with a phone | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
 | Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-14): networks (scan, join with a password, forget), internet radio, speakers and media servers; remote and AirPlay missing | keep, grown (owner 12-01) |
@@ -520,7 +522,7 @@ Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Libra
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
-| Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | partial (12-07): Start on, the Shelf, Volume limit, Native DSD; Shuffle (12-07) and Line out (12-07) done | keep |
+| Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | done (12-07) | keep |
 | Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
 | Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial (12-07): alarm built under Clock and alarm; no cable choice | keep |
 | Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); USB mode (12-08, Storage ▸ When a cable is in); battery detail missing | keep |

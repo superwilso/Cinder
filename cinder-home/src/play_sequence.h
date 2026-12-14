@@ -108,7 +108,9 @@ static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
         }
         std::strncpy(g_last_play_started_uri, ptrs[start], sizeof g_last_play_started_uri - 1);
         g_last_play_started_uri[sizeof g_last_play_started_uri - 1] = 0;
-        cinder_replaygain_started(ptrs[start]);   // its gain before its first samples
+        // Its gain before its first samples, and not over the end of the last song.
+        const std::string uri = ptrs[start];
+        worker::after_start([uri] { cinder_replaygain_started(uri.c_str()); });
     } else {
         if (mode != PendingSequenceMode::RestoreAfterPreview) {
             // PlayerService keeps decoding the same track and consults the edited sequence at the

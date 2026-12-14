@@ -80,6 +80,7 @@
 #include "airplay_meta.h"   // the AirPlay sender's song, from shairport-sync's metadata pipe (host-tested)
 // The playback-control shim over Sony's PlayerService (cinder-audio/player_shim.cpp).
 #include "cinder_audio.h"
+#include "player_worker.h"
 
 // ipc_dead_restart_tick ends the process through this. Outside the namespace so the off-device
 // harness can record the call instead of dying.
@@ -362,6 +363,11 @@ void fault_handler(int sig, siginfo_t* si, void* uc_) {
         pthread_kill((pthread_t)g_watchdog_owner, SIGALRM);
         return;
     }
+    // The player's thread stays where it faulted; the frame loop ends Sony calls (worker::stuck).
+    if (worker::parked()) {
+        log_fault(sig, uc_, si, "PLAYER THREAD FAULTED — parked, UI continues");
+        for (;;) pause();
+    }
     if (g_in_guard && pthread_equal(pthread_self(), (pthread_t)g_guard_owner)) {
         log_fault(sig, uc_, si, "GUARDED CALL FAULTED — skipping that subsystem, UI continues");
         g_in_guard = 0;
@@ -531,6 +537,32 @@ static int run_watchdog_only(const char* what, unsigned timeout, void (*fn)()) {
     return run_guarded_ex(what, timeout, fn, GUARD_FATAL);
 }
 
+static void ipc_died(const char* what) {
+    // A call was abandoned mid-flight, so something of the client's is half-built. There is no
+    // repair and no waiting it out — see g_ipc_dead. Everything Sony is off from here.
+    g_ipc_dead = true;
+    g_ipc_poisoned = 1;
+    // SAY IT ON THE GLASS. Everything below this point writes to a log file the user cannot read
+    // from the device, and the condition it describes — no playback, no Bluetooth volume, no idle
+    // screen-off, until a restart — is otherwise indistinguishable from "the player just stopped
+    // obeying me". Reported 2026-09-02 as exactly that, and it cost an evening.
+    //
+    // Safe HERE specifically because the setter takes no lock: we have just returned via
+    // siglongjmp from a faulted Sony call, so anything that blocked on a mutex could be waiting on
+    // one the abandoned call still holds. See cinder_set_ipc_dead's contract in cinder.h.
+    cinder_set_ipc_dead(1);
+    // 320, not 192: the format string alone is 209 bytes, so a 192-byte buffer truncated every
+    // one of these mid-sentence — and this is the single most important line the fault path
+    // prints. -Wformat-truncation catches it; keep the buffer ahead of the text.
+    char m[320];
+    std::snprintf(m, sizeof m,
+                  "GUARD RECOVERED: %s — Sony IPC is now DEAD for this boot. The client was left "
+                  "mid-call and calling back into it is what faults (SIGSEGV/SIGBUS in libc++). "
+                  "UI continues; audio and Bluetooth need a restart.", what);
+    clog_(m);
+    fsync(2);   // the most important line this path prints — see log_fault
+}
+
 static int run_guarded_ex(const char* what, unsigned timeout, void (*fn)(), GuardKind kind) {
     // ONLY Sony IPC is refused after a Sony IPC death. A local mount or a statvfs has nothing to do
     // with the state of a Sony client, and refusing them here is what left /contents unmountable.
@@ -605,29 +637,7 @@ static int run_guarded_ex(const char* what, unsigned timeout, void (*fn)(), Guar
         return -1;
     }
 
-    // The call was abandoned mid-flight, so something of the client's is half-built. There is no
-    // repair and no waiting it out — see g_ipc_dead. Everything Sony is off from here.
-    g_ipc_dead = true;
-    g_ipc_poisoned = 1;
-    // SAY IT ON THE GLASS. Everything below this point writes to a log file the user cannot read
-    // from the device, and the condition it describes — no playback, no Bluetooth volume, no idle
-    // screen-off, until a restart — is otherwise indistinguishable from "the player just stopped
-    // obeying me". Reported 2026-09-02 as exactly that, and it cost an evening.
-    //
-    // Safe HERE specifically because the setter takes no lock: we have just returned via
-    // siglongjmp from a faulted Sony call, so anything that blocked on a mutex could be waiting on
-    // one the abandoned call still holds. See cinder_set_ipc_dead's contract in cinder.h.
-    cinder_set_ipc_dead(1);
-    // 320, not 192: the format string alone is 209 bytes, so a 192-byte buffer truncated every
-    // one of these mid-sentence — and this is the single most important line the fault path
-    // prints. -Wformat-truncation catches it; keep the buffer ahead of the text.
-    char m[320];
-    std::snprintf(m, sizeof m,
-                  "GUARD RECOVERED: %s — Sony IPC is now DEAD for this boot. The client was unwound "
-                  "mid-call and calling back into it is what faults (SIGSEGV/SIGBUS in libc++). "
-                  "UI continues; audio and Bluetooth need a restart.", what);
-    clog_(m);
-    fsync(2);   // the most important line this path prints — see log_fault
+    ipc_died(what);
     return -1;
 }
 
@@ -9937,7 +9947,7 @@ static int live_source(bool* playing) {
     }
     if (g_ap_out_open) return CINDER_LIVE_AIRPLAY;
     if (g_fm_on) return CINDER_LIVE_FM;
-    if (g_rx_active) return CINDER_LIVE_RECEIVER;
+    if (g_rx_active) { *playing = g_rx_phase == 3; return CINDER_LIVE_RECEIVER; }   // 1-2: no sound yet
     // The cached flag, not gadget_in_dac_mode(): that runs getprop (~47 ms) and this is every second.
     // A song started while the DAC is on is what is heard, so it is what is shown.
     if (cinder_get_usb_dac() != 0 && !(g_playing && cinder_audio_is_playing()))
@@ -9975,7 +9985,19 @@ static bool live_transport(int act) {
     return true;
 }
 
+// run_guarded for what the user pressed: in a development build the player calls in `fn` go to the
+// player's thread and this returns at once, so `fn` sees 0 for them and what fails later comes
+// back through player_worker_tick(). A ZAPPIN preview acts on the answers, so it keeps waiting.
+static void run_handed_over(const char* what, unsigned timeout, void (*fn)()) {
+    worker::defer(!g_zappin.owns_sequence && !g_zappin.active);
+    run_guarded(what, timeout, fn);
+    worker::defer(false);
+}
+
 void carry_out(int act) {
+    // Music, radio or a cast picked while receiving: the UI has turned the switch off, and Sony's
+    // player is released until receiver mode is left, so that comes first.
+    if (g_rx_active && !cinder_get_rx_on()) apply_receiver();
     if (g_bringup_settled) post_up();   // the sound chain is in place before anything acts on it
     if (live_transport(act)) return;
     zappin_clear_stale_handoff_for_action(act);
@@ -10077,7 +10099,7 @@ void carry_out(int act) {
             break;
         case CINDER_ACT_PLAYPAUSE:
             set_transport(!g_playing);
-            run_guarded("carry_out: play/pause", 12, []() {
+            run_handed_over("carry_out: play/pause", 12, []() {
                 // End leaves PlayerService on the paused one-URI sample. Play — every Play while
                 // the shell still owns that sample, whatever happened since — restores the saved
                 // multi-track queue and its pre-preview bookmark. A Pause just pauses.
@@ -10102,7 +10124,7 @@ void carry_out(int act) {
             // also why this passes restore_position = false and the queued track starts at 0.
             // cinder_prepare_skip_play returns 0 when the live sequence already leads with the
             // queue, so an ordinary skip through an album is one NextTrack and no rebuild.
-            run_guarded("carry_out: next", 8, []() {
+            run_handed_over("carry_out: next", 8, []() {
                 if (cinder_prepare_skip_play()) {
                     play_pending_sequence("skip into queue", PendingSequenceMode::StartNew);
                     clog_("transport: next -> user queue");
@@ -10130,7 +10152,7 @@ void carry_out(int act) {
             // PrevTrack itself fails we restart rather than silently no-op. cinder_audio_seek_ms
             // is the proven path (it pauses, seeks and resumes — the engine refuses to seek while
             // streaming), and notify_seek re-anchors the bar so it doesn't drift back for a second.
-            run_guarded("carry_out: prev", 8, []() {
+            run_handed_over("carry_out: prev", 8, []() {
                 // A file with a CUE sheet: the CUE track's start, or the one before, by seeking.
                 const int cue = cinder_cue_skip(-1);
                 if (cue >= 0) {
@@ -10160,8 +10182,8 @@ void carry_out(int act) {
                 }
             });
             break;
-        case CINDER_ACT_NEXT_ALBUM: run_guarded("carry_out: next album", 6, []() { cinder_audio_next_group(); }); break;
-        case CINDER_ACT_PREV_ALBUM: run_guarded("carry_out: prev album", 6, []() { cinder_audio_prev_group(); }); break;
+        case CINDER_ACT_NEXT_ALBUM: run_handed_over("carry_out: next album", 6, []() { cinder_audio_next_group(); }); break;
+        case CINDER_ACT_PREV_ALBUM: run_handed_over("carry_out: prev album", 6, []() { cinder_audio_prev_group(); }); break;
         case CINDER_ACT_VOLUP:
         case CINDER_ACT_VOLDOWN:
             // The rocker drives whichever output is actually carrying audio, and the two levels are
@@ -10192,7 +10214,7 @@ void carry_out(int act) {
             // radio and AirPlay do in ambient_yield_for_music). Before the play, so that the
             // resume it arms is cancelled below.
             if (g_fm_on) run_guarded("carry_out: FM off for a song", 8, fm_off_now);
-            run_guarded("carry_out: play selected track", 10, []() {
+            run_handed_over("carry_out: play selected track", 10, []() {
                 // The user chose their own sequence, so the one the last boot left behind is dead.
                 // Without this a resume armed at boot would still be waiting, and the next ▶ after
                 // a pause would drag playback back to wherever the previous session stopped.
@@ -10718,6 +10740,7 @@ static void transport_tick() {
     // presses are gone either way — the alternative is not "they work later", it is a crash.
     if (g_ipc_poisoned) { g_skip_pending = 0; g_group_pending = 0; return; }
     if (g_skip_pending == 0 && g_group_pending == 0) return;
+    if (worker::busy()) return;   // the last step is still running: the rest stays banked, and nets out
     // A SKIP IS A TRANSPORT PRESS, and the pump has to be told. `apply_pump_interval` decides how
     // fast the Framework pump spins, and with the panel dark it drops to 250 ms unless a transport
     // press landed recently — which it judges by `g_transport_at`, a stamp only `set_transport`
@@ -10821,7 +10844,7 @@ static void dev_command_tick() {
             std::snprintf(res, sizeof res, "%s: ok", word);
         } else if (w == "seek" && got == 2) {
             g_seek_do_ms = (int)n;
-            run_guarded("dev: seek", 6, seek_do_fn);
+            run_handed_over("dev: seek", 6, seek_do_fn);
             std::snprintf(res, sizeof res, "seek %lld: ok", n);
         } else if (w == "album" || w == "find") {
             // The rest of the line: `album 1234 [track]`, `album let it bleed`, `find rumours`.
@@ -10960,7 +10983,7 @@ static void scrub_tick() {
         // The bar is already on the target (cinder_scrub_end re-anchored it), so painting first
         // puts the finger's own result on the glass before the engine is asked for it. ~16 ms.
         if (g_screen_on) cinder_render_tick();
-        run_guarded("touch: seek", 10, seek_do_fn);
+        run_handed_over("touch: seek", 10, seek_do_fn);
     }
 }
 
@@ -11879,6 +11902,9 @@ static void apply_pump_interval() {
 }
 
 void poll_now_playing() {
+    // A start or a skip is still running: what the service would say is the last song's, and asking
+    // would wait for it. player_worker_tick() has this run as soon as it is done.
+    if (worker::busy()) return;
     static char last[1024];
     static unsigned last_events = 0;
     static int  last_cur = -1, last_tot = -1;
@@ -12148,6 +12174,7 @@ static void stop_after_tick() {
     // A ZAPPIN pass temporarily owns track boundaries; the user's one-shot stop-after setting
     // must remain armed for ordinary playback after the preview hand-off.
     if (g_zappin.owns_sequence) return;
+    if (worker::busy()) return;   // the position is the last song's
     static int  last_cur = -1;
     static long long cur_at = 0;
     if (!cinder_get_stop_after()) {
@@ -12173,6 +12200,25 @@ static void stop_after_tick() {
     run_guarded("stop-after: pause", 6, []() { cinder_audio_pause(); });
     cinder_stop_after_done();
     last_cur = -1;
+}
+
+// What the player's thread (player_worker.h) has to say. Every frame; a few atomic loads.
+static void player_worker_tick() {
+    if (worker::stuck() && !g_ipc_dead) ipc_died("the player's thread");
+    static bool was_busy = false;
+    const bool busy = worker::busy();
+    if (was_busy && !busy) g_np_poll_now = g_house_due = true;   // name the new song on this frame
+    was_busy = busy;
+    const int failed = worker::take_failure();
+    if (failed == worker::kStartFailed) {
+        clog_("transport: the player refused the sequence");
+        g_last_play_started_uri[0] = 0;
+        g_transport_at = 0;   // the service's own view of play/pause, from the poll below
+    } else if (failed == worker::kPrevFailed) {
+        clog_("transport: PrevTrack failed (head of sequence) -> restart");
+        cinder_notify_seek_ms(0);
+        run_handed_over("transport: restart at the head", 10, []() { cinder_audio_seek_ms(0); });
+    }
 }
 
 // Concrete app. The pure virtual destructor (slots 0,1) is satisfied by ~CinderApp.
@@ -12757,6 +12803,7 @@ void* render_driver(void*) {
         // work here that used to block the render thread outright, and slicing them is the whole
         // point. Costs nothing when idle (a single int test).
         fm_job_tick();
+        player_worker_tick();
         // Sleep ▸ End of song: per frame, because the pause has to land inside the last ~150 ms.
         stop_after_tick();
 

@@ -31,6 +31,7 @@ fn test_ui() -> Ui {
 
 #[test]
 fn the_transport_answers_and_the_title_opens_this_songs_actions() {
+    let _turn = crate::settings::fresh();
     let mut u = test_ui();
     let l = np5::layout(BIG, false, 4);
     let (x, y) = l.at(Hit::PlayPause).unwrap().centre();
@@ -101,6 +102,7 @@ fn the_library_opens_scrolls_and_goes_back() {
 /// Genre row opens a picker that scrolls; Back from the picker returns to Filter.
 #[test]
 fn sort_and_filter_open_sheets_that_change_the_list() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     for (i, s) in lib.songs.iter_mut().enumerate() {
         s.genre_id = 1 + (i % 2) as i64;
@@ -197,6 +199,7 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
 /// shell gets file paths. Over 512 songs it gets the window around the tapped one.
 #[test]
 fn a_row_or_shuffle_hands_the_shell_files_to_play() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -356,6 +359,7 @@ fn up_next_edits_the_list() {
 /// album and the artist; Back retraces it. A song row's "…" offers it for any song.
 #[test]
 fn the_song_sheet_leads_to_its_pages() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -430,6 +434,7 @@ fn the_song_sheet_leads_to_its_pages() {
 /// The "+" under an album's name puts the album's songs at the end of Up Next and says so.
 #[test]
 fn the_plus_on_a_page_adds_its_songs_to_up_next() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -461,6 +466,7 @@ fn the_plus_on_a_page_adds_its_songs_to_up_next() {
 
 #[test]
 fn places_opens_from_the_bar_and_back_closes_it() {
+    let _turn = crate::settings::fresh();
     let mut u = test_ui();
     assert_eq!(u.tap(420, 780), ACT_NONE);
     assert_eq!(u.sheet, Some(Sheet::Places));
@@ -479,6 +485,7 @@ fn places_opens_from_the_bar_and_back_closes_it() {
 /// page edits it, and Delete asks first.
 #[test]
 fn a_song_goes_into_a_playlist_and_search_finds_it() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -708,6 +715,7 @@ fn settings_change_the_player() {
 /// The words follow the song until the finger takes them; a tap on them follows again.
 #[test]
 fn the_words_follow_the_song() {
+    let _turn = crate::settings::fresh();
     let line = |i: u32| cinder_ui::lyrics::Line {
         at_ms: Some(i * 1000),
         text: format!("Line {i}"),
@@ -1302,6 +1310,7 @@ fn long_library() -> Arc<Snapshot> {
 /// the list scrolls there is no rail, and its place is the rows' (owner 12-13).
 #[test]
 fn the_rail_scrolls_the_library() {
+    let _turn = crate::settings::fresh();
     let s = long_library();
     let mut u = test_ui();
     u.go(Screen::Library);
@@ -1416,6 +1425,7 @@ fn held_snap() -> Arc<Snapshot> {
 /// answers None and changes nothing: a header, Now Playing, a sheet open, locked.
 #[test]
 fn a_hold_on_a_song_row_opens_its_actions() {
+    let _turn = crate::settings::fresh();
     let s = held_snap();
     let mut u = test_ui();
     assert_eq!(u.hold(240, 300), None, "Now Playing");
@@ -1548,6 +1558,7 @@ fn up_next_opens_on_now_and_folders_can_go() {
 /// rules page, where a pick changes what matches), and Type: Smart on its info.
 #[test]
 fn a_smart_playlist_opens_with_rules() {
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -1914,6 +1925,45 @@ fn now_playing_says_what_is_heard() {
     });
     draw(&mut u, &alone);
     assert_ne!(u.canvas.buf, with_song);
+}
+
+/// The title on Now Playing leads to the screen of what makes the sound; a source with none stays.
+#[test]
+fn the_title_opens_the_screen_of_its_source() {
+    use crate::wifi::Page as W;
+    use cinder_ui::live::{FM, RADIO, RECEIVER, USB_DAC};
+    let _turn = crate::settings::fresh();
+    crate::servers::reset();
+    let s = Arc::new(Snapshot::default());
+    let l = np5::layout(BIG, false, 4);
+    let (x, y) = l.at(Hit::Info).unwrap().centre();
+    let mut u = test_ui();
+    let title = |u: &mut Ui| {
+        u.go(Screen::NowPlaying);
+        draw(u, &s);
+        u.tap(x, y);
+        u.screen.clone()
+    };
+    for (kind, to) in [
+        (FM, Screen::Fm),
+        (USB_DAC, Screen::UsbDac),
+        (RADIO, Screen::Wifi(W::Radio)),
+        (RECEIVER, Screen::Bt(crate::bt::Page::Receiver)),
+    ] {
+        u.set_live((kind, true));
+        assert_eq!(title(&mut u), to);
+    }
+    u.set_live((0, false));
+    // A server's song: the deepest folder open, or the servers when none is.
+    let song = cinder_core::media::Entry::Song(cinder_core::media::Song {
+        url: "http://s/1".into(),
+        ..Default::default()
+    });
+    assert!(cinder_core::media::play_from(&[song], 0));
+    assert_eq!(title(&mut u), Screen::Wifi(W::Servers));
+    crate::servers::fake_levels(2);
+    assert_eq!(title(&mut u), Screen::Wifi(W::Folder(2)));
+    crate::servers::reset();
 }
 
 /// Sound ▸ Presets by hand: the sound as it is gets a name, its tile lights, and Delete asks first.

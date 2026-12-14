@@ -1581,6 +1581,54 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         "0:03:02",
         true,
     );
+    // The Bluetooth receiver, as `cinder-app5`'s receiver builds it: the switch, one card (or the
+    // pairing question), the codec and the way to Sony's own.
+    let receiver = |on: bool, card: &[(&str, &str)], pair: bool| {
+        use cinder_ui::parts5::Chip;
+        let mut r = vec![row(
+            "Receiver",
+            "A phone or PC plays through the jack. Your music pauses",
+            Kind::Toggle(on),
+        )];
+        r.extend(
+            card.iter()
+                .map(|(l, sub)| row(l, sub, Kind::Hero(Glyph::Phone))),
+        );
+        if pair {
+            r.push(row("Code", "", Kind::Info("482913".into())));
+            r.push(row("Pair", "", Kind::Button(Chip::On)));
+            r.push(row("No", "", Kind::Button(Chip::Off)));
+        }
+        r.push(row("Codec", "", words(&["Auto", "LDAC", "AAC", "SBC"], 0)));
+        r.push(row(
+            "Use Sony\u{2019}s receiver",
+            "Restarts into the Sony player",
+            Kind::Act(false),
+        ));
+        r
+    };
+    let receiver_off = receiver(false, &[], false);
+    let receiver_wait = receiver(
+        true,
+        &[(
+            "Waiting for a phone",
+            "Choose \u{201C}Walkman\u{201D} in its Bluetooth list",
+        )],
+        false,
+    );
+    let receiver_pair = receiver(
+        true,
+        &[(
+            "Pixel 8 wants to pair",
+            "Check the phone shows the same number",
+        )],
+        true,
+    );
+    let receiver_play = receiver(
+        true,
+        &[("Playing from Pixel 8", "LDAC, through the jack")],
+        false,
+    );
     // FM radio, as `cinder-app5`'s fm builds it.
     let fm = |on: bool, scan: Option<u8>, rec: bool| {
         let tuner = cinder_ui::fm5::Tuner {
@@ -2142,6 +2190,10 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("usbdac", "USB-DAC", &usbdac[..]),
         ("usbdac-ready", "USB-DAC", &usbdac_ready[..]),
         ("usbdac-bt", "USB-DAC", &usbdac_bt[..]),
+        ("receiver", "Receiver", &receiver_off[..]),
+        ("receiver-wait", "Receiver", &receiver_wait[..]),
+        ("receiver-pair", "Receiver", &receiver_pair[..]),
+        ("receiver-play", "Receiver", &receiver_play[..]),
         ("look", "Look", &look[..]),
         ("viz", "Visualiser", &viz[..]),
         ("adjust", "Adjust", &adjust[..]),

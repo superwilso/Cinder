@@ -7,6 +7,7 @@
 #include "playerservice_abi.hpp"
 #include "cinder_audio.h"
 #include "play_motion.h"
+#include "player_worker.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -216,13 +217,17 @@ void* pump_main(void*) {
 
 // When this shim last sent Pause or Stop; 0 after a Play. See play_motion.h.
 std::atomic<long long> g_halted_at_ms{0};
+// When it last sent Play; 0 after a Pause or Stop.
+std::atomic<long long> g_started_at_ms{0};
 
 inline int change_state(pl::playstate_t s) {
     if (!g_ctrl) return -1;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    g_halted_at_ms.store(s == pl::playstate_t::Play ? 0 : (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000,
-                         std::memory_order_relaxed);
+    const long long now = (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    const bool play = s == pl::playstate_t::Play;
+    g_halted_at_ms.store(play ? 0 : now, std::memory_order_relaxed);
+    g_started_at_ms.store(play ? now : 0, std::memory_order_relaxed);
     return g_ctrl->ChangePlayState(s);
 }
 
@@ -363,27 +368,28 @@ int cinder_audio_is_playing(void) {
                                g_halted_at_ms.load(std::memory_order_relaxed));
 }
 
-int cinder_audio_resume(void) {
+static int resume_now() {
     if (!g_ctrl) return -1;
     int rc = g_ctrl->Resume();
     std::fprintf(stderr, "[cinder-audio] Resume rc=%d\n", rc);
     return rc;
 }
+int cinder_audio_resume(void) { return worker::direct(resume_now); }
 
 int cinder_audio_suspend(void) {
-    if (!g_ctrl) return -1;
-    return g_ctrl->Suspend();
+    return worker::direct([] { return g_ctrl ? g_ctrl->Suspend() : -1; });
 }
 
-int cinder_audio_close_player(void) {
+static int close_now() {
     eng::stop();
     if (!g_ctrl) return -1;
     int rc = g_ctrl->ClosePlayer();
     std::fprintf(stderr, "[cinder-audio] ClosePlayer rc=%d\n", rc);
     return rc;
 }
+int cinder_audio_close_player(void) { return worker::direct(close_now); }
 
-void cinder_audio_shutdown(void) {
+static int shutdown_now() {
     // ClosePlayer BEFORE Disconnect: it releases the service-side player and with it the
     // SoundService "Music" track. Skipping it leaks that track inside hagodaemon (which outlives
     // us), and the next process to try to play gets "Cannot create multiple tracks that have
@@ -395,10 +401,13 @@ void cinder_audio_shutdown(void) {
     // BOTH handles refer to the same object; dropping only one keeps it alive and would leave
     // cinder_audio_set_repeat_one writing into a sequence the service has already released.
     g_nts.reset();
+    return 0;
 }
+void cinder_audio_shutdown(void) { worker::direct(shutdown_now); }
 
-int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
-    if (!g_ctrl || !uris || count <= 0) return -1;
+} // extern "C"
+
+static int start_tracks(const char* const* uris, int count, int start) {
     if (start < 0 || start >= count) start = 0;
     if (eng::takes(uris, count, start)) {
         release_for_engine();
@@ -415,7 +424,6 @@ int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
     json.reserve(64 + static_cast<size_t>(count) * 96);
     json += "{\"uri\":\"/\",\"format\":-1,\"children\":[";
     for (int i = 0; i < count; ++i) {
-        if (!uris[i]) return -1;
         int fmt = psu::psk::FileUtil::GetFormatFromFilename(std::string(uris[i]));
         if (i) json += ',';
         json += "{\"uri\":\"";
@@ -493,13 +501,27 @@ int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
     return rr;
 }
 
+extern "C" {
+
+int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
+    if (!g_ctrl || !uris || count <= 0) return -1;
+    for (int i = 0; i < count; ++i) if (!uris[i]) return -1;
+    const std::vector<std::string> list(uris, uris + count);   // the caller's may be gone by then
+    return worker::via(worker::kStart, [list, start] {
+        std::vector<const char*> p;
+        p.reserve(list.size());
+        for (const std::string& u : list) p.push_back(u.c_str());
+        return start_tracks(p.data(), (int)p.size(), start);
+    });
+}
+
 // Change the queue WITHOUT restarting the track. SetTrackSequence reopens the player, so a queue
 // edit handed over that way restarts the song (or, at a boundary, the first second of the next
 // one). The service never holds the list: it calls back into OUR NodeTrackSequence for the next
 // track when it needs one, so swapping the tree under Sony's own EditNode lock is enough.
 // `uris[start]` must be the track that is playing. 0 = applied; anything else = nothing changed
 // and the caller should fall back to cinder_audio_play_tracks.
-int cinder_audio_edit_sequence(const char* const* uris, int count, int start) {
+static int edit_sequence(const char* const* uris, int count, int start) {
     if (eng::active()) {
         const int rc = eng::edit(uris, count, start);
         if (rc == 0) { g_last_uris.assign(uris, uris + count); g_last_start = start; }
@@ -547,9 +569,16 @@ int cinder_audio_edit_sequence(const char* const* uris, int count, int start) {
     g_last_start = start;
     return now == start ? 0 : -3;
 }
+int cinder_audio_edit_sequence(const char* const* uris, int count, int start) {
+    return worker::direct([=] { return edit_sequence(uris, count, start); });
+}
 
-int cinder_audio_play(void)  { return eng::active() ? eng::resume() : change_state(pl::playstate_t::Play); }
-int cinder_audio_pause(void) {
+int cinder_audio_play(void) {
+    return worker::via(worker::kState, [] {
+        return eng::active() ? eng::resume() : change_state(pl::playstate_t::Play);
+    });
+}
+static int pause_now() {
     if (eng::active()) return eng::pause();
     const int pos = g_cb_pos_ms.load(std::memory_order_relaxed);
     const int rc = change_state(pl::playstate_t::Pause);
@@ -561,6 +590,7 @@ int cinder_audio_pause(void) {
     if (rc == 0 && pos > 0 && ::access("/tmp/cinder_long_ring", F_OK) == 0) cinder_audio_seek_ms_origin(0, pos);
     return rc;
 }
+int cinder_audio_pause(void) { return worker::via(worker::kState, pause_now); }
 
 // Stop playback AND drop our pinned track sequence, so PlayerService releases the current
 // track's file descriptor. Needed before handing /contents to the PC over USB-MSC: a paused
@@ -574,7 +604,7 @@ int cinder_audio_pause(void) {
 ///
 /// The shell calls this when it sees the queue boundary: position pinned at duration and playing
 /// gone 1 -> 0 with the URI unchanged (measured 2026-08-26, DEVICE_TESTS.md 3f).
-int cinder_audio_restart_sequence(void) {
+static int restart_now() {
     if (!g_ctrl || g_last_uris.empty()) return -1;
     // COPY first: play_tracks reassigns g_last_uris, so pointers into it would dangle mid-call.
     const std::vector<std::string> v = g_last_uris;
@@ -583,8 +613,9 @@ int cinder_audio_restart_sequence(void) {
     for (const std::string& u : v) p.push_back(u.c_str());
     return cinder_audio_play_tracks(p.data(), (int)p.size(), 0);
 }
+int cinder_audio_restart_sequence(void) { return worker::direct(restart_now); }
 
-int cinder_audio_reissue_sequence(int dup_after_current) {
+static int reissue_now(int dup_after_current) {
     // Re-hand PlayerService a sequence WHILE IT IS PLAYING, and touch nothing else — no
     // ChangePlayState, no seek. This answers the one question that decides whether an Apple-style
     // "Play Next" is buildable: the service has no insert operation, so adding a track to the queue
@@ -628,8 +659,9 @@ int cinder_audio_reissue_sequence(int dup_after_current) {
                  (int)v.size(), g_last_start, dup_after_current, rc);
     return rc;
 }
+int cinder_audio_reissue_sequence(int dup) { return worker::direct([dup] { return reissue_now(dup); }); }
 
-int cinder_audio_set_repeat_one(int on) {
+static int repeat_one_now(int on) {
     g_repeat_one = (on != 0);
     { std::lock_guard<std::mutex> g(eng::E.mu); eng::E.repeat_one = g_repeat_one; }
     if (!g_nts) return 1;  // no sequence yet — it will be applied when the next one is built
@@ -642,6 +674,7 @@ int cinder_audio_set_repeat_one(int on) {
     g_nts->SetOneTrackMode(g_repeat_one ? psu::OneTrackMode::On : psu::OneTrackMode::Off);
     return 0;
 }
+int cinder_audio_set_repeat_one(int on) { return worker::direct([on] { return repeat_one_now(on); }); }
 
 /// DIAGNOSTIC ONLY — drives NodeTrackSequence::SetOneTrackMode with a RAW value so the probe can
 /// sweep it. OneTrackMode{Off=0,On=1} is an assumption that has never held up on device: on
@@ -654,28 +687,30 @@ int cinder_audio_set_one_track_raw(int v) {
     return 0;
 }
 
-int cinder_audio_release_sequence(void) {
+static int release_now() {
     if (eng::active()) { eng::stop(); return 0; }
     int rc = change_state(pl::playstate_t::Stop);
     g_seq.reset();
     g_nts.reset();
     return rc;
 }
+int cinder_audio_release_sequence(void) { return worker::direct(release_now); }
 
-int cinder_audio_next_track(void) {
+static int next_now() {
     if (eng::active()) return eng::next_track();
     DEV_STAMP(t0);
     const int rc = g_ctrl ? g_ctrl->NextTrack() : -1;
     DEV_LOG("[cinder-audio] next took %lld ms\n", eng::now_ms() - t0);
     return rc;
 }
+int cinder_audio_next_track(void) { return worker::via(worker::kCall, next_now); }
 // ◁ AND ◁◁ PASS A REAL OPTION, NEVER NULL. Both of these used to pass `nullptr`, and Sony's client
 // dereferences it before it checks anything — see the disassembly quoted over PrevTrackOption in
 // playerservice_abi.hpp. The fault landed inside a guarded call, which latches `g_ipc_dead` and
 // takes audio, Bluetooth and the idle screen-off down for the rest of the boot; the user-visible
 // shape is "the UI still works but nothing plays and the screen won't sleep". Zero-initialised is
 // the no-special-request case, and the object is what makes the call survivable at all.
-int cinder_audio_prev_track(void) {
+static int prev_now() {
     if (eng::active()) return eng::prev_track();
     if (!g_ctrl) return -1;
     const pl::PrevTrackOption opt = {};
@@ -684,16 +719,19 @@ int cinder_audio_prev_track(void) {
     DEV_LOG("[cinder-audio] previous took %lld ms\n", eng::now_ms() - t0);
     return rc;
 }
-int cinder_audio_next_group(void) {
+int cinder_audio_prev_track(void) { return worker::via(worker::kPrev, prev_now); }
+static int next_group_now() {
     if (eng::active()) return eng::next_group();
     return g_ctrl ? g_ctrl->NextGroup() : -1;
 }
-int cinder_audio_prev_group(void) {
+int cinder_audio_next_group(void) { return worker::via(worker::kCall, next_group_now); }
+static int prev_group_now() {
     if (eng::active()) return eng::prev_group();
     if (!g_ctrl) return -1;
     const pl::PrevGroupOption opt = {};
     return g_ctrl->PrevGroup(&opt);
 }
+int cinder_audio_prev_group(void) { return worker::via(worker::kCall, prev_group_now); }
 
 /// Seek. NOTE SeekTime IS `void` — the RE disasm (PlayerService client @0x13200, see
 /// analysis/G_player_ipc/RE_findings.md) packs
@@ -701,7 +739,7 @@ int cinder_audio_prev_group(void) {
 /// like NextTrack. It used to be declared `int` here and the shell logged "seek REJECTED" whenever
 /// the leftover r0 happened to be non-zero, which was pure noise: a rejected seek and an accepted
 /// one are indistinguishable from the caller. So 0 here means "sent", not "worked".
-int cinder_audio_seek_ms(int ms) {
+static int seek_now(int ms) {
     if (eng::active()) return eng::seek_ms(ms);
     if (!g_ctrl) return -1;
     // THE ENGINE WILL NOT SEEK WHILE IT IS STREAMING. Drag-to-seek moved the bar and never moved
@@ -720,7 +758,6 @@ int cinder_audio_seek_ms(int ms) {
     // be the transport-level ChangePlayState.
     //
     // Only resume if we interrupted something: seeking inside a PAUSED track must leave it paused.
-    const bool resume = cinder_audio_is_playing() != 0;
     // Timed in three parts, because "seek feels slow" has three possible owners and they need
     // different fixes: our IPC round trips (move them off the render thread), the engine's own
     // pause/resume transition (nothing we can do), or the demuxer reposition (likewise).
@@ -729,6 +766,10 @@ int cinder_audio_seek_ms(int ms) {
         return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
     };
     long long t0 = now_ms_();
+    // A song started a moment ago streams before the first position says so: a seek right after Play
+    // was sent with no pause and went nowhere (measured 2026-12-14).
+    const long long started = g_started_at_ms.load(std::memory_order_relaxed);
+    const bool resume = cinder_audio_is_playing() != 0 || (started != 0 && t0 - started < PLAY_MOTION_MS);
     if (resume) change_state(pl::playstate_t::Pause);
     long long t1 = now_ms_();
     int rc = cinder_audio_seek_ms_origin(0, ms);
@@ -740,6 +781,7 @@ int cinder_audio_seek_ms(int ms) {
     std::fflush(stderr);
     return rc;
 }
+int cinder_audio_seek_ms(int ms) { return worker::via(worker::kSeek, [ms] { return seek_now(ms); }); }
 
 // The engine reached a song it does not play (not FLAC): give PlayerService the queue from there.
 // Called from the shell's thread, which is the only one that drives Sony's player.
@@ -761,14 +803,17 @@ int cinder_audio_engine_poll(void) {
 /// is an RE guess), and drag-to-seek moving the bar without moving the audio is exactly what a
 /// wrong origin looks like — so the dev-channel `/tmp/cinder_seek.req` probe drives this directly
 /// to settle it against a real playing track. Everything else goes through cinder_audio_seek_ms.
-int cinder_audio_seek_ms_origin(int origin, int ms) {
+static int seek_origin_now(int origin, int ms) {
     if (eng::active()) return eng::seek_ms(ms);
     if (!g_ctrl) return -1;
     g_ctrl->SeekTime(static_cast<pl::media_origin_t>(origin), ms);
     return 0;
 }
+int cinder_audio_seek_ms_origin(int origin, int ms) {
+    return worker::direct([=] { return seek_origin_now(origin, ms); });
+}
 
-int cinder_audio_current_uri(char* buf, int cap) {
+static int current_uri_now(char* buf, int cap) {
     if (eng::active()) return buf ? eng::current_uri(buf, cap) : -1;
     if (!g_ctrl || !buf || cap <= 0) return -1;
     pl::PlayStatus st{};
@@ -790,8 +835,11 @@ int cinder_audio_current_uri(char* buf, int cap) {
     uri->~basic_string();
     return n;
 }
+int cinder_audio_current_uri(char* buf, int cap) {
+    return worker::direct([=] { return current_uri_now(buf, cap); });
+}
 
-int cinder_audio_dump_status(char* buf, int cap) {
+static int dump_status_now(char* buf, int cap) {
     if (!g_ctrl || !buf || cap < 8) return -1;
     pl::PlayStatus st{};
     if (g_ctrl->GetCurrentStatus(st) != 0) return -2;
@@ -811,6 +859,9 @@ int cinder_audio_dump_status(char* buf, int cap) {
     auto* uri = reinterpret_cast<std::string*>(reinterpret_cast<char*>(&st) + 0x6c);
     uri->~basic_string();
     return n;
+}
+int cinder_audio_dump_status(char* buf, int cap) {
+    return worker::direct([=] { return dump_status_now(buf, cap); });
 }
 
 } // extern "C"

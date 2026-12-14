@@ -30,6 +30,12 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   searches them and plays their songs over Wi-Fi: play, skip and the bar follow, Now Playing shows the
   title, artist and cover, and one song starts the next. A song the player cannot play says so.
   Long folders open 200 at a time. *Device-verified on the headphone jack.*
+- **Bluetooth receiver in v0.5.** Bluetooth ▸ Receiver: a phone or PC plays through the headphone jack. The
+  page asks about pairing, says who is connected and in which codec, and picks the codec. It stays on when
+  you leave the page; its switch, or any other music, ends it. *Device-verified up to waiting for a phone;
+  a phone playing is not, yet.*
+- **The title on Now Playing leads back to its source, in v0.5.** FM, USB-DAC, Internet radio and the
+  receiver open their own screens, and a media server's song opens its folder.
 - **New music shows up without a restart, in v0.5 and v0.4.** With Cinder's own library index on,
   Rebuild (and a rescan after a copy) updated Sony's library but not the index until the next start,
   and v0.5 never updated it at all.
@@ -139,6 +145,13 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   jack's volume; Controls shows the toolbar as tiles, and tapping one picks its button.
 
 ## [Unreleased]
+
+- **Picking and skipping songs no longer freezes the screen, in development builds.** A skip held the screen
+  for about a second and a pick for 0.8 s, all inside Sony's player. Those calls now have a thread of their
+  own. An empty file `cinder_no_player_thread` on the drive turns that off from the next start. Release
+  builds do not have it yet. *Device-verified on the headphone jack.*
+- **A seek straight after Play lands.** For about a second after a song started, dragging the bar moved the
+  bar and not the music. *Device-verified.*
 
 ## [0.4.6] — 2026-12-14
 

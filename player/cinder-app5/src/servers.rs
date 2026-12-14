@@ -84,6 +84,11 @@ pub fn on() -> bool {
     media::active()
 }
 
+/// How many folders are open, the deepest being [`Page::Folder`] of this.
+pub fn depth() -> usize {
+    with(|s| s.levels.len())
+}
+
 /// A look or a folder is under way (the ring in the status bar).
 pub fn busy() -> bool {
     with(|s| s.looking || s.levels.last().is_some_and(|l| l.wait))
@@ -373,6 +378,7 @@ pub fn choose(d: Do) -> Then {
                     }
                     // The player takes the music back from a speaker.
                     crate::speakers::let_go();
+                    crate::receiver::end();
                     change(|s| media::play_from(&s.levels[depth - 1].entries, i));
                     Then::Play
                 }
@@ -551,6 +557,12 @@ pub fn view(s: &crate::backend::Snapshot) -> Option<crate::backend::Snapshot> {
 pub fn reset() {
     *LIVE.lock().unwrap() = None;
     media::stop();
+}
+
+/// `n` folders open, for a test of where Now Playing's title leads.
+#[cfg(test)]
+pub fn fake_levels(n: usize) {
+    with(|s| s.levels = (0..n).map(|_| Level::default()).collect());
 }
 
 #[cfg(test)]

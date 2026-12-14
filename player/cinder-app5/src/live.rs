@@ -7,7 +7,7 @@
 
 use crate::backend::Snapshot;
 use cinder_ui::i18n::text;
-use cinder_ui::live::{lines, Inputs, FM, RADIO, USB_DAC};
+use cinder_ui::live::{lines, Inputs, FM, RADIO, RECEIVER, USB_DAC};
 use std::sync::Arc;
 
 /// The source making the sound (0 = the library), and whether it plays.
@@ -29,8 +29,8 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
             false => s.clone(),
         };
     }
-    // ponytail: the receiver, AirPlay and Play to this player show only their own names until their
-    // screens are built; each then fills in its part here.
+    // ponytail: AirPlay and Play to this player show only their own names until their screens are
+    // built; each then fills in its part here.
     let (station, radio_title) = crate::radio::now();
     let (mut title, mut artist) = lines(
         kind,
@@ -46,29 +46,43 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
         },
     );
     let mut right = String::new();
-    let badge = match kind {
+    let badge: String = match kind {
         FM => {
             // Next and back step through the saved stations: which one this is.
             let at = |k: &i32| *k == crate::fm::khz();
             if let Some(i) = crate::fm::stations().iter().position(at) {
                 right = format!("P{}", i + 1);
             }
-            "FM"
+            "FM".into()
         }
         USB_DAC => {
             title = text("From the PC").to_string();
             let rate = crate::usbdac::format_now();
             artist = [text("USB-DAC"), &rate].join(if rate.is_empty() { "" } else { ", " });
-            "USB"
+            "USB".into()
+        }
+        RECEIVER => {
+            let (phase, peer, codec) = crate::receiver::status();
+            title = match peer.as_str() {
+                _ if phase < 2 => text("Waiting for a phone").to_string(),
+                "" => cinder_ui::ui_format!("From {peer}", peer = text("Phone")),
+                p => cinder_ui::ui_format!("From {peer}", peer = p),
+            };
+            artist = text("Bluetooth receiver, plays through the jack").to_string();
+            // Raw 0 is not known yet: no badge.
+            match codec {
+                0 => String::new(),
+                c => cinder_ui::receiver::codec_label(c),
+            }
         }
         // The codec's place: the stream's own is not reported.
-        RADIO => "NET",
-        _ => "",
+        RADIO => "NET".into(),
+        _ => String::new(),
     };
     Arc::new(Snapshot {
         title,
         artist,
-        badge: badge.into(),
+        badge,
         // No cover is its own; one name a source, so tuning does not draw a new one.
         art: format!("live {kind}"),
         uri: String::new(),

@@ -161,23 +161,6 @@ pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
     -1
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_get_rx_on() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_rx_codec_pref() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_rx_status(
-    _a0: libc::c_int,
-    _a1: *const libc::c_char,
-    _a2: libc::c_uint,
-    _a3: libc::c_uint,
-    _a4: libc::c_uint,
-) {
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
     0
 }

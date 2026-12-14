@@ -20,7 +20,9 @@ impl Ui {
         if self.prefs_rev.is_none() {
             return; // a test that does without the process's own state
         }
-        match (bt::prompt().is_some() && !self.locked, self.sheet) {
+        // The Receiver page asks the question itself while it is on.
+        let here = self.screen == Screen::Bt(Page::Receiver) && crate::receiver::on();
+        match (bt::prompt().is_some() && !self.locked && !here, self.sheet) {
             (true, sheet) if sheet != Some(Sheet::BtPrompt) => self.sheet = Some(Sheet::BtPrompt),
             (false, Some(Sheet::BtPrompt)) => self.sheet = None,
             _ => {}
@@ -50,6 +52,7 @@ impl Ui {
         };
         match acts[i] {
             bt::Do::Open(to) => self.open_bt(to),
+            bt::Do::Rx(d) => self.tap_receiver(i, d, k),
             // Forgetting cannot be taken back, so it asks.
             bt::Do::Forget(n) if self.asking != Some(n) || self.sure.is_none() => {
                 (self.asking, self.sure) = (Some(n), Some(Instant::now()));
