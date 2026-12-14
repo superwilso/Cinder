@@ -351,9 +351,11 @@ pub extern "C" fn cinder_version() -> *const c_char {
     concat!("0.5.0-dev", "\0").as_ptr().cast()
 }
 
-/// Tests share the one set of readings.
+/// No charging sign (it blinks): `settings::fresh`.
 #[cfg(test)]
-pub static TURN: Mutex<()> = Mutex::new(());
+pub fn reset() {
+    data().status.clear();
+}
 
 #[cfg(test)]
 mod tests {
@@ -380,7 +382,7 @@ mod tests {
 
     #[test]
     fn battery_detail_reaches_the_page() {
-        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
         let (s, h, r) = (c"Charging", c"Good", c"10 AC 78");
         unsafe { cinder_set_battery_detail(83, s.as_ptr(), h.as_ptr(), 4091, 1, 0, r.as_ptr()) };
         let rows = rows();
@@ -393,7 +395,7 @@ mod tests {
 
     #[test]
     fn temps_cpu_storage_and_system_reach_the_page() {
-        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
         cinder_set_device_temps(34400, 39365, 34400);
         unsafe { cinder_set_device_cpu(1_300_000, 1_300_000, 1, 2, c"hotplug".as_ptr()) };
         cinder_set_device_storage(467_512, 159_772, 56_320, 1_024, 13);
@@ -416,7 +418,7 @@ mod tests {
 
     #[test]
     fn storage_bars_show_use_and_the_music_by_format() {
-        let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
         cinder_set_device_storage(467_512, 159_772, 56_320, 1_024, 13);
         let mut files = crate::backend::Files::default();
         for (id, path, bytes) in [

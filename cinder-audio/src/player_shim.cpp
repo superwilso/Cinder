@@ -239,6 +239,16 @@ void json_escape_into(std::string& out, const char* s) {
 
 #include "engine.hpp"
 
+// Dev builds only: time the Sony calls that start a song, to see which one the screen waits in.
+// A stable build compiles none of it (CHANNEL_DEF in build.sh passes -DCINDER_DEV=1 to every file).
+#ifdef CINDER_DEV
+#define DEV_STAMP(v) const long long v = eng::now_ms()
+#define DEV_LOG(...) std::fprintf(stderr, __VA_ARGS__)
+#else
+#define DEV_STAMP(v)
+#define DEV_LOG(...)
+#endif
+
 namespace {
 // Hand the music track to the engine: PlayerService must let go of it first (a paused player keeps
 // it; only ClosePlayer releases it — see fm_power_fn in cinder-home).
@@ -449,7 +459,9 @@ int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
     // wrong guess about the enum can only ever affect users who turned repeat on.
     if (g_repeat_raw >= 0) nts->SetOneTrackMode(static_cast<psu::OneTrackMode>(g_repeat_raw));
     else if (g_repeat_one) nts->SetOneTrackMode(psu::OneTrackMode::On);
+    DEV_STAMP(t0);
     int rc = g_ctrl->SetTrackSequence(seq);
+    DEV_STAMP(t1);
     if (rc != 0) {
         // The raw service code, not a flattened -3: this is a wire reject and its value is the
         // only thing that distinguishes "player busy" from "bad sequence" from "not connected".
@@ -470,10 +482,13 @@ int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
     if (const char* ov = getenv("CINDER_PLAYSTATE"))
         prep = static_cast<pl::playstate_t>(atoi(ov));
     int pr = g_ctrl->ChangePlayState(prep);
+    DEV_STAMP(t2);
     std::fprintf(stderr, "[cinder-audio] SetTrackSequence OK; prepare ChangePlayState(%d) rc=%d\n",
                  (int)prep, pr);
     if (pr != 0) return pr;
     int rr = g_ctrl->ChangePlayState(pl::playstate_t::Play);
+    DEV_LOG("[cinder-audio] start took: sequence %lld ms, prepare %lld ms, play %lld ms\n",
+            t1 - t0, t2 - t1, eng::now_ms() - t2);
     std::fprintf(stderr, "[cinder-audio] ChangePlayState(Play=2) rc=%d\n", rr);
     return rr;
 }
@@ -649,7 +664,10 @@ int cinder_audio_release_sequence(void) {
 
 int cinder_audio_next_track(void) {
     if (eng::active()) return eng::next_track();
-    return g_ctrl ? g_ctrl->NextTrack() : -1;
+    DEV_STAMP(t0);
+    const int rc = g_ctrl ? g_ctrl->NextTrack() : -1;
+    DEV_LOG("[cinder-audio] next took %lld ms\n", eng::now_ms() - t0);
+    return rc;
 }
 // ◁ AND ◁◁ PASS A REAL OPTION, NEVER NULL. Both of these used to pass `nullptr`, and Sony's client
 // dereferences it before it checks anything — see the disassembly quoted over PrevTrackOption in
@@ -661,7 +679,10 @@ int cinder_audio_prev_track(void) {
     if (eng::active()) return eng::prev_track();
     if (!g_ctrl) return -1;
     const pl::PrevTrackOption opt = {};
-    return g_ctrl->PrevTrack(&opt);
+    DEV_STAMP(t0);
+    const int rc = g_ctrl->PrevTrack(&opt);
+    DEV_LOG("[cinder-audio] previous took %lld ms\n", eng::now_ms() - t0);
+    return rc;
 }
 int cinder_audio_next_group(void) {
     if (eng::active()) return eng::next_group();

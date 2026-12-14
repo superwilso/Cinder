@@ -36,6 +36,7 @@ impl Ui {
             wifi::Do::Open(to) => self.open_wifi(to),
             wifi::Do::Tile => self.open_wifi(wifi::TILES[k]),
             wifi::Do::Speaker(d) => crate::speakers::choose(d, self),
+            wifi::Do::Server(d) => self.server(crate::servers::choose(d)),
             wifi::Do::Radio(d) => {
                 let button = set5::on_card_button(&self.fonts, &self.theme, self.size, &rows[i], x);
                 self.radio(crate::radio::choose(d, button))

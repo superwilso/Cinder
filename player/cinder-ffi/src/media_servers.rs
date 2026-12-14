@@ -130,18 +130,7 @@ pub(crate) fn media_open(r: &mut Render, depth: usize, index: usize) {
             title: title.clone(),
         }),
         Some(media::Entry::Song(_)) => {
-            let songs: Vec<media::Song> = level
-                .iter()
-                .filter_map(|e| match e {
-                    media::Entry::Song(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .collect();
-            let start = level[..index]
-                .iter()
-                .filter(|e| matches!(e, media::Entry::Song(_)))
-                .count();
-            if media::play(songs, start) {
+            if media::play_from(level, index) {
                 media_show_now(r);
             } else {
                 r.app.notify("Not a format the player plays");

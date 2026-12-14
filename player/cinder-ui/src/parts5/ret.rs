@@ -259,7 +259,12 @@ pub(crate) fn draw(
     }
     if let Some(x) = l.cover {
         let cy = mid - g.ret_cover / 2;
-        cover(c, t, thumbs, now.album, now.art, x, cy, g.ret_cover);
+        match now.cover {
+            Some((id, img)) if img.w == img.h => {
+                crate::art::scaled_cached(c, t, x, cy, id, img, g.ret_cover, t.art_op())
+            }
+            _ => cover(c, t, thumbs, now.album, now.art, x, cy, g.ret_cover),
+        }
     }
     let rx = l.text.0 as f32;
     let rw = (l.text.1 - l.text.0) as f32;

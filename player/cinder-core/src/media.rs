@@ -48,14 +48,17 @@ pub enum Entry {
     Song(Song),
 }
 
-/// The most entries one folder lists (servers page through; a folder of 10,000 songs is a
-/// library, not a folder).
-const MAX_ENTRIES: usize = 2000;
+/// The most entries one folder lists: an "All songs" of a large library, about 6 s of asking.
+const MAX_ENTRIES: usize = 5000;
 
 // ── the server's description ──────────────────────────────────────────────────────────────────────
 
 /// A media server's description (from its SSDP LOCATION). None without a ContentDirectory.
 pub fn parse_server(xml: &str, location: &str) -> Option<Server> {
+    // Only a Sonos has a room. It lists folders, but its songs are links another Sonos opens.
+    if tag(xml, "roomName").is_some() {
+        return None;
+    }
     let base = tag(xml, "URLBase").unwrap_or_else(|| location.to_string());
     let cd = elements(xml, "service").into_iter().find_map(|s| {
         tag(s, "serviceType")?
@@ -229,9 +232,8 @@ pub fn criteria(text: &str) -> String {
 
 /// An action that answers in pages of DIDL-Lite, asked until it is all in (or [`MAX_ENTRIES`]).
 fn pages(server: &Server, action: &str, first: &[(&str, &str)]) -> Result<Vec<Entry>, String> {
-    let mut out = Vec::new();
-    loop {
-        let start = out.len().to_string();
+    all_pages(|start| {
+        let start = start.to_string();
         let mut args = first.to_vec();
         args.extend([
             ("Filter", "*"),
@@ -247,8 +249,22 @@ fn pages(server: &Server, action: &str, first: &[(&str, &str)]) -> Result<Vec<En
         let returned: usize = tag(&resp, "NumberReturned")
             .and_then(|t| t.parse().ok())
             .unwrap_or(page.len());
+        Ok((page, returned, total))
+    })
+}
+
+/// Every page `ask(start)` gives: its entries, how many the server returned, and how many there are
+/// in all. The next page starts after what was RETURNED, not after what was kept: pictures and
+/// videos are returned and dropped, and a folder that ended in a cover.jpg was asked for for ever.
+fn all_pages(
+    mut ask: impl FnMut(usize) -> Result<(Vec<Entry>, usize, usize), String>,
+) -> Result<Vec<Entry>, String> {
+    let (mut out, mut got) = (Vec::new(), 0);
+    loop {
+        let (page, returned, total) = ask(got)?;
         out.extend(page);
-        if returned == 0 || out.len() >= total || out.len() >= MAX_ENTRIES {
+        got += returned;
+        if returned == 0 || got >= total || out.len() >= MAX_ENTRIES {
             break;
         }
     }
@@ -309,6 +325,20 @@ pub fn play(songs: Vec<Song>, start: usize) -> bool {
         since: None,
     });
     true
+}
+
+/// Play the songs of a folder (or search) from the entry at `index`: its songs in order, starting
+/// at that one. False when none from there on can be played.
+pub fn play_from(entries: &[Entry], index: usize) -> bool {
+    let song = |e: &Entry| match e {
+        Entry::Song(s) => Some(s.clone()),
+        _ => None,
+    };
+    let start = entries[..index.min(entries.len())]
+        .iter()
+        .filter_map(song)
+        .count();
+    play(entries.iter().filter_map(song).collect(), start)
 }
 
 /// For the shell, once a second: what to do with station -3.
@@ -400,6 +430,8 @@ pub fn on_status(text: &str) -> Option<String> {
     let mut guard = QUEUE.lock().unwrap();
     let q = guard.as_mut()?;
     let ours = station == STATION;
+    // The status comes once a second: a song that fails sooner says only "off", with its reason.
+    let failed = ours && !note.is_empty();
     match st.as_str() {
         "connecting" if ours => q.started = true,
         "playing" if ours => {
@@ -409,8 +441,8 @@ pub fn on_status(text: &str) -> Option<String> {
             }
         }
         "connecting" | "playing" => *guard = None,
-        "off" if q.started || q.asked.elapsed() > Duration::from_secs(30) => {
-            if !note.is_empty() && ours {
+        "off" if failed || q.started || q.asked.elapsed() > Duration::from_secs(30) => {
+            if failed {
                 *guard = None;
                 return Some(note);
             }
@@ -434,6 +466,22 @@ pub fn on_status(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_ends_in_a_picture_is_read_once() {
+        // Three items, two to a page; the last is a picture, which is counted and not kept.
+        let mut asked = vec![];
+        let song = || Entry::Song(Song::default());
+        let got = all_pages(|start| {
+            asked.push(start);
+            assert!(asked.len() < 5, "asks for ever");
+            Ok(match start {
+                0 => (vec![song(), song()], 2, 3),
+                _ => (vec![], 1, 3),
+            })
+        });
+        assert_eq!((got.unwrap().len(), asked), (2, vec![0, 2]));
+    }
 
     /// MiniDLNA 1.3's answer to Browse of a music folder (one folder, two songs, a video), cut down.
     const BROWSE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -558,6 +606,8 @@ mod tests {
             parse_server("<root><friendlyName>TV</friendlyName></root>", "http://x/"),
             None
         );
+        let sonos = xml.replace("<serviceList>", "<roomName>Kitchen</roomName><serviceList>");
+        assert_eq!(parse_server(&sonos, "http://x/"), None);
     }
 
     #[test]
@@ -676,6 +726,12 @@ mod tests {
             Some("The station did not answer")
         );
         assert!(now().is_none());
+        // Failed before the first status: only the "off" is seen. With no reason it is the end of
+        // what played before.
+        assert!(play(songs.clone(), 0));
+        on_status("state=off\nstation=-3\nnote=\n");
+        assert!(now().is_some());
+        assert!(on_status("state=off\nstation=-3\nnote=Not there\n").is_some() && now().is_none());
         assert!(
             play(songs.clone(), 1),
             "from a song it cannot play: the next it can"

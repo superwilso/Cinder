@@ -34,6 +34,9 @@ pub enum Page {
     Stations,
     /// Speakers on the network (`speakers.rs`).
     Speakers,
+    /// Media servers, and a folder of one at this depth (`servers.rs`).
+    Servers,
+    Folder(usize),
 }
 
 #[derive(Default)]
@@ -118,7 +121,10 @@ pub fn tile_sub() -> String {
     })
 }
 
-pub fn title(p: Page) -> &'static str {
+pub fn title(p: Page) -> std::borrow::Cow<'static, str> {
+    if let Page::Folder(d) = p {
+        return crate::servers::title(d).into();
+    }
     text(match p {
         Page::Main => "Wi-Fi",
         Page::Networks => "Networks",
@@ -126,7 +132,10 @@ pub fn title(p: Page) -> &'static str {
         Page::Radio => "Internet radio",
         Page::Stations => "Stations",
         Page::Speakers => "Speakers",
+        Page::Servers => "Media servers",
+        Page::Folder(_) => "",
     })
+    .into()
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -143,10 +152,11 @@ pub enum Do {
     Autostart,
     Radio(crate::radio::Do),
     Speaker(crate::speakers::Do),
+    Server(crate::servers::Do),
 }
 
 /// The main page's tiles, in order.
-pub const TILES: [Page; 3] = [Page::Radio, Page::Speakers, Page::Options];
+pub const TILES: [Page; 4] = [Page::Radio, Page::Servers, Page::Speakers, Page::Options];
 
 /// The network it is on, by name (a name two access points share is one network).
 fn joined(s: &Live, n: &Network) -> bool {
@@ -162,6 +172,8 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         Page::Radio => return carried(crate::radio::rows(), Do::Radio),
         Page::Stations => return carried(crate::radio::found_rows(), Do::Radio),
         Page::Speakers => return carried(crate::speakers::rows(), Do::Speaker),
+        Page::Servers => return carried(crate::servers::rows(0), Do::Server),
+        Page::Folder(d) => return carried(crate::servers::rows(d), Do::Server),
         _ => {}
     }
     let mut out: Vec<(Row, Do)> = Vec::new();
@@ -201,6 +213,8 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                     // Its full name does not fit a tile at Huge; under Wi-Fi it is clear.
                     Page::Radio => (text("Radio").to_string(), crate::radio::tile_sub()),
                     Page::Speakers => (title(t).to_string(), crate::speakers::tile_sub()),
+                    // "Media servers" is cut off at Huge in a tile; the page's title has room.
+                    Page::Servers => (text("Servers").to_string(), crate::servers::tile_sub()),
                     _ => (
                         text("Options").to_string(),
                         text("Join at start").to_string(),
@@ -254,7 +268,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             let kind = Kind::Toggle(settings::flag(AUTOSTART, false));
             put(text("Join at start"), sub, kind, Do::Autostart);
         }
-        Page::Radio | Page::Stations | Page::Speakers => {}
+        Page::Radio | Page::Stations | Page::Speakers | Page::Servers | Page::Folder(_) => {}
     });
     out.into_iter().unzip()
 }
@@ -324,7 +338,9 @@ pub fn join(ssid: Vec<u8>, pass: String) -> i32 {
 pub fn choose(d: Do) -> Out {
     match d {
         // The screen carries these out itself.
-        Do::Nothing | Do::Open(_) | Do::Tile | Do::Radio(_) | Do::Speaker(_) => out(0),
+        Do::Nothing | Do::Open(_) | Do::Tile | Do::Radio(_) | Do::Speaker(_) | Do::Server(_) => {
+            out(0)
+        }
         Do::Switch => out(switch()),
         Do::Scan => out(with(|s| {
             if s.scanning || matches!(s.status.state, State::Off | State::Busy) {
@@ -382,6 +398,10 @@ pub fn opened(p: Page) -> i32 {
         Page::Main if installed() => return crate::radio::ACT_OPEN,
         Page::Speakers => {
             crate::speakers::opened();
+            return 0;
+        }
+        Page::Servers => {
+            crate::servers::opened();
             return 0;
         }
         _ => return 0,

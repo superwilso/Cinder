@@ -143,13 +143,6 @@ pub unsafe extern "C" fn cinder_lb_submit(
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_renderer_take(
-    _a0: *mut libc::c_char,
-    _a1: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_remote_take_button() -> libc::c_int {
     0
 }

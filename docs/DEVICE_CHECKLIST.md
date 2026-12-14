@@ -1135,7 +1135,7 @@ Player's "Stream media" sharing on a PC, with a folder holding FLAC, MP3 and one
 
 | # | Test | Result |
 |---|---|---|
-| 49.1 | Wi-Fi on and connected; Settings ▸ Wi-Fi ▸ Media servers | Open. Pass = the server is listed within ~4 s; with none on the network, "No media servers found" |
+| 49.1 | Wi-Fi on and connected; Settings ▸ Wi-Fi ▸ Media servers | **Passed 2026-12-14** (v0.4): the test server and a MusicBee library, in under 6 s |
 | 49.2 | Open the server, then folders down to an album; Back up again | Open. Pass = each level lists the server's folders and songs (artist · album under each), Back goes up one level, then leaves |
 | 49.3 | Tap the first FLAC song, on the jack | Open. Pass = it plays (log `radio: a song from a media server`), strip `PLAYING · <title> (1/n) · TAP TO STOP` |
 | 49.4 | Let it reach the end of the song | Open. Pass = the next song starts by itself and the strip counts on; an M4A in the folder is passed over |
@@ -1143,6 +1143,20 @@ Player's "Stream media" sharing on a PC, with a folder holding FLAC, MP3 and one
 | 49.6 | The same over Bluetooth headphones | Open |
 | 49.7 | While a server song plays: open Now Playing; press play/pause twice, then next, then previous | Open. Pass = title, artist and the server's cover; the bar moves; pause holds and play goes on (log has no new `radio: a song from a media server` for the resume); next/previous change song |
 | 49.8 | In a folder, Search this server ▸ a word from an artist's name | Open. Pass = a level of matching songs (or the server's own error in the strip, if it has no search); a result plays |
+| 49.9 | v0.4: open a folder that ends in a picture (`tools/fake_media_server.py`, Albums ▸ the first artist ▸ the first album) | **Passed 2026-12-14**: its three songs are listed at once; before 0.4.6-rc2 it stayed on "Opening…" |
+
+v0.5's page is Wi-Fi ▸ Servers. With no server at home, `tools/fake_media_server.py` is one (run it with
+Windows Python when the PC is WSL). Its songs are tones, each of its own pitch.
+
+| # | Test | Result |
+|---|---|---|
+| 49.10 | Wi-Fi ▸ Servers, with a server on and then with it off ▸ Look again | **Passed 2026-12-14** (v0.5 dev), the test server and a MusicBee library listed in under 5 s. "None found" not seen on the player |
+| 49.11 | Open folders down to an album, Back up again; open the folder of 3000 songs, Show more, Show the ones before | **Passed 2026-12-14.** Folders, Back, the 3000-song folder and both steps. Scrolling it made 40 frames over 50 ms in six flicks; none after the page kept its layout |
+| 49.12 | Play a song; pause, go on, next, previous; let it end | **Passed 2026-12-14.** Recorded from the jack: 220 Hz for 20 s, then 275 Hz within the same second. The first run found 22 kHz streams playing at double speed (fixed, `radio_out.h`) |
+| 49.13 | The same album's last song, and a song that is missing on the server | **Passed 2026-12-14**, the last song on v0.5 and the missing one on v0.4 (49.16; the same code in both) |
+| 49.14 | While a server's song plays: pick a library song; then the radio; then FM | Half done, 2026-12-14: a library pick and a radio station each stopped it at once. Open: FM |
+| 49.15 | Search this server ▸ a word from a title | **Passed 2026-12-14.** |
+| 49.16 | v0.4: play a song that is missing on the server | **Passed 2026-12-14**: "The song could not be played", nothing playing. Before, it stayed as the song playing |
 
 ## 50 — 2026-11-15 — Sony's DSD converter settings (`dsd_conv_gain_mode`, `dsd_conv_filter_type`)
 

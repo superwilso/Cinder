@@ -9077,6 +9077,7 @@ static pid_t radio_spawn(const std::string& url, int* fd_out, bool live, bool wa
 // Why a station gave nothing. With the clock before 2020 (it was reset) every https station
 // fails its certificate check, so say what fixes it (#68).
 static const char* radio_fail_note() {
+    if (g_radio_station <= -2) return "The song could not be played";
     return ::time(nullptr) < 1577836800 ? "Set the clock first: secure stations need today's date"
                                         : "The station did not answer";
 }
@@ -9629,6 +9630,8 @@ static void* radio_thread(void*) {
             }
             take(buf, (size_t)n);
         }
+        // Ended with no sound at all: a server's error page, not a song.
+        if (note.empty() && !playing_said && g_radio_run) note = radio_fail_note();
         radio_out_close(out);
     } else if (note.empty() && g_radio_run) {
         note = radio_fail_note();
@@ -10898,12 +10901,15 @@ static void dev_command_tick() {
         } else if (w == "reload") {
             library_reload_async();
             std::snprintf(res, sizeof res, "reload: started in the background");
+        } else if (w == "rescan") {
+            carry_out(CINDER_ACT_LIBRARY_RESCAN);   // Settings ▸ Database's row; the log says how it goes
+            std::snprintf(res, sizeof res, "rescan: asked");
         } else if (w == "repeat" && got == 2) {
             const int act = cinder_dev_set_repeat((int)n);
             if (act) carry_out(act);
             std::snprintf(res, sizeof res, "repeat %lld: %s", n, act ? "changed" : "already");
         } else {
-            std::snprintf(res, sizeof res, "unknown: %s (state, play, pause, next, prev, seek MS, repeat 0-3, shuffle 0|1, find TEXT, album ID|TEXT [SONG], restore, reload, toggle, next_album, prev_album, radio N (-1 stops), fm 0|1, wifi 0|1, bt 0|1)", word);
+            std::snprintf(res, sizeof res, "unknown: %s (state, play, pause, next, prev, seek MS, repeat 0-3, shuffle 0|1, find TEXT, album ID|TEXT [SONG], restore, reload, rescan, toggle, next_album, prev_album, radio N (-1 stops), fm 0|1, wifi 0|1, bt 0|1)", word);
         }
         out += res;
         out += '\n';

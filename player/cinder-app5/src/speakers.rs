@@ -347,6 +347,10 @@ fn start(sp: Speaker, u: &mut Ui) -> Option<i32> {
     }
     // With the music already on a speaker the player is paused.
     let radio = u.live().0 == cinder_ui::live::RADIO;
+    // A server's song is the radio's stream: the stop is the radio's.
+    if crate::servers::end() {
+        return Some(crate::radio::ACT_STOP);
+    }
     Some(if radio || (here && u.snap.playing) {
         ACT_HAND_OVER
     } else {
@@ -418,7 +422,7 @@ fn over(pos_ms: i64) {
 }
 
 /// The player takes a list of its own: no speaker, and nothing held back.
-fn let_go() {
+pub fn let_go() {
     cast::stop();
     change(|s| {
         s.asked += 1;

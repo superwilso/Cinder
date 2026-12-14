@@ -123,7 +123,7 @@ fn on_air(s: &Live, url: &str) -> bool {
     s.status.state != State::Off && s.now.as_ref().is_some_and(|n| n.1.url == url)
 }
 
-fn row(label: &str, sub: &str, kind: Kind) -> Row {
+pub(crate) fn row(label: &str, sub: &str, kind: Kind) -> Row {
     Row {
         label: label.to_string(),
         sub: sub.to_string(),
@@ -352,10 +352,14 @@ pub unsafe extern "C" fn cinder_set_radio_stations(text: *const c_char) {
 /// `text` is a NUL-terminated string or null.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_radio_status(text: *const c_char) {
-    let st = netradio::parse_status(&crate::words(text));
+    let text = crate::words(text);
+    let st = netradio::parse_status(&text);
+    // A song from a media server (-3) or a DLNA controller (-2) is not one of the stations.
+    let mine = !text.lines().any(|l| l.trim().starts_with("station=-"));
+    crate::servers::status(&text);
     // It stopped by itself: say why wherever the user is. The page's card says it too.
     let why = (st.state == State::Off && !st.note.is_empty()).then(|| st.note.clone());
-    change(|s| s.status = st);
+    change(|s| s.status = if mine { st } else { Status::default() });
     if let Some(why) = why {
         crate::with_ui(|u| {
             u.say(&why);

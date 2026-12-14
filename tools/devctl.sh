@@ -30,7 +30,11 @@
 #   tools/devctl.sh cmd 'CMD' ['CMD'…]                     playback with no screen (dev build): state,
 #                                                          play, pause, next, prev, seek MS, repeat 0-3, shuffle 0|1,
 #                                                          find TEXT, album ID|TEXT [SONG] (replaces the queue),
-#                                                          restore (reload /tmp/cinder_restore_*.conf)
+#                                                          restore (reload /tmp/cinder_restore_*.conf),
+#                                                          rescan (as Settings > Database)
+#   tools/devctl.sh rescan                                 `cmd rescan`, then wait for its end (up to 40 min);
+#                                                          exit 1 if it was declined or never settled. Do not
+#                                                          reboot or install until it ends
 #   tools/devctl.sh queue save|restore DIR                 back up the queue; put it back with no reboot
 #
 # /tmp is a 32 MB RAM disk and the HCI trace grows ~130 KB/s on LDAC (~40 KB/s on AAC): it fills
@@ -89,7 +93,7 @@ PY
     rm -f "$raw"; echo "$out" ;;
 set) shift; exec bash tools/devset.sh "$@" ;;
 cmd) shift
-     [ $# -gt 0 ] || { echo "cmd: state | play | pause | toggle | next | prev | next_album | prev_album | seek MS | repeat 0-3 | shuffle 0|1 | find TEXT | album ID|TEXT [SONG] | restore | reload | radio N (-1 stops) | fm 0|1 | wifi 0|1 (one quoted command per argument: cmd 'wifi 1')" >&2; exit 2; }
+     [ $# -gt 0 ] || { echo "cmd: state | play | pause | toggle | next | prev | next_album | prev_album | seek MS | repeat 0-3 | shuffle 0|1 | find TEXT | album ID|TEXT [SONG] | restore | reload | rescan | radio N (-1 stops) | fm 0|1 | wifi 0|1 (one quoted command per argument: cmd 'wifi 1')" >&2; exit 2; }
      # One command a line; the shell answers in cinder_cmd.out within its 1 s tick.
      body=$(printf '%s\n' "$@")
      # adb's shell writes 0600 root: cinder-home (uid 100) must be able to read it.
@@ -101,6 +105,11 @@ cmd) shift
          [ -n "$out" ] && { printf '%s\n' "$out"; exit 0; }
      done
      echo "no answer in 10 s (a stable build, or cinder-home not running?)" >&2; exit 1 ;;
+rescan)
+    from=$(adb shell 'wc -l < /contents/cinderhome.log' | tr -d '\r ')
+    tools/devctl.sh cmd rescan || exit 1
+    end=$(tools/devctl.sh wait 'rescan: .*(campaign|declined|unavailable|not up yet|rc=20)' 2400 "$from") || exit 1
+    echo "$end"; case "$end" in *finished*) exit 0 ;; *) exit 1 ;; esac ;;
 queue)
     # Back up the owner's queue before a test that replaces it; put it back with no reboot.
     d=${3:?"queue save|restore DIR"}

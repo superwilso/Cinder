@@ -849,6 +849,8 @@ pub struct Playing<'a> {
     pub artist: &'a str,
     pub art: &'a str,
     pub album: i64,
+    /// The decoded cover and an id for it, when the song is not the library's: kept scaled once.
+    pub cover: Option<(i64, &'a crate::art::Image)>,
     pub playing: bool,
     /// The song's elapsed time as shown ("1:47") and how far through it is, 0 to 1.
     pub elapsed: &'a str,

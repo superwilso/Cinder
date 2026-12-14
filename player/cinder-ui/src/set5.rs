@@ -67,7 +67,7 @@ pub enum Kind {
     /// The toolbar's buttons as tiles in one row (icon and name); the slot that is open.
     Slots(Vec<(crate::np5::Tool, String)>, Option<usize>),
     /// A card: an icon, the label and the line under it, and the button word at its right. A tap
-    /// anywhere on it is the button.
+    /// anywhere on it is the button. No word, no button.
     Card(Glyph, String),
     /// Tiles five to a row, each an icon and a name; the one in use.
     Icons(Vec<(Glyph, String)>, Option<usize>),
@@ -106,6 +106,9 @@ pub enum Glyph {
     Book,
     /// An internet radio station.
     Radio,
+    /// A song and a folder on a media server.
+    Note,
+    Folder,
     /// A speaker on the network.
     Speaker,
     // The soundscapes.
@@ -191,6 +194,8 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Lock => icons::lock,
         Glyph::Usb => icons::usb,
         Glyph::Radio => icons::radio,
+        Glyph::Note => icons::note,
+        Glyph::Folder => icons::folder,
         Glyph::Speaker => icons::speaker,
         Glyph::Rain => icons::rain,
         Glyph::Storm => icons::storm,
@@ -1015,6 +1020,9 @@ pub fn draw_rows(
             }
             Kind::Card(g, action) => {
                 glyph(c, *g, (SIDE + ICON_W / 2 - 8) as f32, mid as f32, t.acc);
+                if action.is_empty() {
+                    continue;
+                }
                 let st = chip_st(&s, t.ink);
                 let w = text::measure(f, action, &st) as i32 + 2 * CARD_BTN_PAD as i32;
                 let x = rx - w;

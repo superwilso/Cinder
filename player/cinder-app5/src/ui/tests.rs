@@ -606,7 +606,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
 /// place of the gradient; the sleep row steps without closing its sheet.
 #[test]
 fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
-    let _turn = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
     let files = crate::backend::Files {
@@ -753,7 +753,6 @@ fn the_words_follow_the_song() {
 #[test]
 fn the_side_keys_hold_power_and_the_panel() {
     let _turn = crate::settings::fresh();
-    let _sleep = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
     crate::volume::cinder_set_bt_route(0);
     crate::volume::cinder_set_volume(40);
     let s = Arc::new(Snapshot {

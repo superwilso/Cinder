@@ -29,6 +29,7 @@ mod queue;
 mod radio;
 mod resume;
 mod rg;
+mod servers;
 mod settings;
 mod shelf;
 mod sleep;
@@ -113,7 +114,7 @@ pub extern "C" fn cinder_index_scan() -> libc::c_int {
 /// [`with_ui`], for what answers with an action: while a speaker has the music the transport is its.
 fn act_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
     with_ui(|u| {
-        let act = f(u);
+        let act = servers::carry(f(u));
         speakers::carry(u, act)
     })
 }
@@ -288,6 +289,7 @@ pub extern "C" fn cinder_set_play_position(
 #[no_mangle]
 pub extern "C" fn cinder_clock_tick() {
     speakers::tick();
+    servers::tick();
     backend().send(Cmd::Clock(cinder_core::current_hhmm()));
     // Settings ▸ Clock and alarm shows and sets from this (v0.4 pushes it the same way).
     if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {

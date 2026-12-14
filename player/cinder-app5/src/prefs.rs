@@ -1263,7 +1263,6 @@ mod tests {
     #[test]
     fn every_choice_is_kept_and_shown() {
         let _turn = settings::fresh();
-        let _sleep = crate::sleep::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let s = Snapshot::default();
         for g in ALL {
             let (rows, acts) = rows(g, &s, None);

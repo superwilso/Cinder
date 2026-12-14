@@ -18,10 +18,6 @@ const STEPS: [u64; 4] = [15, 30, 45, 60];
 
 static NOW: Mutex<Sleep> = Mutex::new(Sleep::Off);
 
-/// The timer is one per process: tests that use it take turns.
-#[cfg(test)]
-pub static TURN: Mutex<()> = Mutex::new(());
-
 impl Sleep {
     pub fn get() -> Sleep {
         *NOW.lock().unwrap()
@@ -97,7 +93,7 @@ mod tests {
 
     #[test]
     fn a_tap_steps_through_the_choices_and_the_timer_fires_once() {
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
         let mut s = Sleep::Off;
         for want in [15, 30, 45, 60] {
             s = s.step();

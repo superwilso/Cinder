@@ -92,6 +92,19 @@ CC=arm-linux-gnueabihf-gcc
 [ -f "$LIBCXX_V1/functional" ] || { echo "ERR: libc++ 3.9.0 headers not at $LIBCXX_V1 (see PREREQUISITES)"; exit 1; }
 [ -d "$DEVSYS/usr/lib/arm-linux-gnueabihf" ] || { echo "ERR: glibc-2.23 sysroot not at $DEVSYS (see PREREQUISITES)"; exit 1; }
 
+# Two parts are compiled once and kept: SQLite (by cargo) and fdk-aac (by build_fdk.sh). Neither
+# notices a new compiler, and the compiler writes its version into what it makes, so after an Ubuntu
+# update this build and GitHub's differed and the release was refused (v0.4.6-rc1). Make them again.
+CC_STAMP="$REPO/cinder-aac/build/cc-version"
+CC_NOW="$($CC --version | head -1)"
+if [ "$(cat "$CC_STAMP" 2>/dev/null)" != "$CC_NOW" ]; then
+    echo "── C compiler is new here ($CC_NOW): making SQLite and fdk-aac again ──"
+    rm -rf "$REPO/cinder-aac/build/fdk"
+    (cd "$REPO/player" && cargo clean --quiet --release --target arm-unknown-linux-gnueabihf -p libsqlite3-sys)
+    mkdir -p "$REPO/cinder-aac/build"
+    echo "$CC_NOW" > "$CC_STAMP"
+fi
+
 GCCINC="$($CC -print-file-name=include)"           # gcc builtin headers (stddef/stdarg)
 KHDR=/usr/arm-linux-gnueabihf/include              # modern kernel uapi headers (asm/, linux/) — ABI-stable
 # 2.23 header search for C: gcc builtins, then xenial glibc, then kernel uapi.

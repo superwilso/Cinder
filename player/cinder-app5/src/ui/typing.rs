@@ -150,6 +150,14 @@ impl Ui {
                         self.page_scroll = 0;
                         return ACT_NONE;
                     }
+                    Naming::ServerQuery => {
+                        self.back();
+                        if let Screen::Wifi(crate::wifi::Page::Folder(d)) = self.screen {
+                            crate::servers::search(d, &name);
+                            self.go(Screen::Wifi(crate::wifi::Page::Folder(d + 1)));
+                        }
+                        return ACT_NONE;
+                    }
                     Naming::RadioAddress => {
                         let said = crate::radio::add_address(&name);
                         self.back();

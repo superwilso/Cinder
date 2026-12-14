@@ -113,6 +113,7 @@ pub fn check(d: DataLook) -> Vec<String> {
                 artist: &first.artist,
                 art: "kind",
                 album: 0,
+                cover: None,
                 playing: true,
                 elapsed: "1:47",
                 progress: 0.4,

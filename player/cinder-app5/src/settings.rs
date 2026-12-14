@@ -420,12 +420,17 @@ pub extern "C" fn cinder_night_tick() -> libc::c_int {
     crate::ui::ACT_THEME
 }
 
-/// The settings are one per process: tests that use them take turns, and start from none.
+/// The settings, the charging sign, the sleep timer and a clock change on its way are one per
+/// process: tests that use any of them take turns, and start from none.
 #[cfg(test)]
 pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     *STORE.lock().unwrap() = None;
+    crate::device::reset();
+    crate::sleep::Sleep::Off.set();
+    crate::zone::take_shift();
+    crate::clock::take_draft();
     turn
 }
 

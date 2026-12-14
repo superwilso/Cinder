@@ -91,6 +91,11 @@ pub fn title() -> &'static str {
     text("FM radio")
 }
 
+/// The radio is on, or about to be.
+pub fn on() -> bool {
+    with(|s| s.playing)
+}
+
 /// The dial, in kHz.
 pub fn khz() -> i32 {
     settings::num("fm_khz", 97_300).clamp(MIN_KHZ, MAX_KHZ)

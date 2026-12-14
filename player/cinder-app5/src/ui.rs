@@ -35,6 +35,7 @@ mod hold;
 mod layout_ui;
 mod prefs_ui;
 mod rules_ui;
+mod servers_ui;
 mod shelf_ui;
 mod sound_ui;
 mod theme_ui;
@@ -151,6 +152,8 @@ pub enum Naming {
     RadioQuery,
     /// A station's link.
     RadioAddress,
+    /// What to look for on the media server.
+    ServerQuery,
 }
 
 /// A row of the song sheet.
@@ -289,6 +292,8 @@ pub struct Ui {
     live_rev: u64,
     /// What makes the sound when it is not the library (`live.rs`).
     live: crate::live::Source,
+    /// The Wi-Fi page on screen: its rows and their layout.
+    laid: Option<(Size, Vec<cinder_ui::set5::Row>, cinder_ui::set5::Laid)>,
     /// Its search was opened here, and ends when its page is left.
     searching: bool,
     /// When the volume last moved: its readout shows for a moment.
@@ -400,15 +405,25 @@ impl Ui {
             trial_shown: 0,
             looks_seen: Default::default(),
             cover: None,
+            laid: None,
             viz_label: None,
             viz_at: Instant::now(),
         }
     }
 
     pub fn draw(&mut self, s: &std::sync::Arc<Snapshot>) {
+        // The status bar's size and signs are one per process (`cinder_ui::scale`, `chrome`), and
+        // the player has one screen. Tests draw on many threads, so they take turns.
+        #[cfg(test)]
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        #[cfg(test)]
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let s = &crate::live::view(s, self.live);
         self.snap = s.clone();
         self.apply_prefs();
+        if !matches!(self.screen, Screen::Wifi(_)) {
+            self.laid = None;
+        }
         self.q().sync_keys(&s.library.songs);
         self.settle_bt();
         if let Screen::Page(kind) = &self.screen {
@@ -435,7 +450,9 @@ impl Ui {
         let song = self.page.songs.first().filter(|_| page).copied();
         self.want(Slot::Page, song, page5::hero(self.size));
         if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
-            let img = cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0);
+            let img = crate::servers::cover(&s.art, edge).unwrap_or_else(|| {
+                cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0)
+            });
             self.cover = Some((s.art.clone(), edge, img));
         }
         // The visualiser's frame, held while Now Playing is drawn from it.
@@ -474,7 +491,14 @@ impl Ui {
         let album = (np5::shows_album() && now_album != 0)
             .then(|| crate::pages::find_album(s, now_album, "").map(|a| a.name.as_str()))
             .flatten();
-        np.album = album.unwrap_or("");
+        let theirs = (np5::shows_album() && crate::servers::on())
+            .then(crate::servers::album)
+            .unwrap_or_default();
+        np.album = album.unwrap_or(&theirs);
+        // Ids under zero are no album's: a server's cover, for the return bar and the lock screen.
+        let sent = (self.cover.as_ref())
+            .filter(|c| crate::servers::has_cover(&c.0))
+            .map(|c| (crate::servers::cover_id(&c.0), &c.2));
         // Only a theme with a clock band shows today (Clock).
         let date = np5::shows_date().then(today).unwrap_or_default();
         np.date = &date;
@@ -484,6 +508,7 @@ impl Ui {
             artist: &s.artist,
             art: &s.art,
             album: now_album,
+            cover: sent,
             playing: s.playing,
             elapsed: &s.elapsed,
             progress: s.progress,
@@ -538,7 +563,7 @@ impl Ui {
                 art: &s.art,
                 album: now_album,
                 // Ids under zero are no album's: this one is the song's own cover.
-                cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)),
+                cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)).or(sent),
             };
             let z = self.size;
             let date = today();
@@ -627,13 +652,19 @@ impl Ui {
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if let Screen::Wifi(p) = self.screen {
             let (rows, _) = crate::wifi::rows(p, self.sure.and(self.asking));
-            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            // Laid out again only when a row changes: a server's folder has 200, and wrapping their
+            // words each frame made the scroll stutter. Another screen drops it (a theme's type).
+            if !matches!(&self.laid, Some((z, r, _)) if *z == self.size && *r == rows) {
+                let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+                self.laid = Some((self.size, rows, l));
+            }
+            let (_, rows, l) = self.laid.as_ref().unwrap();
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
             self.hide.fit(self.page_scroll, max, self.size);
             let (z, at) = (self.size, self.page_scroll);
             let title = crate::wifi::title(p);
-            cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
+            cinder_ui::set5::render(c, t, f, &s.thumbs, z, &title, rows, l, at, &now);
         } else if self.screen == Screen::Rules {
             let (rows, _) = crate::smart::rows(&self.rules);
             let l = cinder_ui::set5::lay(f, t, self.size, &rows);
@@ -689,6 +720,11 @@ impl Ui {
                     "Add an address",
                     "The stream's link",
                     text("Done keeps it in Internet radio").to_string(),
+                ),
+                Naming::ServerQuery => (
+                    "Search this server",
+                    "Title, artist or album",
+                    text("Done searches the server").to_string(),
                 ),
                 Naming::WifiPassword(ssid) => (
                     "Password",
@@ -1013,7 +1049,7 @@ impl Ui {
 
     /// ▶: a list made by adding songs to nothing starts here.
     fn play_pause(&mut self) -> i32 {
-        if self.live.0 != 0 {
+        if self.live.0 != 0 || crate::servers::on() {
             return ACT_PLAYPAUSE; // the live source's own (the shell's `live_transport`)
         }
         let mut q = self.q();
@@ -1289,6 +1325,7 @@ impl Ui {
             + crate::usbdac::rev()
             + crate::radio::rev()
             + crate::speakers::rev()
+            + crate::servers::rev(self.screen == Screen::NowPlaying)
             + secs.unwrap_or(0)
     }
 
@@ -1971,7 +2008,7 @@ impl Ui {
             Some(Hit::Info) if self.live.0 == cinder_ui::live::RADIO => {
                 self.open_wifi(crate::wifi::Page::Radio)
             }
-            Some(Hit::Info) if self.live.0 != 0 => ACT_NONE,
+            Some(Hit::Info) if self.live.0 != 0 || crate::servers::on() => ACT_NONE,
             Some(Hit::Info) => {
                 self.open_actions(self.snap.now_id.unwrap_or(0));
                 ACT_NONE
@@ -2685,7 +2722,8 @@ fn ring(loading: bool) -> Option<u64> {
         || crate::wifi::busy()
         || crate::fm::scanning()
         || crate::radio::busy()
-        || crate::speakers::busy();
+        || crate::speakers::busy()
+        || crate::servers::busy();
     busy.then(|| {
         (T0.get_or_init(std::time::Instant::now)
             .elapsed()

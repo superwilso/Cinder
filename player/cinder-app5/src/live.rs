@@ -17,6 +17,9 @@ pub type Source = (u8, bool);
 pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
     let (kind, playing) = live;
     if kind == 0 {
+        if let Some(v) = crate::servers::view(s) {
+            return Arc::new(v);
+        }
         // The song is the library's, the sound a speaker's: not the jack's format.
         return match crate::speakers::on() {
             true => Arc::new(Snapshot {

@@ -26,6 +26,10 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   you pick go to it, and "Play on this player" brings the music back to the same place. Speakers found
   once are listed at once. Radio and the speaker search are checked on the player; playing on a
   speaker is not, yet.
+- **Media servers in v0.5.** Wi-Fi ▸ Servers finds DLNA servers on the network, opens their folders,
+  searches them and plays their songs over Wi-Fi: play, skip and the bar follow, Now Playing shows the
+  title, artist and cover, and one song starts the next. A song the player cannot play says so.
+  Long folders open 200 at a time. *Device-verified on the headphone jack.*
 - **New music shows up without a restart, in v0.5 and v0.4.** With Cinder's own library index on,
   Rebuild (and a rescan after a copy) updated Sony's library but not the index until the next start,
   and v0.5 never updated it at all.
@@ -138,6 +142,15 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [0.4.6] — 2026-12-14
 
+- **Radio stations and streams under 44.1 kHz play at the right speed.** On the headphone jack a
+  22 kHz stream, usual for talk radio, played twice as fast and an octave high. Cinder now converts
+  anything under 44.1 kHz first. *Device-verified.*
+- **A media server's song that cannot be fetched says so.** Now Playing stayed on it, as if it played.
+  *Device-verified.*
+- **A media server's folder lists up to 5,000 songs, not 2,000.**
+- **A Sonos is no longer listed as a media server.** Its songs only open on another Sonos.
+- **A media server's folder that ends in a picture or a video opens.** The player asked for the rest of
+  it for ever. *Device-verified.*
 - **A playlist finds a song the PC renamed.** The playlist kept the old file name, so it counted the
   song and did not show it. The song is now found again by the artist and title the playlist keeps.
   *Host-tested.*
