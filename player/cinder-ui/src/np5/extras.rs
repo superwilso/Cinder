@@ -7,15 +7,35 @@ use super::*;
 /// The lyric line's band.
 const LINE_H: i32 = 52;
 
-/// "3 / 12", centred between the times. `pos` counts from 1.
-pub fn render_count(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, pos: usize, len: usize) {
+/// "3 / 12", centred between the times, or after the time played where Play reaches up between
+/// them. `pos` counts from 1.
+pub fn render_count(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    v: Shown,
+    elapsed: &str,
+    (pos, len): (usize, usize),
+) {
     if pos == 0 || len == 0 {
         return;
     }
     let g = geo(v);
     let st = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
-    let s = format!("{pos} / {len}");
     let (rx, rw) = rail_x(slots(v));
+    if g.row_top + g.row_h / 2 - g.play_w / 2 < g.times_base {
+        let x = rx.max(SIDE) as f32 + text::measure(f, elapsed, &st);
+        text::draw(
+            c,
+            f,
+            x,
+            g.times_base as f32,
+            &format!(" \u{b7} {pos}/{len}"),
+            &st,
+        );
+        return;
+    }
+    let s = format!("{pos} / {len}");
     let mid = (rx + rw / 2) as f32;
     crate::widgets::center(c, f, mid, g.times_base as f32, &s, &st);
 }

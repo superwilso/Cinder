@@ -109,6 +109,7 @@ impl Geo {
 }
 
 // The prototype's numbers (12-01): the whole cover, 480 × 480, and the controls in what is left.
+// The times are small and at the ends, so Play and the skips reach up between them (owner 12-14).
 pub(crate) const BIG: Geo = Geo {
     top: 36,
     cover_top: 36,
@@ -123,16 +124,16 @@ pub(crate) const BIG: Geo = Geo {
     rail_bot: 610,
     rail_h: 8,
     thumb: 26,
-    times_px: 19.0,
-    times_base: 627,
-    row_top: 630,
-    row_h: 88,
+    times_px: 17.0,
+    times_base: 626,
+    row_top: 617,
+    row_h: 100,
     side_w: 64,
     side_icon: 38.0,
-    skip_w: 88,
-    skip_icon: 56.0,
-    play_w: 88,
-    play_icon: 51.0,
+    skip_w: 100,
+    skip_icon: 68.0,
+    play_w: 100,
+    play_icon: 60.0,
     bar_top: 724,
     bar_icon: 38.0,
     small: 136,
@@ -149,20 +150,20 @@ pub(crate) const BIG_CROP: Geo = Geo {
     artist_px: 26.0,
     heart: 72,
     heart_icon: 40.0,
-    rail_top: 530,
-    rail_bot: 570,
+    rail_top: 534,
+    rail_bot: 566,
     rail_h: 8,
     thumb: 28,
-    times_px: 21.0,
-    times_base: 589,
-    row_top: 600,
-    row_h: 108,
+    times_px: 18.0,
+    times_base: 583,
+    row_top: 581,
+    row_h: 120,
     side_w: 72,
     side_icon: 41.0,
-    skip_w: 96,
-    skip_icon: 60.0,
-    play_w: 108,
-    play_icon: 58.0,
+    skip_w: 98,
+    skip_icon: 70.0,
+    play_w: 120,
+    play_icon: 70.0,
     bar_top: 716,
     bar_icon: 40.0,
     small: 136,
@@ -389,13 +390,19 @@ fn extras_cells(g: &Geo, s: &Slots, tools: usize) -> Vec<(Hit, Rect)> {
     }
 }
 
-/// The active theme shows the album (a facts block) in some column.
+/// Where the album follows the artist, after a dot: at Big on a theme that leaves the title in
+/// Cinder's place (owner 12-14). Night's small cover has no room for it.
+fn names_album(v: Shown, s: &Slots) -> bool {
+    v.size == Size::Big && !v.small && s.title.is_none() && s.facts.is_none()
+}
+
+/// The active theme shows the album (a facts block, or after the artist) in some column.
 pub fn shows_album() -> bool {
     crate::look::active()
         .sizes
         .np_slots
         .iter()
-        .any(|s| s.facts.is_some())
+        .any(|s| s.facts.is_some() || s.title.is_none())
 }
 
 /// The active theme shows today (a clock band) in some column.
@@ -558,6 +565,28 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
     ]
 }
 
+/// The row reaches up past the times' line without touching them: they sit at the rail's ends, so
+/// Play may stand between them.
+pub(crate) fn clears_the_times(g: &Geo, s: &Slots) -> bool {
+    let (rx, rw) = rail_x(s);
+    // `-1:02:03`, the longest a song shows.
+    let text_w = (g.times_px * 0.66 * 8.0) as i32;
+    let left = match s.times {
+        Times::Split => rx.max(SIDE) + text_w,
+        _ => 0,
+    };
+    let right = (rx + rw).min(W as i32 - SIDE) - text_w;
+    let mid = g.row_top + g.row_h / 2;
+    row(g, s).iter().all(|&(h, cx, w, icon)| {
+        // What is drawn: Play's disc, or an icon (its ink is 2/3 of its box at most).
+        let (half, up) = match h {
+            Hit::PlayPause => (w / 2, w / 2),
+            _ => (icon as i32 / 2, icon as i32 / 3),
+        };
+        mid - up >= g.times_base || (cx - half >= left && cx + half <= right)
+    })
+}
+
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
     layout_of(geo(v), slots(v), v, lyrics, tools)
@@ -617,7 +646,8 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
     let r = row(g, s);
     let (top, bot) = match s.row {
         true => (g.row_top, g.row_top + g.row_h),
-        false => (g.times_base + 6, g.bar_top),
+        // A row that reaches up between the times takes taps from its own top.
+        false => (g.row_top.min(g.times_base + 6), g.bar_top),
     };
     for (i, &(h, cx, _, _)) in r.iter().enumerate() {
         let x0 = if i == 0 { 0 } else { (r[i - 1].1 + cx) / 2 };
@@ -747,7 +777,17 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         line(c, base, &crate::look::cased(np.title), &tst);
         let ast = sty(Family::Sans, Weight::Regular, g.artist_px, t.dim, 0.0);
         let abase = title_top + g.title_lh + g.artist_px as i32 + 2;
-        line(c, abase, np.artist, &ast);
+        // The artist alone scrolls when it is too long; with the album after it the line is cut,
+        // or nearly every song would keep the screen repainting. The album needs its whole name or
+        // the room of about five letters: not "L...".
+        let both = format!("{} \u{b7} {}", np.artist, np.album);
+        let room = col_w - text::measure(f, np.artist, &ast);
+        let fits = room > g.artist_px * 3.5 || text::measure(f, &both, &ast) <= col_w;
+        if names_album(v, sl) && !np.album.is_empty() && fits {
+            line(c, abase, &crate::widgets::fit(f, &both, &ast, col_w), &ast);
+        } else {
+            line(c, abase, np.artist, &ast);
+        }
     }
     if has_heart(sl) {
         icons::heart(

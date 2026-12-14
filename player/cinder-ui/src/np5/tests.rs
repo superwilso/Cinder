@@ -176,7 +176,7 @@ fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
             g.row_top + g.row_h / 2 - g.buttons()[2].0 / 2,
             g.buttons()[2].0,
         );
-        let bands = [
+        let mut bands = vec![
             g.cover(),
             (g.title_top, g.heart),
             (g.rail_band().0, g.rail_band().1 - g.rail_band().0),
@@ -184,6 +184,15 @@ fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
             play,
             (g.bar_top, crate::canvas::H as i32 - g.bar_top),
         ];
+        // At Big, Play stands between the times (owner 12-14): they share a band.
+        if v.size == Size::Big {
+            assert!(clears_the_times(g, &Slots::default()), "{v:?}");
+            assert!(
+                bands[3].0 >= g.rail_bot - 2,
+                "{v:?}: the times are on the bar"
+            );
+            bands.remove(3);
+        }
         assert_eq!(g.cover().0, g.top);
         for w in bands.windows(2) {
             let gap = w[1].0 - (w[0].0 + w[0].1);
@@ -194,6 +203,36 @@ fn nothing_between_the_cover_and_the_toolbar_is_left_empty() {
     assert!(!shown(Size::Huge, Cover::BySize).crop);
     assert!(shown(Size::Huge, Cover::Crop).crop);
     assert!(!shown(Size::Big, Cover::Whole).crop);
+}
+
+/// The album follows the artist at Big (owner 12-14), cut where the line ends and never scrolling;
+/// a live source, Huge and Night's small cover have none.
+#[test]
+fn the_album_follows_the_artist_at_big() {
+    let _scale = crate::text::scale_guard();
+    let f = FontSet::load();
+    let t = Theme::day();
+    let px = |np: &NowPlaying, v: Shown| {
+        let mut c = Canvas::new();
+        render(&mut c, &t, &f, np, v, &Tool::DEFAULT);
+        c.to_rgb_bytes()
+    };
+    let of = |artist: &'static str, album: &'static str| NowPlaying {
+        artist,
+        album,
+        ..sample()
+    };
+    let (with, none) = (of("Low", "Hey What"), of("Low", ""));
+    for v in every() {
+        let shows = v.size == Size::Big;
+        assert_eq!(px(&with, v) != px(&none, v), shows, "{v:?}");
+        let v = Shown { small: true, ..v };
+        assert!(px(&with, v) == px(&none, v), "{v:?}");
+    }
+    // Cropped, the artist leaves a long album one letter's room: it stays out.
+    let (long, none) = (sample(), of(sample().artist, ""));
+    assert!(px(&long, every()[0]) == px(&none, every()[0]));
+    assert!(px(&long, every()[1]) != px(&none, every()[1]));
 }
 
 /// "Next songs at night" (owner 12-01): only beside the small cover, clear of every target, and

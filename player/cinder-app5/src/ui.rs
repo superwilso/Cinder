@@ -470,7 +470,7 @@ impl Ui {
         (np.shuffle, np.repeat) = (q.shuffle, q.repeat);
         np.lyrics = LYRICS_CHIP && s.lyrics.is_some();
         np.liked = s.now_id.is_some_and(|id| s.liked.contains(&id));
-        // Only a theme with a facts block shows the album (Ledger): the lookup is skipped otherwise.
+        // Not every theme shows the album: the lookup is skipped where none of its sizes does.
         let album = (np5::shows_album() && now_album != 0)
             .then(|| crate::pages::find_album(s, now_album, "").map(|a| a.name.as_str()))
             .flatten();
@@ -716,7 +716,7 @@ impl Ui {
                 bar(c);
             }
             if on(Key::Count) {
-                np5::render_count(c, t, f, v, q.idx + 1, q.list.len());
+                np5::render_count(c, t, f, v, np.elapsed, (q.idx + 1, q.list.len()));
             }
             if let Some(fade) = vfade {
                 np5::viz::render_label(c, t, f, v, np.viz_kind, fade);

@@ -61,7 +61,7 @@ const PREVIEW: [(&str, &str); 6] = [
          layout.big.like = 400,498\n\
          layout.big.rail = 24,590 w432\n\
          layout.big.times = remaining\n\
-         layout.big.transport = 632 pitch 104 ends repeat,shuffle\n\
+         layout.big.transport = 624 pitch 104 ends repeat,shuffle\n\
          layout.huge.page = cover 240 @ 24,60\n\
          layout.huge.title = 280,100 w176\n\
          layout.huge.like = 396,240\n\
@@ -589,7 +589,7 @@ fn np_extras(id: &str, t: &Theme, f: &FontSet) {
             cinder_ui::scale::set_big_bar(false);
             let v = np5::shown(size, cover);
             np5::render(&mut c, t, f, &np, v, &np5::Tool::DEFAULT);
-            np5::render_count(&mut c, t, f, v, 3, 12);
+            np5::render_count(&mut c, t, f, v, np.elapsed, (3, 12));
             np5::render_line(&mut c, t, f, v, "Atlas hands, atlas hands");
             let crop = if v.crop { "-crop" } else { "" };
             save_png(&c, &format!("v5/{id}-np-extras-{tag}{crop}"));

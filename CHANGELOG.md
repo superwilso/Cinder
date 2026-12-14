@@ -32,6 +32,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **Finding a station no longer loses the station list.** If `cinder_radio.txt` held a character saved in
   an old Windows encoding, or could not be read for a moment, v0.4 wrote the new station over the whole
   list. It now leaves the file alone and says so.
+- **Larger play and skip buttons, in v0.5.** On Now Playing at Big, the track times are smaller and sit at
+  the ends of the bar, and play, previous and next grow up between them. The album's name follows the
+  artist's. The other built-in themes keep their own sizes.
 - **Larger icons and one clock size, in v0.5.** Now Playing's bottom buttons are icons alone, 40 %
   larger (a theme can still ask for the words: `toolbar = labels`). The clock and the battery number
   are the same size on every screen, and larger on Now Playing, as is the codec badge.

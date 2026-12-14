@@ -161,6 +161,9 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             if *first == "cover_h" && on_veil(b) {
                 continue;
             }
+            if (*first, *field) == ("times_base", "row_top") && np5::clears_the_times(g, sl) {
+                continue;
+            }
             let ox = (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0);
             let oy = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
             if ox > 0 && oy > 2 {
@@ -309,7 +312,7 @@ mod tests {
             ("big.like", "400,498"),
             ("big.rail", "24,590 w432"),
             ("big.times", "split"),
-            ("big.transport", "632 pitch 104 ends repeat,shuffle"),
+            ("big.transport", "624 pitch 104 ends repeat,shuffle"),
             ("big.toolbar", "724"),
         ])
         .unwrap();
@@ -415,7 +418,7 @@ mod tests {
         assert!(e.contains("Like sits in the seek bar's band"), "{e}");
         let e = all(&[("big.transport", "633 pitch 120")]);
         assert!(
-            e.contains("`size.now_playing.big.row_top`: 544 × 88 at -32,633 runs off"),
+            e.contains("`size.now_playing.big.row_top`: 544 × 100 at -32,633 runs off"),
             "{e}"
         );
         let e = all(&[("huge.page", "cover 432 @ 24,44")]);
