@@ -13,13 +13,8 @@
 
 mod airplay;
 mod artist_photos;
-mod cast;
-mod chromecast;
 mod drive;
-mod media;
-mod net;
 mod remote;
-mod renderer;
 #[cfg(test)]
 mod settings_example;
 mod settings_io;
@@ -30,15 +25,14 @@ mod wsz;
 use cinder_core::display::scroll_timing;
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};
 use cinder_core::library::{
-    auto_playlist_covers, build_library_with, fmt_time, index_move, song_row_of, statvfs_mb,
-    INDEX_BUSY, INDEX_CHANGED, INDEX_PATH, INDEX_ROOTS, OWN_INDEX,
+    auto_playlist_covers, build_library_with, fmt_time, song_row_of, statvfs_mb,
 };
 #[cfg(test)]
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
 use cinder_core::viz_feed::VizFeed;
 use cinder_core::{
-    art_cache, art_load, books, cue, likes, lyrics, mdns, mono_flags, pcm_tap, playlists, present,
-    scrobble, stats, write_atomic,
+    art_cache, art_load, books, cast, cue, likes, lyrics, mdns, media, mono_flags, net, pcm_tap,
+    playlists, present, renderer, scrobble, stats, write_atomic,
 };
 
 pub use settings_io::cinder_settings_load;
@@ -4068,39 +4062,9 @@ fn cast_songs(r: &Render) -> (Vec<cast::Song>, usize) {
     } else {
         r.app.context_idx()
     };
-    let tracks =
-        r.db.as_ref()
-            .and_then(|db| db.tracks_by_object_ids(&ids).ok())
-            .unwrap_or_default();
-    let (mut songs, mut start) = (Vec::new(), 0);
-    // One cover lookup per album, not per song: Up Next can be the whole library.
-    let mut covers: std::collections::HashMap<i64, Option<art_load::CoverRef>> =
-        std::collections::HashMap::new();
-    for (row, id) in ids.iter().enumerate() {
-        if let Some(t) = tracks.get(id) {
-            if row == cur {
-                start = songs.len();
-            }
-            let cover = match r.db.as_ref() {
-                Some(db) => covers
-                    .entry(t.album_id.unwrap_or(-t.object_id))
-                    .or_insert_with(|| art_load::cover_ref(db, t.object_id))
-                    .clone(),
-                None => None,
-            };
-            songs.push(cast::Song {
-                object_id: t.object_id,
-                path: t.filename.clone(),
-                title: t.title.clone(),
-                artist: t.artist.clone(),
-                album: t.album.clone(),
-                dur_ms: t.duration_raw.unwrap_or(0),
-                cover,
-                ..Default::default()
-            });
-        }
-    }
-    (songs, start)
+    r.db.as_ref()
+        .map(|db| cast::songs_of(db, &ids, cur))
+        .unwrap_or_default()
 }
 
 /// Cast Up Next to `sp` from the song playing, `start_ms` into it.
@@ -4378,25 +4342,16 @@ fn radio_find(query: String) {
 /// Add search result `i` to the station file and play it (the shell's RadioPlay takes it).
 fn radio_add(r: &mut Render, i: usize) -> Option<libc::c_int> {
     let found = r.app.radio_found(i)?.clone();
-    let mut text = std::fs::read_to_string(cinder_ui::netradio::FILE).unwrap_or_default();
-    if !cinder_ui::netradio::parse_stations(&text)
-        .iter()
-        .any(|s| s.url == found.url)
-    {
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.push_str(&format!("{} | {}\n", found.name, found.url));
-        if let Err(e) = std::fs::write(cinder_ui::netradio::FILE, &text) {
-            eprintln!(
-                "cinder-ffi: radio find: cannot write {}: {e}",
-                cinder_ui::netradio::FILE
-            );
+    let file = cinder_ui::netradio::FILE;
+    let text = match net::keep_station(std::path::Path::new(file), &found.name, &found.url) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("cinder-ffi: radio find: cannot keep it in {file}: {e}");
             r.app
                 .notify(cinder_ui::i18n::text("Could not save the station"));
             return None;
         }
-    }
+    };
     r.app.set_radio_stations(&text);
     let idx = cinder_ui::netradio::parse_stations(&text)
         .iter()
@@ -6994,19 +6949,7 @@ pub extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
 /// waited 4-20 s or timed out (measured 11-05); awake it answered in 0.02-0.12 s.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_serving() -> libc::c_int {
-    (drive::running()
-        || renderer::running()
-        || remote::running()
-        || cast::active()
-        || cast::linger().is_some()) as libc::c_int
-}
-
-/// When a Wi-Fi server last started or finished with a connection.
-static NET_USED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-
-/// A Wi-Fi server started, or finished with a connection: it was used just now.
-pub(crate) fn net_used() {
-    *NET_USED.lock().unwrap() = Some(std::time::Instant::now());
+    (drive::running() || renderer::running() || remote::running() || cast::serving()) as libc::c_int
 }
 
 /// Seconds since a Wi-Fi server was last used; 0 while a connection is open or a speaker plays
@@ -7017,9 +6960,7 @@ pub extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
     if drive::busy() || remote::busy() || cast::active() {
         return 0;
     }
-    NET_USED.lock().unwrap().map_or(libc::c_int::MAX, |t| {
-        t.elapsed().as_secs().min(libc::c_int::MAX as u64) as libc::c_int
-    })
+    net::quiet_s()
 }
 
 /// Settings ▸ Wi-Fi ▸ AirPlay (1/0): the receiver runs while this is on and Wi-Fi is connected.
@@ -7861,14 +7802,15 @@ pub extern "C" fn cinder_set_w1_chain(on: libc::c_int) {
 /// many playlists Cinder now has, or -1 before the library is open.
 #[no_mangle]
 pub extern "C" fn cinder_playlists_reload() -> libc::c_int {
-    let store = open_playlists();
+    let mut store = open_playlists();
     let mut guard = cell().lock().unwrap();
     let Some(r) = guard.as_mut() else {
         return -1;
     };
-    if r.db.is_none() {
+    let Some(db) = r.db.as_ref() else {
         return -1;
-    }
+    };
+    store.relink(|| db.tracks(cinder_db::Sort::Title).unwrap_or_default());
     let n = store.lists.len() as libc::c_int;
     r.plists = store;
     refresh_playlists(r);
@@ -9319,7 +9261,8 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
         lib.artists.len()
     );
     let t_phase = std::time::Instant::now();
-    let plists = open_playlists();
+    let mut plists = open_playlists();
+    plists.relink(|| db.tracks(cinder_db::Sort::Title).unwrap_or_default());
     let ms_plists = t_phase.elapsed().as_millis();
     eprintln!("cinder-ffi: playlists: {} of your own", plists.lists.len());
     // Liked list lives beside the user's music on both internal storage and SD card:
@@ -9966,69 +9909,14 @@ fn liked_toggle_current(r: &mut Render) -> libc::c_int {
 /// time on every position update.
 ///
 /// Returns 0 on success, -2 if the renderer isn't initialised.
-/// Dev: scan the music folders into Cinder's own library index (`cinder_db::index`, Phase 2 of
-/// docs/PLAN_hardware_first.md) on a thread of its own, then log how it compares with MTPDB:
-/// counts, time, and the first paths whose tags disagree. The UI does not read the index yet.
-/// The index lives on /contents: /data is a 35 MB partition, and an install needs ~8.5 MB of it free
-/// for its rollback copy (a 1.7 MB index there blocked one, 2026-11-19).
+/// Scan the music folders into Cinder's own library index (`cinder_core::library::index_scan`).
 #[no_mangle]
 pub extern "C" fn cinder_index_scan() -> libc::c_int {
-    const INDEX: &str = INDEX_PATH;
-    const ROOTS: [&str; 2] = INDEX_ROOTS;
     let db = {
         let guard = cell().lock().unwrap();
         guard.as_ref().and_then(|r| r.db_path.clone())
     };
-    let run = move || -> Result<(), Box<dyn std::error::Error>> {
-        let mtpdb = db.as_deref().map(cinder_db::Db::open).transpose()?;
-        let tracks = mtpdb
-            .as_ref()
-            .map(|d| d.tracks_album_order())
-            .transpose()?
-            .unwrap_or_default();
-        let albums = mtpdb
-            .as_ref()
-            .map(|d| d.albums().map(|a| a.len()))
-            .transpose()?
-            .unwrap_or(0);
-        let ids = tracks
-            .iter()
-            .map(|t| (t.filename.clone(), t.object_id))
-            .collect();
-        index_move();
-        let c = cinder_db::index::open(INDEX)?;
-        let rep = cinder_db::index::scan(&c, &ROOTS, &ids)?;
-        let (tr, al, ar) = cinder_db::index::counts(&c)?;
-        let dis = cinder_db::index::disagreements(&c, &tracks)?;
-        eprintln!(
-            "cinder-ffi: index: {} files, {} read, {} gone, {} new ids in {} ms; {tr} tracks, {al} albums, {ar} artists; MTPDB {} tracks, {albums} albums; {} disagree",
-            rep.files, rep.read, rep.removed, rep.new_ids, rep.ms, tracks.len(), dis.len()
-        );
-        for d in dis.iter().take(12) {
-            eprintln!("cinder-ffi: index: {d}");
-        }
-        if (rep.read > 0 || rep.removed > 0) && OWN_INDEX.load(std::sync::atomic::Ordering::Relaxed)
-        {
-            INDEX_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-        Ok(())
-    };
-    if INDEX_BUSY.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        return 0;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("cinder-index".into())
-        .spawn(move || {
-            if let Err(e) = run() {
-                eprintln!("cinder-ffi: index: scan failed: {e}");
-            }
-            INDEX_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
-        })
-        .is_ok();
-    if !spawned {
-        INDEX_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
-    }
-    spawned as libc::c_int
+    cinder_core::library::index_scan(db) as libc::c_int
 }
 
 /// One line for the shell's memory log: what the UI's own caches and model hold, in KB. Writes

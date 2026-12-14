@@ -1,6 +1,6 @@
 //! Settings ▸ Wi-Fi ▸ Media servers: the music servers on the home network, then their folders and
 //! songs, one level a screen deep (Back goes up a level, as in Folders). The shell searches,
-//! browses and plays (`cinder-ffi/src/media.rs`); this draws what it hands over and says which row
+//! browses and plays (`cinder-core/src/media.rs`); this draws what it hands over and says which row
 //! was tapped.
 //!
 //! Layout: the header, then a strip (what is playing, tap to stop; or what the page is doing),

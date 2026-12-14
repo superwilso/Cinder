@@ -104,6 +104,10 @@ pub enum Glyph {
     /// A computer on the cable (USB storage).
     Usb,
     Book,
+    /// An internet radio station.
+    Radio,
+    /// A speaker on the network.
+    Speaker,
     // The soundscapes.
     Rain,
     Storm,
@@ -186,6 +190,8 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Wifi => icons::wifi,
         Glyph::Lock => icons::lock,
         Glyph::Usb => icons::usb,
+        Glyph::Radio => icons::radio,
+        Glyph::Speaker => icons::speaker,
         Glyph::Rain => icons::rain,
         Glyph::Storm => icons::storm,
         Glyph::Beach => icons::beach,
@@ -650,6 +656,12 @@ pub fn hit(size: Size, rows: &[Row], l: &Laid, scroll: i32, x: i32, y: i32) -> O
         return (y >= lib5::geo(size).top && x < lib5::BACK_W * 2).then_some(SetHit::Back);
     }
     rows_hit(rows, l, x, y - top(size) + scroll)
+}
+
+/// Is `x` on a card's button, for the cards whose button and words do different things?
+pub fn on_card_button(f: &FontSet, t: &Theme, size: Size, r: &Row, x: i32) -> bool {
+    let w = trail_w(f, t, &style(size), &r.kind) as i32;
+    matches!(r.kind, Kind::Card(..)) && x >= W as i32 - SIDE - w
 }
 
 /// The slider at screen (x, y), if one is: a finger down there takes it.

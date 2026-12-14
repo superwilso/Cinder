@@ -84,6 +84,7 @@ pub fn reread(store: &mut Store, s: &mut Snapshot, db: &str) {
         return;
     };
     *store = Store::open(DIR);
+    store.relink(|| db.tracks(cinder_db::Sort::Title).unwrap_or_default());
     let mut all = merge(rows(store, Some(&db)), &s.library.playlists);
     cinder_core::library::auto_playlist_covers(&mut all);
     eprintln!("cinder-app5: playlists read again: {}", store.lists.len());

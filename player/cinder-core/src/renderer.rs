@@ -23,7 +23,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::cast::{escape, tag};
-use crate::remote::{read_head, Request};
+use crate::http_head::{read_head, Request};
 
 const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 /// The formats the radio's decoders play, as a sink's protocolInfo list.
@@ -150,7 +150,7 @@ pub fn start(ip: Ipv4Addr, name: &str, uuid: &str) -> Result<u16, String> {
         s.note = cinder_ui::ui_format!("Shows up as {}", name);
     }
     RUN.store(true, Ordering::SeqCst);
-    crate::net_used();
+    crate::net::used();
     std::thread::Builder::new()
         .name("cinder-dlna-http".into())
         .stack_size(256 * 1024)
@@ -162,7 +162,7 @@ pub fn start(ip: Ipv4Addr, name: &str, uuid: &str) -> Result<u16, String> {
                         let _ = c.set_read_timeout(Some(Duration::from_secs(10)));
                         let _ = c.set_write_timeout(Some(Duration::from_secs(10)));
                         serve(c);
-                        crate::net_used();
+                        crate::net::used();
                     }
                     Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
@@ -1005,7 +1005,7 @@ fn respond(req: &Request, r: &mut impl BufRead) -> (&'static str, &'static str, 
             let Some(url) = req.header("callback").and_then(callback) else {
                 return ("412 Precondition Failed", XML, String::new(), String::new());
             };
-            let Some(id) = crate::remote::random(8) else {
+            let Some(id) = crate::http_head::random(8) else {
                 return ("503 Service Unavailable", XML, String::new(), String::new());
             };
             let sid: String = id.iter().map(|b| format!("{b:02x}")).collect();
@@ -1136,7 +1136,7 @@ mod tests {
 
     #[test]
     fn a_controller_plays_the_radio_answers_and_events_follow() {
-        let _g = crate::cast::tests::E2E
+        let _g = crate::cast::test_support::E2E
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         // A subscriber, to see the events.

@@ -24,7 +24,7 @@ liked list at `/contents`, which is the volume Windows mounts.
 #PLAYLIST:Late Night On The Bus      ← the display name, so it can hold anything a name can
 #CINDER-EDITED:1790000000            ← changed on the player (see "Edited on the player")
 #EXTIMG:/contents/Art/late-night.jpg ← the cover (optional) — see "Covers" below
-#EXTINF:-1,Wunderhorse - Teal        ← readable label; never used for matching
+#EXTINF:-1,Wunderhorse - Teal        ← "Artist - Title"; finds the song again if its file is renamed
 /contents/MUSIC/Wunderhorse - Cub/06 - Wunderhorse - Teal.flac
 #CINDER-GLUE                         ← the next song is glued to this one (see "Glue")
 #EXTINF:-1,Wunderhorse - Leader of the Pack

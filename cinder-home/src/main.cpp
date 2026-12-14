@@ -14002,6 +14002,9 @@ void* render_driver(void*) {
                 clog_("rescan: the store never settled in 30 minutes — campaign stopped; "
                       "Settings ▸ Database scans again on request");
             }
+            // Cinder's own index reads the files itself but takes their ids from the store, so it goes
+            // last. Without this the new songs waited for the next start (2026-12-13).
+            if (g_rescan_rounds_left == 0 && adv_on("own_index")) cinder_index_scan();
         }
         ++n;
         // FRAME PACING: sleep only the REMAINDER of the 16 ms budget, not a flat 16 ms on top of

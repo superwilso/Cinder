@@ -1408,7 +1408,80 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         row(
             "",
             "",
-            Kind::Tiles(vec![("Options".into(), "Join at start".into())], None),
+            Kind::Tiles(
+                vec![
+                    ("Radio".into(), "6 saved".into()),
+                    ("Speakers".into(), "Living Room".into()),
+                    ("Options".into(), "Join at start".into()),
+                ],
+                None,
+            ),
+        ),
+    ];
+    // Internet radio, a search's answer, and Speakers, as `cinder-app5`'s radio and speakers build
+    // them.
+    let note = |w: &str| row(w, "", Kind::Note);
+    let netradio = [
+        row(
+            "Find a station",
+            "",
+            Kind::Button(cinder_ui::parts5::Chip::On),
+        ),
+        row(
+            "Radio Paradise",
+            "Radiohead - Weird Fishes",
+            card(Glyph::Radio, "Stop"),
+        ),
+        row("FIP", "icecast.radiofrance.fr", card(Glyph::Radio, "Play")),
+        row(
+            "SomaFM Groove Salad",
+            "ice2.somafm.com",
+            card(Glyph::Radio, "Play"),
+        ),
+        row(
+            "Add an address",
+            "A stream's link, as its station gives it",
+            Kind::Act(false),
+        ),
+        note("The list is cinder_radio.txt on the player's drive. Edit or remove stations there."),
+    ];
+    let radio_found = [
+        row("Stations for jazz", "", Kind::Sec),
+        row(
+            "TSF Jazz",
+            "France, MP3 128 kbps",
+            card(Glyph::Radio, "Save"),
+        ),
+        row(
+            "Jazz24",
+            "United States, AAC 256 kbps",
+            card(Glyph::Radio, "Saved"),
+        ),
+        note("Tap a station to play it. Save keeps it in Internet radio."),
+        row("Search again", "", Kind::Act(false)),
+    ];
+    let speakers = [
+        row(
+            "Living Room",
+            "Playing, volume 22",
+            card(Glyph::Speaker, "Stop"),
+        ),
+        row("Kitchen", "Sonos One", card(Glyph::Speaker, "Play here")),
+        row(
+            "Bedroom TV",
+            "Chromecast, not answering",
+            card(Glyph::Speaker, "Forget"),
+        ),
+        row(
+            "Play on this player",
+            "The music goes on here, from the same place",
+            Kind::Act(false),
+        ),
+        note("Up Next plays on the speaker. The volume buttons set its volume."),
+        row(
+            "Look again",
+            "Sonos, Chromecast and DLNA speakers",
+            Kind::Act(false),
         ),
     ];
     // USB-DAC: the panel, Output, Low latency and the main button, as `cinder-app5`'s usbdac builds.
@@ -2008,6 +2081,9 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("bt-quality", "Sound quality", &quality[..]),
         ("wifi", "Wi-Fi", &wifi[..]),
         ("wifi-off", "Wi-Fi", &wifi_off[..]),
+        ("netradio", "Internet radio", &netradio[..]),
+        ("radio-found", "Stations", &radio_found[..]),
+        ("speakers", "Speakers", &speakers[..]),
         ("books", "Audiobooks", &books[..]),
         ("books-empty", "Audiobooks", &books_empty[..]),
         ("fm", "FM radio", &fm_on[..]),

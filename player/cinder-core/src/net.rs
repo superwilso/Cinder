@@ -94,7 +94,7 @@ pub fn listens(log: &str, after: u64, max: usize) -> Vec<Listen> {
 }
 
 /// A JSON string literal. `<` too, so the phone remote's page can carry one inside a `<script>`.
-pub(crate) fn json_str(s: &str) -> String {
+pub fn json_str(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('"');
     for c in s.chars() {
@@ -1158,6 +1158,22 @@ pub fn parse_radio_browser(body: &str) -> Vec<cinder_ui::netradio::Found> {
     out
 }
 
+/// Keep a station at the end of the file `path` (`cinder_radio.txt`), unless its link is there; the
+/// file's text as it is then. A file that cannot be read is an error, never an empty one: writing
+/// would wipe the user's list.
+pub fn keep_station(path: &Path, name: &str, url: &str) -> std::io::Result<String> {
+    let text = match std::fs::read(path) {
+        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let Some(more) = cinder_ui::netradio::with_station(&text, name, url) else {
+        return Ok(text);
+    };
+    crate::write_atomic(path, &more)?;
+    Ok(more)
+}
+
 /// Search radio-browser.info by station name, and by genre too when the names find few.
 pub fn radio_search(query: &str, version: &str) -> Result<Vec<cinder_ui::netradio::Found>, String> {
     let ua = format!("User-Agent: Cinder/{version}");
@@ -1195,9 +1211,38 @@ pub fn radio_search(query: &str, version: &str) -> Result<Vec<cinder_ui::netradi
     Ok(found)
 }
 
+/// When a Wi-Fi server last started or finished with a connection.
+static USED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// A Wi-Fi server started, or finished with a connection: it was used just now.
+pub fn used() {
+    *USED.lock().unwrap() = Some(std::time::Instant::now());
+}
+
+/// Seconds since a Wi-Fi server was last used (`i32::MAX` = not this run).
+pub fn quiet_s() -> i32 {
+    USED.lock().unwrap().map_or(i32::MAX, |t| {
+        t.elapsed().as_secs().min(i32::MAX as u64) as i32
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeping_a_station_never_drops_the_others() {
+        let p = std::env::temp_dir().join(format!("cinder-keep-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        keep_station(&p, "A", "http://a/1").unwrap();
+        // A file saved by a PC in another encoding still keeps its stations.
+        std::fs::write(&p, b"Caf\xe9 | http://a/1\n").unwrap();
+        let t = keep_station(&p, "B", "http://b/2").unwrap();
+        assert_eq!(cinder_ui::netradio::parse_stations(&t).len(), 2);
+        assert_eq!(keep_station(&p, "B", "http://b/2").unwrap(), t);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), t);
+        std::fs::remove_file(&p).unwrap();
+    }
 
     /// Four stations as radio-browser.info sent them (2026-11-05, searches "jazz" and "fip"; the
     /// fields read, as they came).

@@ -141,6 +141,21 @@ impl Ui {
                         self.name(Naming::WifiPassword(name.into_bytes()), "");
                         return ACT_NONE;
                     }
+                    Naming::RadioQuery => {
+                        self.back();
+                        crate::radio::find(&name);
+                        if self.screen != Screen::Wifi(crate::wifi::Page::Stations) {
+                            self.go(Screen::Wifi(crate::wifi::Page::Stations));
+                        }
+                        self.page_scroll = 0;
+                        return ACT_NONE;
+                    }
+                    Naming::RadioAddress => {
+                        let said = crate::radio::add_address(&name);
+                        self.back();
+                        self.say(said);
+                        return ACT_NONE;
+                    }
                     Naming::WifiPassword(ssid) => {
                         // The password is not trimmed: a space can be part of it.
                         let pass = std::mem::take(&mut self.typed.text);

@@ -147,6 +147,10 @@ pub enum Naming {
     WifiName,
     /// The password of the network with this name.
     WifiPassword(Vec<u8>),
+    /// What to look for among the world's radio stations.
+    RadioQuery,
+    /// A station's link.
+    RadioAddress,
 }
 
 /// A row of the song sheet.
@@ -271,7 +275,7 @@ pub struct Ui {
     hide: cinder_ui::hide5::Hide,
     last_tick: Option<std::time::Instant>,
     /// The snapshot last drawn: what a tap acts on.
-    snap: std::sync::Arc<Snapshot>,
+    pub(crate) snap: std::sync::Arc<Snapshot>,
     /// Hold is on: the lock screen, and no touch.
     locked: bool,
     /// The slider in the finger's hand, and the writes its last move makes.
@@ -281,7 +285,7 @@ pub struct Ui {
     /// The Bluetooth change last drawn.
     bt_rev: u64,
     wifi_rev: u64,
-    /// FM's and USB-DAC's revs, summed: either moving repaints.
+    /// FM's, USB-DAC's and Internet radio's revs, summed: either moving repaints.
     live_rev: u64,
     /// What makes the sound when it is not the library (`live.rs`).
     live: crate::live::Source,
@@ -676,6 +680,16 @@ impl Ui {
                     "Its name",
                     text("Done asks for its password next").to_string(),
                 ),
+                Naming::RadioQuery => (
+                    "Find a station",
+                    "Station, genre or town",
+                    text("Done searches radio-browser.info").to_string(),
+                ),
+                Naming::RadioAddress => (
+                    "Add an address",
+                    "The stream's link",
+                    text("Done keeps it in Internet radio").to_string(),
+                ),
                 Naming::WifiPassword(ssid) => (
                     "Password",
                     "Its password",
@@ -1009,7 +1023,8 @@ impl Ui {
         ACT_PLAYPAUSE
     }
 
-    /// Next (1) or back (-1): on FM the next saved station, else the shell's skip.
+    /// Next (1) or back (-1): on FM and Internet radio the next saved station, else the shell's
+    /// skip.
     fn skip(&mut self, dir: i32) -> i32 {
         if self.live.0 == cinder_ui::live::FM {
             let act = crate::fm::step(dir);
@@ -1017,11 +1032,18 @@ impl Ui {
                 .extend(crate::fm::due().into_iter().map(Cmd::Save));
             return act.unwrap_or(ACT_NONE);
         }
+        if self.live.0 == cinder_ui::live::RADIO {
+            return crate::radio::step(dir).unwrap_or(ACT_NONE);
+        }
         if dir > 0 {
             ACT_NEXT
         } else {
             ACT_PREV
         }
+    }
+
+    pub fn live(&self) -> crate::live::Source {
+        self.live
     }
 
     pub fn set_live(&mut self, live: crate::live::Source) {
@@ -1260,10 +1282,14 @@ impl Ui {
             || self.live_rev() != self.live_rev
     }
 
-    /// FM's and USB-DAC's revs, and on the USB-DAC screen its running time's second.
+    /// FM's, USB-DAC's and Internet radio's revs, and on the USB-DAC screen its running time's second.
     fn live_rev(&self) -> u64 {
         let secs = (self.screen == Screen::UsbDac).then(crate::usbdac::secs);
-        crate::fm::rev() + crate::usbdac::rev() + secs.unwrap_or(0)
+        crate::fm::rev()
+            + crate::usbdac::rev()
+            + crate::radio::rev()
+            + crate::speakers::rev()
+            + secs.unwrap_or(0)
     }
 
     /// Show another view, with the sort and filter it had last.
@@ -1942,6 +1968,9 @@ impl Ui {
             // A live source has no song sheet: the title opens its own screen.
             Some(Hit::Info) if self.live.0 == cinder_ui::live::FM => self.open_fm(),
             Some(Hit::Info) if self.live.0 == cinder_ui::live::USB_DAC => self.open_usbdac(),
+            Some(Hit::Info) if self.live.0 == cinder_ui::live::RADIO => {
+                self.open_wifi(crate::wifi::Page::Radio)
+            }
             Some(Hit::Info) if self.live.0 != 0 => ACT_NONE,
             Some(Hit::Info) => {
                 self.open_actions(self.snap.now_id.unwrap_or(0));
@@ -2309,6 +2338,9 @@ impl Ui {
             BTN_PLAY => self.play_pause(),
             BTN_NEXT => self.skip(1),
             BTN_PREV => self.skip(-1),
+            BTN_VOLUP | BTN_VOLDOWN if crate::speakers::volume(self, button == BTN_VOLUP) => {
+                ACT_NONE
+            }
             BTN_VOLUP | BTN_VOLDOWN if crate::volume::held() => {
                 self.say(cinder_ui::i18n::text("Line out: the volume is fixed"));
                 ACT_NONE
@@ -2648,7 +2680,12 @@ fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
 /// every screen, not only the one that started it (v0.4's `Nav::busy`).
 fn ring(loading: bool) -> Option<u64> {
     static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let busy = loading || crate::bt::busy() || crate::wifi::busy() || crate::fm::scanning();
+    let busy = loading
+        || crate::bt::busy()
+        || crate::wifi::busy()
+        || crate::fm::scanning()
+        || crate::radio::busy()
+        || crate::speakers::busy();
     busy.then(|| {
         (T0.get_or_init(std::time::Instant::now)
             .elapsed()

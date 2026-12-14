@@ -184,6 +184,10 @@ impl Ui {
                 (self.asking, self.sure) = (None, None);
                 let (saves, act) = prefs::choose(what, k, &self.snap);
                 self.cmds.extend(saves.into_iter().map(Cmd::Save));
+                if matches!(what, What::Do(prefs::ACT_RESCAN, _)) {
+                    // The shell scans in rounds and the page counts up by itself.
+                    self.say(cinder_ui::i18n::text("Looking for new music"));
+                }
                 if matches!(what, What::Do(prefs::ACT_SETTINGS_RESET, _)) {
                     self.say(cinder_ui::i18n::text("Settings reset"));
                 }

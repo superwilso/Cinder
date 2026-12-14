@@ -126,6 +126,65 @@ pub extern "C" fn cinder_set_own_index(on: libc::c_int) {
     OWN_INDEX.store(on != 0, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Scan the music folders into Cinder's own library index (`cinder_db::index`, Phase 2 of
+/// docs/PLAN_hardware_first.md) on a thread of its own, then log how it compares with MTPDB:
+/// counts, time, and the first paths whose tags disagree. `db`: MTPDB, whose ids the songs keep.
+/// False: one runs already, or it could not start.
+/// The index lives on /contents: /data is a 35 MB partition, and an install needs ~8.5 MB of it free
+/// for its rollback copy (a 1.7 MB index there blocked one, 2026-11-19).
+pub fn index_scan(db: Option<String>) -> bool {
+    let run = move || -> Result<(), Box<dyn std::error::Error>> {
+        let mtpdb = db.as_deref().map(cinder_db::Db::open).transpose()?;
+        let tracks = mtpdb
+            .as_ref()
+            .map(|d| d.tracks_album_order())
+            .transpose()?
+            .unwrap_or_default();
+        let albums = mtpdb
+            .as_ref()
+            .map(|d| d.albums().map(|a| a.len()))
+            .transpose()?
+            .unwrap_or(0);
+        let ids = tracks
+            .iter()
+            .map(|t| (t.filename.clone(), t.object_id))
+            .collect();
+        index_move();
+        let c = cinder_db::index::open(INDEX_PATH)?;
+        let rep = cinder_db::index::scan(&c, &INDEX_ROOTS, &ids)?;
+        let (tr, al, ar) = cinder_db::index::counts(&c)?;
+        let dis = cinder_db::index::disagreements(&c, &tracks)?;
+        eprintln!(
+            "cinder-ffi: index: {} files, {} read, {} gone, {} new ids in {} ms; {tr} tracks, {al} albums, {ar} artists; MTPDB {} tracks, {albums} albums; {} disagree",
+            rep.files, rep.read, rep.removed, rep.new_ids, rep.ms, tracks.len(), dis.len()
+        );
+        for d in dis.iter().take(12) {
+            eprintln!("cinder-ffi: index: {d}");
+        }
+        if (rep.read > 0 || rep.removed > 0) && OWN_INDEX.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            INDEX_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(())
+    };
+    if INDEX_BUSY.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("cinder-index".into())
+        .spawn(move || {
+            if let Err(e) = run() {
+                eprintln!("cinder-ffi: index: scan failed: {e}");
+            }
+            INDEX_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
+        })
+        .is_ok();
+    if !spawned {
+        INDEX_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    spawned
+}
+
 /// With `own_index` on and an index on the drive, the Library's track list comes from it
 /// ([`cinder_db::index::tracks`]: MTPDB's rows, the index's tags). Otherwise, or if the index is
 /// missing, empty or unreadable, MTPDB's list as it was.
@@ -153,6 +212,40 @@ pub fn index_tracks(mtpdb: Vec<cinder_db::Track>) -> Vec<cinder_db::Track> {
         Err(e) => {
             eprintln!("cinder-ffi: index unreadable ({e}) — library from MTPDB");
             mtpdb
+        }
+    }
+}
+
+/// One artist, one spelling: "D'Angelo" and "D’Angelo" (a straight and a curly apostrophe, or the
+/// dashes) are one name, so the artist most songs agree on is the one all of them group under.
+/// Letter case is left alone: it can be the only difference between two artists.
+fn one_spelling(tracks: &mut [cinder_db::Track]) {
+    use std::collections::{BTreeMap, HashMap};
+    let group = |t: &cinder_db::Track| match t.album_artist.trim() {
+        "" => t.artist.clone(),
+        _ => t.album_artist.clone(),
+    };
+    let mut songs: BTreeMap<String, usize> = BTreeMap::new();
+    for t in tracks.iter() {
+        *songs.entry(group(t)).or_default() += 1;
+    }
+    let mut same: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+    for (name, n) in songs {
+        let key = crate::likes::collapse(&crate::likes::fold_punctuation(&name));
+        same.entry(key).or_default().push((n, name));
+    }
+    let mut now: HashMap<String, String> = HashMap::new();
+    for mut names in same.into_values().filter(|v| v.len() > 1) {
+        names.sort();
+        let (_, best) = names.pop().unwrap_or_default();
+        now.extend(names.into_iter().map(|(_, n)| (n, best.clone())));
+    }
+    if now.is_empty() {
+        return;
+    }
+    for t in tracks {
+        if let Some(best) = now.get(&group(t)) {
+            t.album_artist = best.clone();
         }
     }
 }
@@ -200,7 +293,8 @@ pub fn build_library_with(
         eprintln!("cinder-ffi: track query FAILED — {e} (the library will show no songs)");
         Vec::new()
     });
-    let all_tracks = index_tracks(all_tracks);
+    let mut all_tracks = index_tracks(all_tracks);
+    one_spelling(&mut all_tracks);
     // AUDIOBOOKS ARE NOT MUSIC. With the component on, everything under `LEARNING` goes to the
     // Audiobooks screen and is kept out of Songs, Albums, Artists, Folders and every shuffle built
     // from them. With it off (the installer's choice, `audiobooks_enabled`) nothing is set apart
@@ -882,5 +976,36 @@ pub fn fmt_time(ms: i64) -> String {
         format!("{h}:{m:02}:{s:02}")
     } else {
         format!("{m}:{s:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_artist_spelled_two_ways_is_one_artist() {
+        let t = |artist: &str, album_artist: &str| cinder_db::Track {
+            artist: artist.into(),
+            album_artist: album_artist.into(),
+            ..Default::default()
+        };
+        let mut v = vec![
+            t("D'Angelo", "D'Angelo"),
+            t("D\u{2019}Angelo", "D\u{2019}Angelo"),
+            t("Method Man", "D\u{2019}Angelo"),
+            t("D'Angelo", ""),
+            t("julie", ""),
+            t("Julie", "Julie"),
+        ];
+        one_spelling(&mut v);
+        let got: Vec<&str> = v.iter().map(|t| t.album_artist.as_str()).collect();
+        // Two songs each way: the curly one sorts last and wins. Case stays apart.
+        let curly = "D\u{2019}Angelo";
+        assert_eq!(got, [curly, curly, curly, curly, "", "Julie"]);
+        assert_eq!(
+            v[0].artist, "D'Angelo",
+            "the song's own artist is as tagged"
+        );
     }
 }

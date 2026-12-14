@@ -35,7 +35,7 @@ blocks are deltas on top of it. Last updated 2026-12-01.
 >   `libcinder_mono.so` (`hp_eq.h`) on the jack and Bluetooth. *Host-tested both halves against one
 >   fixture, and the library under qemu with the player's libc; not yet run on a player.* Checklist §48.
 > - **Settings ▸ Wi-Fi ▸ Media servers**: SSDP search for MediaServer:1, ContentDirectory `Browse`
->   (`cinder-ffi/src/media.rs`), songs played as radio station −3 through the radio's decoders, the
+>   (`cinder-core/src/media.rs`), songs played as radio station −3 through the radio's decoders, the
 >   next one sent when one ends (`cinder_renderer_take` code 5; 6/7 pause and resume). Now Playing
 >   shows the song and its `albumArtURI` cover; the transport keys pause and skip; Search this
 >   server sends ContentDirectory `Search`. *Host-tested (DIDL from MiniDLNA, paging against a local

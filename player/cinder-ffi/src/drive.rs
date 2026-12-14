@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::remote::{read_head, Request};
+use cinder_core::http_head::{read_head, Request};
 
 /// Windows' WebClient keeps a pool of idle connections open; each holds a thread until it goes quiet.
 const MAX_CONNECTIONS: usize = 32;
@@ -120,7 +120,7 @@ pub fn running() -> bool {
 /// A new code: 8 characters from an alphabet with no look-alikes (no 0/o, 1/l/i).
 pub fn new_code() -> Option<String> {
     const A: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-    let b = crate::remote::random(8)?;
+    let b = cinder_core::http_head::random(8)?;
     Some(b.iter().map(|x| A[*x as usize % A.len()] as char).collect())
 }
 
@@ -151,7 +151,7 @@ pub fn start(root: &Path, sd: Option<&Path>, code: &str, check_mount: bool) -> R
         ..Shared::default()
     };
     RUN.store(true, Ordering::SeqCst);
-    crate::net_used();
+    crate::net::used();
     std::thread::Builder::new()
         .name("cinder-drive".into())
         .stack_size(128 * 1024)
@@ -169,7 +169,7 @@ pub fn start(root: &Path, sd: Option<&Path>, code: &str, check_mount: bool) -> R
                             .stack_size(256 * 1024)
                             .spawn(move || {
                                 connection(c);
-                                crate::net_used();
+                                crate::net::used();
                                 ACTIVE.fetch_sub(1, Ordering::SeqCst);
                             });
                         if spawned.is_err() {
@@ -1087,7 +1087,7 @@ mod tests {
 
     #[test]
     fn a_computer_maps_the_drive_and_syncs() {
-        let _g = crate::cast::tests::E2E
+        let _g = crate::cast::test_support::E2E
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let root = std::env::temp_dir().join(format!("cinder-drive-{}", std::process::id()));
@@ -1330,7 +1330,7 @@ mod tests {
     /// land on the card, and nothing moves between the two.
     #[test]
     fn the_sd_card_is_a_second_share() {
-        let _g = crate::cast::tests::E2E
+        let _g = crate::cast::test_support::E2E
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("cinder-drive-sd-{}", std::process::id()));

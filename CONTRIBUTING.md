@@ -159,10 +159,10 @@ drifted apart.
 | Shuffle, or pick something at random | `shuffle::Rng` (`below`, `shuffle`); deal rows by song/album/artist/spread with `shuffle::deal`, reorder with `shuffle::apply`; in the FFI `rng()` seeds one from the clock; `uri_index(r)` maps object id → path (cached per database) | `player/cinder-ui/src/shuffle.rs`, `player/cinder-ffi/src/lib.rs` |
 | Turn object ids into tracks in their order | `tracks_in_order(r, &ids, n)` (one query; counts survivors before row `n`) | `player/cinder-ffi/src/lib.rs` |
 | Write a file the player must never see half-written | `write_atomic` | `player/cinder-ffi/src/lib.rs` |
-| Plain HTTP to the LAN | `cast::http` (`resolve` adds port 80) | `player/cinder-ffi/src/cast.rs` |
+| Plain HTTP to the LAN | `cast::http` (`resolve` adds port 80) | `player/cinder-core/src/cast.rs` |
 | Percent-encode / decode a URL path | `drive::pct_encode`, `drive::pct_decode`; a form value: `remote::url_decode` | `player/cinder-ffi/src/{drive,remote}.rs` |
 | Escape text for JSON / XML | `net::json_str`, `cast::escape` / `cast::unescape` | `player/cinder-ffi/src/{net,cast}.rs` |
-| A private temp dir for request bodies | `net::private_tmp` (mode 0700) | `player/cinder-ffi/src/net.rs` |
+| A private temp dir for request bodies | `net::private_tmp` (mode 0700) | `player/cinder-core/src/net.rs` |
 | Bytes as lowercase hex (installer) | `llusbdac::hex` | `installer/src/llusbdac.rs` |
 | Tell `libcinder_mono.so` something through `/tmp` (crossfeed, headphone EQ, ReplayGain) | `mono_flags::tmp_flag`, `crossfeed`, `hpeq_play` | `player/cinder-core/src/mono_flags.rs` |
 | Read, write or name a whole sound (a preset, A/B, an album's) | `setup::SoundSetup`: `body(prefix)` writes its lines, `line(key, v)` reads one, `in_range`, `share_unfollowed`, `describe_setup` | `player/cinder-ui/src/setup.rs` |

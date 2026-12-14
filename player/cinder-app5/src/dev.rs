@@ -2,6 +2,7 @@
 //! v0.4's answers line for line, drawn from v0.5's snapshot and Up Next.
 
 use crate::backend::Snapshot;
+use crate::put;
 use crate::queue::Queue;
 use crate::shelf::Place;
 use crate::ui::{ACT_NONE, ACT_PLAY_INDEX, ACT_REPEAT};
@@ -80,17 +81,6 @@ fn shuffle(q: &mut Queue, on: bool) -> i32 {
     }
     q.toggle_shuffle();
     ACT_NONE
-}
-
-/// Copy `text` into the shell's buffer, cut to fit; its length, -1 for no buffer.
-unsafe fn put(text: &str, buf: *mut c_char, cap: libc::c_int) -> libc::c_int {
-    if buf.is_null() || cap <= 0 {
-        return -1;
-    }
-    let n = text.len().min(cap as usize - 1);
-    std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast(), n);
-    *buf.add(n) = 0;
-    n as libc::c_int
 }
 
 /// One line of state for `cmd state`.

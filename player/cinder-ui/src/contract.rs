@@ -128,7 +128,7 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
         BAND,
         cinder.rail_bot - cinder.rail_top,
     );
-    if g.top < crate::chrome::STATUS_H {
+    if g.top < crate::chrome::BAR5_H {
         c.fail(
             "top",
             format!("{} px leaves no room for the status bar", g.top),
@@ -174,7 +174,7 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
         }
         if x < 0 || y < 0 || x + w > W as i32 || y + ph > h {
             c.fail(field, format!("{w} × {ph} at {x},{y} runs off the screen"));
-        } else if y < crate::chrome::STATUS_H && field != "cover_h" {
+        } else if y < crate::chrome::BAR5_H && field != "cover_h" {
             // The cover alone may run under the bar (Big Art): it is a picture, and its taps
             // start below the bar.
             c.fail(field, format!("starts at {y}, under the status bar"));
@@ -415,12 +415,12 @@ mod tests {
         assert!(e.contains("Like sits in the seek bar's band"), "{e}");
         let e = all(&[("big.transport", "633 pitch 120")]);
         assert!(
-            e.contains("`size.now_playing.big.row_top`: 544 × 84 at -32,633 runs off"),
+            e.contains("`size.now_playing.big.row_top`: 544 × 88 at -32,633 runs off"),
             "{e}"
         );
         let e = all(&[("huge.page", "cover 432 @ 24,44")]);
         assert!(
-            e.contains("`size.now_playing.huge.title_top`: at 24,382 overlaps cover_h"),
+            e.contains("`size.now_playing.huge.title_top`: at 24,374 overlaps cover_h"),
             "{e}"
         );
         // The cover alone may run under the status bar (Big Art); the codec line may not.

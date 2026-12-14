@@ -99,7 +99,7 @@ pub fn render(
     s: &Song,
 ) {
     let g = lib5::geo(size);
-    let top = crate::chrome::STATUS_H;
+    let top = crate::chrome::BAR5_H;
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.bg);
     let l = slots::layout(slots::slots(size), g.title_px, g.sub_px);
     let px = |p: &Placed| p.size;

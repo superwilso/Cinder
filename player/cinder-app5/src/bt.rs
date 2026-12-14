@@ -2,11 +2,11 @@
 //! the rows its pages show, and what a tap asks the shell for. The radio is the shell's; a row
 //! goes back to it as its index in the list the shell gave, never as an address.
 
-use crate::settings;
+use crate::{settings, words};
 use cinder_ui::bluetooth as names;
 use cinder_ui::i18n::text;
 use cinder_ui::set5::{Kind, Row};
-use std::ffi::{c_char, CStr};
+use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -359,13 +359,6 @@ pub fn opened(p: Page) -> i32 {
         }
         _ => 0,
     }
-}
-
-unsafe fn words(p: *const c_char) -> String {
-    if p.is_null() {
-        return String::new();
-    }
-    CStr::from_ptr(p).to_string_lossy().into_owned()
 }
 
 unsafe fn device(name: *const c_char, kind: *const c_char, connected: bool) -> Device {

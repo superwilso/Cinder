@@ -888,7 +888,9 @@ mod tests {
     /// plays the first song to its end, fetches each file it is given, pings, and is stopped.
     #[test]
     fn a_cast_device_plays_through_the_queue() {
-        let _one = cast::tests::E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = cast::test_support::E2E
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("cinder-gcast-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let a = dir.join("a.flac");

@@ -2201,8 +2201,10 @@ fn phone_remote_end_to_end() {
 /// last position and length, so Now Playing jumped between that and the speaker's every second.
 #[test]
 fn a_cast_keeps_the_speakers_position_on_now_playing() {
-    let _cast = cast::tests::E2E.lock().unwrap_or_else(|e| e.into_inner());
-    cast::tests::set_status_for_test(Some(cast::Status {
+    let _cast = cast::test_support::E2E
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    cast::test_support::set_status_for_test(Some(cast::Status {
         on: true,
         playing: true,
         pos_ms: 58_000,
@@ -2220,7 +2222,7 @@ fn a_cast_keeps_the_speakers_position_on_now_playing() {
     advance_position(&mut r, now, 1_000);
     let shown = (r.np.elapsed.clone(), r.np.remaining.clone());
     let drag_over = seek_length(&r);
-    cast::tests::set_status_for_test(None);
+    cast::test_support::set_status_for_test(None);
     assert_eq!(
         shown,
         ("0:58".to_string(), "-0:02".to_string()),
@@ -3197,7 +3199,9 @@ fn undo_pickup_puts_the_list_back() {
 /// 2026-12-09, an evening on a Sonos: not one of the songs was scrobbled or counted.
 #[test]
 fn a_cast_song_is_scrobbled() {
-    let _cast = cast::tests::E2E.lock().unwrap_or_else(|e| e.into_inner());
+    let _cast = cast::test_support::E2E
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let path = std::env::temp_dir().join(format!("cinder_cast_scrob_{}", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let mut r = zappin_render();
@@ -3206,7 +3210,7 @@ fn a_cast_song_is_scrobbled() {
     r.cast_ids = vec![1, 3];
     r.cast_was_on = true;
     let at = |index, playing| {
-        cast::tests::set_status_for_test(Some(cast::Status {
+        cast::test_support::set_status_for_test(Some(cast::Status {
             on: true,
             index,
             playing,
@@ -3226,7 +3230,7 @@ fn a_cast_song_is_scrobbled() {
     assert_eq!(lines(), 1);
     at(1, true);
     (0..60).for_each(|_| scrobble_tick(&mut r, false, 5_000));
-    cast::tests::set_status_for_test(None);
+    cast::test_support::set_status_for_test(None);
     let log = std::fs::read_to_string(&path).unwrap();
     assert_eq!(lines(), 2);
     assert!(log.contains("Atlas Hands") && log.contains("Harvest Moon"));

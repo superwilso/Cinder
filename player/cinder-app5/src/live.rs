@@ -7,7 +7,7 @@
 
 use crate::backend::Snapshot;
 use cinder_ui::i18n::text;
-use cinder_ui::live::{lines, Inputs, FM, USB_DAC};
+use cinder_ui::live::{lines, Inputs, FM, RADIO, USB_DAC};
 use std::sync::Arc;
 
 /// The source making the sound (0 = the library), and whether it plays.
@@ -17,15 +17,23 @@ pub type Source = (u8, bool);
 pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
     let (kind, playing) = live;
     if kind == 0 {
-        return s.clone();
+        // The song is the library's, the sound a speaker's: not the jack's format.
+        return match crate::speakers::on() {
+            true => Arc::new(Snapshot {
+                badge: "CAST".into(),
+                ..(**s).clone()
+            }),
+            false => s.clone(),
+        };
     }
-    // ponytail: the receiver, AirPlay and Wi-Fi radio show only their own names until their
+    // ponytail: the receiver, AirPlay and Play to this player show only their own names until their
     // screens are built; each then fills in its part here.
+    let (station, radio_title) = crate::radio::now();
     let (mut title, mut artist) = lines(
         kind,
         &Inputs {
-            station: None,
-            radio_title: "",
+            station: station.as_deref(),
+            radio_title: &radio_title,
             dlna_title: "",
             airplay: &Default::default(),
             fm_khz: crate::fm::khz(),
@@ -50,6 +58,8 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
             artist = [text("USB-DAC"), &rate].join(if rate.is_empty() { "" } else { ", " });
             "USB"
         }
+        // The codec's place: the stream's own is not reported.
+        RADIO => "NET",
         _ => "",
     };
     Arc::new(Snapshot {

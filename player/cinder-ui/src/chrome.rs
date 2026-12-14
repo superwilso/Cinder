@@ -35,6 +35,8 @@ pub const STATUS_DEAD_H: i32 = 6;
 
 /// Vertical centre of the strip; every glyph in it is centred here.
 const STATUS_MID: f32 = STATUS_H as f32 / 2.0;
+/// The bar on v0.5's Now Playing and lock screen: nothing in it needs 44 (owner, 12-13).
+pub const BAR5_H: i32 = 36;
 
 /// The bookmark/Shelf glyph's centre and its hit half-width. Widened from ±22 to ±30 (and the glyph
 /// from 19 to 23px): it is the one part of the strip that does something *other* than open the
@@ -274,8 +276,8 @@ pub fn set_link(bt: Radio, wifi: Radio) {
     WIFI.store(wifi as u8, Ordering::Relaxed);
 }
 
-const LINK_PX: i32 = 28;
-/// Between the icon (its ring hangs out 5 px) and what is beside it.
+const LINK_PX: i32 = 26;
+/// Between the icon (its ring hangs out 4 px) and what is beside it.
 const LINK_GAP: i32 = 14;
 
 /// Room the link icon takes, its gap included: none with both radios off.
@@ -307,7 +309,7 @@ pub fn link(c: &mut Canvas, t: &Theme, xr: i32, mid: i32, busy: Option<f32>) -> 
         (None, None) => {}
     }
     if let Some(phase) = busy {
-        let r = if shown { half + 4 } else { 7 };
+        let r = if shown { half + 3 } else { 7 };
         crate::widgets::spinner(c, cx, mid, r, 3, phase, t.acc);
     }
     if shown || busy.is_some() {
@@ -368,14 +370,14 @@ pub fn status_bar5(
     let k = if big { 1.25 } else { 1.0 };
     // left: clock + codec badge + (NIGHT)
     let bare = BARE_BAR.load(std::sync::atomic::Ordering::Relaxed);
-    let mid = STATUS_MID as i32;
+    let mid = if bare { BAR5_H / 2 } else { STATUS_MID as i32 };
     // The clock's and the number's type, and the badge's with its box's top and height.
     let (px, ls, base, x0) = match bare {
         true => (bar_px(big), 0.0, bar_base(mid, bar_px(big)), 20.0),
         false => (15.0 * k, 0.06, 27.0 + (k - 1.0) * 6.0, 18.0),
     };
     let (badge_px, badge_ls, badge_base, box_y, box_h) = match bare {
-        true => (16.0, 0.08, 28.0, 10, 24),
+        true => (16.0, 0.08, 24.0, 6, 24),
         false => (12.0, 0.12, 26.0, 11, 21),
     };
     let clock = if bare && NO_CLOCK.load(std::sync::atomic::Ordering::Relaxed) {
@@ -430,7 +432,7 @@ pub fn status_bar5(
         crate::widgets::right(c, f, right, base, words, &st);
         let half = px * 0.55;
         let moon = right - text::measure(f, words, &st) - 4.0 - half;
-        icons::moon(c, moon, STATUS_MID, half * 2.0, t.acc);
+        icons::moon(c, moon, mid as f32, half * 2.0, t.acc);
         moon - half - 12.0
     };
     if degraded {
@@ -458,8 +460,8 @@ pub fn status_bar5(
         if avail > 0.0 {
             let msg = crate::widgets::fit(f, ipc_dead_text(), &wst, avail);
             let (bx, bw) = zone_slab(wx, text::measure(f, &msg, &wst), right);
-            fill_rect(c, bx, 10, bw, 23, t.acc);
-            text::draw(c, f, wx, 26.0, &msg, &wst);
+            fill_rect(c, bx, mid - 12, bw, 23, t.acc);
+            text::draw(c, f, wx, mid as f32 + 4.0, &msg, &wst);
         }
     }
     let mut nx = cx;

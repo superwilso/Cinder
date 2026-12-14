@@ -78,7 +78,7 @@ const MAX_TRACKS: usize = 20_000;
 pub struct Entry {
     /// The URI/path PlayerService keys on — the same string `cinder_db::Track::filename` carries.
     pub uri: String,
-    /// "Artist - Title" for the `#EXTINF` comment. Display only; never used for matching.
+    /// "Artist - Title" for the `#EXTINF` comment. Finds a renamed song again ([`Store::relink`]).
     pub label: String,
     /// Glued to the entry above: the two always play together, in this order, however the
     /// playlist is shuffled (`#CINDER-GLUE` before it in the file; plan 1c).
@@ -166,6 +166,58 @@ impl Store {
         Store {
             dir: primary_dir,
             lists,
+        }
+    }
+
+    /// A song the PC renamed or moved: its entry names a file that is gone, but its label still says
+    /// "Artist - Title". Each such entry takes the path that song has now, in its old folder if it
+    /// is there. In memory only; the file follows at the next edit.
+    ///
+    /// Only within one drive, and only to a file that is there: with the card out, its entries
+    /// must not move to another copy on the internal storage.
+    pub fn relink(&mut self, tracks: impl FnOnce() -> Vec<cinder_db::Track>) {
+        // The music folder itself must be there: a boot reads the playlists ~8 s before the card
+        // mounts, and they are read again when it does.
+        let mounted = |p: &str| {
+            let root: PathBuf = Path::new(p).components().take(3).collect();
+            root.exists()
+        };
+        let gone = |e: &&mut Entry| {
+            e.uri.starts_with('/')
+                && !e.label.is_empty()
+                && !Path::new(&e.uri).exists()
+                && mounted(&e.uri)
+        };
+        let mut lost: Vec<&mut Entry> = self
+            .lists
+            .iter_mut()
+            .filter(|l| !l.read_only)
+            .flat_map(|l| l.entries.iter_mut())
+            .filter(gone)
+            .collect();
+        if lost.is_empty() {
+            return;
+        }
+        let mut by_label: std::collections::HashMap<String, Vec<String>> = Default::default();
+        for t in tracks() {
+            let label = crate::likes::base(&format!("{} - {}", t.artist, t.title));
+            by_label.entry(label).or_default().push(t.filename);
+        }
+        let drive = |p: &str| p.split('/').nth(1).map(str::to_string);
+        for e in &mut lost {
+            let Some(paths) = by_label.get(&crate::likes::base(&e.label)) else {
+                continue;
+            };
+            let here = || {
+                let same = paths.iter().filter(|p| drive(p) == drive(&e.uri));
+                same.filter(|p| Path::new(p).exists())
+            };
+            let folder = Path::new(&e.uri).parent();
+            let beside = here().find(|p| Path::new(p).parent() == folder);
+            if let Some(now) = beside.or_else(|| here().min()).cloned() {
+                eprintln!("cinder: playlist song renamed: {} -> {now}", e.uri);
+                e.uri = now;
+            }
         }
     }
 
@@ -936,6 +988,51 @@ mod tests {
             vec!["/contents/MUSIC/a.flac", "/contents/MUSIC/b.flac"]
         );
         assert_eq!(reopened.lists[0].entries[1].label, "B - Two");
+    }
+
+    /// A song renamed on the PC keeps its place; one that is really gone, or whose only other copy
+    /// is on another drive, keeps its old path.
+    #[test]
+    fn a_renamed_song_is_found_by_its_label() {
+        let dir = Dir::new("relink");
+        let at = |n: &str| dir.0.join(n).to_str().unwrap().to_string();
+        for n in ["02-09 Ebony Eyes.flac", "here.flac"] {
+            fs::write(at(n), "x").unwrap();
+        }
+        let mut store = Store::open(&dir.0);
+        let id = store.create("eyes").unwrap();
+        let adds = [
+            (at("09 - Ebony Eyes.flac"), "Stevie Wonder - Ebony Eyes"),
+            (at("here.flac"), "A - Here"),
+            (at("gone.flac"), "A - Gone"),
+            ("/contents_ext/MUSIC/b.flac".into(), "A - Here"),
+        ];
+        for (p, l) in &adds {
+            store.add(id, p, l).unwrap();
+        }
+        let track = |n: &str, artist: &str, title: &str| cinder_db::Track {
+            filename: at(n),
+            artist: artist.into(),
+            title: title.into(),
+            ..Default::default()
+        };
+        store.relink(|| {
+            vec![
+                track("02-09 Ebony Eyes.flac", "Stevie Wonder", "Ebony  eyes"),
+                track("here.flac", "A", "Here"),
+                track("not-there.flac", "A", "Gone"),
+            ]
+        });
+        let want = [
+            at("02-09 Ebony Eyes.flac"),
+            at("here.flac"),
+            at("gone.flac"),
+            "/contents_ext/MUSIC/b.flac".into(),
+        ];
+        assert_eq!(uris(&store.lists[0]), want);
+        // Nothing missing: the library is not read.
+        store.lists[0].entries.truncate(2);
+        store.relink(|| unreachable!());
     }
 
     /// The editor's DONE: the new order is written, and a member the library could not resolve —

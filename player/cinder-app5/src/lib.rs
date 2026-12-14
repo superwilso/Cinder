@@ -22,13 +22,11 @@ mod fm;
 mod lists;
 mod live;
 mod looks;
-#[allow(dead_code)] // the lyrics, radio and scrobbling halves of v0.4's net.rs are not wired here yet
-#[path = "../../cinder-ffi/src/net.rs"]
-mod net;
 mod pages;
 mod prefs;
 mod presets;
 mod queue;
+mod radio;
 mod resume;
 mod rg;
 mod settings;
@@ -37,6 +35,7 @@ mod sleep;
 mod smart;
 mod sound;
 mod sound_pages;
+mod speakers;
 mod stubs;
 mod ui;
 mod updates;
@@ -73,6 +72,61 @@ fn queue_cell() -> &'static Arc<Mutex<queue::Queue>> {
 
 fn queue() -> MutexGuard<'static, queue::Queue> {
     queue_cell().lock().unwrap()
+}
+
+/// The shell's string; "" for NULL.
+///
+/// # Safety
+/// `p` is a NUL-terminated string or null.
+pub(crate) unsafe fn words(p: *const c_char) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    CStr::from_ptr(p).to_string_lossy().into_owned()
+}
+
+/// The library store last opened: the index scan takes the songs' ids from it.
+static DB_PATH: Mutex<Option<String>> = Mutex::new(None);
+
+/// Is the player serving the network? A speaker fetches its songs here: the shell keeps Wi-Fi out
+/// of power save meanwhile.
+#[no_mangle]
+pub extern "C" fn cinder_wifi_serving() -> libc::c_int {
+    cinder_core::cast::serving() as libc::c_int
+}
+
+/// Seconds since the network last needed the player; 0 while a speaker plays from it.
+#[no_mangle]
+pub extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
+    if cinder_core::cast::active() {
+        return 0;
+    }
+    cinder_core::net::quiet_s()
+}
+
+/// Scan the music folders into Cinder's own library index (`cinder_core::library::index_scan`).
+#[no_mangle]
+pub extern "C" fn cinder_index_scan() -> libc::c_int {
+    cinder_core::library::index_scan(DB_PATH.lock().unwrap().clone()) as libc::c_int
+}
+
+/// [`with_ui`], for what answers with an action: while a speaker has the music the transport is its.
+fn act_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
+    with_ui(|u| {
+        let act = f(u);
+        speakers::carry(u, act)
+    })
+}
+
+/// Copy `text` into the shell's buffer, cut to fit; its length, -1 for no buffer.
+pub(crate) unsafe fn put(text: &str, buf: *mut c_char, cap: libc::c_int) -> libc::c_int {
+    if buf.is_null() || cap <= 0 {
+        return -1;
+    }
+    let n = text.len().min(cap as usize - 1);
+    std::ptr::copy_nonoverlapping(text.as_ptr(), buf.cast(), n);
+    *buf.add(n) = 0;
+    n as libc::c_int
 }
 
 /// Run an input on the UI and send the backend what it asked for.
@@ -118,6 +172,7 @@ pub extern "C" fn cinder_render_init() -> libc::c_int {
 /// never waits for it.
 #[no_mangle]
 pub extern "C" fn cinder_render_tick() {
+    speakers::tick();
     let _language = cinder_ui::i18n::enter(prefs::language());
     let s = backend().snapshot();
     let mut g = ui().lock().unwrap();
@@ -171,6 +226,9 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     playing: libc::c_int,
     battery: libc::c_int,
 ) -> libc::c_int {
+    if speakers::muted(playing != 0) {
+        return 1;
+    }
     let uri = cstr(uri);
     rg::sync(Some(&uri));
     let files = backend().snapshot().files.clone();
@@ -194,6 +252,9 @@ pub extern "C" fn cinder_set_play_position(
     total_ms: libc::c_int,
     playing: libc::c_int,
 ) -> libc::c_int {
+    if speakers::muted(playing != 0) {
+        return 0;
+    }
     let s = backend().snapshot();
     {
         let mut q = queue();
@@ -226,6 +287,7 @@ pub extern "C" fn cinder_set_play_position(
 
 #[no_mangle]
 pub extern "C" fn cinder_clock_tick() {
+    speakers::tick();
     backend().send(Cmd::Clock(cinder_core::current_hhmm()));
     // Settings ▸ Clock and alarm shows and sets from this (v0.4 pushes it the same way).
     if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
@@ -254,6 +316,7 @@ pub extern "C" fn cinder_set_battery(pct: libc::c_int) {
 /// `path` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
+    *DB_PATH.lock().unwrap() = Some(cstr(path));
     backend().send(Cmd::LibLoading);
     // A reopen follows USB storage, where themes and palettes may have been copied.
     if let Some(dir) = settings::dir() {
@@ -282,7 +345,8 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 let files = backend::Files::read(&db, &lib);
                 // The player's own playlists in front of Sony's copies of them.
                 use cinder_core::playlists;
-                let store = playlists::Store::open(playlists::DIR);
+                let mut store = playlists::Store::open(playlists::DIR);
+                store.relink(|| db.tracks(cinder_db::Sort::Title).unwrap_or_default());
                 let mut lists =
                     playlists::merge(playlists::rows(&store, Some(&db)), &lib.playlists);
                 cinder_core::library::auto_playlist_covers(&mut lists);
@@ -355,9 +419,7 @@ pub unsafe extern "C" fn cinder_pending_play_uri(
     let Some(p) = q.pending.get(i as usize) else {
         return -1;
     };
-    let n = p.len().min(cap as usize - 1);
-    std::ptr::copy_nonoverlapping(p.as_ptr(), buf.cast(), n);
-    *buf.add(n) = 0;
+    put(p, buf, cap);
     p.len() as libc::c_int
 }
 
@@ -468,6 +530,23 @@ pub unsafe extern "C" fn cinder_toast(s: *const c_char) {
         u.say(&words);
     }
 }
+
+/// One of the app's own messages, shown in the chosen language.
+///
+/// # Safety
+/// `s` is a NUL-terminated string or null.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_toast_key(s: *const c_char) {
+    let words = cstr(s);
+    with_ui(|u| {
+        u.say(cinder_ui::i18n::text(&words));
+        0
+    });
+}
+
+/// The shell did not start the rescan (the card is not mounted) and says why in a toast of its own.
+#[no_mangle]
+pub extern "C" fn cinder_rescan_refused() {}
 
 /// A finger on an Up Next row's handle (or anywhere on the row after a hold): 1 = the row moves
 /// with it until it lifts.
@@ -667,7 +746,8 @@ pub extern "C" fn cinder_scrobble_tick(playing: libc::c_int) {
     let now = std::time::Instant::now();
     let was = LAST.lock().unwrap().replace(now);
     let ms = was.map_or(0, |w| (now - w).as_millis().min(5_000) as u64);
-    backend().send(Cmd::Listen(playing != 0, ms));
+    let playing = speakers::playing().unwrap_or(playing != 0);
+    backend().send(Cmd::Listen(playing, ms));
 }
 
 /// The sleep timer's minutes are over: 1 once, and the shell pauses.
@@ -734,6 +814,9 @@ pub extern "C" fn cinder_scrub_end() -> libc::c_int {
     let ms = with_ui(|u| u.scrub_end());
     if ms >= 0 {
         cinder_notify_seek_ms(ms);
+        if speakers::seek(ms) {
+            return -1;
+        }
     }
     ms
 }
@@ -790,7 +873,7 @@ pub extern "C" fn cinder_touch_down() {
 /// A tap at UI coordinates; returns a `cinder_action_t`.
 #[no_mangle]
 pub extern "C" fn cinder_tap(x: libc::c_int, y: libc::c_int) -> libc::c_int {
-    with_ui(|u| u.tap(x, y))
+    act_ui(|u| u.tap(x, y))
 }
 
 /// A drag that starts on the Library's A–Z rail or scroll bar scrolls by it. 1: it is the rail's.
@@ -819,7 +902,7 @@ pub extern "C" fn cinder_sbar_release() {
 /// A horizontal swipe (`dir` < 0 = leftward) starting at `(x, y)`.
 #[no_mangle]
 pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int) -> libc::c_int {
-    with_ui(|u| u.swipe(dir, x, y))
+    act_ui(|u| u.swipe(dir, x, y))
 }
 
 /// A vertical drag ended `dy` px down on Now Playing: what Controls picked. 1: it took it.
@@ -837,7 +920,7 @@ pub extern "C" fn cinder_shelf_swipe() -> libc::c_int {
 /// A hardware button (`cinder_button_t`).
 #[no_mangle]
 pub extern "C" fn cinder_input(button: libc::c_int) -> libc::c_int {
-    with_ui(|u| u.input(button))
+    act_ui(|u| u.input(button))
 }
 
 /// For tests: the latest snapshot.
@@ -847,12 +930,12 @@ fn latest() -> std::sync::Arc<backend::Snapshot> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
     /// The backend is one per process: tests that send it the playing file take turns.
-    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    pub(crate) static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// The plan's stall test: while the backend is busy for 500 ms, the UI keeps drawing (no frame
     /// over 20 ms) and a shell call returns at once (under 1 ms).

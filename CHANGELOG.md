@@ -18,9 +18,26 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Internet radio and speakers in v0.5.** Wi-Fi has a tile for each. Internet radio plays the stations
+  in v0.4's `cinder_radio.txt`, finds new ones by name, genre or town (radio-browser.info), and takes a
+  station's address typed in; next and back step through the saved ones, and Now Playing shows the
+  station and what it says is on. Speakers plays Up Next on a Sonos, a Chromecast or another DLNA
+  speaker: play, skip, the bar, lyrics, hearts, scrobbles and the volume buttons all follow it, songs
+  you pick go to it, and "Play on this player" brings the music back to the same place. Speakers found
+  once are listed at once. Radio and the speaker search are checked on the player; playing on a
+  speaker is not, yet.
+- **New music shows up without a restart, in v0.5 and v0.4.** With Cinder's own library index on,
+  Rebuild (and a rescan after a copy) updated Sony's library but not the index until the next start,
+  and v0.5 never updated it at all.
+- **Finding a station no longer loses the station list.** If `cinder_radio.txt` held a character saved in
+  an old Windows encoding, or could not be read for a moment, v0.4 wrote the new station over the whole
+  list. It now leaves the file alone and says so.
 - **Larger icons and one clock size, in v0.5.** Now Playing's bottom buttons are icons alone, 40 %
   larger (a theme can still ask for the words: `toolbar = labels`). The clock and the battery number
   are the same size on every screen, and larger on Now Playing, as is the codec badge.
+- **A shorter top bar and larger playing buttons, in v0.5.** The line with the clock and the battery
+  on Now Playing and the lock screen is 36 px instead of 44, in every theme. Shuffle, previous, play,
+  next and repeat get the room, so they are larger to see and to hit.
 - **Lists get the whole screen while you scroll, in v0.5.** Scrolling down slides the Library's
   Shuffle / Sort / Filter strip and the playing bar away; scrolling up brings both back, and they are
   always there at the top and the end of a list. The playing bar does the same on album, artist,
@@ -116,6 +133,11 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+- **A playlist finds a song the PC renamed.** The playlist kept the old file name, so it counted the
+  song and did not show it. The song is now found again by the artist and title the playlist keeps.
+  *Host-tested.*
+- **One artist, one entry, whichever apostrophe the tags use.** An album tagged D'Angelo and one
+  tagged D’Angelo were two artists. The spelling most songs have is the one shown. *Host-tested.*
 - **Picking a song turns FM off.** Both could play at once. With USB-DAC on, a song that starts is
   what Now Playing shows. Not yet checked on the player.
 - **Bluetooth Receiver with the screen off (#64).** Cinder no longer enters early suspend while the

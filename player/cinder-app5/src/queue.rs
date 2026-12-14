@@ -692,6 +692,11 @@ impl Queue {
         (a, b)
     }
 
+    /// Something else plays the list as it is now (a speaker): Sony's holds no part of it.
+    pub fn handed(&mut self) {
+        (self.owed, self.flush, self.refused) = (false, false, false);
+    }
+
     pub fn take_flush(&mut self) -> bool {
         std::mem::take(&mut self.flush)
     }

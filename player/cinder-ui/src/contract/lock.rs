@@ -21,7 +21,7 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
         let shown: Vec<_> = parts.into_iter().flatten().collect();
         for (n, &(name, (x, y, w, h), (ax, ay))) in shown.iter().enumerate() {
             let key = format!("`layout.{size}.lock.{name}`");
-            let top = crate::chrome::STATUS_H;
+            let top = crate::chrome::BAR5_H;
             if x < 0 || x + w > crate::canvas::W as i32 || y + h > crate::canvas::H as i32 {
                 errs.push(format!("{key}: at {ax},{ay} runs off the screen"));
             } else if y < top {

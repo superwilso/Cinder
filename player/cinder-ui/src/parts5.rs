@@ -265,7 +265,8 @@ pub fn toolbar(
             }
         }
         ToolbarV::Labels | ToolbarV::Icons | ToolbarV::Caps | ToolbarV::Text => {
-            rule(c, x0, top, w, t.line);
+            // The screen's width: shuffle, like and repeat may share the bar (`extras = toolbar`).
+            rule(c, 0, top, W as i32, t.line);
             let words = matches!(style, ToolbarV::Caps | ToolbarV::Text);
             // Alone, an icon has the bar's height to itself; over a word it gives some of it up.
             let (icon, icon_cy) = if style != ToolbarV::Labels {

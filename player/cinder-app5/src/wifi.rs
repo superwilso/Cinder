@@ -7,11 +7,11 @@
 //! The status is kept whole (`connected`, `status`), so the clock and the update check that come
 //! later can read the link from here.
 
-use crate::settings;
+use crate::{settings, words};
 use cinder_ui::i18n::text;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::wifi::{self as w, Network, Security, State, Status};
-use std::ffi::{c_char, CStr};
+use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -29,6 +29,11 @@ pub enum Page {
     Main,
     Networks,
     Options,
+    /// Internet radio, and what its search found (`radio.rs`).
+    Radio,
+    Stations,
+    /// Speakers on the network (`speakers.rs`).
+    Speakers,
 }
 
 #[derive(Default)]
@@ -118,20 +123,30 @@ pub fn title(p: Page) -> &'static str {
         Page::Main => "Wi-Fi",
         Page::Networks => "Networks",
         Page::Options => "Wi-Fi options",
+        Page::Radio => "Internet radio",
+        Page::Stations => "Stations",
+        Page::Speakers => "Speakers",
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Do {
     Nothing,
     Open(Page),
+    /// One of [`TILES`].
+    Tile,
     Switch,
     Scan,
     Join(usize),
     Forget(usize),
     AddByName,
     Autostart,
+    Radio(crate::radio::Do),
+    Speaker(crate::speakers::Do),
 }
+
+/// The main page's tiles, in order.
+pub const TILES: [Page; 3] = [Page::Radio, Page::Speakers, Page::Options];
 
 /// The network it is on, by name (a name two access points share is one network).
 fn joined(s: &Live, n: &Network) -> bool {
@@ -139,6 +154,16 @@ fn joined(s: &Live, n: &Network) -> bool {
 }
 
 pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
+    fn carried<T>(rows: Vec<(Row, Option<T>)>, d: fn(T) -> Do) -> (Vec<Row>, Vec<Do>) {
+        let rows = rows.into_iter();
+        rows.map(|(r, t)| (r, t.map_or(Do::Nothing, d))).unzip()
+    }
+    match p {
+        Page::Radio => return carried(crate::radio::rows(), Do::Radio),
+        Page::Stations => return carried(crate::radio::found_rows(), Do::Radio),
+        Page::Speakers => return carried(crate::speakers::rows(), Do::Speaker),
+        _ => {}
+    }
     let mut out: Vec<(Row, Do)> = Vec::new();
     let mut put = |label: &str, sub: &str, kind: Kind, d: Do| {
         let row = Row {
@@ -172,12 +197,16 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 };
                 let kind = Kind::Card(Glyph::Wifi, text("Networks").to_string());
                 put(&name, &sub, kind, Do::Open(Page::Networks));
-                // One tile for now: Options. More come with what v0.5 gains.
-                let tiles = vec![(
-                    text("Options").to_string(),
-                    text("Join at start").to_string(),
-                )];
-                put("", "", Kind::Tiles(tiles, None), Do::Open(Page::Options));
+                let tiles = TILES.map(|t| match t {
+                    // Its full name does not fit a tile at Huge; under Wi-Fi it is clear.
+                    Page::Radio => (text("Radio").to_string(), crate::radio::tile_sub()),
+                    Page::Speakers => (title(t).to_string(), crate::speakers::tile_sub()),
+                    _ => (
+                        text("Options").to_string(),
+                        text("Join at start").to_string(),
+                    ),
+                });
+                put("", "", Kind::Tiles(tiles.into(), None), Do::Tile);
             } else {
                 let note = text("Wi-Fi is off. It uses battery only while it is on.");
                 put(note, "", Kind::Note, Do::Nothing);
@@ -225,6 +254,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             let kind = Kind::Toggle(settings::flag(AUTOSTART, false));
             put(text("Join at start"), sub, kind, Do::Autostart);
         }
+        Page::Radio | Page::Stations | Page::Speakers => {}
     });
     out.into_iter().unzip()
 }
@@ -293,7 +323,8 @@ pub fn join(ssid: Vec<u8>, pass: String) -> i32 {
 /// Carry a tap out.
 pub fn choose(d: Do) -> Out {
     match d {
-        Do::Nothing | Do::Open(_) => out(0),
+        // The screen carries these out itself.
+        Do::Nothing | Do::Open(_) | Do::Tile | Do::Radio(_) | Do::Speaker(_) => out(0),
         Do::Switch => out(switch()),
         Do::Scan => out(with(|s| {
             if s.scanning || matches!(s.status.state, State::Off | State::Busy) {
@@ -343,10 +374,17 @@ pub fn choose(d: Do) -> Out {
     }
 }
 
-/// What opening a page asks the shell for: the Networks page with nothing on it is a request to look.
+/// What opening a page asks the shell for: the Networks page with nothing on it is a request to
+/// look, and the main page counts the radio stations, so their file is read.
 pub fn opened(p: Page) -> i32 {
-    if p != Page::Networks {
-        return 0;
+    match p {
+        Page::Networks => {}
+        Page::Main if installed() => return crate::radio::ACT_OPEN,
+        Page::Speakers => {
+            crate::speakers::opened();
+            return 0;
+        }
+        _ => return 0,
     }
     with(|s| {
         let idle = !matches!(s.status.state, State::Off | State::Busy);
@@ -358,13 +396,6 @@ pub fn opened(p: Page) -> i32 {
             0
         }
     })
-}
-
-unsafe fn words(p: *const c_char) -> String {
-    if p.is_null() {
-        return String::new();
-    }
-    CStr::from_ptr(p).to_string_lossy().into_owned()
 }
 
 /// The Wi-Fi install option is on this player; without it there is no Wi-Fi anywhere.

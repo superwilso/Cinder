@@ -110,29 +110,29 @@ impl Geo {
 
 // The prototype's numbers (12-01): the whole cover, 480 × 480, and the controls in what is left.
 pub(crate) const BIG: Geo = Geo {
-    top: 44,
-    cover_top: 44,
+    top: 36,
+    cover_top: 36,
     cover_h: 480,
-    title_top: 524,
+    title_top: 516,
     title_px: 34.0,
     title_lh: 38,
     artist_px: 22.0,
     heart: 60,
     heart_icon: 34.0,
-    rail_top: 590,
-    rail_bot: 618,
+    rail_top: 582,
+    rail_bot: 610,
     rail_h: 8,
     thumb: 26,
     times_px: 19.0,
-    times_base: 635,
-    row_top: 638,
-    row_h: 84,
+    times_base: 627,
+    row_top: 630,
+    row_h: 88,
     side_w: 64,
-    side_icon: 34.0,
+    side_icon: 38.0,
     skip_w: 88,
-    skip_icon: 50.0,
-    play_w: 84,
-    play_icon: 48.0,
+    skip_icon: 56.0,
+    play_w: 88,
+    play_icon: 51.0,
     bar_top: 724,
     bar_icon: 38.0,
     small: 136,
@@ -140,58 +140,58 @@ pub(crate) const BIG: Geo = Geo {
 
 // Look ▸ Cover ▸ Crop at Big: a 404 px band of the cover, so the controls get more room.
 pub(crate) const BIG_CROP: Geo = Geo {
-    top: 44,
-    cover_top: 44,
+    top: 36,
+    cover_top: 36,
     cover_h: 404,
-    title_top: 458,
+    title_top: 450,
     title_px: 38.0,
     title_lh: 44,
     artist_px: 26.0,
     heart: 72,
     heart_icon: 40.0,
-    rail_top: 538,
-    rail_bot: 578,
+    rail_top: 530,
+    rail_bot: 570,
     rail_h: 8,
     thumb: 28,
     times_px: 21.0,
-    times_base: 597,
-    row_top: 608,
-    row_h: 100,
+    times_base: 589,
+    row_top: 600,
+    row_h: 108,
     side_w: 72,
-    side_icon: 38.0,
+    side_icon: 41.0,
     skip_w: 96,
-    skip_icon: 56.0,
-    play_w: 100,
-    play_icon: 54.0,
+    skip_icon: 60.0,
+    play_w: 108,
+    play_icon: 58.0,
     bar_top: 716,
     bar_icon: 40.0,
     small: 136,
 };
 
 pub(crate) const HUGE: Geo = Geo {
-    top: 44,
-    cover_top: 44,
+    top: 36,
+    cover_top: 36,
     cover_h: 328,
-    title_top: 382,
+    title_top: 374,
     title_px: 47.0,
     title_lh: 52,
     artist_px: 30.0,
     heart: 70,
     heart_icon: 48.0,
-    rail_top: 472,
-    rail_bot: 518,
+    rail_top: 464,
+    rail_bot: 510,
     rail_h: 10,
     thumb: 28,
     times_px: 26.0,
-    times_base: 545,
-    row_top: 559,
-    row_h: 124,
+    times_base: 537,
+    row_top: 551,
+    row_h: 132,
     side_w: 70,
-    side_icon: 46.0,
+    side_icon: 49.0,
     skip_w: 98,
-    skip_icon: 66.0,
+    skip_icon: 70.0,
     play_w: 124,
-    play_icon: 68.0,
+    play_icon: 72.0,
     bar_top: 696,
     bar_icon: 48.0,
     small: 160,
@@ -417,7 +417,7 @@ pub fn small_cover(s: &crate::sizes::Sizes) -> bool {
 
 /// The cover runs under the status bar (Big Art): the app draws the bar again over it.
 pub fn cover_under_bar(v: Shown) -> bool {
-    !v.small && geo(v).cover_top < crate::chrome::STATUS_H
+    !v.small && geo(v).cover_top < crate::chrome::BAR5_H
 }
 
 /// Where the toolbar starts with the default cover: what sits over it (a theme's trial bar)
@@ -780,18 +780,20 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     for (hit, cx, w, icon) in row(g, sl) {
         control(c, t, f, np, hit, (cx, ty), w, icon);
     }
+    let (n, cells) = bar_slots(sl, tools.len());
+    // Seven or eight in the bar: an icon keeps to its slot, with room either side.
+    let bar_icon = g.bar_icon.min((cells[0].1 as f32 * 0.6).round());
     for (hit, (x, y, w, h)) in extras_cells(g, sl, tools.len()) {
         let icon = match sl.extras {
-            Extras::Toolbar => g.bar_icon,
+            Extras::Toolbar => bar_icon,
             _ => g.side_icon,
         };
         control(c, t, f, np, hit, (x + w / 2, (y + h / 2) as f32), w, icon);
     }
 
     // The toolbar: equal slots, shuffle, like and repeat at its right end when a theme moved them.
-    let (n, cells) = bar_slots(sl, tools.len());
     let bw = cells.iter().take(n as usize).map(|c| c.1).sum();
-    crate::parts5::toolbar(c, t, f, tools, 0, bw, g.bar_top, g.bar_icon, v.size);
+    crate::parts5::toolbar(c, t, f, tools, 0, bw, g.bar_top, bar_icon, v.size);
 }
 
 /// One control, centred on `at`: `w` is its target's width (Play's disc), `icon` its size.

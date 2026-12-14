@@ -125,7 +125,7 @@ const ACT_BOOT_STOCK: i32 = 22;
 const ACT_RESTART: i32 = 24;
 const ACT_POWER_OFF: i32 = 25;
 const ACT_BT_TOGGLE: i32 = 26;
-const ACT_RESCAN: i32 = 45;
+pub const ACT_RESCAN: i32 = 45;
 /// Re-applies the whole sound and screen chain from the settings (cinder.h `SETTINGS_RESET`).
 pub const ACT_SETTINGS_RESET: i32 = 37;
 

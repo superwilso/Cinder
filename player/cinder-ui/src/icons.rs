@@ -898,6 +898,15 @@ pub fn phone(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polyline(c, cx, cy, s, col, w, &[(11.0, 18.0), (13.0, 18.0)]);
 }
 
+/// A loudspeaker in its box.
+pub fn speaker(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    vbox(c, cx, cy, s, col, w, 6.0, 2.0, 12.0, 20.0, false);
+    circle_stroke(c, cx, cy, s, 12.0, 15.0, 3.2, col, w);
+    vdisc(c, cx, cy, s, 12.0, 7.0, 1.3, col);
+}
+
 /// Charging: a lightning bolt, filled (two triangles overlapping in the middle).
 pub fn bolt(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polygon(c, cx, cy, s, col, &[(14.0, 2.0), (5.0, 14.0), (14.0, 14.0)]);

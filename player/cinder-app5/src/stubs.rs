@@ -127,14 +127,6 @@ pub unsafe extern "C" fn cinder_mem_report(
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_index_scan() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_dev_radio(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_wifi_lb() -> libc::c_int {
     0
 }
@@ -147,17 +139,6 @@ pub unsafe extern "C" fn cinder_lb_submit(
     _a1: libc::c_longlong,
     _a2: *mut libc::c_char,
     _a3: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_radio_stations(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_radio_status(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_take_radio(
-    _a0: *mut libc::c_char,
-    _a1: libc::c_int,
 ) -> libc::c_int {
     0
 }
@@ -181,19 +162,7 @@ pub unsafe extern "C" fn cinder_wifi_airplay() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_serving() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_airplay_note(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_toast_key(_a0: *const libc::c_char) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_rescan_refused() {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
     -1

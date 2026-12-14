@@ -77,7 +77,7 @@ const ARTIST_SPLITS: &[&str] = &[
     " & ", ", ", "; ", " and ", " vs. ", " vs ", " x ", " / ", "/",
 ];
 
-fn fold_punctuation(input: &str) -> String {
+pub(crate) fn fold_punctuation(input: &str) -> String {
     input
         .chars()
         .map(|c| match c {
@@ -90,11 +90,11 @@ fn fold_punctuation(input: &str) -> String {
         .collect()
 }
 
-fn collapse(input: &str) -> String {
+pub(crate) fn collapse(input: &str) -> String {
     input.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn base(input: &str) -> String {
+pub(crate) fn base(input: &str) -> String {
     collapse(&fold_punctuation(input).to_lowercase())
 }
 

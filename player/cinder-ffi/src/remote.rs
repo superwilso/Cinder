@@ -21,9 +21,10 @@
 //! ([`take_cmd`]) are queued, and the shell's frame loop carries them out through the same paths a
 //! tap takes. Uploads finished are counted for a rescan ([`take_uploaded`]).
 
+use cinder_core::http_head::{random, read_head, Request};
 use cinder_ui::model::{Library, SongRow};
 use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -86,19 +87,6 @@ static PHONES_N: AtomicUsize = AtomicUsize::new(usize::MAX);
 static STATE: OnceLock<Mutex<Shared>> = OnceLock::new();
 fn state() -> &'static Mutex<Shared> {
     STATE.get_or_init(|| Mutex::new(Shared::default()))
-}
-
-/// `n` bytes from the kernel's random pool (no crate for it; the player's 3.10 kernel has no
-/// `getrandom`). None when it cannot be read: a code or a token is never made of zeros.
-pub(crate) fn random(n: usize) -> Option<Vec<u8>> {
-    random_from("/dev/urandom", n)
-}
-
-fn random_from(path: &str, n: usize) -> Option<Vec<u8>> {
-    let mut b = vec![0u8; n];
-    let mut f = std::fs::File::open(path).ok()?;
-    f.read_exact(&mut b).ok()?;
-    Some(b)
 }
 
 /// A 6-digit code.
@@ -205,7 +193,7 @@ pub fn start(code: &str) -> Result<u16, String> {
     }
     phones();
     RUN.store(true, Ordering::SeqCst);
-    crate::net_used();
+    crate::net::used();
     std::thread::Builder::new()
         .name("cinder-remote".into())
         .stack_size(256 * 1024)
@@ -235,7 +223,7 @@ pub fn start(code: &str) -> Result<u16, String> {
                             .stack_size(256 * 1024)
                             .spawn(move || {
                                 serve(c);
-                                crate::net_used();
+                                crate::net::used();
                                 ACTIVE.fetch_sub(1, Ordering::SeqCst);
                             });
                         if spawned.is_err() {
@@ -313,59 +301,6 @@ pub fn take_uploaded() -> u32 {
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────────────────────────
-
-#[derive(Debug, Default, PartialEq)]
-pub struct Request {
-    pub method: String,
-    pub path: String,
-    pub headers: Vec<(String, String)>,
-}
-
-impl Request {
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
-    }
-    fn cookie(&self, name: &str) -> Option<&str> {
-        self.header("cookie")?.split(';').find_map(|c| {
-            let (k, v) = c.trim().split_once('=')?;
-            (k == name).then_some(v)
-        })
-    }
-    fn len(&self) -> u64 {
-        self.header("content-length")
-            .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(0)
-    }
-}
-
-/// The request line and headers (at most 64 lines of 4 KB). None = not HTTP.
-pub fn read_head(r: &mut impl BufRead) -> Option<Request> {
-    let mut line = String::new();
-    r.by_ref().take(4096).read_line(&mut line).ok()?;
-    let mut it = line.split_whitespace();
-    let (method, path) = (it.next()?.to_string(), it.next()?.to_string());
-    let mut req = Request {
-        method,
-        path,
-        headers: Vec::new(),
-    };
-    for _ in 0..64 {
-        line.clear();
-        r.by_ref().take(4096).read_line(&mut line).ok()?;
-        let l = line.trim_end();
-        if l.is_empty() {
-            return Some(req);
-        }
-        if let Some((k, v)) = l.split_once(':') {
-            req.headers
-                .push((k.trim().to_string(), v.trim().to_string()));
-        }
-    }
-    None
-}
 
 /// `%XX` and `+` decoding of one path segment or form value.
 pub fn url_decode(s: &str) -> String {
@@ -1028,8 +963,6 @@ mod tests {
         );
         assert_eq!(url_decode("a+b%21%zz"), "a b!%zz");
         assert_eq!(json_str("<script>\"x\""), "\"\\u003cscript>\\\"x\\\"\"");
-        assert!(random_from("/no/such/pool", 4).is_none(), "never zeros");
-        assert!(random_from("/dev/null", 4).is_none());
         let c = new_code().unwrap();
         assert!(c.len() == 6 && c.chars().all(|d| d.is_ascii_digit()));
         assert_eq!(ids_of("1, 2,x,-3"), vec![1, 2, -3]);

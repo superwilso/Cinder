@@ -35,7 +35,7 @@ pub struct Song {
     pub album: String,
     pub dur_ms: i64,
     /// The cover, served beside the song for the speaker's screen or app.
-    pub cover: Option<cinder_core::art_load::CoverRef>,
+    pub cover: Option<crate::art_load::CoverRef>,
     /// Where the song and its cover are in the served list (`register` sets them).
     pub slot: usize,
     pub art_slot: usize,
@@ -247,7 +247,7 @@ fn dechunk(b: &[u8]) -> Vec<u8> {
 
 /// One request; the status and the body (at most 1 MB).
 /// `host` or `host:port` (port 80 when none is given), resolved.
-pub(crate) fn resolve(host: &str) -> Result<std::net::SocketAddr, String> {
+pub fn resolve(host: &str) -> Result<std::net::SocketAddr, String> {
     let target = if host.contains(':') {
         host.to_string()
     } else {
@@ -463,6 +463,7 @@ pub fn mime(path: &str) -> Option<&'static str> {
 
 /// A Range header against a file of `len` bytes: the first and last byte to send. None = the whole
 /// file; Err = not satisfiable.
+#[allow(clippy::result_unit_err)] // one way to fail: 416
 pub fn range(h: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(spec) = h.and_then(|h| h.trim().strip_prefix("bytes=")) else {
         return Ok(None);
@@ -530,7 +531,7 @@ fn serve_file(mut c: TcpStream, token: &str, files: &RwLock<Vec<Served>>) {
         return;
     };
     let mut r = BufReader::new(read_half);
-    let Some(req) = crate::remote::read_head(&mut r) else {
+    let Some(req) = crate::http_head::read_head(&mut r) else {
         return;
     };
     let head_only = req.method == "HEAD";
@@ -615,7 +616,7 @@ fn random_token() -> String {
 
 /// The player's own address on the way to `url`'s host (no packet is sent: a UDP connect only
 /// picks the route).
-pub(crate) fn own_ip_towards(url: &str) -> Result<IpAddr, String> {
+pub fn own_ip_towards(url: &str) -> Result<IpAddr, String> {
     let host = url
         .split_once("://")
         .and_then(|(_, r)| r.split('/').next())
@@ -686,7 +687,7 @@ pub fn status() -> Status {
 }
 
 /// Change the status, if cast `gen` is still the current one.
-pub(crate) fn set_status(gen: u64, f: impl FnOnce(&mut Status)) {
+pub fn set_status(gen: u64, f: impl FnOnce(&mut Status)) {
     if let Some(s) = STATUS.lock().unwrap().as_mut().filter(|s| s.gen == gen) {
         f(s);
     }
@@ -725,6 +726,11 @@ pub fn linger() -> Option<String> {
         .map(|(av, _)| av.clone())
 }
 
+/// A speaker fetches from the player, or may soon: Wi-Fi stays out of power save.
+pub fn serving() -> bool {
+    active() || linger().is_some()
+}
+
 /// Hand a command to the running cast. False when there is none.
 pub fn send(cmd: Cmd) -> bool {
     CMD.lock()
@@ -748,6 +754,37 @@ pub fn hms_ms(s: &str) -> Option<i64> {
 pub fn ms_hms(ms: i64) -> String {
     let s = ms.max(0) / 1000;
     format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// The songs `ids` for a speaker, and where song `cur` of them is. Rows whose file is gone are left
+/// out (and counted, so the start still points at the right song).
+pub fn songs_of(db: &cinder_db::Db, ids: &[i64], cur: usize) -> (Vec<Song>, usize) {
+    let tracks = db.tracks_by_object_ids(ids).unwrap_or_default();
+    let (mut songs, mut start) = (Vec::new(), 0);
+    // One cover lookup per album, not per song: Up Next can be the whole library.
+    let mut covers: std::collections::HashMap<i64, Option<crate::art_load::CoverRef>> =
+        std::collections::HashMap::new();
+    for (row, id) in ids.iter().enumerate() {
+        let Some(t) = tracks.get(id) else { continue };
+        if row == cur {
+            start = songs.len();
+        }
+        let cover = covers
+            .entry(t.album_id.unwrap_or(-t.object_id))
+            .or_insert_with(|| crate::art_load::cover_ref(db, t.object_id))
+            .clone();
+        songs.push(Song {
+            object_id: t.object_id,
+            path: t.filename.clone(),
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            album: t.album.clone(),
+            dur_ms: t.duration_raw.unwrap_or(0),
+            cover,
+            ..Song::default()
+        });
+    }
+    (songs, start)
 }
 
 /// The DIDL-Lite a speaker shows for the song (title, artist, album) and plays from (`res`).
@@ -851,7 +888,7 @@ pub fn start(sp: Speaker, mut songs: Vec<Song>, start: usize, start_ms: i64) -> 
             run.store(false, Ordering::SeqCst);
             if note == PLAYED_TO_THE_END {
                 *ENDED.lock().unwrap() = Some((sp.av.clone(), Instant::now()));
-                crate::net_used();
+                crate::net::used();
             }
             eprintln!(
                 "cinder-ffi: cast: ended on {}{}",
@@ -1136,17 +1173,82 @@ fn session(
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// For the tests of both apps, which cannot reach a `cfg(test)` item in this crate.
+#[doc(hidden)]
+pub mod test_support {
     use super::*;
 
     /// The casts share one status and one command channel, so the tests that start one take turns.
-    pub(crate) static E2E: Mutex<()> = Mutex::new(());
+    pub static E2E: Mutex<()> = Mutex::new(());
 
     /// A cast's status without a speaker, for tests of what the screen shows. Take `E2E` first.
-    pub(crate) fn set_status_for_test(st: Option<Status>) {
+    pub fn set_status_for_test(st: Option<Status>) {
         *STATUS.lock().unwrap() = st;
     }
+
+    /// A fake Sonos: each song gets one poll PLAYING near its end, then STOPPED with its position
+    /// back at 0:00:00, as a Sonos reports it. Counts the songs it is given; answers at the URL
+    /// returned.
+    pub fn fake_sonos(loads: Arc<AtomicUsize>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut playing = false;
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let mut r = BufReader::new(c.try_clone().unwrap());
+                let Some(req) = crate::http_head::read_head(&mut r) else {
+                    continue;
+                };
+                let n: usize = req
+                    .header("content-length")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                let mut body = vec![0u8; n];
+                let _ = r.read_exact(&mut body);
+                let action = req.header("soapaction").unwrap_or("").to_string();
+                let reply = if action.contains("SetAVTransportURI") {
+                    loads.fetch_add(1, Ordering::SeqCst);
+                    String::new()
+                } else if action.contains("GetTransportInfo") {
+                    playing = !playing;
+                    let st = if playing { "PLAYING" } else { "STOPPED" };
+                    format!("<CurrentTransportState>{st}</CurrentTransportState>")
+                } else if action.contains("GetPositionInfo") {
+                    let at = if playing { "0:00:58" } else { "0:00:00" };
+                    format!("<RelTime>{at}</RelTime><TrackDuration>0:01:00</TrackDuration>")
+                } else {
+                    String::new()
+                };
+                let xml = format!("<s:Envelope><s:Body><u:R>{reply}</u:R></s:Body></s:Envelope>");
+                let _ = c.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}",
+                        xml.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        format!("http://127.0.0.1:{port}/av")
+    }
+
+    pub fn fake_song(dir: &std::path::Path, id: i64) -> Song {
+        let p = dir.join(format!("{id}.mp3"));
+        std::fs::write(&p, b"mp3").unwrap();
+        Song {
+            object_id: id,
+            path: p.to_string_lossy().into(),
+            dur_ms: 60_000,
+            ..Song::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::{fake_song, fake_sonos, E2E};
+    use super::*;
 
     /// The shape of a Sonos ZonePlayer description: the renderer is an embedded device, the room
     /// has its own element, and the control URLs are host-absolute.
@@ -1300,7 +1402,7 @@ pub(crate) mod tests {
             for c in l.incoming() {
                 let Ok(mut c) = c else { break };
                 let mut r = BufReader::new(c.try_clone().unwrap());
-                let Some(req) = crate::remote::read_head(&mut r) else {
+                let Some(req) = crate::http_head::read_head(&mut r) else {
                     continue;
                 };
                 let n: usize = req
@@ -1349,7 +1451,7 @@ pub(crate) mod tests {
         }
         assert_eq!(status().note, PLAYED_TO_THE_END);
         assert_eq!(linger(), Some(av), "the speaker keeps the next songs");
-        assert_eq!(crate::cinder_wifi_serving(), 1, "and Wi-Fi stays up for it");
+        assert!(serving(), "and Wi-Fi stays up for it");
         stop();
         assert_eq!(linger(), None, "stopping the cast lets it go");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1375,7 +1477,7 @@ pub(crate) mod tests {
                 path: a.to_string_lossy().into(),
                 title: "One".into(),
                 dur_ms: 60_000,
-                cover: Some(cinder_core::art_load::CoverRef {
+                cover: Some(crate::art_load::CoverRef {
                     path: c.to_string_lossy().into(),
                     off: 2,
                     len: 8,
@@ -1403,7 +1505,7 @@ pub(crate) mod tests {
                 for c in l.incoming() {
                     let Ok(mut c) = c else { break };
                     let mut r = BufReader::new(c.try_clone().unwrap());
-                    let Some(req) = crate::remote::read_head(&mut r) else {
+                    let Some(req) = crate::http_head::read_head(&mut r) else {
                         continue;
                     };
                     let n: usize = req
@@ -1503,64 +1605,6 @@ pub(crate) mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A fake Sonos: each song gets one poll PLAYING near its end, then STOPPED with its position
-    /// back at 0:00:00, as a Sonos reports it. Counts the songs it is given; answers at the URL
-    /// returned.
-    fn fake_sonos(loads: Arc<AtomicUsize>) -> String {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let mut playing = false;
-            for c in l.incoming() {
-                let Ok(mut c) = c else { break };
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let Some(req) = crate::remote::read_head(&mut r) else {
-                    continue;
-                };
-                let n: usize = req
-                    .header("content-length")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-                let mut body = vec![0u8; n];
-                let _ = r.read_exact(&mut body);
-                let action = req.header("soapaction").unwrap_or("").to_string();
-                let reply = if action.contains("SetAVTransportURI") {
-                    loads.fetch_add(1, Ordering::SeqCst);
-                    String::new()
-                } else if action.contains("GetTransportInfo") {
-                    playing = !playing;
-                    let st = if playing { "PLAYING" } else { "STOPPED" };
-                    format!("<CurrentTransportState>{st}</CurrentTransportState>")
-                } else if action.contains("GetPositionInfo") {
-                    let at = if playing { "0:00:58" } else { "0:00:00" };
-                    format!("<RelTime>{at}</RelTime><TrackDuration>0:01:00</TrackDuration>")
-                } else {
-                    String::new()
-                };
-                let xml = format!("<s:Envelope><s:Body><u:R>{reply}</u:R></s:Body></s:Envelope>");
-                let _ = c.write_all(
-                    format!(
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}",
-                        xml.len()
-                    )
-                    .as_bytes(),
-                );
-            }
-        });
-        format!("http://127.0.0.1:{port}/av")
-    }
-
-    fn fake_song(dir: &std::path::Path, id: i64) -> Song {
-        let p = dir.join(format!("{id}.mp3"));
-        std::fs::write(&p, b"mp3").unwrap();
-        Song {
-            object_id: id,
-            path: p.to_string_lossy().into(),
-            dur_ms: 60_000,
-            ..Song::default()
-        }
     }
 
     fn wait_for_the_end() {

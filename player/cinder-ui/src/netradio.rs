@@ -75,6 +75,15 @@ pub fn parse_stations(text: &str) -> Vec<Station> {
     out
 }
 
+/// The file's text with this station at its end, or None when its link is there already.
+pub fn with_station(text: &str, name: &str, url: &str) -> Option<String> {
+    if parse_stations(text).iter().any(|s| s.url == url) {
+        return None;
+    }
+    let gap = ["", "\n"][(!text.is_empty() && !text.ends_with('\n')) as usize];
+    Some(format!("{text}{gap}{name} | {url}\n"))
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
@@ -346,6 +355,18 @@ mod tests {
             ["Groove Salad", "Radio Paradise", "example.org:8000"]
         );
         assert_eq!(s[0].url, "https://ice1.somafm.com/groovesalad-128-mp3");
+    }
+
+    #[test]
+    fn a_station_is_added_once_and_the_rest_stays() {
+        let t = "# mine\nA | http://a/1";
+        let u = with_station(t, "B", "http://b/2").unwrap();
+        assert_eq!(u, "# mine\nA | http://a/1\nB | http://b/2\n");
+        assert_eq!(with_station(&u, "Other name", "http://a/1"), None);
+        assert_eq!(
+            with_station("", "B", "http://b/2").unwrap(),
+            "B | http://b/2\n"
+        );
     }
 
     #[test]

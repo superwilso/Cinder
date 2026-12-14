@@ -1,11 +1,12 @@
 //! System ▸ Updates: one state at a time (up to date, checking, ready, installing, failed, charge
-//! first). The work is v0.4's: `net::update_check` and `net::update_stage` (cinder-ffi's net.rs,
-//! included whole), the shell's actions 69 (check) and 74 (stage, then `cinder-power update`), and
+//! first). The work is v0.4's: `net::update_check` and `net::update_stage` (cinder-core's net.rs),
+//! the shell's actions 69 (check) and 74 (stage, then `cinder-power update`), and
 //! `cinder_ui::wifi::too_flat_to_update`. Both blocking calls run on the shell's Wi-Fi worker.
 //! Install asks first, as v0.4 does: the first tap turns the button into "Tap again to install".
 
 use crate::prefs::What;
-use crate::{device, net, wifi};
+use crate::{device, wifi};
+use cinder_core::net;
 use cinder_ui::i18n::text;
 use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};

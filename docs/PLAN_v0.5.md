@@ -136,7 +136,7 @@ it can be pasted in an issue). A key left out is Cinder's.
 | Layer | What it sets |
 |---|---|
 | Colours | a palette by id, or the palette keys inline, under the palette rules |
-| Type | a size and weight for each role |
+| Type | a size and weight for each role, and the font: one of the built-in ones (below), or the theme's own |
 | Shape | corners, cover corners, lines |
 | Parts | one variant for each: row, chosen row, chip, switch, play, button, header, return bar, toolbar, sheet, seek bar, icons |
 | Sizes | every number in the screens' size tables, within its limits, for Big and for Huge |
@@ -146,6 +146,23 @@ it can be pasted in an issue). A key left out is Cinder's.
 - **Theme and Palette are two choices.** A theme suggests its colours; Look ▸ Colours can put any
   palette on it. A palette chosen in v0.4 carries over.
 - **Size is the listener's** (Big or Huge), never the theme's.
+- **Built-in fonts (owner 12-14).** `type.font` takes `sans` and `mono` today; six more join it, so a theme
+  can change its voice without shipping a file:
+
+  | `type.font` | Face | For |
+  |---|---|---|
+  | `serif` | Source Serif 4 | a book or hi-fi look |
+  | `slab` | Zilla Slab | labels, cassettes |
+  | `round` | Nunito | soft, friendly |
+  | `narrow` | Barlow Condensed | long titles at Huge |
+  | `clear` | Atkinson Hyperlegible | the easiest to read |
+  | `pixel` | Pixelify Sans | old players |
+
+  All are meant to be under the SIL Open Font License; check each licence, and keep its OFL file beside it. Each is cut
+  to Latin and punctuation, in the two or three weights the roles use. Only the theme in use loads its font
+  (the fonts are parsed on first use). A character a face lacks draws in Cinder's sans, then the existing chain.
+  Before a face goes in: every role's text fits at Big and Huge (`--check-theme`), and the memory it adds is
+  measured on the player.
 - **What a theme cannot change:** the order and rows of Settings pages, the status bar, the gestures,
   and anything that asks before doing it. It picks the volume readout's style but cannot hide it.
   No scripting.
@@ -159,7 +176,7 @@ it can be pasted in an issue). A key left out is Cinder's.
   Playing only, and the Lyrics line runs across the cover's foot (12-03).
 - **The contract.** Checked when a theme loads; one failure and it is refused whole, with every reason:
   every required control is present (where parts go, in what order and with how much space, is the theme's choice, owner 12-06); targets are 56 px or more (the lyrics chip 44) and do not overlap;
-  the seek band is 44 px or more and clear; nothing to tap in the top 44 px; hostile strings fit at both
+  the seek band is 44 px or more and clear; nothing to tap in the top 36 px; hostile strings fit at both
   sizes; its own colours are readable; it stays within its budget. Slots are resolved once, at load.
 - **Never stuck.** A theme is on trial until Keep (it goes back by itself after 15 s, and Cinder starts
   in its own theme if a trial was still on). Power's menu has "Use Cinder's theme" while another is on.
@@ -226,9 +243,9 @@ Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There
   and fontdue, and its fonts are bundled. A small `cinder-wasm` crate in Cinder exports one call: draw this
   screen, at this size, by day or night, with this `theme.conf`, giving RGBA pixels and the verdicts.
 
-**Order (10 days):**
+**Order (11 days):**
 1. The site's skeleton and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
-2. The editor. 4 days.
+2. The editor, with the built-in fonts in its type control. 4 days, and 1 for the six fonts.
 3. Flint's Shared themes (as Shared palettes: `themes/index.txt`, installed to
    `/contents/cinder_themes/<id>/`), and the editor bundled in Flint for offline use. 2 days.
 4. Assets: a background, a cover frame, one font; 2 MB in all; pull requests only. 2 days.
@@ -294,7 +311,7 @@ Rules for this work:
 | T4, T5 | The contract and slots (`contract.rs`, `--check-theme`, hostile strings), **done 12-06**; the seven built-in themes as files from their boards, **built 12-08** ([in full](archive/PLAN_v0.5_done_steps.md#t4-t5)) | — |
 | M | **Match the live player (12-06).** The live player on the design board is the source of truth; v0.5 copies it. Wave 1: G1–G5; wave 2: G6–G9 and P1–P6; then each screen against its three-up picture (`tools/live_compare`); then the missing pages. Progress is in the [Feature map](#feature-map-every-v04-feature-and-its-v05-home) | ~6 days |
 | 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |
-| T6–T8 | The editor; cinder-themes and Flint; assets | 10 days |
+| T6–T8 | The editor and the built-in fonts; cinder-themes and Flint; assets | 11 days |
 | P7 | Switch-over and v0.5.0 release candidates | |
 
 Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
@@ -307,8 +324,8 @@ Counted from the code on 12-13: `cinder-app5` still stubs 56 of the shell's `cin
 |---|---|
 | Needed before anyone else runs it | nothing: the first start, Help, the build in About and the charging sign (#71) were built 12-08 (row 59 untested on the player) |
 | Sizes | the Size sheet does not grow at Huge |
-| Now Playing | internet radio, AirPlay and DLNA details, which come with their screens (`live.rs`). FM and USB-DAC were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | internet radio, speakers, media servers, phone remote, AirPlay, updates, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08 |
+| Now Playing | AirPlay and DLNA details, which come with their screens (`live.rs`). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
+| Wi-Fi | media servers, phone remote, AirPlay, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20) |
 | FM, USB-DAC, BT receiver | the BT receiver. Line out was built 12-07, FM and USB-DAC 12-09 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
@@ -490,7 +507,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | BT Receiver | Bluetooth ▸ Receiver | same, without the pairing code | missing | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-08): networks (scan, join with a password, forget); speakers, radio, servers, remote and AirPlay missing | keep, grown (owner 12-01) |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-13): networks (scan, join with a password, forget), internet radio and speakers; servers, remote and AirPlay missing | keep, grown (owner 12-01) |
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial (12-08): Join at start; art, lyrics, clock, updates and scrobbles missing | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
