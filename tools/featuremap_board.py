@@ -13,14 +13,14 @@ groups, cur = [], None
 for line in sec.splitlines():
     if line.startswith("### "):
         cur = (line[4:].strip(), []); groups.append(cur)
-    elif cur and line.startswith("| ") and not line.startswith("| v0.4") and not line.startswith("|---"):
+    elif cur and line.startswith("| ") and not line.startswith(("| v0.4 |", "| # |")):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 4:
-            cur[1].append(cells)
+        if len(cells) not in (3, 5):
+            raise ValueError(f"Unexpected feature map row: {line}")
+        cur[1].append(cells)
 
 def kind(d):
-    k = d.split(":")[0].split(" ")[0].split(",")[0].lower()
-    return k if k in ("keep", "merge", "cut", "advanced") else "keep"
+    return re.split(r"\W", d, 1)[0].lower()
 
 def md(s):
     s = html.escape(s, quote=False)
@@ -32,33 +32,42 @@ TAG = {
     "advanced": "color: var(--ink); border: 1px solid var(--ctrl)",
     "cut": "color: var(--acc-ink); background: var(--acc); border: 1px solid var(--acc)",
 }
-rows_all = [r for _, rs in groups for r in rs]
-count = {k: sum(kind(r[3]) == k for r in rows_all) for k in TAG}
-cuts = [r for r in rows_all if kind(r[3]) == "cut"]
-merges = [r for r in rows_all if kind(r[3]) == "merge"]
+rows_all = [r for _, rs in groups for r in rs if len(r) == 5]
+if not rows_all:
+    raise ValueError("No decisions found in the feature map")
+count = {k: sum(kind(r[-1]) == k for r in rows_all) for k in TAG}
+cuts = [r for r in rows_all if kind(r[-1]) == "cut"]
+merges = [r for r in rows_all if kind(r[-1]) == "merge"]
 
 def est(text, width_px, px=17):
     return max(1, -(-len(text) * px * 0.5 // width_px))
 
-out, h = [], 0
+widths = {5: [204, 246, 174, 245, 235], 3: [64, 480, 592]}
+
 def row(r):
     global h
-    k = kind(r[3])
-    lines = max(est(r[0], 400), est(r[1], 420), est(r[3], 300))
-    h += 22 + 25 * lines
-    return (f'<div class="r"><div class="a">{md(r[0])}</div><div class="b">{md(r[1])}</div>'
-            f'<div class="p mono">{md(r[2])}</div><div class="d"><span class="tag mono" style="{TAG[k]}">'
-            f'{k.upper()}</span><span class="dt">{md(r[3].split(":",1)[1].strip() if ":" in r[3] else r[3][len(k):].strip(" ,;"))}</span></div></div>')
+    n = len(r)
+    h += 24 + 25 * max(est(cell, w - 25) for cell, w in zip(r, widths[n]))
+    cells = [md(cell) for cell in r]
+    if n == 5:
+        k = kind(r[-1])
+        note = r[-1][len(k):].lstrip(" ,;:")
+        cells[-1] = f'<span class="tag mono" style="{TAG[k]}">{k.upper()}</span>{md(note)}'
+    return f'<div class="r r{n}">' + "".join(f'<div>{cell}</div>' for cell in cells) + '</div>'
 
-head = ('<div class="r hd mono"><div>V0.4</div><div>V0.5 HOME</div><div>PHASE</div><div>DECISION</div></div>')
+head = '<div class="r r5 hd mono"><div>V0.4</div><div>V0.5 HOME</div><div>LIVE PLAYER</div><div>V0.5 BUILT</div><div>DECISION</div></div>'
+design = '<div class="r r3 hd mono"><div>#</div><div>LIVE PLAYER</div><div>V0.5 BUILT</div></div>'
+grid = "".join(f".r{n}{{grid-template-columns:{' '.join(f'{w}px' for w in ws)}}}" for n, ws in widths.items())
 body = []
 h = 300
-body.append('<div class="sec">Decide these first</div>'); h += 70
+body.append('<div class="sec">Cuts and merges</div>'); h += 70
 body.append(head); h += 40
 for r in cuts + merges: body.append(row(r))
 for name, rs in groups:
+    if not rs:
+        continue
     body.append(f'<div class="sec">{md(name)}</div>'); h += 70
-    body.append(head); h += 40
+    body.append(head if len(rs[0]) == 5 else design); h += 40
     for r in rs: body.append(row(r))
 h = int(h + 80)
 
@@ -78,17 +87,17 @@ doc = f'''<!doctype html>
 body{{margin:0}}
 :root{{--bg:#0d0c0b;--panel:#13110f;--line:#221f1b;--ctrl:#47433e;--ink:#ece7df;--dim:#95908a;--faint:#807b74;--acc:#f4651f;--acc-ink:#1a0a02}}
 .mono{{font-family:"JetBrains Mono",monospace}}
-.r{{display:grid;grid-template-columns:400px 420px 64px minmax(0,1fr);column-gap:24px;padding:11px 0;border-top:1px solid var(--line);font-size:17px;line-height:25px}}
+{grid}
+.r{{display:grid;column-gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:17px;line-height:25px;overflow-wrap:anywhere}}
 .hd{{font-size:12px;letter-spacing:.14em;color:var(--faint);border-top:none;padding:0 0 8px}}
-.a{{color:var(--ink)}} .b{{color:var(--ink)}} .p{{font-size:14px;color:var(--dim)}}
-.d{{color:var(--dim)}}
+.r:not(.hd)>div:last-child{{color:var(--dim)}}
 .tag{{display:inline-block;font-size:11px;letter-spacing:.1em;padding:1px 6px;margin-right:10px;vertical-align:2px}}
 .sec{{font-size:30px;font-weight:800;letter-spacing:-0.01em;margin:44px 0 14px}}
 </style>
 </helmet>
 <div style="width: 1280px; box-sizing: border-box; padding: 48px 56px 64px; background: var(--bg); color: var(--ink); font-family: 'Hanken Grotesk', sans-serif">
   <div style="font-size: 44px; font-weight: 800; letter-spacing: -0.01em">Every v0.4 feature, and where it lives in v0.5</div>
-  <div style="font-size: 19px; line-height: 28px; color: var(--dim); margin-top: 10px; max-width: 980px">All 58 v0.4 screens, every Settings, Sound, Bluetooth and Wi-Fi row, the gestures and the opt-ins. {summary}. Nothing is removed until you agree: edit a decision here or leave a comment on it. Opt-ins stay opt-ins.</div>
+  <div style="font-size: 19px; line-height: 28px; color: var(--dim); margin-top: 10px; max-width: 980px">{len(rows_all)} decisions across the screens, gestures and opt-ins. {summary}. New designs and proposals follow the existing features.</div>
   {"".join(body)}
 </div>
 </x-dc>

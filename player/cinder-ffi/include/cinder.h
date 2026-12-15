@@ -273,6 +273,9 @@ typedef enum {
     /* Settings > Wi-Fi > Network > WPS: `cinder-wifi wps` (waits up to 2 min for the router's
      * button), then `on`, and report the status as for CINDER_ACT_WIFI_ON. */
     CINDER_ACT_WIFI_WPS = 75,
+    /* A timed lyric was tapped. Take its target once through cinder_scrub_end(), just
+     * like a released seek bar. A cast handles its own seek and returns -1. */
+    CINDER_ACT_LYRIC_SEEK = 76,
     /* Receiver page ▸ Use Sony's receiver, CONFIRMED in the modal: store kFuncBtReceiver as stock's
      * resume function (Configuration 5008/5039), then boot to stock exactly as
      * CINDER_ACT_BOOT_TO_STOCK does. The next Cinder boot puts the key back. */

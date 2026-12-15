@@ -85,12 +85,37 @@ tests whether the app **runs** them, when, and how often.
 
 ## The real UI
 
-`CINDER_HARNESS_REAL_FFI=1 run.sh` links the real cinder-ffi in place of the stubs and runs the
-`real-*` scenarios, which check the shell and the real UI together through what the shell does in
-response (service calls, `system()` commands, the backlight). Add `CINDER_HARNESS_MAP=<a
-tools/map_player.sh directory>` to boot on a real player's files; the scenarios that need its
-library skip without one. CI runs the real UI without a map: `real-player` and `real-night-dark`.
-With the stubs (plain `run.sh`) the real-UI-only scenarios skip.
+Run from the repository root. Each scenario boots the shell and the selected Rust UI in a new
+process. The trace records service calls, storage handover and the backlight.
+
+```sh
+export CINDER_HARNESS_FIXTURE=1
+CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+CINDER_HARNESS_REAL_FFI=1 CINDER_HARNESS_APP=5 cinder-home/harness/run.sh
+```
+
+CI uses these commands. The fixture creates a temporary database from cinder-db's three-song
+test library. The queue starts on the second song, on SD, then plays the internal song. A skip
+or an incomplete suite fails CI. The temporary directory is removed on exit.
+
+Unset `CINDER_HARNESS_FIXTURE` to use a capture or run without a map. Both versions run
+`real-player` and `real-night-dark` with no map. v0.5 also runs `real-welcome` on an empty
+library and checks that tapping Huge saves the choice. To exercise a capture, export
+`CINDER_HARNESS_MAP` pointing to a `tools/map_player.sh` directory with a library and a saved queue.
+Only the temporary copy gets the test settings. Keep captures and traces private.
+
+| Scenario | Expected result |
+|---|---|
+| `real-resume-play` | One press starts the restored queue in order at the chosen index |
+| `real-msc-play` | Automatic USB storage starts once and playback works after unplugging |
+| `real-bt-tap` | The same paired row disconnects once and reconnects once |
+| `real-usb-ask` (v0.5) | Storage waits for the choice, then playback works after unplugging |
+| `real-usb-charge` (v0.5) | The drives stay mounted and Play works with the cable connected |
+
+With a map expect five passes on v0.4 and eight on v0.5, with zero skips. Without one the runner
+reports the missing cases as skipped. The individual binary returns 77 for a skipped case.
+Pass a scenario name to either command to run just that case. Set `CINDER_HARNESS_TRACE=1`
+for the trace on failure.
 
 ## Calls that cost time
 

@@ -7,6 +7,7 @@
 //! (`cinder-ffi/src/settings_io.rs`), or v0.4's default: a 0 here once meant a dark screen,
 //! Bluetooth off and the balance hard left.
 
+use cinder_core::settings::{read_settings, settings_mirror};
 use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -128,16 +129,26 @@ impl Save {
     /// or a person put there since stays. A read that fails is not an empty file: nothing is
     /// written over what could not be read.
     pub fn write(&self) {
-        let body = match std::fs::read_to_string(&self.file) {
-            Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => {
-                eprintln!(
-                    "cinder-app5: settings not saved, {} unreadable: {e}",
-                    self.file
-                );
-                return;
+        if let Err(e) = self.write_with_mirror(settings_mirror(&self.file)) {
+            eprintln!("cinder-app5: setting {} not saved: {e}", self.file);
+        }
+    }
+
+    fn write_with_mirror(&self, mirror: Option<&str>) -> std::io::Result<()> {
+        use std::io::ErrorKind::NotFound;
+        // If a boot used the mirror, a missing primary must not turn that whole file into
+        // a single setting. Never overwrite an existing file we could not read.
+        let (body, missing) = match std::fs::read_to_string(&self.file) {
+            Ok(b) => (b, false),
+            Err(e) if e.kind() == NotFound => {
+                let saved = match mirror.map(std::fs::read_to_string).transpose() {
+                    Ok(b) => b.unwrap_or_default(),
+                    Err(e) if e.kind() == NotFound => String::new(),
+                    Err(e) => return Err(e),
+                };
+                (saved, true)
             }
+            Err(e) => return Err(e),
         };
         let mut new = body.clone();
         if !self.gone.is_empty() {
@@ -146,11 +157,15 @@ impl Save {
         for (key, value) in &self.lines {
             new = with_line(&new, key, value);
         }
-        if new != body {
-            if let Err(e) = cinder_core::write_atomic(&self.file, &new) {
-                eprintln!("cinder-app5: settings not saved: {e}");
+        if missing || new != body {
+            cinder_core::write_atomic(&self.file, &new)?;
+        }
+        if let Some(m) = mirror {
+            if std::fs::read_to_string(m).ok().as_deref() != Some(&new) {
+                cinder_core::write_atomic(m, &new)?;
             }
         }
+        Ok(())
     }
 }
 
@@ -294,15 +309,20 @@ pub unsafe extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_in
 }
 
 fn load(path: &str) {
-    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    load_with_mirror(path, settings_mirror(path));
+}
+
+fn load_with_mirror(path: &str, mirror: Option<&str>) {
     let mut map: HashMap<String, String> = HashMap::new();
-    for (k, v) in parse(&read(path)) {
+    for (k, v) in parse(&read_settings(path, mirror).unwrap_or_default()) {
         match map.get_mut(&k) {
             Some(all) if k == ALBUM_SOUND => *all = format!("{all}\n{v}"),
             _ => drop(map.insert(k, v)),
         }
     }
-    map.extend(parse(&read(&own(path))));
+    map.extend(parse(
+        &std::fs::read_to_string(own(path)).unwrap_or_default(),
+    ));
     *STORE.lock().unwrap() = Some(Store {
         path: path.to_string(),
         map,
@@ -437,6 +457,42 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_early_boot_and_a_usb_edit_keep_both_versions_settings() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-mirror-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("cinder_settings.conf");
+        let mirror = dir.join("mirror");
+        let (p, m) = (file.to_str().unwrap(), mirror.to_str());
+        assert_eq!(settings_mirror("/contents/cinder_v5.conf"), None);
+        assert_eq!(
+            settings_mirror("/contents/cinder_settings.conf"),
+            Some("/data/cinder/cinder_settings.conf")
+        );
+        let body = "# keep\nvolume=32\nunknown=42\nalbum_sound=A\nalbum_sound=B\n";
+        std::fs::write(p, body).unwrap();
+        load_with_mirror(p, m);
+        std::fs::remove_file(p).unwrap();
+        load_with_mirror(p, m);
+        assert_eq!(cinder_get_volume(), 32);
+        assert_eq!(get(ALBUM_SOUND).as_deref(), Some("A\nB"));
+        set("volume", "41").unwrap().write_with_mirror(m).unwrap();
+        set("v5_size", "huge").unwrap().write();
+        let saved = body.replace("32", "41");
+        assert_eq!(std::fs::read_to_string(&mirror).unwrap(), saved);
+        assert_eq!(std::fs::read_to_string(p).unwrap(), saved);
+        std::fs::write(p, body.replace("32", "37")).unwrap();
+        load_with_mirror(p, m);
+        assert_eq!(cinder_get_volume(), 37);
+        assert_eq!(get("v5_size").as_deref(), Some("huge"));
+        assert_eq!(
+            std::fs::read_to_string(&mirror).unwrap(),
+            body.replace("32", "37")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn the_getters_answer_the_file_or_a_safe_default() {

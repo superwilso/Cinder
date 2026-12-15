@@ -37,8 +37,8 @@ command -v shellcheck >/dev/null && step "shell lint" tools/shell_check.sh
 step "payload attrs" tools/check_payload_attrs.sh
 if [ "$QUICK" = 0 ]; then
     step "harness (stub UI)" cinder-home/harness/run.sh
-    step "harness (real UI)" env CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
-    step "harness (v0.5)" env CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+    step "harness (real UI)" env CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+    step "harness (v0.5)" env CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
 fi
 if [ ${#fails[@]} -eq 0 ]; then echo "ci_checks: all passed"; else
     printf 'ci_checks: FAILED — %s\n' "${fails[@]}"; exit 1; fi

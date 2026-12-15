@@ -697,15 +697,18 @@ pub fn json_field(body: &str, key: &str) -> Option<String> {
 }
 
 /// The rest of a JSON string, after its opening quote, unescaped (\uXXXX and surrogate pairs too).
-fn read_str<I: Iterator<Item = char>>(it: &mut I) -> Option<String> {
+/// Leaves `it` just past the closing quote; None when the string never closes.
+pub(crate) fn read_str<I: Iterator<Item = char>>(it: &mut I) -> Option<String> {
     let mut out = String::new();
     while let Some(c) = it.next() {
         match c {
             '"' => return Some(out),
             '\\' => match it.next()? {
                 'n' => out.push('\n'),
-                'r' => {}
+                'r' => out.push('\r'),
                 't' => out.push('\t'),
+                'b' => out.push('\u{8}'),
+                'f' => out.push('\u{c}'),
                 'u' => {
                     let hex: String = it.by_ref().take(4).collect();
                     let mut cp = u32::from_str_radix(&hex, 16).ok()?;
@@ -859,6 +862,8 @@ pub fn lrc_from_answer(body: &str) -> Option<String> {
         .filter(|t| !t.trim().is_empty())
         .or_else(|| json_field(body, "plainLyrics"))
         .filter(|t| !t.trim().is_empty())?;
+    // The .lrc keeps Unix line ends, whatever the uploader's were.
+    let text = text.replace('\r', "");
     Some(format!("[re:LRCLIB via Cinder]\n{}\n", text.trim_end()))
 }
 

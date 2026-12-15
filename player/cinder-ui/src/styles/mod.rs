@@ -16,7 +16,6 @@
 //! - every control Cinder has: like, title block (Track information), seek, times, shuffle, prev,
 //!   play/pause, next, repeat, and a way to the Library, Up Next, Bluetooth and Settings.
 
-#[allow(unused_imports)]
 use crate::art;
 use crate::canvas::Canvas;
 use crate::icons;

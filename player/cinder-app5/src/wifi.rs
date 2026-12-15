@@ -88,12 +88,6 @@ pub fn busy() -> bool {
     with(|s| s.scanning || matches!(s.status.state, State::Busy | State::Connecting))
 }
 
-/// The last status, whole.
-#[allow(dead_code)] // ponytail: as `connected`
-pub fn status() -> Status {
-    with(|s| s.status.clone())
-}
-
 /// The switch as it reads: the radio is on, or about to be.
 pub fn on() -> bool {
     with(|s| s.target.unwrap_or(s.status.state != State::Off))

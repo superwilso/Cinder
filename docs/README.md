@@ -25,7 +25,7 @@ One home for each kind of fact; a copy elsewhere goes stale and is believed firs
 | Question | Home |
 |---|---|
 | What is planned, and where can I help? | [`ROADMAP.md`](ROADMAP.md) |
-| v0.5: design, steps, what is left | [`PLAN_v0.5.md`](PLAN_v0.5.md) |
+| What comes next for v0.5? | [Looking ahead](PLAN_v0.5.md#looking-ahead) and the [feature map](PLAN_v0.5.md#feature-map-every-v04-feature-and-its-v05-home) |
 | Work below the app: audio, Bluetooth, library index, boot | [`PLAN_hardware_first.md`](PLAN_hardware_first.md) |
 | Anything that needs a player | [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) |
 | What works today | [`../cinder-home/STATUS.md`](../cinder-home/STATUS.md) |
@@ -39,7 +39,7 @@ and where its open items went.
 | Document | What it is |
 |---|---|
 | [`ROADMAP.md`](ROADMAP.md) | **What is planned, and where help is wanted:** what is being built next, testers with a Mac, device tests grouped by setup, open research, other models and translations. |
-| [`PLAN_v0.5.md`](PLAN_v0.5.md) | **Cinder v0.5.0 (2026-11-24).** A new app on the same shell: the redesign, drawing on its own thread with no stalls, and Themes v2 that let people design their own UI. Crates, threads, phases and checks. |
+| [`PLAN_v0.5.md`](PLAN_v0.5.md) | **Cinder v0.5.0 (2026-11-24).** A new app on the same shell: the redesign, drawing on its own thread with no stalls, and Themes v2 that let people design their own UI. Crates, threads, phases, release checks and the [listening features planned for v0.5](PLAN_v0.5.md#looking-ahead). |
 | [`PLAN_hardware_first.md`](PLAN_hardware_first.md) | **Hardware is the only limit (2026-11-18).** What Sony's software still decides that the hardware doesn't, and the plan to take it back in phases: Bluetooth volume after a redial, battery, Cinder's own library index, Cinder's own decoder and playback engine, an own Bluetooth stack, boot time and memory. Each phase has its research, measurements and state. |
 | [`PLAN_audio_unification.md`](PLAN_audio_unification.md) | **Every audio source on every output.** Library, soundscape, FM, the Bluetooth receiver and USB-DAC against the jack and Bluetooth: what each gets (audible test, sleep timer, mono, DSP, visualiser, volume), what changed 2026-10-04 and what is left |
 | [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) | **The run sheet.** Every device-gated item in the project in one ordered list, safety rules first, with what a PASS looks like for each. If you have the player in your hand, this is the file. |

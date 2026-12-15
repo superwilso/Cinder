@@ -47,7 +47,7 @@ INC=(-I "$OUT" -I cinder-home/harness -I cinder-home/src -I player/cinder-ffi/in
 # CINDER_HOST_SYNTAX_ONLY drops the two static_asserts that state 32-bit DEVICE struct layouts;
 # they cannot hold on a 64-bit host and still fire on every real build. -Dmain= renames main.cpp's
 # entry point so the harness can call it (and so the harness can own `main`).
-# No -g by default: debug info roughly doubles the compile time of a 7,900-line main.cpp for a run
+# No -g by default: debug info roughly doubles the compile time of main.cpp and its in-place headers for a run
 # whose output is a call trace, not a debugger session. CINDER_HARNESS_DEBUG=1 turns it back on.
 CXXFLAGS=(-std=c++14 -O0 -DCINDER_HOST_SYNTAX_ONLY)
 [ -n "${CINDER_HARNESS_DEBUG:-}" ] && CXXFLAGS+=(-g)
@@ -106,6 +106,13 @@ build "$OUT/stubs.o"      "$OUT/stubs.cpp"                  "${WARN[@]}" -Wno-un
     "$OUT/scenarios.o" "$OUT/stubs.o" "${FFI_LIB[@]}" "${LDFLAGS[@]}" -Wl,--wrap=pthread_create -lpthread || {
     echo "harness: FAILED to link" >&2; exit 1; }
 
+if [ -n "$REAL_FFI" ] && [ "${CINDER_HARNESS_FIXTURE:-}" = 1 ]; then
+    fixture=$(mktemp -d) || exit 1
+    trap 'rm -rf -- "$fixture"' EXIT
+    python3 cinder-home/harness/fixture.py "$fixture" || exit 1
+    export CINDER_HARNESS_MAP="$fixture"
+fi
+
 if [ $# -gt 0 ]; then
     scenarios="$*"
 else
@@ -114,6 +121,8 @@ else
 fi
 
 fails=0
+passed=0
+skipped=0
 failed=""
 for s in $scenarios; do
     # Each scenario boots the app, and main.cpp's bring-up is one-shot static state — so each
@@ -121,11 +130,16 @@ for s in $scenarios; do
     # A time limit: a scenario takes a second or two, and one that hangs (rapid-skip, 1 run in 3
     # on 11-08: the guard's real-time alarm lands inside a faked slow skip's wait) must fail, so
     # build.sh's retry runs, rather than leave the build waiting forever.
-    timeout 120 "$OUT/harness" "$s" || {
-        [ $? -eq 124 ] && echo "$s: FAILED"   # timed out; the harness names its own failures
-        fails=$((fails + 1))
-        failed="$failed $s"
-    }
+    status=0
+    timeout 120 "$OUT/harness" "$s" || status=$?
+    case "$status" in
+        0) passed=$((passed + 1)) ;;
+        77) skipped=$((skipped + 1)) ;;
+        *)
+            [ "$status" -eq 124 ] && echo "$s: FAILED"
+            fails=$((fails + 1))
+            failed="$failed $s" ;;
+    esac
     echo
 done
 
@@ -135,4 +149,12 @@ if [ "$fails" -ne 0 ]; then
     echo "harness: $fails scenario(s) FAILED:$failed"
     exit 1
 fi
-echo "harness: all scenarios passed"
+echo "harness: $passed passed, $skipped skipped"
+if [ -n "$REAL_FFI" ] && [ "${CINDER_HARNESS_FIXTURE:-}" = 1 ]; then
+    minimum=6
+    [ "${CINDER_HARNESS_APP:-}" = 5 ] && minimum=9
+    if [ "$skipped" -ne 0 ] || { [ "$#" -eq 0 ] && [ "$passed" -lt "$minimum" ]; }; then
+        echo "harness: incomplete fixture coverage" >&2
+        exit 1
+    fi
+fi

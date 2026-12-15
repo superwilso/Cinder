@@ -26,6 +26,7 @@ pub mod present;
 pub mod renderer;
 pub mod scrobble;
 pub mod series;
+pub mod settings;
 pub mod shared;
 pub mod stats;
 pub mod viz_feed;

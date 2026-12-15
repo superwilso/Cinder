@@ -23,6 +23,7 @@ mod lists;
 mod live;
 mod looks;
 mod pages;
+mod persist;
 mod prefs;
 mod presets;
 mod queue;
@@ -51,6 +52,7 @@ mod zone;
 use backend::{Backend, Cmd};
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};
 use cinder_core::present;
+use persist::{Keep, KEEP};
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -234,9 +236,7 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     let uri = cstr(uri);
     rg::sync(Some(&uri));
     let files = backend().snapshot().files.clone();
-    if let Some(id) = files.id.get(&uri) {
-        queue().started(*id, &files);
-    }
+    queue().service_track(&uri, &files);
     backend().send(Cmd::NowPlaying {
         uri,
         progress,
@@ -260,6 +260,19 @@ pub extern "C" fn cinder_set_play_position(
     let s = backend().snapshot();
     {
         let mut q = queue();
+        if !q.current_sample(cur_ms, total_ms) {
+            // The old song's time, frozen by a pause just after a skip. Don't copy it into the
+            // new song's resume point, a book bookmark or the repeat-album end check. A total of
+            // 0 leaves the place alone (`Snapshot::place`): only the play state changes.
+            drop(q);
+            backend().send(Cmd::Position {
+                cur_ms: 0,
+                total_ms: 0,
+                playing: playing != 0,
+            });
+            resume_save(playing == 0);
+            return 0;
+        }
         // The playing song's album: only repeat-album asks.
         let album = match q.now().and_then(|id| s.song(id)) {
             Some(r) if q.repeat == queue::REPEAT_ALBUM => album_of(&s.library, r),
@@ -595,58 +608,14 @@ pub extern "C" fn cinder_art_cache_start() -> libc::c_int {
     -1
 }
 
-/// The two resume files, what was last written to each, and when the place was.
-struct Keep {
-    seq: String,
-    pos: String,
-    last_seq: String,
-    last_pos: String,
-    /// The Shelf's file, beside the list's, and what was last written to it.
-    shelf: String,
-    shelf_rev: u64,
-    rev: u64,
-    at: std::time::Instant,
-}
-
-static KEEP: Mutex<Option<Keep>> = Mutex::new(None);
-
-/// Queue the files' writes where something changed: the list when it did, the place every five
-/// seconds (v0.4's rule, for the flash) or at once on a pause.
+/// The shell reports position once a second. Coalesce changes while the backend is busy.
+/// A failed write stays dirty for the next report, including when playback is paused.
 fn resume_save(paused: bool) {
-    let mut g = KEEP.lock().unwrap();
-    let Some(k) = g.as_mut() else { return };
-    for (path, body) in k.due(paused) {
-        backend().send(Cmd::Write(path, body));
-    }
-}
-
-impl Keep {
-    fn due(&mut self, now: bool) -> Vec<(String, String)> {
-        let q = queue();
-        let mut out = Vec::new();
-        if q.rev != self.rev {
-            self.rev = q.rev;
-            let body = resume::encode(&q);
-            if body != self.last_seq {
-                self.last_seq = body.clone();
-                out.push((self.seq.clone(), body));
-            }
+    if let Some(k) = KEEP.lock().unwrap().as_mut() {
+        k.update(&queue(), paused);
+        if k.schedule() {
+            backend().send(Cmd::Persist);
         }
-        if q.shelf_rev != self.shelf_rev {
-            self.shelf_rev = q.shelf_rev;
-            out.push((self.shelf.clone(), shelf::encode(&q)));
-        }
-        if now || self.at.elapsed().as_secs() >= 5 {
-            self.at = std::time::Instant::now();
-            if let Some(song) = q.now() {
-                let body = resume::encode_pos(song, q.position_ms());
-                if body != self.last_pos {
-                    self.last_pos = body.clone();
-                    out.push((self.pos.clone(), body));
-                }
-            }
-        }
-        out
     }
 }
 
@@ -661,6 +630,7 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
     if seq.is_empty() || pos.is_empty() {
         return -2;
     }
+    let _writer = persist::WRITER.lock().unwrap();
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
     let (a, b) = (read(&seq), read(&pos));
     let some = !resume::parse(&a, "").list.is_empty();
@@ -668,23 +638,18 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
         Some(i) => format!("{}/shelf5.conf", &seq[..i]),
         None => "shelf5.conf".into(),
     };
+    let shelf_body = read(&shelf);
     let (shelf_rev, rev) = {
-        let (src, parked) = shelf::decode(&read(&shelf));
+        let (src, parked) = shelf::decode(&shelf_body);
         let mut q = queue();
         (q.src, q.parked) = (src.filter(|_| some), parked);
         (q.shelf_rev, q.rev)
     };
-    *KEEP.lock().unwrap() = Some(Keep {
-        seq,
-        pos,
-        // What is on disk is what v0.4 or the last run wrote: not written again until it changes.
-        last_seq: a.clone(),
-        last_pos: b.clone(),
-        shelf,
-        shelf_rev,
+    *KEEP.lock().unwrap() = Some(Keep::new(
+        [(seq, a.clone()), (pos, b.clone()), (shelf, shelf_body)],
         rev,
-        at: std::time::Instant::now(),
-    });
+        shelf_rev,
+    ));
     if some {
         backend().send(Cmd::Resume(a, b));
     }
@@ -718,10 +683,9 @@ pub extern "C" fn cinder_resume_cancel() {
 #[no_mangle]
 pub extern "C" fn cinder_resume_flush() {
     if let Some(k) = KEEP.lock().unwrap().as_mut() {
-        for (path, body) in k.due(true) {
-            let _ = std::fs::write(path, body);
-        }
+        k.update(&queue(), true);
     }
+    persist::write_pending();
 }
 
 /// Keep a scrobble log at `path`.
@@ -987,6 +951,24 @@ pub(crate) mod tests {
         cinder_set_battery(i32::from(latest().battery) ^ 1);
         wait_for(|s| s.version > v);
         assert_eq!(latest().version, v + 1, "the repeat published nothing");
+    }
+
+    #[test]
+    fn pausing_just_after_a_skip_never_replays_the_previous_time() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe { cinder_set_now_playing_uri(c"/music/first.flac".as_ptr(), 0.0, 1, 78) };
+        cinder_set_play_position(32_000, 185_000, 1);
+        wait_for(|s| s.elapsed == "0:32");
+        unsafe { cinder_set_now_playing_uri(c"/music/second.flac".as_ptr(), 0.0, 1, 78) };
+        cinder_set_play_position(32_000, 185_000, 1);
+        cinder_set_play_position(32_000, 185_000, 0);
+        let s = wait_for(|s| s.uri.ends_with("second.flac") && !s.playing);
+        assert_eq!((s.pos_ms, s.total_ms), (0, 0));
+        assert!(s.elapsed.is_empty() && s.remaining.is_empty());
+        cinder_set_play_position(500, 185_000, 0);
+        let s = wait_for(|s| s.pos_ms == 500);
+        assert_eq!(s.total_ms, 185_000);
+        assert!(!s.playing);
     }
 
     /// The shell reads the sensors only while Settings ▸ System ▸ Device is the screen.

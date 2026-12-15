@@ -4861,8 +4861,14 @@ mod tests {
     /// once interleave that order and move anti-aliased pixels, so they take turns.
     static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    /// Each turn starts from the state a fresh process draws in: `preview::draw` (the theme
+    /// editor's path) leaves its look and status bar set for the whole process, and the golden
+    /// hashes would otherwise depend on which test ran first.
     pub(crate) fn render_turn() -> std::sync::MutexGuard<'static, ()> {
-        RENDER.lock().unwrap_or_else(|e| e.into_inner())
+        let turn = RENDER.lock().unwrap_or_else(|e| e.into_inner());
+        cinder_ui::look::set_active(cinder_ui::look::DataLook::default());
+        cinder_ui::chrome::set_bare_bar(false);
+        turn
     }
 
     /// No preview clips text off the panel or runs text into text. See [`audit`].

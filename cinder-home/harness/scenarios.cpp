@@ -25,6 +25,7 @@
 extern char** environ;
 
 static int g_fails = 0;
+static bool g_skipped = false;
 static const char* g_scenario = "?";
 
 static void check(bool ok, const char* what) {
@@ -352,6 +353,7 @@ static bool seed_from_map(bool optional = false) {
             return true;
         }
         std::printf("  skip (set CINDER_HARNESS_MAP to a tools/map_player.sh directory)\n");
+        g_skipped = true;
         return false;
     }
     healthy_device();
@@ -417,20 +419,10 @@ static void off_cable(void) {
     cinder_harness_fs_write("/sys/class/android_usb/android0/state", "DISCONNECTED\n");
 }
 
-static void s_real_resume_play(void) {
-    if (!seed_from_map()) return;
-    off_cable();
-    cinder_harness_input_enable();
-    cinder_harness_tap_at(20000, 240, 692);   // ▶ on Now Playing, where a restored boot starts
-    cinder_harness_set_budget_ms(26000);
-    cinder_harness_run();
-
-    check(cinder_harness_count("cinder_audio_play_tracks") == 1,
-          "one press of ▶ hands the saved queue to the player service");
-    std::printf("         queue handed over: %d tracks from index %d\n",
-                cinder_harness_audio_queue_count(), cinder_harness_audio_queue_start());
-    check(cinder_harness_audio_queue_count() > 0, "the queue is the restored one, not empty");
-    check(cinder_harness_count("cinder_audio_pause") == 0, "the first press is not a Pause");
+static void plug_into_pc_at(long long ms) {
+    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/present", "1\n");
+    cinder_harness_fs_write_at(ms, "/sys/class/android_usb/android0/state", "CONFIGURED\n");
 }
 
 // These are about the shell and the real UI together; with the recording stubs there is no UI to
@@ -440,6 +432,7 @@ static bool real_ui_only(void) {
     return true;
 #else
     std::printf("  skip (needs the real UI: CINDER_HARNESS_REAL_FFI=1)\n");
+    g_skipped = true;
     return false;
 #endif
 }
@@ -454,6 +447,105 @@ static void settings_append(const char* lines) {
     if (!s.empty() && s.back() != '\n') s += '\n';
     cinder_harness_fs_write(path, (s + lines).c_str());
 }
+
+// Start these taps on Now Playing even with a pre-v0.5 map. Only the disposable copy
+// gets the default Big layout and toolbar. The first start has its own scenario.
+static bool playback_fixture(const char* options = "") {
+    if (!real_ui_only() || !seed_from_map()) return false;
+    off_cable();
+    settings_append("home_screen=now_playing\nnight=0\nnight_sched=0\nscreen_off=30\n");
+#ifdef CINDER_APP5
+    cinder_harness_fs_write("/contents/cinder_v5.conf",
+        (std::string("v5_intro=1\nv5_size=big\n") + options).c_str());
+#else
+    (void)options;
+    settings_append("onboarding=1\nbig_view=1\nbig_bar=0\nbig_icons=0\nstyle=cinder\n");
+#endif
+    cinder_harness_input_enable();
+    return true;
+}
+
+static void tap_play_at(long long ms) {
+#ifdef CINDER_APP5
+    cinder_harness_tap_at(ms, 240, 668);   // Cinder, Big, whole cover
+#else
+    cinder_harness_tap_at(ms, 240, 692);
+#endif
+}
+
+static void check_restored_queue(bool skipped_first = false) {
+    const int count = cinder_harness_audio_queue_count();
+    const int start = cinder_harness_audio_queue_start();
+    std::printf("         queue handed over: %d tracks from index %d\n", count, start);
+    check(count > 0, "the queue is the restored one, not empty");
+#ifdef CINDER_HARNESS_REAL_FFI
+    check_eq(cinder_harness_count("queue_matches_pending"), 1,
+             "the restored order and start index reached PlayerService unchanged");
+    const char* fixture = std::getenv("CINDER_HARNESS_FIXTURE");
+    if (fixture && !std::strcmp(fixture, "1")) {
+        // fixture.py saved [2, 3, 1] at index 1. Both players send the tail starting there.
+        check_eq(count, skipped_first ? 1 : 2, "only the remaining tracks are handed over");
+        check_eq(start, 0, "play starts on the first remaining song");
+        char uri[1024];
+        if (!skipped_first)
+            check(cinder_harness_audio_queue_uri(0, uri, sizeof uri) > 0 &&
+                  std::strstr(uri, "/harvest.flac"), "the SD song comes first");
+        check(cinder_harness_audio_queue_uri(skipped_first ? 0 : 1, uri, sizeof uri) > 0 &&
+              std::strstr(uri, "/atlas.flac"), "the internal song closes the queue");
+    }
+#else
+    (void)skipped_first;
+#endif
+}
+
+static void s_real_resume_play(void) {
+    if (!playback_fixture()) return;
+    tap_play_at(20000);
+    cinder_harness_set_budget_ms(26000);
+    cinder_harness_run();
+
+    check(cinder_harness_count("cinder_audio_play_tracks") == 1,
+          "one press of ▶ hands the saved queue to the player service");
+    check_restored_queue();
+    check(cinder_harness_count("cinder_audio_pause") == 0, "the first press is not a Pause");
+}
+
+// Before the first Play the service has no sequence. Next must start the remainder itself.
+static void s_real_resume_skip(void) {
+    if (!playback_fixture()) return;
+    cinder_harness_key_at(20000, 106, 1);
+    cinder_harness_key_at(20060, 106, 0);
+    cinder_harness_set_budget_ms(26000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_next_track"), 0,
+             "no Next sent to an empty player service");
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1,
+             "Next starts the saved list from the following song");
+    check_restored_queue(true);
+}
+
+#if defined(CINDER_APP5) && defined(CINDER_HARNESS_REAL_FFI)
+static void s_real_welcome(void) {
+    healthy_device();
+    settings_append("home_screen=now_playing\n");
+    cinder_harness_input_enable();
+    cinder_harness_tap_at(16000, 360, 310);   // Huge on Welcome with an empty library
+    cinder_harness_set_budget_ms(21000);
+    cinder_harness_run();
+
+    char prefs[4096] = {};
+    // The virtual clock can reach shutdown while the real backend is still fsyncing.
+    // Wait up to half a real second for the rename, without advancing virtual time.
+    const struct timespec step = {0, 2000000};
+    for (int i = 0; i <= 250; ++i) {
+        cinder_harness_fs_read("/contents/cinder_v5.conf", prefs, sizeof prefs);
+        if (std::strstr(prefs, "v5_size=huge\n") || i == 250) break;
+        nanosleep(&step, nullptr);
+    }
+    check(std::strstr(prefs, "v5_intro=1\n"), "the first start was marked seen");
+    check(std::strstr(prefs, "v5_size=huge\n"), "Welcome accepted the size choice");
+}
+#endif
 
 // ── Night on a schedule, with the panel dark (owner, 2026-11-02) ─────────────────────────────
 // The schedule flips the theme from the clock tick, and the shell carries that out like the
@@ -509,50 +601,61 @@ static void s_real_night_dark(void) {
 // sequence. The next ▶ must still find the queue to hand back, or it does nothing until a song is
 // tapped. The stub scenario msc-cycle counts the shell's re-arm call; this one runs the re-arm in
 // the real UI on the map's real queue and presses ▶ the way a person would.
-static void s_real_msc_then_play(void) {
-    if (!real_ui_only()) return;
-    if (!seed_from_map()) return;
-    off_cable();
-    cinder_harness_fs_write_at(30000, "/sys/class/power_supply/usb/online", "1\n");
-    cinder_harness_fs_write_at(30000, "/sys/class/power_supply/usb/present", "1\n");
-    cinder_harness_fs_write_at(30000, "/sys/class/android_usb/android0/state", "CONFIGURED\n");
+static void msc_then_play(bool ask) {
+    if (!playback_fixture(ask ? "" : "v5_usb_cable=storage\n")) return;
+    plug_into_pc_at(10000);
+    if (ask) cinder_harness_tap_at(16000, 240, 560);   // Use as USB storage
     cinder_harness_fs_write_at(90000, "/sys/class/power_supply/usb/online", "0\n");
     cinder_harness_fs_write_at(90000, "/sys/class/power_supply/usb/present", "0\n");
     cinder_harness_fs_write_at(90000, "/sys/class/android_usb/android0/state", "DISCONNECTED\n");
-    cinder_harness_input_enable();
     // The panel went dark 30 s in, so the first touch only wakes it (a wake never presses).
     cinder_harness_tap_at(118000, 240, 400);
-    cinder_harness_tap_at(120000, 240, 692);   // ▶ on Now Playing, after the session
+    tap_play_at(120000);
     cinder_harness_set_budget_ms(130000);
     cinder_harness_run();
 
     check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 1,
              "the volume went to the PC once");
+    check_eq(cinder_harness_count_between("system:/system/vendor/cinder/bin/cinder-msc on", 0, 16000),
+             ask ? 0 : 1, "only automatic storage hands over before the tap");
     check(cinder_harness_count_between("system:/system/vendor/cinder/bin/cinder-msc off", 90000, 100000) >= 1,
           "and came back when the cable was pulled");
     check_eq(cinder_harness_count_between("cinder_audio_play_tracks", 100000, 130000), 1,
              "▶ after the session hands the queue back to the player service");
-    check(cinder_harness_audio_queue_count() > 0, "the queue is the restored one, not empty");
+    check_restored_queue();
 }
+
+static void s_real_msc_then_play(void) { msc_then_play(false); }
+
+#if defined(CINDER_APP5) && defined(CINDER_HARNESS_REAL_FFI)
+static void s_real_usb_ask(void) { msc_then_play(true); }
+
+static void s_real_usb_charge(void) {
+    if (!playback_fixture("v5_usb_cable=charge\n")) return;
+    plug_into_pc_at(10000);
+    tap_play_at(20000);   // An Ask sheet would take this tap instead.
+    cinder_harness_set_budget_ms(26000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 0,
+             "Charge only keeps the drives on the player");
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1,
+             "Now Playing still takes the tap with the computer attached");
+    check_restored_queue();
+}
+#endif
 
 // ── Bluetooth from its own screen: tap the headphones to hang up, tap again to connect ───────
 // The real UI owns the screen and the paired list the shell pushed into it; the real shell owns the
 // radio. A row tap is the UI deciding "hang up" or "connect" from what the shell last told it, so
 // both halves have to agree about which device is which and whether it is connected. The radio was
 // on when the player was last used, so the boot reconnects the headphones by itself (19 s here) —
-// the first tap therefore finds them connected. Coordinates are the real layout at any text size:
-// the toolbar's Bluetooth button, and the first paired row (rows start at y 212).
+// the first tap therefore finds them connected. The first paired row spans y 240 in both layouts.
 static void s_real_bt_tap_row(void) {
-    if (!real_ui_only()) return;
-    // The map, not an invented device: without a library the shell's bring-up never completes,
-    // and Bluetooth is part of it.
-    if (!seed_from_map()) return;
-    off_cable();
+    if (!playback_fixture()) return;
     settings_append("bt_on=1\n");
     cinder_harness_bt_set_radio(1);
     cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
-    cinder_harness_input_enable();
-    cinder_harness_tap_at(22000, 300, 773);   // Now Playing's Bluetooth button
+    cinder_harness_tap_at(22000, 300, 764);   // Now Playing's Bluetooth button
     cinder_harness_tap_at(23000, 240, 240);   // the connected headphones: hang up
     cinder_harness_tap_at(27000, 240, 240);   // the same row, now idle: connect
     cinder_harness_set_budget_ms(29000);
@@ -564,8 +667,10 @@ static void s_real_bt_tap_row(void) {
              "nothing hung up before the tap");
     check_eq(cinder_harness_count_between("BtXmit::RequestDisconnection", 23000, 27000), 1,
              "a tap on the connected row hangs up, once");
-    check(cinder_harness_count_between("BtXmit::RequestConnection", 27000, 29000) >= 1,
-          "a tap on the same row, idle now, connects it again");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 27000, 29000), 1,
+             "a tap on the same row, idle now, connects it again once");
+    check_eq(cinder_harness_count("BtXmit::RequestDisconnection"), 1,
+             "the second tap did not hang up again");
     check(cinder_harness_bt_radio_on(), "the radio stays on: hanging up is not the power switch");
 }
 
@@ -2101,11 +2206,6 @@ static void s_ipc_dead_unproven_boot(void) {
     cinder_harness_run();
     check_eq(cinder_harness_count(kRestart), 0, "never with the bad-boot counter still set");
 }
-static void plug_into_pc_at(long long ms) {
-    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/online", "1\n");
-    cinder_harness_fs_write_at(ms, "/sys/class/power_supply/usb/present", "1\n");
-    cinder_harness_fs_write_at(ms, "/sys/class/android_usb/android0/state", "CONFIGURED\n");
-}
 static void s_ipc_dead_then_usb(void) {
     ipc_death_fixture();
     cinder_harness_fs_write("/tmp/cinder_ipc_restarted", "");
@@ -3501,9 +3601,15 @@ static const Scenario kScenarios[] = {
     {"boot",              s_boot,                    "the app boots and brings Bluetooth up with it"},
     {"real-player",       s_real_player,             "boots on a real player's map (CINDER_HARNESS_MAP), lists what it lacks"},
     {"real-resume-play",  s_real_resume_play,        "the first ▶ after a restored boot plays the saved queue (real UI)"},
+    {"real-resume-skip",  s_real_resume_skip,        "press Next before the first Play after a restart"},
     {"real-night-dark",   s_real_night_dark,         "Night coming on with the panel dark keeps it dark (real UI)"},
     {"real-msc-play",     s_real_msc_then_play,      "▶ after a USB storage session plays the queue (real UI)"},
     {"real-bt-tap",       s_real_bt_tap_row,         "tap the connected headphones to hang up, again to connect (real UI)"},
+#if defined(CINDER_APP5) && defined(CINDER_HARNESS_REAL_FFI)
+    {"real-welcome",      s_real_welcome,            "first start opens Welcome and saves the size"},
+    {"real-usb-ask",      s_real_usb_ask,            "Ask waits for a choice, then restores playback after storage"},
+    {"real-usb-charge",   s_real_usb_charge,         "Charge only leaves playback available on a PC cable"},
+#endif
     {"library-touched",   s_library_touched_not_changed, "a scan that changes no row does not rebuild the library"},
     {"suspend-default",   s_suspend_by_default,      "stage 1 early suspend runs by default, under a wakelock"},
     {"ram-suspend",       s_ram_suspend_opt_in,      "stage 2 by default: idle, off the cable -> wakelock released"},
@@ -3661,8 +3767,8 @@ int main(int argc, char** argv) {
         cinder_harness_bt_reset();
         s->fn();
         if (g_fails && std::getenv("CINDER_HARNESS_TRACE")) cinder_harness_dump(0);
-        std::printf("%s: %s\n", g_scenario, g_fails ? "FAILED" : "passed");
-        return g_fails ? 1 : 0;
+        std::printf("%s: %s\n", g_scenario, g_fails ? "FAILED" : g_skipped ? "skipped" : "passed");
+        return g_fails ? 1 : g_skipped ? 77 : 0;
     }
     std::fprintf(stderr, "unknown scenario '%s'\n", argv[1]);
     return 2;

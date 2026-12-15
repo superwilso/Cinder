@@ -456,8 +456,32 @@ pub extern "C" fn cinder_pending_bt_device() -> libc::c_int {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_bt_connected(name: *const c_char) {
     let name = words(name);
-    if name != connected() {
-        change(|s| (s.connected, s.connecting) = (name, None));
+    let changed = with(|s| {
+        // The shell polls the link more often than the paired list. Follow the live peer
+        // between list reads, keeping the address-matched row when two names are alike.
+        let peer = if name.is_empty() {
+            None
+        } else {
+            s.paired
+                .iter()
+                .position(|d| d.connected && d.name == name)
+                .or_else(|| s.paired.iter().position(|d| d.name == name))
+        };
+        let mut changed = s.connected != name;
+        if changed {
+            s.connected = name;
+            s.connecting = None;
+            s.codec_now = 0;
+        }
+        for (i, d) in s.paired.iter_mut().enumerate() {
+            let up = Some(i) == peer;
+            changed |= d.connected != up;
+            d.connected = up;
+        }
+        changed
+    });
+    if changed {
+        REV.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -499,6 +523,30 @@ pub fn reset() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_change_updates_the_row_before_the_next_paired_list() {
+        let _turn = settings::fresh();
+        reset();
+        unsafe {
+            cinder_bt_paired_add(c"Buds".as_ptr(), c"".as_ptr(), 0);
+            cinder_bt_paired_add(c"Buds".as_ptr(), c"".as_ptr(), 1);
+            cinder_bt_paired_add(c"Car".as_ptr(), c"".as_ptr(), 0);
+            cinder_set_bt_connected(c"Buds".as_ptr());
+        }
+        assert_eq!(choose(Do::Device(1), 0).1, ACT_DISCONNECT);
+        let before = rev();
+        unsafe { cinder_set_bt_connected(c"".as_ptr()) };
+        assert_ne!(rev(), before);
+        assert_eq!(choose(Do::Device(1), 0).1, ACT_CONNECT);
+        assert_eq!(cinder_pending_bt_device(), 1);
+        unsafe { cinder_set_bt_connected(c"Car".as_ptr()) };
+        assert_eq!(choose(Do::Device(2), 0).1, ACT_DISCONNECT);
+        let before = rev();
+        unsafe { cinder_set_bt_connected(c"Car".as_ptr()) };
+        assert_eq!(rev(), before);
+        reset();
+    }
 
     #[test]
     fn a_device_connects_and_hangs_up_and_is_forgotten_by_its_row() {

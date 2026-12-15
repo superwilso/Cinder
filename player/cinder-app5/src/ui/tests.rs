@@ -748,9 +748,38 @@ fn the_words_follow_the_song() {
         (Some(41), at - 200),
         "the finger has it"
     );
-    u.tap(240, 400);
+    assert_eq!(
+        u.tap(240, 400),
+        ACT_NONE,
+        "unknown duration only resumes following"
+    );
     u.draw(&Arc::new(s.clone()));
     assert!(u.page_scroll > at);
+    s.total_ms = 60_000;
+    u.draw(&Arc::new(s.clone()));
+    let line = match lyr5::hit(
+        u.size,
+        Some(&u.words.as_ref().unwrap().2),
+        u.page_scroll,
+        240,
+        400,
+    ) {
+        Some(LyrHit::Line(i)) => i,
+        _ => panic!("expected a lyric line"),
+    };
+    assert_eq!(u.tap(240, 400), ACT_LYRIC_SEEK);
+    assert_eq!(u.scrub_end(), line as i32 * 1000);
+    assert_eq!(u.scrub_end(), -1, "one seek per tap");
+    s.total_ms = 1000;
+    u.draw(&Arc::new(s.clone()));
+    assert_eq!(u.tap(240, 400), ACT_NONE, "timestamp outside the song");
+    s.total_ms = 60_000;
+    for line in &mut Arc::make_mut(s.lyrics.as_mut().unwrap()).lines {
+        line.at_ms = None;
+    }
+    u.draw(&Arc::new(s.clone()));
+    assert_eq!(u.tap(240, 400), ACT_NONE, "plain lyrics stay scrollable");
+    assert_eq!(u.scrub_end(), -1);
     s.lyrics = None;
     u.draw(&Arc::new(s));
     assert!(u.words.is_none());

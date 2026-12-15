@@ -22,7 +22,7 @@ def main():
     path = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'cinder-home/src/main.cpp')
     # The parts moved out of main.cpp are included in place, so read them in place.
     part = lambda m: (path.parent / m.group(1)).read_text()
-    src = re.sub(r'^#include "(bt_(?:radio|volume|link|nfc|connect)\.h)".*$', part, path.read_text(), flags=re.M)
+    src = re.sub(r'^#include "((?:bt_(?:radio|volume|link|nfc|connect)|scrobbler|sound_chain|backlight_boot_nc|wifi_settings|usb_dac|usb_dac_ldac|fm_bt_receiver|bt_debug_log|contents_taken|fm_radio|net_radio|decoders|dev_channel|battery_vitals|alarm_stop)\.h)".*$', part, path.read_text(), flags=re.M)
 
     # Every VIDX_ constant ever assigned, and every value it is assigned. A name used with two
     # different values in the two services (AddListener) shows up here as two entries, which is why

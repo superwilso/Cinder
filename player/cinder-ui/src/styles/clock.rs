@@ -1,4 +1,3 @@
-#[allow(unused_imports)]
 use super::*;
 
 /// Clock: Nocturne, with the time large where the cover was. The cover's page is the clock; the

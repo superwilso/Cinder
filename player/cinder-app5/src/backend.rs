@@ -70,7 +70,9 @@ pub enum Cmd {
     StartCovers,
     /// Bring back what was playing: the two files' text.
     Resume(String, String),
-    /// Write a file whole: Up Next and the place in the song.
+    /// Persist the latest queue, playback position and Shelf.
+    Persist,
+    /// Replace a whole file, such as audiobook bookmarks.
     Write(String, String),
     /// Scrobbles go to this file, as this client.
     Scrobble(String, String),
@@ -237,6 +239,17 @@ impl Snapshot {
     /// The library's row for a song.
     pub fn song(&self, id: i64) -> Option<&cinder_ui::model::SongRow> {
         self.library.songs.get(*self.files.song.get(&id)?)
+    }
+
+    /// Show the library duration until the service reports the new track's precise time.
+    fn place_from_library(&mut self, pos_ms: i32) {
+        let secs = self
+            .now_id
+            .and_then(|id| self.song(id))
+            .and_then(|r| cinder_ui::library::dur_secs(&r.dur));
+        if let Some(secs) = secs {
+            self.place(pos_ms, (secs as i32).saturating_mul(1000));
+        }
     }
 
     pub fn rating(&self, id: i64) -> u8 {
@@ -486,6 +499,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.elapsed.clear();
                 s.remaining.clear();
                 own.named(s);
+                s.place_from_library(0);
                 own.listen_to(s);
                 s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
@@ -570,17 +584,18 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 if s.uri.is_empty() {
                     s.uri = path.clone();
                     own.named(s);
-                    let id = s.now_id;
-                    let dur = id.and_then(|id| s.song(id)).map(|r| r.dur.clone());
-                    let secs = dur.and_then(|d| cinder_ui::library::dur_secs(&d));
-                    s.place(saved.pos_ms, secs.unwrap_or(0) as i32 * 1000);
+                    s.place_from_library(saved.pos_ms);
                     s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
                 }
             }
             own.queue.lock().unwrap().restore(saved);
         }
+        Cmd::Persist => {
+            crate::persist::write_pending();
+            return false;
+        }
         Cmd::Write(path, body) => {
-            if let Err(e) = std::fs::write(&path, body) {
+            if let Err(e) = cinder_core::write_atomic(&path, body) {
                 eprintln!("cinder-app5: {path} not written: {e}");
             }
             return false;

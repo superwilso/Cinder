@@ -772,55 +772,16 @@ fn bookmark_uris(text: &str) -> Vec<String> {
         let Some(value) = value.strip_prefix('"') else {
             continue;
         };
-        let Some((uri, tail)) = json_string(value) else {
+        let mut chars = value.chars();
+        let Some(uri) = crate::net::read_str(&mut chars) else {
             break;
         };
         if !uri.is_empty() {
             out.push(uri);
         }
-        rest = tail;
+        rest = chars.as_str();
     }
     out
-}
-
-/// One JSON string body, from just after its opening quote: the text, and what follows the
-/// closing quote. None when it never closes.
-fn json_string(s: &str) -> Option<(String, &str)> {
-    let mut out = String::new();
-    let mut chars = s.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '"' => return Some((out, &s[i + 1..])),
-            '\\' => match chars.next()?.1 {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                'r' => out.push('\r'),
-                'b' => out.push('\u{8}'),
-                'f' => out.push('\u{c}'),
-                'u' => {
-                    let hex = |chars: &mut std::str::CharIndices| -> Option<u32> {
-                        let h: String = (0..4).filter_map(|_| chars.next().map(|c| c.1)).collect();
-                        u32::from_str_radix(&h, 16).ok()
-                    };
-                    let hi = hex(&mut chars)?;
-                    let code = if (0xd800..0xdc00).contains(&hi) {
-                        // A surrogate pair: the low half follows as its own \uXXXX.
-                        let lo = chars
-                            .next()
-                            .zip(chars.next())
-                            .and_then(|_| hex(&mut chars))?;
-                        0x10000 + ((hi - 0xd800) << 10) + (lo.wrapping_sub(0xdc00) & 0x3ff)
-                    } else {
-                        hi
-                    };
-                    out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
-                }
-                other => out.push(other), // \" \\ \/
-            },
-            c => out.push(c),
-        }
-    }
-    None
 }
 
 /// Build the UI rows for Cinder's own playlists, resolving each member path back to a library

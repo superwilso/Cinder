@@ -9,8 +9,6 @@
 //! Which one is installed is the `channel` entry in components.conf (`CINDER_CHANNEL`): the person
 //! installing chooses it like any other option, and an Update reads it back from the player.
 
-#![allow(dead_code)]
-
 use crate::catalogue::Comp;
 
 pub struct Channel {

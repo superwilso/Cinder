@@ -7,11 +7,15 @@ you are taking, or report a result there.
 
 ## Now: v0.5.0, the next major release
 
-A new Cinder app on the same shell, built alongside v0.4, which now gets fixes only. It brings the
-redesign with Big as the normal size, drawing on its own thread so nothing stalls, and Themes v2, so
-people can design their own UI. Now Playing, the Library, Up Next, playlists, Settings, the Shelf,
-Bluetooth and Sound are built; themes come next, then the remaining screens. The plan, the order and the
-list of what is left are in [`PLAN_v0.5.md`](PLAN_v0.5.md). It is not in any release yet.
+v0.5 is in development alongside v0.4, which receives fixes. Big is the normal size. The core
+screens, receiver, media servers, 12 shared themes and the [theme editor](PLAN_v0.5.md#the-themes-site-t6t8)
+are built. The immediate work is reliable playback, settings and queue recovery, followed by the
+remaining screens and player tests.
+
+[Looking ahead](PLAN_v0.5.md#looking-ahead) covers selectable links between songs, *Play for…*
+to fit whole songs into a time budget, an optional private listening journal and offline mood and
+similar-song mixes analysed by Flint. Existing [SensMe data](PLAN_sensme_sync.md) stays usable.
+The [feature map](PLAN_v0.5.md#feature-map-every-v04-feature-and-its-v05-home) tracks each screen.
 
 ## Built, waiting for a test on a player
 
@@ -38,8 +42,6 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
 
 ## Later
 
-- **The themes site** ([`PLAN_v0.5.md`](PLAN_v0.5.md), "The themes site"): built, going online with v0.5's themes. Help
-  wanted: themes for the gallery (made in its editor and shared from it), and pictures of the site on phones and in Safari and Firefox.
 - **Settings from a computer** (#66): a page beside v0.5's theme editor, opened by Flint or a browser. A value
   Cinder cannot use is ignored and its default kept.
 - **Flint 0.3** ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
@@ -53,16 +55,12 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
   installers ([`PLAN_2026-09-14.md`](archive/PLAN_2026-09-14.md) E7, E8).
 - CUE tracks listed in Songs; the RMT-NWS20 remote.
 
-**Future: mood channels without SensMe.** SensMe sorts songs into channels with Sony's 2009-era
-analyser, which only Music Center runs and which adds data to every file. The plan is to replace it:
-Flint analyses the library on the PC with a current, openly licensed music model (tempo, energy,
-mood and similar-song embeddings), writes the results as small tags or one sidecar file, and Cinder
-builds its channels and "more like this" from those instead of Sony's `WMCHANNELINFO`. To be
-decided first: which model (accuracy on a test set against SensMe's channels, licence compatible
-with PolyForm Noncommercial, size and speed on an ordinary PC), and whether existing SensMe tags
-stay readable alongside. See [`PLAN_sensme_sync.md`](PLAN_sensme_sync.md) for how SensMe works today.
-
 ## Help wanted
+
+**v0.5 testing and design.** Try the theme editor on phones, Safari and Firefox. Share themes for
+the gallery and report clipped labels with the theme, size and screen. Useful development work
+includes a small, labelled test collection for comparing mood channels. Keep personal listening
+data and player captures private.
 
 **Testers with a Mac.** The installer has a macOS build (Apple silicon and Intel, one binary). It
 is experimental until someone installs, updates and removes Cinder with it on a real Mac, on stock

@@ -75,6 +75,12 @@ pub struct Queue {
     pub start: usize,
     pos_ms: i32,
     dur_ms: i32,
+    /// The song PlayerService last named. Its URI and its time callback arrive separately.
+    service_uri: String,
+    /// The last time sample taken, (position, length) in ms.
+    last_sample: Option<(i32, i32)>,
+    /// The song changed: a sample equal to `last_sample` is still the old song's.
+    waiting_for_time: bool,
     playing: bool,
     seed: u64,
     /// What the Shuffle button mixes (`shuffle_by`), and the album/artist of each song it needs.
@@ -83,6 +89,28 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// PlayerService moved to `uri`: follow it in the list, and distrust the old song's time.
+    pub fn service_track(&mut self, uri: &str, files: &Files) {
+        if self.service_uri != uri {
+            uri.clone_into(&mut self.service_uri);
+            self.waiting_for_time = self.last_sample.is_some();
+        }
+        if let Some(id) = files.id.get(uri) {
+            self.started(*id, files);
+        }
+    }
+
+    /// A pause just after a skip can freeze the old callback for the entire pause.
+    /// Accept the first changed sample, even for two songs of identical duration.
+    pub fn current_sample(&mut self, cur: i32, total: i32) -> bool {
+        if self.waiting_for_time && self.last_sample == Some((cur, total)) {
+            return false;
+        }
+        self.waiting_for_time = false;
+        self.last_sample = Some((cur, total));
+        true
+    }
+
     pub fn now(&self) -> Option<i64> {
         self.list.get(self.idx).copied()
     }

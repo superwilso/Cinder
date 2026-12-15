@@ -232,14 +232,13 @@ jobs:
       # The same main.cpp with the REAL UI linked in place of cinder.h's recording stubs: the shell
       # and cinder-ffi boot together. It is also the only check that every cinder.h function the
       # shell calls is really defined by cinder-ffi or a shim — the stubs answer for anything, so a
-      # declaration with no definition behind it only failed on the device build. No player map
-      # here (a map is someone's library), so `real-player` boots on invented values and the
-      # scenarios that need a map say skip.
+      # declaration with no definition behind it only failed on the device build. Use the
+      # generated cinder-db fixture so the playback, USB and Bluetooth cases run in CI.
       - name: Off-device harness, real UI linked
-        run: CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+        run: CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
 
       - name: Off-device harness, v0.5's app linked
-        run: CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+        run: CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
 
       # The Bluetooth PCM rate monitor both the AAC library and the mono shim log from (#44).
       - name: Bluetooth PCM rate monitor

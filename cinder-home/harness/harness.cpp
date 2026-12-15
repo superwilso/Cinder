@@ -27,6 +27,9 @@
 // that exits or blocks without ever sleeping again would stop that forever, so after 20 ms of REAL
 // time the kernel is asked what each one is doing, and those are dropped (drop_stuck_runners).
 #include "harness.h"
+#ifdef CINDER_HARNESS_REAL_FFI
+#include "cinder.h"
+#endif
 
 #include <pthread.h>
 #include <sched.h>
@@ -964,6 +967,16 @@ extern "C" int cinder_audio_play_tracks(const char* const* uris, int count, int 
     const bool scripted_result = cinder_harness_scripted("cinder_audio_play_tracks", &scripted) != 0;
     if (scripted_result && scripted != 0) return (int)scripted;
     if (!uris || count <= 0 || start < 0 || start >= count || !uris[start]) return -1;
+#ifdef CINDER_HARNESS_REAL_FFI
+    // Compare at the handoff. The v0.4 UI releases the pending queue on shutdown.
+    bool same = count == cinder_pending_play_count() && start == cinder_pending_play_start();
+    for (int i = 0; same && i < count; ++i) {
+        char want[4096];
+        const int n = cinder_pending_play_uri(i, want, sizeof want);
+        same = n > 0 && n < (int)sizeof want && uris[i] && !std::strcmp(want, uris[i]);
+    }
+    if (same) cinder_harness_record("queue_matches_pending", count);
+#endif
     Lock l; ensure();
     const bool same_uri = g_fake_audio_uri == uris[start];
     g_fake_audio_uri = uris[start];

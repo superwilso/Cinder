@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-01): Live.** The plan for the app; what is left is under [What is left](#what-is-left).
+> **State (2026-12-15)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
 
 **Where it stands**
 
@@ -9,8 +9,8 @@
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
-| P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
-| P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
+| P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99). Installed options and battery detail still open |
+| P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; also FM, USB-DAC, receiver and media servers. [Remaining screens and additions](#looking-ahead) |
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15 (DEVICE_CHECKLIST 66), round 2 by day (free placement, new keys, 12 themes; DEVICE_CHECKLIST 67): see [the themes site](#the-themes-site-t6t8) |
 | P7 Switch-over | not started |
 
@@ -359,36 +359,120 @@ Rules for this work:
 - D1 lands with P2 (the first run on a player). D2 lands with P2's Now Playing. D3 and D4 come
   after P3.
 
-## The order from here (2026-12-01)
+## Looking ahead
 
-| # | What | Rough size |
-|---|---|---|
-| T1 | **Done 12-01** (51.70): app5 loads themes and palettes; Look ▸ Theme, Theme at night and Colours; trial; Power menu; verdicts | 1.5 days |
-| T2 | `parts5.rs`: every shared part draws in the variant the theme names. **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#t2)) | done |
-| T3 | Size tables as data (`sizes.rs`, `size_table!`). **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#t3)) | done |
-| 3, 4 | Short pages grow to fill; albums end with More by. **Done 12-02** ([in full](archive/PLAN_v0.5_done_steps.md#3-4)) | done |
-| T4, T5 | The contract and slots (`contract.rs`, `--check-theme`, hostile strings), **done 12-06**; the seven built-in themes as files from their boards, **built 12-08** ([in full](archive/PLAN_v0.5_done_steps.md#t4-t5)) | — |
-| M | **Match the live player (12-06).** The live player on the design board is the source of truth; v0.5 copies it. Wave 1: G1–G5; wave 2: G6–G9 and P1–P6; then each screen against its three-up picture (`tools/live_compare`); then the missing pages. Progress is in the [Feature map](#feature-map-every-v04-feature-and-its-v05-home) | ~6 days |
-| 5 | The remaining screens, each on parts and tables ([What is left](#what-is-left)) | per screen |
-| T6–T8 | The editor and the built-in fonts; cinder-themes and Flint; assets | 11 days |
-| P7 | Switch-over and v0.5.0 release candidates | |
+The next milestone combines the remaining P5 screens with three new ways to listen and a choice
+of where linked songs stay together. Keep the current shell and the v0.4 recovery path. Work through
+A–E in order, revisiting the estimate after the first six sessions. Allow **32–51 engineering days**
+before extra time waiting for hardware or a release soak. These are estimates, with the largest
+uncertainty in offline music analysis. [Completed steps](archive/PLAN_v0.5_done_steps.md) cover
+the earlier layout and theme work.
 
-Beside it, whenever a player is free: each step's own row (51.67 and 51.68 passed 12-01).
+**Audit baseline, 15 December.** Cinder `317ff80`, Flint `4e40990` and cinder-themes `b6be778`.
+The player, installer, rescue and Flint suites passed before these changes. The host matched 498
+v0.4 and 1,904 v0.5 reference images. All 12 shared themes passed the checker, with layout warnings
+below. Two checks exposed gaps that the ordinary test runs missed.
+
+- On a saved library the real-UI simulator passed 5/5 on v0.4 and 2/5 on v0.5. Welcome intercepted
+  playback taps, USB now defaults to Ask and a disconnected Bluetooth row still requested another
+  disconnect. Session 1 separated first start from resume, exercised all three cable choices and
+  fixed the stale row. [Harness instructions](../cinder-home/harness/README.md#the-real-ui).
+  **Now 5/5 and 8/8** with no skips. A simulator cannot confirm actual radio or drive behaviour.
+- `bash tools/check_contracts.sh` found different default faint colours in Cinder and Flint
+  (`murk.palette` day contrast 4.66 vs 2.86). **Fixed 12-15:** Flint and the themes template now
+  use Cinder's colours; the check reports the contracts identical.
+
+### A. Protect existing libraries and playback · 4–6 days
+
+| Session | Work and exit test |
+|---|---|
+| 1 · Simulator | **Done 12-15.** Keep a first start, the five common scenarios and both additional USB paths green. |
+| 2 · Persistence | **Built 12-15; a restart checked on the player (DEVICE_CHECKLIST 68.1).** Settings read `/contents/cinder_settings.conf` and fall back to the `/data/cinder` mirror (shared in `cinder-core`); v0.5's choices stay in `cinder_v5.conf`. Queue, position and Shelf are written atomically off the UI thread, and a file is marked saved only when its write succeeded. Left: upgrade and rollback on a player. |
+| 3 · Playback | **Built 12-15, checked on the player (68.2–68.4):** a pause just after a skip shows the new song's time, rapid skips land right, Next before the first Play starts the next song, and a tapped lyric seeks to its line. Left: rapid skips, sleep and USB on the dev player worker, then 65.23 for an evening before changing its default. |
+| 4 · Hardware | Recheck receiver recovery (#64, §§63–64 and 65.21), Bluetooth reconnect, cast stopping remotely, and USB §§57, 59.4. Record actual results in the [device checklist](DEVICE_CHECKLIST.md). |
+| 5 · Themes | Palettes agree (12-15). Magazine's night title and Sidebar's cover were fixed 12-15. Left: Bare and Poster heart placement, Sidebar long albums, Terminal Huge, Receipt, and all 12 lock screens (§§60, 66–67). Sidebar's single remaining-time readout is intentional. |
+| 6 · Automation | **Done 12-15.** A generated three-song library (SD and internal) runs the mapped scenarios on both versions in CI, which fails on a skipped or missing case. |
+
+### B. Finish the existing screens · 9–14 days
+
+Start with the phone remote and AirPlay (session 7), then art, lyrics, scrobbling and source details.
+Reuse the shell interface and background workers. A music title opens its song sheet. A live title
+returns to its source, including the server folder. Cover FM, USB-DAC, internet radio, receiver and
+server songs with navigation tests, then AirPlay when available. Check microphone and source
+indicators against the prototype wherever they apply.
+
+Finish the library interactions, Preview and the remaining Sound, Look and System rows
+[listed below](#what-is-left). Compare every installed option with the feature map. Exercise the
+disabled, offline and empty cases. Every call needed by a release feature must have a working
+implementation or a documented reason why the control is unavailable.
+
+### C. New listening features · 14–23 days
+
+**Linked songs and Play for… · 4–6 days.** Start with the bracket gesture from the 7 December
+prototype (session 8). Hold a song and choose *Keep with next*, or tap the join in the playlist
+editor. Offer *This playlist* or *Everywhere* there, and the current album or artist versus
+*Everywhere* in those lists. Show the scope when unlinking. Draw brackets in context and in Up Next.
+Retain `#CINDER-GLUE` for playlist occurrences, including duplicates. Store broader links separately
+by stable identity. Reject cycles and conflicting neighbours. Feed resolved runs into `deal_glued`
+for every shuffle mode. Test reorder, deletion, relaunch, rescan and rollback.
+
+Open *Play for…* from Places or a collection (session 9). Pick 15, 30, 60 minutes or a custom
+duration and choose the current collection, library, forgotten or unplayed music, or a mood when
+available. Fit whole songs and whole linked runs under the limit, up to 512 tracks. Exclude books
+and unknown lengths. Show the actual total and explain when nothing fits. Preview the list,
+regenerate or save it without disturbing playback. Park the current queue on the Shelf before
+starting the new one. Test exact fits, a single oversized run, cancellation and restoration.
+
+**Listening journal · 3–5 days.** An optional, local history, off by default (session 10).
+Count actual listens and time once, excluding Preview and duplicate playback events. Group sessions
+after 30 minutes of inactivity. Keep at most 10,000 events with 64-bit timestamps. Offer the last
+7 days, 30 days or all retained history, top artists and albums, and reopen a session as a playlist.
+Pause recording and clear history independently of play totals and the scrobble log. Test clock
+changes, long pauses, deleted tracks, restarts and the retention limit. No uploads.
+
+**Offline moods and similar songs · 7–12 days.** Prototype on the computer first (session 11).
+Benchmark [Vibe-Embed](https://huggingface.co/Divi19/vibe-embed) against hand-labelled examples
+and [existing SensMe channels](PLAN_sensme_sync.md). Try precomputed mood vectors with the matching
+small audio encoder. Measure agreement, CPU time per album, RAM and download size, and review
+redistribution terms before choosing a model. Start with Calm, Focus, Uplifting, Energetic,
+Melancholy and Dance. Cache by content and model version. Write a compact versioned sidecar
+for offline channels and nearest songs, leaving music files unchanged. The same optional Flint
+job should work in the GUI and CLI on Windows, macOS and Linux. Keep legacy SensMe tags and
+chorus data readable. If analysis is absent, stale or invalid, ordinary playback still works.
+
+### D. Screen and player checks, then E. switch-over · 5–8 days
+
+**D · P5 and P6.** Draw each new screen in PlayIt before building it. Compare v0.4 where applicable,
+the prototype, v0.5 and finally the 480 × 800 player. Check Big and Huge, day and night, long and
+translated labels, CJK, missing art, empty libraries, back navigation and live touches. The release
+gate includes all 12 themes within the 10% speed allowance, UI handoffs within 1 ms, 16 ms raster
+and at most 8 MB extra memory against the baseline. Check audio continuity, suspend and battery
+on the device. Record any agreed exception beside the check it changes.
+
+**E · P7.** Rehearse upgrade, interruption, rollback and recovery on a populated player. Compare
+settings, playlists, Shelf, resume and library before and after. Keep the dev escape route through
+RC testing. Once the gates pass, update the default build, installer, release script, changelog and
+help together. Keep v0.4 on fixes and v0.5 private until P7.
+
+After v0.5, consider off-player settings (#66), podcasts, Subsonic, deeper Bluetooth changes,
+additional player models and power work. Evaluate each against offline usefulness, memory, battery
+and recovery cost before scheduling it.
 
 ## What is left
-Counted from the code on 12-14: `cinder-app5` still stubs 43 of the shell's `cinder_*` calls (128 on
+Counted at the 12-15 audit, including 18 Preview calls, `cinder-app5` still stubs 43 of the shell's `cinder_*` calls (128 on
 12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
 
 | Area | Missing in v0.5 |
 |---|---|
-| Needed before anyone else runs it | nothing: the first start, Help, the build in About and the charging sign (#71) were built 12-08 (row 59 untested on the player) |
-| Sizes | the Size sheet does not grow at Huge |
+| First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
+| Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
 | Now Playing | AirPlay and DLNA details, which come with their screens (`live.rs`). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | phone remote, AirPlay, scrobble upload, fetching art and lyrics, the clock from the internet. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Wi-Fi | phone remote, AirPlay, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99). Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
-| Device | battery detail, time zone. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), SensMe, Preview. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
+| Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), legacy SensMe, Preview, Play for…, journal and moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Gestures | hold the Shuffle chip, and check the optional back arrow. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -399,9 +483,9 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 | P1 Look v2 core | Tokens (shape and density added), component variants, the Cinder theme as files, the checker, `cinder-host --v5` previews. |
 | P2 Now Playing | Big and Huge sizes. A toolbar you choose, icons alone since 12-13 (default: Library, Up Next, Bluetooth, Places). Tap the title for this song's actions. The Places sheet and the return bar. First run on a player. |
 | P3 Library, Up Next, Song info | A header with the view picker, one Shuffle / Sort / Filter bar, grid and list, search, Up Next. A Song info page for any song, opened from a row's actions or from the title. |
-| P4 Settings | Six groups and the Size sheet, with every settings page reviewed. |
+| P4 Settings | Eight groups and the Size sheet, with every settings page reviewed. |
 | P5 Every other screen | Each screen analysed, redesigned and built, ticked against [`STATUS.md`](../cinder-home/STATUS.md) so no feature is lost: the [feature map](#feature-map-every-v04-feature-and-its-v05-home) is the list. |
-| P6 Open themes | Steps T0 to T8 under [Themes v2](#themes-v2). T0 to T3 come before any more screens: [the order from here](#the-order-from-here-2026-12-01). |
+| P6 Open themes | Steps T0 to T8 under [Themes v2](#themes-v2). T0 to T3 come before any more screens: [looking ahead](#looking-ahead). |
 | P7 Switch-over | Settings carried over, the installer, v0.5.0 release candidates, v0.4 retired. |
 
 ## How each screen is done
@@ -464,25 +548,9 @@ How to read the Decision column:
 The cuts and merges below were agreed on 2026-12-01. An
 opt-in stays an opt-in: "if on" means the place shows only when its install option or switch is on.
 
-**Not drawn on the live player yet (checked 12-08).** v0.4 has these and the live player shows a toast or
-nothing, so each needs a board before it is built:
-
-| What | v0.4 | Live player |
-|---|---|---|
-| On-screen keyboard (search, rename, Wi-Fi password) | `keyboard.rs` | a browser text box |
-| Bluetooth pairing code (Pair new, Receiver) | `pairing.rs`, `receiver.rs` | none |
-| Preview while it plays (clip time, Keep, Skip, done) | `zappin.rs`, `retro_preview.rs` | the setup page only |
-| Internet radio: Find a station, a station's screen | `netradio.rs` | toasts |
-| Media servers: folders, then songs | `media_server.rs` | built 12-14 (`servers.rs`, `ui/servers_ui.rs`) |
-| Playlist cover: automatic, an album, a picture | `playlist_cover.rs` | none |
-| Wi-Fi: join failed, Wi-Fi off, nothing found | `wifi.rs` | none |
-| Live sources on Now Playing (radio, AirPlay, media server, receiver) | 51.45 | the source's name; FM and USB-DAC in full (12-13, 65.8); a tap on the title opens the source's own page, a server song's its folder (12-14) |
-| Empty states: no music, no audiobooks, SensMe not analysed, no presets, no servers | various | search, filter and Up Next only |
-| CUE tracks on an album page | `album_cue` | none |
-
-Drawn 12-08: Updates (ready, downloading, failed, charge first; PlayIt cb09) and the charging sign
-(#71: a bolt before the battery number, pulsing while charging, steady when full or held at 90 %, on the
-status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the prototype ▸ Cable; PlayIt be2d), and empty states (no music, audiobooks, SensMe, presets, media servers; Help ▸ Empty player; PlayIt a4f7). On 81fa: Wi-Fi failures, the on-screen keyboard, the pairing code, live sources on Now Playing, Preview while it plays, radio find, server browsing, the playlist cover and CUE rows. Every row of the table above is now drawn.
+The 8 December prototype added Updates, charging, empty states, Wi-Fi failures, the keyboard,
+pairing codes, live sources, Preview controls, station search, server folders, playlist covers and
+CUE rows. Design coverage and implementation are tracked separately below.
 
 ### Getting around
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -499,8 +567,8 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Lock screen (a real keylock) | Lock | same | done; look differs (B3) | keep |
 | First-run onboarding | Onboarding | Welcome page | built 12-08 (one page, shown once: `v5_intro`) | keep |
 | Help & controls | Places list ▸ Help | same | built 12-08 | keep |
-| USB storage mode (modal) | same, plus Storage ▸ When a cable is in (Ask, USB storage, Charge only) | same | built 12-08 (rows 57.1–57.4 untested on the player) | keep |
-| Keyboard (search, rename, Wi-Fi password) | same | not drawn (a browser text box) | done (12-08: the Wi-Fi password, with a note under the title) | keep |
+| USB storage mode (modal) | same, plus Storage ▸ When a cable is in (Ask, USB storage, Charge only) | same | all three choices tested in the simulator. Player rows 57.1–57.4 remain | keep |
+| Keyboard (search, rename, Wi-Fi password) | same | on-screen keyboard | done (12-08: the Wi-Fi password, with a note under the title) | keep |
 | Volume HUD (Full, Minimal) | same; the theme's own style (Cinder: Minimal), changed in Adjust | 438×64 readout, bar 8, number 20 bold | done (12-06) | keep |
 | Side keys, Power, Hold | shell, unchanged | — | done (shell) | keep |
 
@@ -519,7 +587,7 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
 | Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | keep |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
-| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output | same | done | keep (new) |
+| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output. Live titles return to the source or server folder | same | built for local songs, FM, USB-DAC, internet radio, receiver and server songs (65.22). AirPlay left | keep (new) |
 
 ### Library
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -539,9 +607,9 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
-| SensMe (opt-in) | Places list, if on | same | missing | replace: v0.5 gets a more modern alternative in its place; what it is is still to be chosen (owner 12-08) |
+| SensMe (opt-in) | Places list, if on | same | missing | keep legacy tags and chorus points alongside optional offline analysis |
 | Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | built 12-09 except Speed (DEVICE_CHECKLIST 62) | keep, grown (owner 12-01) |
-| Preview (opt-in) | Places list, if on | the setup page; the preview itself not drawn | missing | keep |
+| Preview (opt-in) | Places list, if on | setup and playing controls | missing | keep |
 
 ### Up Next
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -560,18 +628,22 @@ status bar, page headers, lock and Power ▸ Battery; Help ▸ See it in the pro
 ### Bluetooth, radio, Wi-Fi
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
-| Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial: look differs (B3) | keep |
+| Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial. Row reconnect fixed in the simulator, look differs (B3) | keep |
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3); fine volume built 12-13 (65.12) | keep |
 | Bluetooth debug log | Advanced | same | missing | Advanced |
 | BT Receiver | Bluetooth ▸ Receiver | the pairing code on the page; it stays on when the page is left, until its switch or other music ends it | done (12-14), untested with a phone | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | same, but Find a station and server browsing are toasts | partial (12-14): networks (scan, join with a password, forget), internet radio, speakers and media servers; remote and AirPlay missing | keep, grown (owner 12-01) |
-| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial (12-08): Join at start; art, lyrics, clock, updates and scrobbles missing | keep |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-14): networks (scan, join with a password, forget), internet radio, speakers and media servers; remote and AirPlay missing | keep, grown (owner 12-01) |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock and Updates built. Art, lyrics and scrobbles left | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
-Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System, one home per setting. Built in v0.5 for every row that works. 12-07: Storage, Language, Reset settings, Shuffle, swipe choices, Database, Even the volume, Line out, Clock and alarm and the toolbar slot tiles are built; Updates and Installed options wait on their settings. Waiting on what they control (owner 12-08: wanted, build when it lands): When a cable is in (Ask, Storage, Charge only) is built with USB storage mode (12-08, on System ▸ Storage); Time zone comes with Set from the internet (Wi-Fi time). Wi-Fi's core is built (12-08: switch, Networks, join, forget, add by name, Join at start); Updates and Set from the internet are next, on top of it. Delete music (owner 12-08: wanted; built 12-08): v0.4's `cinder-ffi/src/delete.rs` moves to a shared crate and v0.5 wires it, as on the canvas (Library switch "Delete music from the player", key `delete_music`; "Delete from the player" at the foot of Song info and Album info, a second tap within 3 s deletes, then the rescan). The Visualiser is built (12-08): cover tap, swipe and hold, the chooser, Look ▸ Visualiser with v0.4's analyser options; on/off is v0.5's own `v5_viz_on`. Not built, as v0.5 has nowhere for it: Back arrow on Now Playing (Now Playing has no back). Pick rows are equal columns of 56 px chips.
+Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System. Updates, time
+zone, internet time and the USB cable choices are built. Installed options and detailed battery
+information remain. Delete music uses the Library switch `delete_music` and a second tap within
+three seconds on Song info or Album info. The visualiser has its own switch `v5_viz_on` and
+uses the cover tap, swipe and hold. Pick rows use equal columns of 56 px chips.
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
@@ -581,7 +653,7 @@ Re-laid out 12-07 to the owner's canvas tree: Size, Look, Sound, Playback, Libra
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | done (12-07) | keep |
 | Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
-| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | partial (12-07): alarm built under Clock and alarm; no cable choice | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | alarm under Clock and alarm, cable choice under System ▸ Storage | keep |
 | Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); USB mode (12-08, Storage ▸ When a cable is in); battery detail missing | keep |
 | Restart, power off | System | same | done | keep |
 | Language, boot to stock, reset | System | same | done (12-07) | keep |
@@ -610,6 +682,15 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | built 12-09: the switch, Places and the Folders view in Show |
 | P7 | "More <genre>" after an album's songs | done (12-06) |
 | P8 | Smart playlists: rules (Added, Rating, Played, Format, Sort), a Rules page, a Smart filter, the smart tile as the cover | done (12-06). They are saved views in `/contents/cinder_views.conf`, the file v0.4's saved views use, so both builds see them. A new one gets a Name row, which live does not have |
+
+### Listening additions
+
+| # | Live player | v0.5 built |
+|---|---|---|
+| L1 | Keep with next and brackets drawn. Add scope and unlink choices | playlist file support exists. Scope and editing left |
+| L2 | Play for… from Places or a collection, proposed | planned after L1 |
+| L3 | Listening journal, proposed | planned, opt-in |
+| L4 | Moods and similar songs, proposed | Flint evaluation first |
 
 ## Checks
 - **Moving code:**

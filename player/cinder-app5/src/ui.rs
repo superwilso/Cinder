@@ -66,6 +66,8 @@ pub const ACT_SLEEP: i32 = 10;
 pub const ACT_THEME: i32 = 16;
 /// Repeat moved: the shell reads `cinder_get_repeat_*`.
 pub const ACT_REPEAT: i32 = 23;
+/// Take the tapped line's exact timestamp through the existing seek path.
+pub const ACT_LYRIC_SEEK: i32 = 76;
 
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
@@ -301,6 +303,8 @@ pub struct Ui {
     vol_at: Option<Instant>,
     /// The seek bar in the finger's hand, 0..1.
     scrub: Option<f32>,
+    /// A tapped timed lyric, in ms: `scrub_end` hands it to the shell once.
+    lyric_seek: Option<i32>,
     /// The covers asked for, so each is asked for once.
     asked: [Option<Want>; SLOTS],
     /// The Shelf is being edited.
@@ -401,6 +405,7 @@ impl Ui {
             searching: false,
             vol_at: None,
             scrub: None,
+            lyric_seek: None,
             asked: [None; SLOTS],
             shelf_edit: false,
             trial: None,
@@ -2088,6 +2093,9 @@ impl Ui {
     /// The finger lifted: where to, in ms, or -1.
     pub fn scrub_end(&mut self) -> i32 {
         self.dirty = true;
+        if let Some(ms) = self.lyric_seek.take() {
+            return ms;
+        }
         self.slide_end();
         let total = self.snap.total_ms as f32;
         self.scrub.take().map_or(-1, |at| (at * total) as i32)
@@ -2115,8 +2123,21 @@ impl Ui {
             Some(LyrHit::Back) => self.back(),
             Some(LyrHit::Return) => self.go(Screen::NowPlaying),
             Some(LyrHit::PlayPause) => return self.play_pause(),
-            // ponytail: a tap follows the song again; jumping to the line needs a seek action.
-            Some(LyrHit::Line(_)) => self.follow = true,
+            Some(LyrHit::Line(i)) => {
+                self.follow = true;
+                let at = self
+                    .snap
+                    .lyrics
+                    .as_ref()
+                    .and_then(|l| l.lines.get(i))
+                    .and_then(|line| line.at_ms);
+                if let Some(ms) =
+                    at.filter(|&ms| self.snap.total_ms > 0 && ms < self.snap.total_ms as u32)
+                {
+                    self.lyric_seek = Some(ms as i32);
+                    return ACT_LYRIC_SEEK;
+                }
+            }
             None => {}
         }
         ACT_NONE

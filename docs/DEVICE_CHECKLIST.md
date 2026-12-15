@@ -1496,3 +1496,16 @@ Needs a v0.5 development build and the 12 folders from cinder-themes `themes/` c
 | 67.6 | Pixel's own buttons | Pick Pixel; play, pause, skip, shuffle, repeat | Its pixel pictures on every button, each where a tap works | **PARTLY 2026-12-15**: Pixel's six pictures drawn on its buttons; taps not tried. **PASS 2026-12-15 (afternoon)**: play, pause, next, prev, shuffle and repeat tapped; each did what it shows; shuffle and repeat put back to off |
 | 67.7 | Sidebar's column | Pick Sidebar; tap prev, play, next | Each tap does what it shows | **PARTLY 2026-12-15**: Sidebar's column (prev, play, next) drawn; taps not tried. **PASS 2026-12-15 (afternoon)**: play, pause, next and prev in the column each did what it shows |
 | 67.8 | Back to v0.4 | Install v0.4 dev again with the folders still there | v0.4 starts as before; settings, queue and Shelf as before; remove the test folders | **PASS 2026-12-15**: v0.4 dev back; settings, queue, resume point and Shelf identical to the backups, `cinder_v5.conf` put back, test folders removed. Again 2026-12-15 (afternoon): v0.4 dev back, `cinder_v5.conf` put back, queue restored with `devctl queue restore`, all six files identical to the backups, test folder removed |
+
+## 68 — 2026-12-15 — v0.5 sessions A2–A4: saving, skipping, lyrics, Bluetooth
+
+Needs a v0.5 development build. Back up settings, the queue, resume, Shelf and `cinder_v5.conf` first; play only to headphones.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 68.1 | A restart keeps everything | Install v0.5 dev over v0.4 with a queue paused mid-song | The same song and place come back, paused; the queue, resume, Shelf and both settings files are byte-identical to before (nothing rewritten that did not change) | **PASS 2026-12-15**: She's Got Balls at 2:51, paused; all six files identical. |
+| 68.2 | Pause just after a skip | Playing: `devctl.sh cmd next pause` (no gap), then Next and pause 0.4 s apart | Now Playing shows the new song with its own time and length | **PASS 2026-12-15**: High Voltage 0:01 / −4:12 and It's a Long Way to the Top 0:00 at its own 5:01. |
+| 68.3 | Rapid skips | Playing: five Nexts in a row, then pause | Lands five songs on, with that song's length; no stall | **PASS 2026-12-15**: track 1 → track 6 (Can I Sit Next to You Girl, −4:11); housekeeping stalls 4–10 ms only. |
+| 68.4 | Tap a lyric to seek | A song with a timed `.lrc`: title ▸ Lyrics, tap a line ahead, then one behind | The song jumps to exactly that line's time, both ways | **PASS 2026-12-15**: 86 140 ms and 77 250 ms, the two lines' timestamps exactly. Lyrics open from the song's actions (the cover chip is off since 12-02). |
+| 68.5 | Bluetooth on, buds reconnect | Bluetooth switched on with the buds open; tap their row | Connected, volume follows the buds | **PASS, slow 2026-12-15**: CMF Buds Pro 2 connected ~55 s after the switch; Sony's side said "connecting" for 30 s with no link, then the retry got through. AVRCP volume worked. Worth a look in A4. |
+| 68.6 | `devctl queue restore` on v0.5 | Restore a saved queue while another song is loaded | Now Playing shows the restored song | **FAIL 2026-12-15 (dev tool only)**: the files are restored and ▶ resumes them, but Now Playing keeps the previous song until then: v0.5's Resume takes the name only when nothing is loaded. |
