@@ -23,7 +23,7 @@
 //! play        = ring         # disc | ring | square | text
 //! rail        = thin         # line | thin | cells | edge (v0.5's seek bar; edge is a flush bar)
 //! toolbar     = icons        # labels | icons | pill | caps | text (v0.5's Now Playing toolbar)
-//! type.font   = sans         # sans | mono | serif | slab | narrow | clear: every text role in that family
+//! type.font   = sans         # sans | mono | serif | slab | narrow | clear | round | pixel: every text role in that family
 //! type.font.file = Own.ttf  # a font in the theme's own folder, for every sans role (wins over type.font)
 //! picture.frame = frame.png # a square PNG in the folder, at most 480, drawn over the cover on Now Playing
 //! type.title.case = as-is    # as-is | upper: Now Playing's title and page headers
@@ -128,7 +128,9 @@ variants!(
         Serif = "serif",
         Slab = "slab",
         Narrow = "narrow",
-        Clear = "clear"
+        Clear = "clear",
+        Round = "round",
+        Pixel = "pixel"
     }
 );
 variants!(
@@ -197,6 +199,10 @@ pub struct DataLook {
     pub np: [bool; 7],
     /// The pictures and font it brings: the names here, the files once `read_folder` read them.
     pub files: Files,
+    /// What the contract found unusual (it loads anyway), one line each.
+    pub warnings: Vec<String>,
+    /// Every finding that belongs to one part, refused or warned, for an editor's outline.
+    pub marks: Vec<crate::contract::Mark>,
 }
 
 impl Default for DataLook {
@@ -231,6 +237,8 @@ impl Default for DataLook {
             sizes: Default::default(),
             np: NP_KEYS.map(|k| k.2),
             files: Files::default(),
+            warnings: Vec::new(),
+            marks: Vec::new(),
         }
     }
 }
@@ -455,7 +463,10 @@ impl DataLook {
             }
         }
         // The contract (T4): the numbers must still make a usable player.
-        errs.extend(crate::contract::check(&d.sizes));
+        let found = crate::contract::report(&d.sizes);
+        errs.extend(found.problems());
+        d.warnings = found.warnings();
+        d.marks = found.marks;
         (d, errs)
     }
 
@@ -993,7 +1004,15 @@ pub fn read_folder(
 /// `verdicts.tsv` beside the themes: each folder and the player's verdict, one line per problem,
 /// for Flint to show. The palettes' format (`contracts/palettes/verdicts.tsv`).
 pub fn verdicts(ok: &[DataLook], bad: &[Refused]) -> String {
-    let mut lines: Vec<(String, String)> = ok.iter().map(|d| (d.id.clone(), "ok".into())).collect();
+    let mut lines: Vec<(String, String)> = Vec::new();
+    for d in ok {
+        lines.push((d.id.clone(), "ok".into()));
+        lines.extend(
+            d.warnings
+                .iter()
+                .map(|w| (d.id.clone(), format!("warning: {w}"))),
+        );
+    }
     for r in bad {
         lines.extend(r.problems.iter().map(|p| (r.id.clone(), p.clone())));
     }

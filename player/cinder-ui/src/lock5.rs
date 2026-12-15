@@ -126,23 +126,23 @@ pub fn render(
         if let Some((x, y, w, h)) = l.cover {
             band(c, t, thumbs, s, (x, y, w, h));
         }
+        let words = |p: &Placed, w, st: &TextStyle| fit(f, w, st, p.w as f32);
+        let mut title_foot = None;
         if let Some(p) = &l.title {
-            put(
-                c,
-                f,
-                p,
-                s.title,
-                &sty(Family::Sans, Weight::Bold, px(p), t.ink, 0.0),
-            );
+            let st = sty(Family::Sans, Weight::Bold, px(p), t.ink, 0.0);
+            let w = words(p, s.title, &st);
+            title_foot = Some(p.y + f.ink_reach(&w, &st).1);
+            put(c, f, p, &w, &st);
         }
         if let Some(p) = &l.artist {
-            put(
-                c,
-                f,
-                p,
-                s.artist,
-                &sty(Family::Sans, Weight::Regular, px(p), t.dim, 0.0),
-            );
+            let st = sty(Family::Sans, Weight::Regular, px(p), t.dim, 0.0);
+            let w = words(p, s.artist, &st);
+            let mut p = *p;
+            if let (true, Some(foot)) = (l.artist_own, title_foot) {
+                // Under the title's real ink, whatever the face or script, not a guessed 32 px.
+                p.y = p.y.max(foot + f.ink_reach(&w, &st).0 + 2);
+            }
+            put(c, f, &p, &w, &st);
         }
     }
     let st = sty(Family::Sans, Weight::Regular, 19.0, t.faint, 0.0);

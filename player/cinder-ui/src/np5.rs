@@ -328,15 +328,22 @@ fn row(g: &Geo, s: &Slots) -> Vec<(Hit, i32, i32, f32)> {
     let keep: Vec<(Hit, (i32, f32))> = all
         .into_iter()
         .filter(|(h, _)| s.extras == Extras::Row || !matches!(h, Hit::Shuffle | Hit::Repeat))
+        .filter(|(h, _)| !s.gone_hit(*h) && !s.gone(none::TRANSPORT))
         .collect();
     let n = keep.len() as i32;
     let total: i32 = keep.iter().map(|k| k.1 .0).sum();
-    let gap = (W as i32 - 20 - total) / (n - 1);
+    // One control alone stands in the middle; none leaves no row.
+    let gap = if n > 1 {
+        (W as i32 - 20 - total) / (n - 1)
+    } else {
+        0
+    };
     let mut x = 10;
     keep.iter()
         .enumerate()
         .map(|(i, &(h, (w, icon)))| {
             let cx = match s.pitch {
+                _ if n == 1 => W as i32 / 2,
                 Some(p) => W as i32 / 2 + (i as i32 - n / 2) * p,
                 None => x + w / 2,
             };
@@ -370,8 +377,8 @@ fn extras_cells(g: &Geo, s: &Slots, tools: usize) -> Vec<(Hit, Rect)> {
         true => (Hit::Repeat, Hit::Shuffle),
     };
     let hits = [a, Hit::Like, z];
-    match s.extras {
-        Extras::Row => Vec::new(),
+    let cells: Vec<(Hit, Rect)> = match s.extras {
+        Extras::Row | Extras::Gone => Vec::new(),
         Extras::Band((x, y, w, h)) => (0..3)
             .map(|i| {
                 (
@@ -380,6 +387,7 @@ fn extras_cells(g: &Geo, s: &Slots, tools: usize) -> Vec<(Hit, Rect)> {
                 )
             })
             .collect(),
+        Extras::Toolbar if s.gone(none::TOOLBAR) => Vec::new(),
         Extras::Toolbar => {
             let (n, cells) = bar_slots(s, tools);
             let h = crate::canvas::H as i32 - g.bar_top - 1;
@@ -387,7 +395,8 @@ fn extras_cells(g: &Geo, s: &Slots, tools: usize) -> Vec<(Hit, Rect)> {
                 .map(|(&(x, w), hit)| (hit, (x, g.bar_top + 1, w, h)))
                 .collect()
         }
-    }
+    };
+    cells.into_iter().filter(|c| !s.gone_hit(c.0)).collect()
 }
 
 /// Where the album follows the artist, after a dot: at Big on a theme that leaves the title in
@@ -424,7 +433,7 @@ pub fn small_cover(s: &crate::sizes::Sizes) -> bool {
 
 /// The cover runs under the status bar (Big Art): the app draws the bar again over it.
 pub fn cover_under_bar(v: Shown) -> bool {
-    !v.small && geo(v).cover_top < crate::chrome::BAR5_H
+    !v.small && !slots(v).gone(none::PAGE) && geo(v).cover_top < crate::chrome::BAR5_H
 }
 
 /// Where the toolbar starts with the default cover: what sits over it (a theme's trial bar)
@@ -459,10 +468,6 @@ fn cover_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
 }
 
 /// The lyrics button: on the cover's corner, or level with the heart where the cover is small.
-fn lyrics_rect(v: Shown) -> (i32, i32, i32, i32) {
-    lyrics_rect_of(geo(v), slots(v), v)
-}
-
 fn lyrics_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
     let (w, h) = (96, 44);
     if v.small {
@@ -482,7 +487,7 @@ fn lyrics_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
 
 /// The heart beside the title, unless a theme moved like to its `extras`.
 fn has_heart(s: &Slots) -> bool {
-    s.extras == Extras::Row
+    s.extras == Extras::Row && !s.gone(none::LIKE)
 }
 
 fn heart_rect(g: &Geo, s: &Slots) -> (i32, i32, i32, i32) {
@@ -512,7 +517,7 @@ fn rail_x(s: &Slots) -> (i32, i32) {
 
 /// The codec line's box: `// NOW PLAYING [FLAC HR]` in 13 px mono fits; longer is cut to it.
 const CODEC_H: i32 = 16;
-const CODEC_W: i32 = 320;
+pub(crate) const CODEC_W: i32 = 320;
 
 /// Every part's box, top to bottom as Cinder stacks them, with the size key (or slot) that moves
 /// it: what the contract checks a theme's layout against. A part the theme leaves out is 0 wide.
@@ -520,21 +525,31 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
     let (tx, tw) = title_x(g, s);
     let (rx, rw) = rail_x(s);
     let r = row(g, s);
-    let (first, last) = (r[0], r[r.len() - 1]);
-    let (x0, x1) = (first.1 - first.2 / 2, last.1 + last.2 / 2);
     let play = g.row_top + g.row_h / 2 - g.play_w / 2;
     let none = (0, 0, 0, 0);
+    let row_box = match (r.first(), r.last()) {
+        (Some(first), Some(last)) => {
+            let (x0, x1) = (first.1 - first.2 / 2, last.1 + last.2 / 2);
+            (x0, play, x1 - x0, g.play_w)
+        }
+        _ => none,
+    };
+    let shown = |gone, b| if s.gone(gone) { none } else { b };
     vec![
-        ("cover_h", cover_rect_of(g, s, v)),
+        ("cover_h", shown(none::PAGE, cover_rect_of(g, s, v))),
         (
             "title_top",
             match s.facts {
+                _ if s.gone(none::TITLE) => none,
                 Some(_) => none,
                 None => (tx, g.title_top, tw, title_block_h(g)),
             },
         ),
         ("heart", if has_heart(s) { heart_rect(g, s) } else { none }),
-        ("rail_top", (rx, g.rail_top, rw, g.rail_bot - g.rail_top)),
+        (
+            "rail_top",
+            shown(none::RAIL, (rx, g.rail_top, rw, g.rail_bot - g.rail_top)),
+        ),
         (
             "times_base",
             match s.times {
@@ -542,10 +557,13 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
                 _ => (rx, g.times_base - g.times_px as i32, rw, g.times_px as i32),
             },
         ),
-        ("row_top", (x0, play, x1 - x0, g.play_w)),
+        ("row_top", row_box),
         (
             "bar_top",
-            (0, g.bar_top, W as i32, crate::canvas::H as i32 - g.bar_top),
+            shown(
+                none::TOOLBAR,
+                (0, g.bar_top, W as i32, crate::canvas::H as i32 - g.bar_top),
+            ),
         ),
         (
             "codec",
@@ -594,10 +612,13 @@ pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
 
 /// [`layout`] with `g`'s numbers and `s`'s slots: how the contract lays out a theme before it is
 /// in use.
+///
+/// Targets go in from the part drawn last to the part drawn first (`render`'s order), and the
+/// first to hold a tap takes it: where two overlap, the one on top wins. A deleted part has none.
 pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize) -> Layout {
     let (cy, ch) = g.cover();
     let (rx, rw) = rail_x(s);
-    let rail = Rail {
+    let mut rail = Rail {
         x0: rx,
         y: (g.rail_band().0 + g.rail_band().1 - g.rail_h) / 2,
         w: rw,
@@ -605,41 +626,24 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
         grab_top: g.rail_band().0,
         grab_bot: g.rail_band().1,
     };
+    if s.gone(none::RAIL) {
+        // An empty band: nothing is grabbed.
+        (rail.grab_top, rail.grab_bot) = (0, -1);
+    }
     // The cover's swipes start below the status bar, wherever a theme puts the cover.
     let mut l = Layout::new(rail, cy.max(g.top), cy + ch);
-    if lyrics && s.lyrics != Corner::Hidden {
-        let (x, y, w, h) = lyrics_rect_of(g, s, v);
-        l.push(Shape::Rect { x, y, w, h }, Hit::Lyrics);
-    }
-    let (hx, hy, hw, hh) = heart_rect(g, s);
-    if has_heart(s) {
-        l.push(
-            Shape::Rect {
-                x: hx,
-                y: hy,
-                w: hw,
-                h: hh,
-            },
-            Hit::Like,
-        );
-    }
-    for (hit, (x, y, w, h)) in extras_cells(g, s, tools) {
-        l.push(Shape::Rect { x, y, w, h }, hit);
-    }
-    // The title block, from the cover's foot to the rail (beside the small cover, the whole
-    // header): this song's actions.
-    // A theme's title slot (or facts block): the block itself.
-    let (x, y, w, h) = match (v.small, s.facts, s.title) {
-        (true, _, _) => (0, cover_rect_of(g, s, v).1 - 12, W as i32, g.small + 24),
-        (false, Some(r), _) => r,
-        (false, None, Some((tx, tw))) => (tx, g.title_top, tw, title_block_h(g)),
-        (false, None, None) => {
-            let y = cy + ch + 4;
-            let right = if has_heart(s) { hx } else { W as i32 };
-            (0, y, right, g.rail_band().0 - y)
+    let rect = |l: &mut Layout, (x, y, w, h): Rect, hit| l.push(Shape::Rect { x, y, w, h }, hit);
+    // The toolbar is drawn last.
+    let (n, cells) = bar_slots(s, tools);
+    if !s.gone(none::TOOLBAR) {
+        for (i, &(x, w)) in cells.iter().take(n as usize).enumerate() {
+            let h = crate::canvas::H as i32 - g.bar_top - 1;
+            rect(&mut l, (x, g.bar_top + 1, w, h), Hit::Toolbar(i as u8));
         }
-    };
-    l.push(Shape::Rect { x, y, w, h }, Hit::Info);
+    }
+    for (hit, r) in extras_cells(g, s, tools) {
+        rect(&mut l, r, hit);
+    }
     // The transport row as one band: each control owns the width to the midpoints with its
     // neighbours, from under the rail's times to the toolbar (v0.4's Big view rule).
     // A row a theme placed takes taps in its own band, wherever it is.
@@ -652,40 +656,62 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
     for (i, &(h, cx, _, _)) in r.iter().enumerate() {
         let x0 = if i == 0 { 0 } else { (r[i - 1].1 + cx) / 2 };
         let x1 = r.get(i + 1).map_or(W as i32, |n| (cx + n.1) / 2);
-        l.push(
-            Shape::Rect {
-                x: x0,
-                y: top,
-                w: x1 - x0,
-                h: bot - top,
-            },
-            h,
-        );
+        rect(&mut l, (x0, top, x1 - x0, bot - top), h);
     }
-    let (n, cells) = bar_slots(s, tools);
-    for (i, &(x, w)) in cells.iter().take(n as usize).enumerate() {
-        l.push(
-            Shape::Rect {
-                x,
-                y: g.bar_top + 1,
-                w,
-                h: crate::canvas::H as i32 - g.bar_top - 1,
-            },
-            Hit::Toolbar(i as u8),
-        );
+    // The seek bar sits under all of those, and over what is drawn before it.
+    l.rail_below_here();
+    if has_heart(s) {
+        rect(&mut l, heart_rect(g, s), Hit::Like);
+    }
+    // The title block, from the cover's foot to the rail (beside the small cover, the whole
+    // header): this song's actions. A theme's title slot places the block itself, and a facts
+    // block stands in for it (drawn under the Lyrics chip, where the title is over it).
+    let (hx, _, _, _) = heart_rect(g, s);
+    let title_info = match (v.small, s.facts, s.title) {
+        (true, _, _) => Some((0, cover_rect_of(g, s, v).1 - 12, W as i32, g.small + 24)),
+        (false, Some(_), _) => None,
+        (false, None, Some((tx, tw))) => Some((tx, g.title_top, tw, title_block_h(g))),
+        (false, None, None) => {
+            let y = cy + ch + 4;
+            let right = if has_heart(s) { hx } else { W as i32 };
+            Some((0, y, right, g.rail_band().0 - y))
+        }
+    };
+    if let Some(r) = title_info.filter(|_| !s.gone(none::TITLE)) {
+        rect(&mut l, r, Hit::Info);
+    }
+    if lyrics && s.lyrics != Corner::Hidden && !s.gone(none::PAGE) {
+        rect(&mut l, lyrics_rect_of(g, s, v), Hit::Lyrics);
+    }
+    if let (false, Some(r)) = (v.small, s.facts) {
+        rect(&mut l, r, Hit::Info);
     }
     l
 }
 
 /// Draw Now Playing below the status bar.
 pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, tools: &[Tool]) {
-    let (g, sl) = (geo(v), slots(v));
+    render_of(c, t, f, np, v, tools, (geo(v), slots(v)));
+}
+
+/// [`render`] with `g`'s numbers and `s`'s slots, which the active theme need not hold: a test
+/// draws a layout of its own.
+pub(crate) fn render_of(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    v: Shown,
+    tools: &[Tool],
+    (g, sl): (&Geo, &Slots),
+) {
     crate::look::clear_page(c, t, g.top, crate::canvas::H as i32 - g.top);
-    let (cx, cy, cw, ch) = cover_rect(v);
+    let (cx, cy, cw, ch) = cover_rect_of(g, sl, v);
     // The visualiser takes the cover's place (or sits dimmed over it); Night's small cover stays.
-    let (showing, over) = (np.viz_size != viz::OFF, np.viz_size == viz::OVER);
+    let page = !sl.gone(none::PAGE);
+    let (showing, over) = (np.viz_size != viz::OFF && page, np.viz_size == viz::OVER);
     let hides = showing && !over && !v.small;
-    if hides {
+    if hides || !page {
     } else if np.title.is_empty() && np.artist.is_empty() {
         crate::widgets::center(
             c,
@@ -722,12 +748,12 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
                 c.veil_rect(x, y + i, w, 1, t.bg, a);
             }
         }
-        if cy < g.top {
+        if cy < g.top && page {
             let black = embedded_graphics::pixelcolor::Rgb888::new(0, 0, 0);
             c.veil_rect(0, 0, W as i32, g.top, black, 120);
         }
     }
-    if !hides {
+    if !hides && page {
         crate::look::draw_frame(c, t, cx, cy, cw, ch);
     }
     if showing {
@@ -739,9 +765,9 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     if !v.small {
         parts_of_themes(c, t, f, np, g, sl);
     }
-    if np.lyrics && sl.lyrics != Corner::Hidden {
+    if np.lyrics && sl.lyrics != Corner::Hidden && page {
         let st = sty(Family::Mono, Weight::Regular, 15.0, t.ink, 0.14);
-        let (x, y, w, h) = lyrics_rect(v);
+        let (x, y, w, h) = lyrics_rect_of(g, sl, v);
         fill_rect(c, x, y, w, h, t.panel);
         stroke_rect(c, x, y, w, h, t.ctrl(), 1);
         crate::widgets::center(
@@ -774,7 +800,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
         };
         crate::widgets::marquee(c, f, x, base as f32, s, st, col_w);
     };
-    if sl.facts.is_none() || v.small {
+    if (sl.facts.is_none() || v.small) && !sl.gone(none::TITLE) {
         let tst = sty(Family::Sans, Weight::ExtraBold, g.title_px, t.ink, 0.0);
         let base = title_top + g.title_lh - (g.title_lh - g.title_px as i32) / 2 - 4;
         line(c, base, &crate::look::cased(np.title), &tst);
@@ -806,7 +832,9 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
     let ry = (g.rail_band().0 + g.rail_band().1 - g.rail_h) / 2;
     let (rx, rw) = rail_x(sl);
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
-    crate::parts5::seek_bar(c, t, rx, ry, rw, g.rail_h, np.progress, thumb);
+    if !sl.gone(none::RAIL) {
+        crate::parts5::seek_bar(c, t, rx, ry, rw, g.rail_h, np.progress, thumb);
+    }
     let ts = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
     // Under a rail that runs to the screen's edge (Big Art), the times keep the margin.
     let (t0, t1) = (rx.max(SIDE), (rx + rw).min(W as i32 - SIDE));
@@ -836,7 +864,9 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
 
     // The toolbar: equal slots, shuffle, like and repeat at its right end when a theme moved them.
     let bw = cells.iter().take(n as usize).map(|c| c.1).sum();
-    crate::parts5::toolbar(c, t, f, tools, 0, bw, g.bar_top, bar_icon, v.size);
+    if !sl.gone(none::TOOLBAR) {
+        crate::parts5::toolbar(c, t, f, tools, 0, bw, g.bar_top, bar_icon, v.size);
+    }
 }
 
 /// One control, centred on `at`: `w` is its target's width (Play's disc), `icon` its size.
@@ -1067,6 +1097,7 @@ pub fn sample() -> NowPlaying<'static> {
 mod extras;
 pub mod viz;
 pub use extras::{line_rect, render_count, render_line};
+pub(crate) mod none;
 pub(crate) mod slots;
 pub use slots::Slots;
 use slots::{Corner, Extras, Rect, Times};
@@ -1085,5 +1116,7 @@ pub(crate) fn tools_of(sizes: &crate::sizes::Sizes) -> Option<Vec<Tool>> {
         .find(|t| !t.is_empty())
 }
 
+#[cfg(test)]
+mod none_tests;
 #[cfg(test)]
 mod tests;

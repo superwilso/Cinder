@@ -118,7 +118,7 @@ pub unsafe extern "C" fn draw(
     })
 }
 
-/// `{"name": …, "problems": […]}`: no problems and the player would load it.
+/// `{"name", "problems", "warnings", "marks"}` (FORMAT v2): no problems and the player would load it.
 ///
 /// # Safety
 /// `p` and `n` are text from `alloc`.
@@ -127,11 +127,8 @@ pub unsafe extern "C" fn verdict(p: *const u8, n: usize) -> *const u8 {
     let (body, utf8) = text(p, n);
     with(|s| {
         let (d, _, errs) = read(s, body, utf8);
-        let errs = list(errs.iter().map(|e| json_str(e)));
-        give(
-            s,
-            format!("{{\"name\":{},\"problems\":{errs}}}", json_str(&d.name)),
-        )
+        let json = cinder_ui::contract::warn::verdict_json(&d.name, &errs, &d.warnings, &d.marks);
+        give(s, json)
     })
 }
 
@@ -168,16 +165,7 @@ pub unsafe extern "C" fn parts(
             0 | 4 => d.sizes.parts(screen == 4, huge != 0),
             _ => Vec::new(),
         };
-        let one = |(key, part): (String, cinder_ui::slots::Spot)| {
-            let (x, y, w, h) = part.rect;
-            format!(
-                "{{\"slot\":{},\"key\":{},\"rect\":[{x},{y},{w},{h}],\"value\":{}}}",
-                json_str(part.slot),
-                json_str(&key),
-                json_str(&part.value)
-            )
-        };
-        give(s, list(all.into_iter().map(one)))
+        give(s, cinder_ui::contract::warn::parts_json(&all))
     })
 }
 
@@ -191,4 +179,54 @@ pub extern "C" fn keys() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn len() -> usize {
     with(|s| s.json.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The module's own answer, as the editor reads it.
+    fn ask(f: unsafe extern "C" fn(*const u8, usize) -> *const u8, body: &str) -> String {
+        unsafe {
+            let p = f(body.as_ptr(), body.len());
+            std::str::from_utf8(std::slice::from_raw_parts(p, len()))
+                .unwrap()
+                .to_string()
+        }
+    }
+
+    #[test]
+    fn the_verdict_carries_warnings_and_marks() {
+        let json = ask(verdict, "format = 2\nlayout.big.transport.play = none\n");
+        assert!(json.contains("\"problems\":[]"), "{json}");
+        assert!(
+            json.contains("\"warnings\":[\"`transport.play` is deleted"),
+            "{json}"
+        );
+        assert!(
+            json.contains("\"marks\":[{\"level\":\"warning\",\"key\":\"layout.big.transport.play\",\"slot\":\"transport.play\",\"size\":\"big\""),
+            "{json}"
+        );
+        // Refused: the problem and its mark.
+        let json = ask(verdict, "format = 2\nsize.now_playing.big.bar_top = 800\n");
+        assert!(
+            json.contains(
+                "\"problems\":[\"`size.now_playing.big.bar_top`: 800 leaves the toolbar no room"
+            ),
+            "{json}"
+        );
+        assert!(json.contains("\"level\":\"refused\""), "{json}");
+    }
+
+    #[test]
+    fn parts_lists_a_deleted_part_with_a_null_box() {
+        let json = unsafe {
+            let body = "format = 2\nlayout.big.title = none\n";
+            let p = parts(body.as_ptr(), body.len(), 0, 0, 0);
+            std::str::from_utf8(std::slice::from_raw_parts(p, len()))
+                .unwrap()
+                .to_string()
+        };
+        assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\"}"), "{json}");
+    }
 }

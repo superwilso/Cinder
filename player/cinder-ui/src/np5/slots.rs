@@ -17,6 +17,9 @@
 //! layout.big.extras    = 24,596 432x100                     # shuffle, like, repeat in a row; or `toolbar`
 //! ```
 //!
+//! Any slot takes `none` (the part is deleted: no picture, no target), and so does each control:
+//! `layout.big.transport.prev | play | next | shuffle | repeat = none` (`np5/none.rs`).
+//!
 //! `big`, `crop` and `huge` are the size table's columns. A line is resolved once, at load: its
 //! heights go into [`Geo`] through the table's own limits, and what the table has no number for
 //! (left edges, widths, the words) into [`Slots`]. Drawing and taps both read the result, and the
@@ -65,6 +68,8 @@ pub enum Extras {
     Row,
     Band(Rect),
     Toolbar,
+    /// `extras = none`: shuffle, like and repeat are gone wherever they were.
+    Gone,
 }
 
 /// What a theme's slots set that the size table has no number for. `None` is Cinder's own.
@@ -97,6 +102,8 @@ pub struct Slots {
     /// TITLE, ARTIST and ALBUM, labelled: in place of the title block, and its tap.
     pub(crate) facts: Option<Rect>,
     pub(crate) extras: Extras,
+    /// The parts a theme deleted (`none::PAGE`…): no picture and no target.
+    pub(crate) gone: u16,
 }
 
 /// `0,52 480x250`: a box on the panel, at least 44 px each way.
@@ -115,30 +122,43 @@ fn boxed<'a>(w: &mut impl Iterator<Item = &'a str>, want: &str) -> Result<Rect, 
 /// Every part with a box that a slot places, with the line that puts it there. A part a theme
 /// took away (times none, no heart) has no box and is left out.
 pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
+    use super::none;
     use super::{cover_rect_of, has_heart, heart_rect, rail_x, row, title_block_h, title_x};
     use super::{CODEC_H, CODEC_W};
     let part = |slot, rect, value| Spot { slot, rect, value };
+    // A deleted part is listed too, so an editor can offer it back.
+    let gone = |slot| Spot {
+        slot,
+        rect: (0, 0, 0, 0),
+        value: "none".into(),
+    };
     let at = |(x, y, w, h): Rect| format!("{x},{y} {w}x{h}");
     let mut out = Vec::new();
-    let (x, y, w, h) = cover_rect_of(g, s, v);
-    let size = if w == h {
-        w.to_string()
+    if s.gone(none::PAGE) {
+        out.push(gone("page"));
     } else {
-        format!("{w}x{h}")
-    };
-    let corner = match s.lyrics {
-        Corner::TopLeft => "top-left",
-        Corner::TopRight => "top-right",
-        Corner::BottomLeft => "bottom-left",
-        Corner::BottomRight => "bottom-right",
-        Corner::Hidden => "none",
-    };
-    out.push(part(
-        "page",
-        (x, y, w, h),
-        format!("cover {size} @ {x},{y} lyrics {corner}"),
-    ));
-    if s.facts.is_none() {
+        let (x, y, w, h) = cover_rect_of(g, s, v);
+        let size = if w == h {
+            w.to_string()
+        } else {
+            format!("{w}x{h}")
+        };
+        let corner = match s.lyrics {
+            Corner::TopLeft => "top-left",
+            Corner::TopRight => "top-right",
+            Corner::BottomLeft => "bottom-left",
+            Corner::BottomRight => "bottom-right",
+            Corner::Hidden => "none",
+        };
+        out.push(part(
+            "page",
+            (x, y, w, h),
+            format!("cover {size} @ {x},{y} lyrics {corner}"),
+        ));
+    }
+    if s.gone(none::TITLE) {
+        out.push(gone("title"));
+    } else if s.facts.is_none() {
         let (tx, tw) = title_x(g, s);
         let align = if s.center { "center" } else { "left" };
         out.push(part(
@@ -151,15 +171,24 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
     if has_heart(s) {
         let r = heart_rect(g, s);
         out.push(part("like", r, format!("{},{}", r.0, r.1)));
+    } else if s.gone(none::LIKE) {
+        out.push(gone("like"));
     }
-    let (rx, rw) = rail_x(s);
-    let band = g.rail_bot - g.rail_top;
-    out.push(part(
-        "rail",
-        (rx, g.rail_top, rw, band),
-        format!("{rx},{} w{rw}", (g.rail_top + g.rail_bot) / 2),
-    ));
-    if s.times != Times::Hidden {
+    if s.gone(none::RAIL) {
+        out.push(gone("rail"));
+    } else {
+        let (rx, rw) = rail_x(s);
+        let band = g.rail_bot - g.rail_top;
+        out.push(part(
+            "rail",
+            (rx, g.rail_top, rw, band),
+            format!("{rx},{} w{rw}", (g.rail_top + g.rail_bot) / 2),
+        ));
+    }
+    if s.times == Times::Hidden {
+        out.push(gone("times"));
+    } else {
+        let (rx, rw) = rail_x(s);
         let word = if s.times == Times::Split {
             "split"
         } else {
@@ -173,35 +202,53 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
         ));
     }
     let r = row(g, s);
-    let (x0, x1) = (r[0].1 - r[0].2 / 2, r[r.len() - 1].1 + r[r.len() - 1].2 / 2);
-    let mut line = g.row_top.to_string();
-    if let Some(p) = s.pitch {
-        line += &format!(" pitch {p}");
-    }
-    line += if s.swap_ends {
-        " ends repeat,shuffle"
+    if r.is_empty() {
+        out.push(gone("transport"));
     } else {
-        " ends shuffle,repeat"
-    };
-    let top = g.row_top + g.row_h / 2 - g.play_w / 2;
-    out.push(part("transport", (x0, top, x1 - x0, g.play_w), line));
-    let mut line = g.bar_top.to_string();
-    if s.tools[0].is_some() {
-        let words: Vec<&str> = s.tools.iter().flatten().map(|t| t.token()).collect();
-        line += &format!(" {}", words.join(", "));
+        let (x0, x1) = (r[0].1 - r[0].2 / 2, r[r.len() - 1].1 + r[r.len() - 1].2 / 2);
+        let mut line = g.row_top.to_string();
+        if let Some(p) = s.pitch {
+            line += &format!(" pitch {p}");
+        }
+        line += if s.swap_ends {
+            " ends repeat,shuffle"
+        } else {
+            " ends shuffle,repeat"
+        };
+        let top = g.row_top + g.row_h / 2 - g.play_w / 2;
+        out.push(part("transport", (x0, top, x1 - x0, g.play_w), line));
     }
-    out.push(part(
-        "toolbar",
-        (0, g.bar_top, W as i32, H as i32 - g.bar_top),
-        line,
-    ));
-    if let Some((x, y, brackets)) = s.codec {
-        let line = format!("{x},{y}{}", if brackets { " brackets" } else { "" });
+    if !s.gone(none::TRANSPORT) {
+        for (slot, bit, _) in none::BUTTONS {
+            if s.gone(bit) {
+                out.push(gone(slot));
+            }
+        }
+    }
+    if s.gone(none::TOOLBAR) {
+        out.push(gone("toolbar"));
+    } else {
+        let mut line = g.bar_top.to_string();
+        if s.tools[0].is_some() {
+            let words: Vec<&str> = s.tools.iter().flatten().map(|t| t.token()).collect();
+            line += &format!(" {}", words.join(", "));
+        }
         out.push(part(
-            "codec",
-            (x, y, CODEC_W.min(W as i32 - x), CODEC_H),
+            "toolbar",
+            (0, g.bar_top, W as i32, H as i32 - g.bar_top),
             line,
         ));
+    }
+    match s.codec {
+        Some((x, y, brackets)) => {
+            let line = format!("{x},{y}{}", if brackets { " brackets" } else { "" });
+            out.push(part(
+                "codec",
+                (x, y, CODEC_W.min(W as i32 - x), CODEC_H),
+                line,
+            ));
+        }
+        None => out.push(gone("codec")),
     }
     for (slot, r) in [
         ("clock", s.clock),
@@ -209,10 +256,12 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
         ("elapsed", s.elapsed),
         ("facts", s.facts),
     ] {
-        out.extend(r.map(|r| part(slot, r, at(r))));
+        out.push(r.map_or_else(|| gone(slot), |r| part(slot, r, at(r))));
     }
-    if let Extras::Band(r) = s.extras {
-        out.push(part("extras", r, at(r)));
+    match s.extras {
+        Extras::Band(r) => out.push(part("extras", r, at(r))),
+        Extras::Gone => out.push(gone("extras")),
+        _ => {}
     }
     out
 }
@@ -220,6 +269,14 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
 /// Set slot `slot` from its line `v`. Every word is checked; nothing is set from a bad line.
 pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String> {
     let (mut g2, mut s2) = (*g, *s);
+    if v.trim() == "none" && super::none::delete(&mut s2, slot) {
+        *s = s2;
+        return Ok(());
+    }
+    if slot.contains('.') && super::none::takes(slot) {
+        return Err("wants `none`: the one control is deleted, or it stays".into());
+    }
+    super::none::restore(&mut s2, slot);
     let words: Vec<&str> = v.split_whitespace().collect();
     let mut w = words.iter().copied();
     let extra = |rest: &mut dyn Iterator<Item = &str>| match rest.next() {

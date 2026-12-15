@@ -1,23 +1,18 @@
 //! The contract (`docs/PLAN_v0.5.md` Themes v2, T4): what a theme's numbers must still give the
-//! listener, checked when the theme loads, with every failure named. One failure and the theme is
-//! refused whole, like a parse error, so a theme can look different but never be harder to use.
+//! listener, checked when the theme loads, with every finding named. Two levels (owner 12-15,
+//! "almost anything anywhere"):
 //!
-//! This first slice checks the size tables (T3) column by column:
-//! - every target is 56 px or more, the way back and the seek band 44 or more, and none smaller
-//!   than Cinder's own where Cinder's is smaller still (Cinder's seek band at Big is 28: noted in
-//!   the plan, not a theme's fault);
-//! - Now Playing's bands run top to bottom without covering each other, inside the screen, and the
-//!   five controls fit across it;
-//! - text fits the box it is drawn in, and a list still has room for a row.
+//! - REFUSED, the theme does not load, like a parse error: a part off the panel, a size the code
+//!   cannot draw (a band with no height), and a Now Playing with no way out of the theme
+//!   ([`warn::way_out`]).
+//! - WARNING, it loads and the verdict says what is unusual: parts over one another (the one drawn
+//!   last takes the tap), a target under 56 px or a band under 44, a deleted control, text that
+//!   would end in "…", parts in an unusual order, and every size-table check that is only taste.
 //!
-//! - Now Playing's targets, laid out as a tap finds them, never cover one another (by day and at
-//!   night, cover whole or cropped, with lyrics and a full toolbar).
+//! Every finding is a [`Mark`]: its level, the key to change, the part and the size it belongs
+//! to. [`check`] gives the refusals as the parser's lines; [`report`] gives the lot.
 //!
-//! - Now Playing's slots (`np5::slots`): every part on the screen, parts that share columns still
-//!   stacked in order, and no target in the seek bar's grab band.
-//!
-//! Still to come: hostile strings measured at both sizes. The speed budget is
-//! `cinder-host --check-theme`'s (`render_bench`).
+//! The speed budget is `cinder-host --check-theme`'s (`render_bench`).
 
 use crate::canvas::{H, W};
 use crate::sizes::{Sizes, Table};
@@ -27,52 +22,77 @@ mod lock;
 mod places;
 mod ret;
 mod rows;
+pub mod warn;
 
-/// The smallest target a theme may leave.
+pub use warn::{Level, Mark, Report};
+
+/// The smallest target a theme should leave.
 pub const TARGET: i32 = 56;
 /// The smallest seek band and way back.
 pub const BAND: i32 = 44;
 
 struct Check<'a> {
-    errs: Vec<String>,
+    out: &'a mut Report,
     table: &'a str,
     size: &'a str,
 }
 
 impl Check<'_> {
-    fn fail(&mut self, field: &str, why: String) {
-        // Parts only a slot places are named by their slot line.
-        let key = match field {
+    /// The key to change for `field`: parts only a slot places are named by their slot line.
+    fn key(&self, field: &str) -> String {
+        match field {
             "codec" | "clock" | "elapsed" | "facts" | "extras" => {
                 format!("layout.{}.{field}", self.size)
             }
             _ => format!("size.{}.{}.{field}", self.table, self.size),
-        };
-        self.errs.push(format!("`{key}`: {why}"));
+        }
     }
 
-    /// A failure of the column as a whole, not of one number in it.
-    fn fail_column(&mut self, why: String) {
+    fn slot(&self, field: &str) -> String {
+        match self.table {
+            "now_playing" => warn::slot_of(field).to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn fail(&mut self, field: &str, why: String) {
+        let (key, slot) = (self.key(field), self.slot(field));
+        self.out.refuse(&key, &slot, self.size, why);
+    }
+
+    fn warn(&mut self, field: &str, why: String) {
+        let (key, slot) = (self.key(field), self.slot(field));
+        self.out.warn(&key, &slot, self.size, why);
+    }
+
+    /// A finding about the column as a whole, not of one number in it.
+    fn warn_column(&mut self, why: String) {
         let key = format!("size.{}.{}", self.table, self.size);
-        self.errs.push(format!("`{key}`: {why}"));
+        self.out.warn(&key, "", self.size, why);
     }
 
-    /// `v` (the field's value, or a span named by `field`) is at least `min`, or Cinder's own.
+    /// `v` (the field's value, or a span named by `field`) is at least `min`, or Cinder's own: a
+    /// warning when it is not.
     fn at_least(&mut self, field: &str, v: i32, min: i32, cinder: i32) {
         let min = min.min(cinder);
         if v < min {
-            self.fail(field, format!("{v} px is too small to tap; {min} or more"));
+            self.warn(field, format!("{v} px is too small to tap; {min} or more"));
         }
     }
 }
 
-/// Every reason `s` breaks the contract; empty when it holds.
+/// Every reason `s` is refused; empty when it loads.
 pub fn check(s: &Sizes) -> Vec<String> {
+    report(s).problems()
+}
+
+/// Everything the contract finds in `s`: the refusals and the warnings, as marks.
+pub fn report(s: &Sizes) -> Report {
     let d = Sizes::default();
-    let mut errs = Vec::new();
+    let mut out = Report::default();
     for (i, size) in ["big", "crop", "huge"].iter().enumerate() {
         let mut c = Check {
-            errs: Vec::new(),
+            out: &mut out,
             table: "now_playing",
             size,
         };
@@ -90,53 +110,84 @@ pub fn check(s: &Sizes) -> Vec<String> {
         now_playing(&mut c, g, &d.now_playing[i], sl, v);
         // A theme with its own small cover keeps its layout at night (`np5::small_cover`).
         np_overlaps(&mut c, g, sl, v, !np5::small_cover(s));
-        errs.append(&mut c.errs);
+        warn::deleted(c.out, c.size, sl);
+        warn::cut_text(c.out, c.size, g, sl);
     }
+    warn::way_out(&mut out, s);
     for (i, size) in ["big", "huge"].iter().enumerate() {
         let mut c = Check {
-            errs: Vec::new(),
+            out: &mut out,
             table: "library",
             size,
         };
         library(&mut c, &s.library[i], &d.library[i]);
-        errs.append(&mut c.errs);
         let mut c = Check {
-            errs: Vec::new(),
+            out: &mut out,
             table: "shelf",
             size,
         };
         shelf(&mut c, &s.shelf[i], &d.shelf[i]);
-        errs.append(&mut c.errs);
     }
-    lock::check(s, &mut errs);
-    ret::check(s, &mut errs);
-    rows::check(s, &mut errs);
-    places::check(s, &mut errs);
-    errs
+    lock::check(s, &mut out);
+    ret::check(s, &mut out);
+    rows::check(s, &mut out);
+    places::check(s, &mut out);
+    out
 }
 
 fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, v: np5::Shown) {
+    use np5::none;
+    // A target is only checked while its part is there.
+    use crate::now_playing::Hit;
+    let present = |f: &str| match f {
+        "heart" => !sl.gone_hit(Hit::Like),
+        "side_w" => !(sl.gone_hit(Hit::Shuffle) && sl.gone_hit(Hit::Repeat)),
+        "skip_w" => !(sl.gone(none::PREV) && sl.gone(none::NEXT)),
+        "play_w" => !sl.gone(none::PLAY),
+        _ => true,
+    } && (f == "heart" || !sl.gone(none::TRANSPORT));
     for f in ["heart", "side_w", "skip_w", "play_w", "row_h"] {
         let (v, d) = (g.get(f).unwrap() as i32, cinder.get(f).unwrap() as i32);
-        c.at_least(f, v, TARGET, d);
+        if present(f) {
+            c.at_least(f, v, TARGET, d);
+        }
     }
     let h = H as i32;
-    c.at_least("bar_top", h - g.bar_top, TARGET, h - cinder.bar_top);
-    c.at_least(
-        "rail_bot",
-        g.rail_bot - g.rail_top,
-        BAND,
-        cinder.rail_bot - cinder.rail_top,
-    );
+    if !sl.gone(none::TOOLBAR) {
+        c.at_least("bar_top", h - g.bar_top, TARGET, h - cinder.bar_top);
+        if g.bar_top >= h {
+            // Nothing to draw it in.
+            c.fail(
+                "bar_top",
+                format!("{} leaves the toolbar no room", g.bar_top),
+            );
+        } else if g.bar_top > h - BAND {
+            c.warn(
+                "bar_top",
+                format!("{} leaves the toolbar no room", g.bar_top),
+            );
+        }
+    }
+    if !sl.gone(none::RAIL) {
+        let band = g.rail_bot - g.rail_top;
+        let min = BAND.min(cinder.rail_bot - cinder.rail_top);
+        let why = format!("{band} px is too small to tap; {min} or more");
+        if band < 1 {
+            // A band with no height is nothing to draw or grab.
+            c.fail("rail_bot", why);
+        } else if band < min {
+            c.warn("rail_bot", why);
+        }
+    }
     if g.top < crate::chrome::BAR5_H {
-        c.fail(
+        c.warn(
             "top",
             format!("{} px leaves no room for the status bar", g.top),
         );
     }
     let across = 2 * g.side_w + 2 * g.skip_w + g.play_w;
-    if across > W as i32 - 20 {
-        c.fail(
+    if across > W as i32 - 20 && !sl.gone(none::TRANSPORT) {
+        c.warn(
             "play_w",
             format!(
                 "the five controls are {across} px across; the screen holds {}",
@@ -144,12 +195,13 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             ),
         );
     }
-    if g.title_lh < g.title_px as i32 {
-        c.fail("title_lh", "a line is shorter than the title's text".into());
+    if g.title_lh < g.title_px as i32 && !sl.gone(none::TITLE) {
+        c.warn("title_lh", "a line is shorter than the title's text".into());
     }
-    // No two parts on top of each other, in any order and with any space between them: where
-    // they go is the theme's choice (owner 12-06). 2 px is the title's descender over the heart.
-    // A part on the theme's veil (Big Art) sits on the cover by design.
+    // Parts may go anywhere, in any order and over one another: where they go is the theme's
+    // choice (owner 12-06, 12-15). Over one another is a warning; off the panel is not allowed.
+    // 2 px is the title's descender over the heart. A part on the theme's veil (Big Art) sits on
+    // the cover by design.
     let parts = np5::parts(g, sl, v);
     let on_veil = |b: &(i32, i32, i32, i32)| {
         sl.veil.is_some_and(|(x, y, w, h)| {
@@ -167,10 +219,14 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             let ox = (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0);
             let oy = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
             if ox > 0 && oy > 2 {
-                c.fail(field, format!("at {},{} overlaps {first}", b.0, b.1));
+                let (p, q) = (warn::slot_of(first), warn::slot_of(field));
+                let key = format!("layout.{}.{q}", c.size);
+                let why = format!("two parts overlap: {p} and {q}");
+                c.out.warn(&key, q, c.size, why);
             }
         }
     }
+    warn::order(c.out, c.size, &parts);
     for (field, (x, y, w, ph)) in parts {
         if w == 0 {
             continue;
@@ -180,12 +236,12 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
         } else if y < crate::chrome::BAR5_H && field != "cover_h" {
             // The cover alone may run under the bar (Big Art): it is a picture, and its taps
             // start below the bar.
-            c.fail(field, format!("starts at {y}, under the status bar"));
+            c.warn(field, format!("starts at {y}, under the status bar"));
         }
     }
     if let np5::slots::Extras::Band((_, _, w, bh)) = sl.extras {
         if w / 3 < TARGET || bh < TARGET {
-            c.fail(
+            c.warn(
                 "extras",
                 format!(
                     "shuffle, like and repeat get {} × {bh} px each; {TARGET} or more",
@@ -194,17 +250,11 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             );
         }
     }
-    if g.bar_top > h - BAND {
-        c.fail(
-            "bar_top",
-            format!("{} leaves the toolbar no room", g.bar_top),
-        );
-    }
 }
 
-/// No target covers another where a tap lands, and none sits in the seek bar's grab band. The
-/// band behind the title (this song's actions) is left out: the heart and lyrics sit on it on
-/// purpose, and a tap finds them first.
+/// A tap goes to the part drawn last, so targets may cover one another; this says where they do,
+/// and where one sits in the seek bar's grab band. The band behind the title (this song's
+/// actions) is left out: the heart and lyrics sit on it on purpose, and a tap finds them first.
 fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, night: bool) {
     use crate::now_playing::{Hit, Shape};
     for small in [false, night] {
@@ -218,9 +268,11 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, nigh
             })
             .collect();
         let when = if small { " at night" } else { "" };
-        for (hit, _, y, _, h) in &rects {
-            if *y < l.rail.grab_bot && l.rail.grab_top < y + h {
-                c.fail_column(format!("{hit:?} sits in the seek bar's band{when}"));
+        if !sl.gone(np5::none::RAIL) {
+            for (hit, _, y, _, h) in &rects {
+                if *y < l.rail.grab_bot && l.rail.grab_top < y + h {
+                    c.warn_column(format!("{hit:?} sits in the seek bar's band{when}"));
+                }
             }
         }
         for (i, a) in rects.iter().enumerate() {
@@ -228,7 +280,7 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, nigh
                 let ox = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
                 let oy = (a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2);
                 if ox > 0 && oy > 0 {
-                    c.fail_column(format!("{:?} and {:?} overlap{when}", a.0, b.0));
+                    c.warn_column(format!("{:?} and {:?} overlap{when}", a.0, b.0));
                 }
             }
         }
@@ -250,11 +302,11 @@ fn library(c: &mut Check, g: &lib5::Geo, cinder: &lib5::Geo) {
     ];
     for (field, v, room, of) in inside {
         if v > room {
-            c.fail(field, format!("{v} px does not fit in `{of}` ({room})"));
+            c.warn(field, format!("{v} px does not fit in `{of}` ({room})"));
         }
     }
     if g.title_base >= g.sub_base {
-        c.fail(
+        c.warn(
             "title_base",
             "the title sits on or below the second line".into(),
         );
@@ -266,19 +318,19 @@ fn library(c: &mut Check, g: &lib5::Geo, cinder: &lib5::Geo) {
     ];
     for (field, px, room) in texts {
         if px as i32 > room {
-            c.fail(field, format!("text of {px} px does not fit in {room}"));
+            c.warn(field, format!("text of {px} px does not fit in {room}"));
         }
     }
     let list = g.top + g.head_h + g.chips_h;
     if list + g.row_h > H as i32 - g.ret_h {
-        c.fail("row_h", "the Library has no room for one row".into());
+        c.warn("row_h", "the Library has no room for one row".into());
     }
 }
 
 fn shelf(c: &mut Check, g: &shelf5::Geo, cinder: &shelf5::Geo) {
     c.at_least("row", g.row, TARGET, cinder.row);
     if (g.name_px + g.sub_px) as i32 > g.row {
-        c.fail(
+        c.warn(
             "name_px",
             format!("two lines of text do not fit in a {} px row", g.row),
         );
@@ -291,7 +343,17 @@ mod tests {
 
     #[test]
     fn cinder_keeps_its_own_contract() {
-        assert_eq!(check(&Sizes::default()), Vec::<String>::new());
+        assert_eq!(report(&Sizes::default()), Report::default());
+        // And every theme that ships loads without a warning.
+        for d in crate::look::builtins() {
+            assert_eq!(d.warnings, Vec::<String>::new(), "{}", d.id);
+        }
+    }
+
+    /// Every refusal, then every warning, one to a line.
+    fn told(s: &Sizes) -> String {
+        let r = report(s);
+        [r.problems(), r.warnings()].concat().join("\n")
     }
 
     fn laid_out(lines: &[(&str, &str)]) -> Result<Sizes, String> {
@@ -389,50 +451,82 @@ mod tests {
             ("big.return.lines", "title, time"),
             ("big.return.progress", "top"),
         ];
-        assert_eq!(check(&laid_out(&board).unwrap()), Vec::<String>::new());
+        assert_eq!(told(&laid_out(&board).unwrap()), "");
         let top = laid_out(&[("huge.return", "h72 at top")]).unwrap();
-        assert_eq!(check(&top), Vec::<String>::new());
+        assert_eq!(told(&top), "");
         let e = laid_out(&[("big.return", "h50")]).unwrap_err();
         assert!(e.contains("ret_h"), "{e}");
         let e = laid_out(&[("big.return.lines", "title, title")]).unwrap_err();
         assert!(e.contains("twice"), "{e}");
-        let e = check(&laid_out(&[("big.return.lines", "title, artist, time")]).unwrap());
+        let e = told(&laid_out(&[("big.return.lines", "title, artist, time")]).unwrap());
         assert!(e.is_empty(), "72 high holds three lines");
-        let e = check(
-            &laid_out(&[
-                ("big.return", "h56"),
-                ("big.return.lines", "title, artist, time"),
-            ])
-            .unwrap(),
-        );
+        // Three lines in a 56 px bar: taste, so it loads with a warning.
+        let s = laid_out(&[
+            ("big.return", "h56"),
+            ("big.return.lines", "title, artist, time"),
+        ])
+        .unwrap();
+        assert!(check(&s).is_empty());
         assert!(
-            e.join("").contains("`layout.big.return`: three lines"),
-            "{e:?}"
+            report(&s)
+                .warnings()
+                .join("")
+                .contains("three lines need a bar 72 px high"),
+            "{}",
+            told(&s)
         );
     }
 
     #[test]
     fn slots_that_break_the_contract_are_told_why() {
-        let all = |lines: &[(&str, &str)]| check(&laid_out(lines).unwrap()).join("\n");
-        let e = all(&[("big.like", "400,590")]);
+        let all = |lines: &[(&str, &str)]| told(&laid_out(lines).unwrap());
+        // Like in the seek bar's band: a warning, and it loads.
+        let s = laid_out(&[("big.like", "400,590")]).unwrap();
+        assert!(check(&s).is_empty());
+        let e = told(&s);
         assert!(e.contains("Like sits in the seek bar's band"), "{e}");
-        let e = all(&[("big.transport", "633 pitch 120")]);
+        // Off the panel is refused, in the old words.
+        let s = laid_out(&[("big.transport", "633 pitch 120")]).unwrap();
         assert!(
-            e.contains("`size.now_playing.big.row_top`: 544 × 100 at -32,633 runs off"),
-            "{e}"
+            check(&s)
+                .join("")
+                .contains("`size.now_playing.big.row_top`: 544 × 100 at -32,633 runs off"),
+            "{:?}",
+            check(&s)
         );
-        let e = all(&[("huge.page", "cover 432 @ 24,44")]);
+        // A cover over the title: a warning that names both parts and the line to change.
+        let s = laid_out(&[("huge.page", "cover 432 @ 24,44")]).unwrap();
+        assert!(check(&s).is_empty());
+        let r = report(&s);
         assert!(
-            e.contains("`size.now_playing.huge.title_top`: at 24,374 overlaps cover_h"),
-            "{e}"
+            r.warnings()
+                .contains(&"two parts overlap: page and title (huge)".to_string()),
+            "{}",
+            told(&s)
         );
-        // The cover alone may run under the status bar (Big Art); the codec line may not.
+        let m = r
+            .marks
+            .iter()
+            .find(|m| m.text.contains("page and title"))
+            .unwrap();
+        assert_eq!(
+            (m.level, m.key.as_str(), m.slot.as_str(), m.size.as_str()),
+            (Level::Warning, "layout.huge.title", "title", "huge")
+        );
+        // The cover alone may run under the status bar (Big Art); the codec line may not (warning).
         let e = all(&[("big.page", "cover 240 @ 24,20")]);
         assert!(!e.contains("under the status bar"), "{e}");
-        let e = all(&[("big.codec", "24,20")]);
-        assert!(
-            e.contains("`layout.big.codec`: starts at 20, under the status bar"),
-            "{e}"
+        let s = laid_out(&[("big.codec", "24,20")]).unwrap();
+        assert!(check(&s).is_empty());
+        let m = report(&s);
+        let m = m.marks.iter().find(|m| m.slot == "codec").unwrap();
+        assert_eq!(
+            (m.level, m.key.as_str(), m.text.as_str()),
+            (
+                Level::Warning,
+                "layout.big.codec",
+                "starts at 20, under the status bar"
+            )
         );
         // A title on the veil sits on the cover by design; off it, it overlaps.
         let on = [
@@ -442,13 +536,15 @@ mod tests {
             ("big.rail", "0,562 w480"),
             ("big.extras", "toolbar"),
         ];
-        assert!(!all(&on).contains("title_top"), "{}", all(&on));
+        assert!(!all(&on).contains("page and title"), "{}", all(&on));
         let off = [on[0], on[2], on[3], on[4]];
-        assert!(all(&off).contains("title_top`: at 24,434 overlaps cover_h"));
-        let e = all(&[("big.extras", "24,596 120x100")]);
+        assert!(all(&off).contains("two parts overlap: page and title"));
+        let s = laid_out(&[("big.extras", "24,596 120x100")]).unwrap();
+        assert!(check(&s).is_empty());
         assert!(
-            e.contains("`layout.big.extras`: shuffle, like and repeat get 40"),
-            "{e}"
+            told(&s).contains("shuffle, like and repeat get 40"),
+            "{}",
+            told(&s)
         );
     }
 
@@ -463,16 +559,31 @@ mod tests {
         s.set("shelf.big.sub_px", "40").unwrap();
         // A heart grown to 120 reaches down into the transport row.
         s.set("now_playing.big.heart", "120").unwrap();
-        let all = check(&s).join("\n");
+        // All of it is taste: the theme loads.
+        assert_eq!(check(&s), Vec::<String>::new());
+        let all = told(&s);
         for want in [
-            "`size.now_playing.big.play_w`: 48 px is too small to tap; 56 or more",
-            "`size.now_playing.huge.rail_top`: at 24,300 overlaps cover_h",
-            "`size.library.big.chip_h`: 50 px is too small to tap; 56 or more",
-            "`size.library.huge.chip_h`: 100 px does not fit in `chips_h` (76)",
-            "`size.shelf.big.name_px`: two lines of text do not fit in a 84 px row",
-            "`size.now_playing.big`: Like and Next overlap",
+            "48 px is too small to tap; 56 or more (big)",
+            "two parts overlap: page and rail (huge)",
+            "50 px is too small to tap; 56 or more (big)",
+            "100 px does not fit in `chips_h` (76) (huge)",
+            "two lines of text do not fit in a 84 px row (big)",
+            "Next and Like overlap (big)",
         ] {
             assert!(all.contains(want), "missing {want:?} in:\n{all}");
         }
+        // Zero height is not taste: a seek band of nothing, a toolbar below the panel.
+        let mut s = Sizes::default();
+        s.set("now_playing.big.rail_bot", "560").unwrap();
+        s.set("now_playing.big.bar_top", "800").unwrap();
+        let e = check(&s).join("\n");
+        assert!(
+            e.contains("`size.now_playing.big.rail_bot`: -22 px is too small to tap; 28 or more"),
+            "{e}"
+        );
+        assert!(
+            e.contains("`size.now_playing.big.bar_top`: 800 leaves the toolbar no room"),
+            "{e}"
+        );
     }
 }

@@ -76,6 +76,8 @@ pub struct Layout {
     pub cover: Option<(i32, i32, i32, i32)>,
     pub title: Option<Placed>,
     pub artist: Option<Placed>,
+    /// The artist is where Cinder puts it, so it may slide down clear of the title's real ink.
+    pub artist_own: bool,
     pub hint: (i32, i32),
 }
 
@@ -126,6 +128,7 @@ pub fn layout(sl: &Slots, title_px: f32, sub_px: f32) -> Layout {
         },
         title: pick(&sl.title, own(240, base as i32, title_px + 2.0)),
         artist: pick(&sl.artist, own(240, base as i32 + 32, sub_px)),
+        artist_own: sl.artist == Part::Cinder,
         hint: sl.hint.unwrap_or((240, 784)),
     }
 }
@@ -172,16 +175,21 @@ pub(crate) fn lines(sl: &Slots, title_px: f32, sub_px: f32) -> Vec<Spot> {
         rect: (l.hint.0 - 216, l.hint.1 - 13, 432, 17),
         value: format!("{},{}", l.hint.0, l.hint.1),
     };
+    // A part the theme deleted is listed too (`none`), so an editor can offer it back.
+    let gone = |slot| Spot {
+        slot,
+        rect: (0, 0, 0, 0),
+        value: "none".into(),
+    };
     [
-        text("time", l.time),
-        text("date", l.date),
-        cover,
-        text("title", l.title),
-        text("artist", l.artist),
-        Some(hint),
+        text("time", l.time).unwrap_or_else(|| gone("time")),
+        text("date", l.date).unwrap_or_else(|| gone("date")),
+        cover.unwrap_or_else(|| gone("cover")),
+        text("title", l.title).unwrap_or_else(|| gone("title")),
+        text("artist", l.artist).unwrap_or_else(|| gone("artist")),
+        hint,
     ]
     .into_iter()
-    .flatten()
     .collect()
 }
 

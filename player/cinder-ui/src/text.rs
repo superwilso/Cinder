@@ -1,4 +1,4 @@
-//! Text engine: fontdue rasteriser + bundled OFL fonts (Hanken Grotesk sans,
+//! Text engine: fontdue rasteriser (theme faces: ab_glyph) + bundled OFL fonts (Hanken Grotesk sans,
 //! JetBrains Mono mono). embedded-graphics' built-in fonts are bitmap-only, so
 //! we rasterise glyph coverage with fontdue and alpha-blend onto the Canvas.
 //! `tracking` is letter-spacing in em (multiplied by px size), per the design.
@@ -12,11 +12,12 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 
+mod ink;
 mod theme_fonts;
 pub(crate) use theme_fonts::index as theme_font;
 
-/// `Family::Theme`'s slot for the theme's own font file (`type.font.file`), past the four faces.
-pub(crate) const FILE_FACE: u8 = 4;
+/// `Family::Theme`'s slot for the theme's own font file (`type.font.file`), past the six faces.
+pub(crate) const FILE_FACE: u8 = 6;
 
 // ── UI text scale (Settings ▸ UI scale) ─────────────────────────────────────────────────────
 // One global multiplier applied to every `TextStyle::size`, by BOTH `measure` and `draw`. Doing
@@ -437,6 +438,8 @@ pub struct FontSet {
     user_sans: RefCell<Option<&'static Font>>,
     /// The theme's own font the glyph cache was filled from (its address): a different one empties it.
     file_font: std::cell::Cell<usize>,
+    /// The `type.font` face (`Family::Theme`) the glyph cache was last filled from.
+    theme_face: std::cell::Cell<u8>,
     /// Times a lookup has gone past both bundled families into the device chain, and which
     /// characters did it. Diagnostic only (see `chain_walks`/`chain_chars`); the regression test
     /// asserts the count is zero for UI chrome and prints the set when it is not.
@@ -479,6 +482,7 @@ impl FontSet {
             fallbacks: RefCell::new((0..FALLBACK_FONTS.len()).map(|_| Slot::Untried).collect()),
             user_sans: RefCell::new(None),
             file_font: std::cell::Cell::new(0),
+            theme_face: std::cell::Cell::new(u8::MAX),
             chain_walks: std::cell::Cell::new(0),
             chain_chars: RefCell::new(std::collections::BTreeSet::new()),
             unresolved: RefCell::new(std::collections::BTreeSet::new()),
@@ -543,11 +547,11 @@ impl FontSet {
     /// be resident at once.
     fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, Face<'_>) {
         let id = Self::font_index(fam, w);
-        let primary = self.pick(fam, w);
+        let primary = self.pick_face(fam, w);
         // Space has no outline in some fonts but is never "missing" — skip the chain for it, and
         // for ASCII generally, which is the overwhelmingly common case and always covered.
-        if (ch as u32) < 0x80 || primary.lookup_glyph_index(ch) != 0 {
-            return (id, Face::Full(primary));
+        if (ch as u32) < 0x80 || primary.has(ch) {
+            return (id, primary);
         }
         if is_chinese_ui_subset_char(ch) {
             let ui = chinese_ui_font();
@@ -589,7 +593,7 @@ impl FontSet {
         // glyph (checked at the top), every script-eligible fallback missed, and every other
         // bundled face missed too. Whatever lands here draws a `.notdef` box on the device.
         self.unresolved.borrow_mut().insert(ch);
-        (id, Face::Full(primary))
+        (id, primary)
     }
 
     /// Characters that no font could supply, so they rendered as `.notdef`. Empty is the invariant
@@ -634,6 +638,21 @@ impl FontSet {
         }
     }
 
+    /// The look's `type.font` face changed (or went): the bitmaps drawn from the old one go too.
+    fn drop_stale_theme_glyphs(&self) {
+        let l = crate::look::active();
+        let want = theme_font(l.font).unwrap_or(u8::MAX);
+        if self.theme_face.replace(want) != want {
+            let first = 24 + 3 * want as u32;
+            self.glyph_cache.borrow_mut().retain(|k, _| {
+                let f = k.font as u32;
+                f < 24
+                    || (first..first + 3).contains(&f)
+                    || (f >= 24 + 3 * FILE_FACE as u32 && l.files.font.is_some())
+            });
+        }
+    }
+
     /// Cached rasterisation: returns the glyph metrics + an Rc to its coverage bitmap. Misses
     /// rasterise once and insert; hits are a hashmap lookup (no allocation/raster work).
     fn glyph(
@@ -649,6 +668,7 @@ impl FontSet {
                 self.glyph_cache.borrow_mut().clear();
             }
         }
+        self.drop_stale_theme_glyphs();
         let (font_id, font) = self.resolve(fam, w, ch);
         let key = GlyphKey {
             font: font_id,
@@ -706,8 +726,20 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => &BUNDLED[5],
                 Weight::Bold | Weight::ExtraBold => &BUNDLED[6],
             },
-            Family::Theme(i) => theme_fonts::face(i, w),
+            // Theme faces are read in place (`pick_face`); only a user or file font gets here.
+            Family::Theme(_) => &BUNDLED[0],
         }
+    }
+
+    /// `pick`, except a `type.font` face, which is read a glyph at a time (`theme_fonts`).
+    fn pick_face(&self, fam: Family, w: Weight) -> Face<'_> {
+        #[cfg(feature = "theme-fonts")]
+        if let Family::Theme(i) = fam {
+            if i != FILE_FACE && self.user_sans.borrow().is_none() {
+                return Face::Lazy(theme_fonts::face(i, w));
+            }
+        }
+        Face::Full(self.pick(fam, w))
     }
 }
 

@@ -262,11 +262,11 @@ the player pictures; Cinder's orange for the main action only; red and green for
   `site/FORMAT.md` in cinder-themes); the speed check tries three times before it refuses. `cinder-wasm` is the
   editor's module: 2.29 MB, 0.83 MB compressed (the fonts are most of it), 3–4 ms a screen, and the same pixels
   as the host for all 168 built-in pictures (`cinder-wasm/check.mjs`; one colour level apart at most).
-- **Fonts:** `type.font = serif | slab | narrow | clear` (Source Serif 4 renamed Cinder Serif, Zilla Slab,
-  Barlow Condensed, Atkinson Hyperlegible; Latin cuts made by `assets/fonts/make_theme_fonts.py`). A
-  cargo feature (`theme-fonts`) keeps them out of v0.4. Each loads when a theme first draws with it, about
-  2 MB on the host. **Round (Nunito) and pixel (Pixelify Sans) are left out:** on the lock at Huge the long Thai
-  title runs into the artist (7 and 2 px).
+- **Fonts:** `type.font = serif | slab | narrow | clear | round | pixel` (Source Serif 4 renamed Cinder Serif, Zilla Slab,
+  Barlow Condensed, Atkinson Hyperlegible, Nunito, Pixelify Sans; Latin cuts made by `assets/fonts/make_theme_fonts.py`). A
+  cargo feature (`theme-fonts`) keeps them out of v0.4. Each is read in place from the binary a glyph at a time
+  (like Sony's fonts, `ab_glyph`), so a face in use costs its drawn glyphs, not a parsed font (a parsed one was
+  1.5-2.3 MB), and the lock lays the artist under the title's measured height, so all six fit the hostile names.
 - **A theme's own files:** `picture.frame = <file>.png` (a square, at most 480, drawn over the cover) and
   `type.font.file = <file>.ttf`; 2 MB a folder, 1 MB a file, plain names. **`picture.background` is built
   but switched off** (`BACKGROUNDS` in `look/files.rs`): a full-screen picture made a frame 64 % slower at

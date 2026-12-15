@@ -37,6 +37,8 @@ PARTS = [
     ("Zilla Slab", "player/cinder-ui/assets/fonts/ZillaSlab-OFL.txt"),
     ("Barlow Condensed", "player/cinder-ui/assets/fonts/BarlowCondensed-OFL.txt"),
     ("Atkinson Hyperlegible", "player/cinder-ui/assets/fonts/AtkinsonHyperlegible-OFL.txt"),
+    ("Nunito", "player/cinder-ui/assets/fonts/Nunito-OFL.txt"),
+    ("Pixelify Sans", "player/cinder-ui/assets/fonts/PixelifySans-OFL.txt"),
 ]
 
 

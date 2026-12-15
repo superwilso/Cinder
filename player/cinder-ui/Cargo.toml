@@ -8,7 +8,7 @@ edition = "2021"
 # It only changes a visible on-device marker so you can tell the two builds apart; the adb dev
 # access is a separate devtools .UPG, not baked into the binary.
 dev = []
-# The four `type.font` faces (serif slab narrow clear), ~0.4 MB of bytes. Off for v0.4 (cinder-ffi),
+# The six `type.font` faces (serif slab narrow clear round pixel), ~0.5 MB of bytes. Off for v0.4 (cinder-ffi),
 # on for v0.5, the host and the theme editor; without it those words draw as `sans`.
 theme-fonts = []
 

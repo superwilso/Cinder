@@ -4745,6 +4745,9 @@ fn main() {
             match loaded {
                 Ok(d) => {
                     println!("{id}: loads ({})", d.name);
+                    for w in &d.warnings {
+                        println!("  warning: {w}");
+                    }
                     let bad = cinder_ui::hostile::check(d.clone());
                     if !bad.is_empty() {
                         eprintln!(

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Cut the four `type.font` theme fonts (serif slab narrow clear) to Latin, 2-3 static weights each.
+"""Cut the six `type.font` theme fonts (serif slab narrow clear round pixel) to Latin, 2-3 static weights each.
 
 Redo:  pip install fonttools==4.46.0 ; python3 make_theme_fonts.py   (run it from anywhere; writes next to itself)
 Sources: github.com/google/fonts at the commit below, folder ofl/<name>/ (all SIL OFL 1.1; the OFL.txt of each is
 saved here as <Family>-OFL.txt). A subset is a Modified Version: Source Serif 4 reserves the name "Source"
 (its name table says so), so that cut is renamed Cinder Serif. The rest reserve nothing and keep their names.
-Left out: Nunito (round) and Pixelify Sans (pixel), whose Lock (huge) title runs 7 px and 2 px into the artist line under the hostile check.
+Nunito (round) and Pixelify Sans (pixel) are variable fonts, cut at wght 400/600/700 like Source Serif 4 (no opsz axis).
 Weights land on Cinder's Weight roles: Regular (+Light), SemiBold, Bold (+ExtraBold). Atkinson has no SemiBold: Bold stands in.
 """
 import io, sys, urllib.parse, urllib.request
@@ -27,10 +27,13 @@ FONTS = [
     ("ZillaSlab", "zillaslab", {}, None),
     ("BarlowCondensed", "barlowcondensed", {}, None),
     ("AtkinsonHyperlegible", "atkinsonhyperlegible", {}, None),
+    ("Nunito", "nunito", {"Regular": 400, "SemiBold": 600, "Bold": 700}, None),
+    ("PixelifySans", "pixelifysans", {"Regular": 400, "SemiBold": 600, "Bold": 700}, None),
 ]
 STATIC = {"zillaslab": "ZillaSlab-%s.ttf", "barlowcondensed": "BarlowCondensed-%s.ttf",
           "atkinsonhyperlegible": "AtkinsonHyperlegible-%s.ttf"}
-VARIABLE = {"sourceserif4": "SourceSerif4[opsz,wght].ttf"}
+VARIABLE = {"sourceserif4": "SourceSerif4[opsz,wght].ttf", "nunito": "Nunito[wght].ttf",
+            "pixelifysans": "PixelifySans[wght].ttf"}
 
 
 def get(folder, name):

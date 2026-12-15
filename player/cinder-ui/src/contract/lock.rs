@@ -1,10 +1,11 @@
 //! The contract for the lock screen's slots (`lock5::slots`): every shown part on the screen,
 //! none under the status bar, none on another; the hint is always shown.
 
+use super::Report;
 use crate::sizes::Sizes;
 
-/// Every reason `s` breaks this screen's contract, appended to `errs`.
-pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
+/// What `s` does on this screen that is refused or unusual, added to `out`.
+pub(super) fn check(s: &Sizes, out: &mut Report) {
     for (i, size) in ["big", "huge"].iter().enumerate() {
         let g = &s.library[i];
         let l = crate::lock5::slots::layout(&s.lock[i], g.title_px, g.sub_px);
@@ -20,19 +21,23 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
         ];
         let shown: Vec<_> = parts.into_iter().flatten().collect();
         for (n, &(name, (x, y, w, h), (ax, ay))) in shown.iter().enumerate() {
-            let key = format!("`layout.{size}.lock.{name}`");
+            let key = format!("layout.{size}.lock.{name}");
             let top = crate::chrome::BAR5_H;
-            if x < 0 || x + w > crate::canvas::W as i32 || y + h > crate::canvas::H as i32 {
-                errs.push(format!("{key}: at {ax},{ay} runs off the screen"));
+            if x < 0 || y < 0 || x + w > crate::canvas::W as i32 || y + h > crate::canvas::H as i32
+            {
+                let why = format!("at {ax},{ay} runs off the screen");
+                out.refuse(&key, name, size, why);
             } else if y < top {
-                errs.push(format!("{key}: at {ax},{ay} sits under the status bar"));
+                let why = format!("at {ax},{ay} sits under the status bar");
+                out.warn(&key, name, size, why);
             }
             // A 2 px allowance, like Now Playing's.
             let hit = shown[..n].iter().find(|&&(_, (a, b, c, d), _)| {
                 x < a + c - 2 && a < x + w - 2 && y < b + d - 2 && b < y + h - 2
             });
             if let Some((other, ..)) = hit {
-                errs.push(format!("{key}: at {ax},{ay} overlaps the {other}"));
+                let why = format!("at {ax},{ay} overlaps the {other}");
+                out.warn(&key, name, size, why);
             }
         }
     }
@@ -40,7 +45,7 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::contract::check;
+    use crate::contract::report;
     use crate::sizes::Sizes;
 
     fn lock(lines: &[(&str, &str)]) -> Result<Vec<String>, String> {
@@ -48,7 +53,13 @@ mod tests {
         for (k, v) in lines {
             assert!(s.set_layout(&format!("big.lock.{k}"), v)?);
         }
-        Ok(check(&s))
+        // Every finding, refused or not, as `level key: text`.
+        Ok(report(&s)
+            .marks
+            .iter()
+            .filter(|m| m.key.contains(".lock."))
+            .map(|m| format!("{}: `{}`: {}", m.level.word(), m.key, m.text))
+            .collect())
     }
 
     #[test]
@@ -78,13 +89,20 @@ mod tests {
         let e = lock(&[("cover", "160 @ 24,560"), ("title", "100,590 w252")]).unwrap();
         assert_eq!(
             e[0],
-            "`layout.big.lock.title`: at 100,590 overlaps the cover"
+            "warning: `layout.big.lock.title`: at 100,590 overlaps the cover"
         );
         let e = lock(&[("date", "240,50 align center")]).unwrap();
         assert!(
-            e[0].contains("`layout.big.lock.date`") && e[0].contains("status bar"),
+            e[0].starts_with("warning: `layout.big.lock.date`") && e[0].contains("status bar"),
             "{e:?}"
         );
+        // Off the panel is still refused.
+        let e = lock(&[
+            ("cover", "480x300 @ 0,172"),
+            ("title", "100,799 w300 size 60"),
+        ])
+        .unwrap();
+        assert!(e.iter().any(|e| e.starts_with("refused:")), "{e:?}");
         let e = lock(&[("hint", "none")]).unwrap_err();
         assert!(e.contains("cannot be `none`"), "{e}");
     }

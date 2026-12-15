@@ -396,6 +396,8 @@ pub struct Layout {
     regions: [(Shape, Hit); MAX_REGIONS],
     len: usize,
     pub rail: Rail,
+    /// How many targets are drawn on top of the seek bar (the first ones): a finger there is theirs.
+    rail_under: usize,
     /// The block a horizontal swipe turns the page in (cover, spectrum, level). Below it, a swipe
     /// skips tracks.
     pub page_top: i32,
@@ -417,6 +419,7 @@ impl Layout {
             regions: [none; MAX_REGIONS],
             len: 0,
             rail,
+            rail_under: 0,
             page_top,
             page_bot,
         }
@@ -429,6 +432,20 @@ impl Layout {
             self.regions[self.len] = (shape, hit);
             self.len += 1;
         }
+    }
+
+    /// The seek bar is drawn under the targets added so far.
+    pub(crate) fn rail_below_here(&mut self) {
+        self.rail_under = self.len;
+    }
+
+    /// A finger down at `(x, y)` takes the seek bar: it is in the grab band, and no control drawn
+    /// over the bar is there.
+    pub fn grabs(&self, x: i32, y: i32) -> bool {
+        self.rail.grabs(x, y)
+            && !self.regions[..self.rail_under]
+                .iter()
+                .any(|(s, _)| s.contains(x, y))
     }
 
     /// Every target, in the order a tap is tested against them.

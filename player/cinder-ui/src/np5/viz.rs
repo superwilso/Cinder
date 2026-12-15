@@ -46,7 +46,7 @@ pub fn cover_hit(v: Shown, showing: bool, x: i32, y: i32) -> bool {
         (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
     };
     // Under the status bar is the bar's, wherever a theme puts the cover.
-    let below = y >= crate::chrome::BAR5_H;
+    let below = y >= crate::chrome::BAR5_H && !slots(v).gone(super::none::PAGE);
     below && (at(cover_rect(v)) || (showing && viz_hit(v, x, y)))
 }
 

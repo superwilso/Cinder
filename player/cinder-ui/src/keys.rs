@@ -6,6 +6,7 @@
 
 use crate::look::{self, DataLook, NP_KEYS};
 use crate::palette::{ACCENT_KEYS, NEUTRAL_KEYS};
+use crate::sizes::Sizes;
 use crate::text::Weight;
 use crate::theme::{Accent, Neutrals, CINDER};
 
@@ -28,6 +29,8 @@ pub struct Key {
     pub options: Vec<&'static str>,
     /// A layout key's words, as a line that parses.
     pub help: Option<&'static str>,
+    /// A layout key that takes `none` (the part is deleted): the editor offers Delete there only.
+    pub none: bool,
 }
 
 const WEIGHTS: [&str; 5] = ["300", "400", "600", "700", "800"];
@@ -42,6 +45,7 @@ fn key(key: &str, group: &'static str, kind: &'static str, default: Def) -> Key 
         hi: None,
         options: Vec::new(),
         help: None,
+        none: false,
     }
 }
 
@@ -116,6 +120,14 @@ const NP_SLOTS: [(&str, &str); 13] = [
     ("elapsed", "18,240 456x122"),
     ("facts", "212,56 244x176"),
     ("extras", "row"),
+];
+/// Each of the transport's five controls: the one thing a line says is `none`.
+const NP_BUTTONS: [(&str, &str); 5] = [
+    ("transport.prev", "none"),
+    ("transport.play", "none"),
+    ("transport.next", "none"),
+    ("transport.shuffle", "none"),
+    ("transport.repeat", "none"),
 ];
 /// The slots of the other screens, at Big and Huge.
 const OTHER_SLOTS: [(&str, &str); 18] = [
@@ -317,12 +329,16 @@ pub fn all() -> Vec<Key> {
         );
         out.push(n);
     }
+    // Which layout keys take `none`: the ones the parser accepts it for.
     let layout = |k: String, help| Key {
         help: Some(help),
+        none: Sizes::default()
+            .set_layout(k.strip_prefix("layout.").unwrap_or(&k), "none")
+            .is_ok(),
         ..key(&k, "layout", "layout", Def::None)
     };
     for size in ["big", "crop", "huge"] {
-        for (slot, help) in NP_SLOTS {
+        for (slot, help) in NP_SLOTS.into_iter().chain(NP_BUTTONS) {
             out.push(layout(format!("layout.{size}.{slot}"), help));
         }
     }
@@ -366,6 +382,9 @@ pub fn json() -> String {
             }
             if let Some(h) = k.help {
                 s.push_str(&format!(",\"help\":{}", json_str(h)));
+            }
+            if k.none {
+                s.push_str(",\"none\":true");
             }
             s + "}"
         })

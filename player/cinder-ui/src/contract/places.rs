@@ -1,10 +1,11 @@
 //! The contract for the Places grid (`sheet5::grid`): every tile and row 56 px or more each way, none on another (the 8 px gap
 //! between them is a constant, so they cannot overlap).
 
+use super::Report;
 use crate::sizes::Sizes;
 
-/// Every reason `s` breaks this screen's contract, appended to `errs`.
-pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
+/// What `s` does on this screen that is unusual, added to `out`.
+pub(super) fn check(s: &Sizes, out: &mut Report) {
     for (i, size) in ["big", "huge"].iter().enumerate() {
         let g = &s.places[i];
         for (key, w, h) in [
@@ -12,10 +13,11 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
             ("list", g.list_w(), g.list_h.unwrap_or(56)),
         ] {
             if w < 56 || h < 56 {
-                errs.push(format!(
-                    "`layout.{size}.places.{key}`: a {w} × {h} px {} is under 56 px; 56 or more each way",
+                let why = format!(
+                    "a {w} × {h} px {} is under 56 px; 56 or more each way",
                     if key == "tiles" { "tile" } else { "row" }
-                ));
+                );
+                out.warn(&format!("layout.{size}.places.{key}"), "places", size, why);
             }
         }
     }
@@ -24,6 +26,7 @@ pub(super) fn check(s: &Sizes, errs: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::Mark;
 
     fn with(lines: &[(&str, &str)]) -> Result<Sizes, String> {
         let mut s = Sizes::default();
@@ -33,10 +36,10 @@ mod tests {
         Ok(s)
     }
 
-    fn errs(s: &Sizes) -> Vec<String> {
-        let mut e = Vec::new();
+    fn errs(s: &Sizes) -> Vec<Mark> {
+        let mut e = Report::default();
         check(s, &mut e);
-        e
+        e.marks
     }
 
     #[test]

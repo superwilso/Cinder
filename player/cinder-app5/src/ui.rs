@@ -2049,17 +2049,16 @@ impl Ui {
         if self.slide_begin(x, y) {
             return true;
         }
-        let rail = np5::layout(
+        let layout = np5::layout(
             self.np(),
             LYRICS_CHIP && self.snap.lyrics.is_some(),
             self.tools.len(),
-        )
-        .rail;
+        );
         let on = self.screen == Screen::NowPlaying
             && !self.locked
             && self.sheet.is_none()
             && self.snap.total_ms > 0
-            && rail.grabs(x, y);
+            && layout.grabs(x, y);
         if on {
             self.scrub_to(x, y);
         }
