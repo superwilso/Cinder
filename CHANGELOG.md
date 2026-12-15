@@ -23,6 +23,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   verdict as you type; it also comes as one file that works offline. Themes can pick six more fonts
   (serif, slab, narrow, clear, round, pixel), and a theme can bring a frame for the cover and a font of its own. Flint
   installs shared themes. *Not yet on a player.*
+- **Trying themes no longer keeps memory.** A second after a theme change the freed memory goes back to the
+  system: after trying eleven themes Cinder used less than before the first. *Device-verified.*
 - **Themes can do almost anything.** Any part of Now Playing or the lock can be left out, and parts can go
   anywhere, over the cover or each other; only what cannot be drawn, or is too slow, is refused, and the
   rest is shown as a warning. New: a round cover, a fade or two colours behind the page, a colour, font and
@@ -164,6 +166,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   builds do not have it yet. *Device-verified on the headphone jack.*
 - **A seek straight after Play lands.** For about a second after a song started, dragging the bar moved the
   bar and not the music. *Device-verified.*
+- **Next works before the first Play after a start.** The list waits in Cinder until the first ▶, so ▷
+  pressed before it did nothing. It now starts the next song. *Device-verified, in v0.4 and v0.5.*
 
 ## [0.4.6] — 2026-12-14
 

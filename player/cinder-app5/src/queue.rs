@@ -715,17 +715,20 @@ impl Queue {
         // Past the end the service goes back to the top of what it holds, which after a resume,
         // shuffle or edit is where that began, not the list's first song (12-01).
         let wraps = self.on_last() && self.idx > 0;
-        if !self.owed && !self.flush && !wraps {
+        // A list back after a restart waits for the first ▶, so the service holds nothing to skip
+        // through: ▷ hands the list over from the next song (12-15: ▷ while paused stayed put).
+        if !self.owed && !self.flush && !wraps && !self.resume {
             return false;
         }
         let uris = self.paths(if wraps { 0 } else { self.idx + 1 }, files);
-        if wraps && uris == self.pending {
+        if wraps && !self.resume && uris == self.pending {
             return false;
         }
         if uris.is_empty() {
             return false;
         }
         (self.pending, self.start, self.owed, self.flush) = (uris, 0, false, false);
+        self.resume = false;
         true
     }
 
@@ -893,6 +896,21 @@ mod tests {
         assert_eq!((back.pending.len(), back.pending[0].as_str()), (3, "/m/1"));
         back.started(1, &f);
         assert_eq!(back.idx, 0);
+    }
+
+    /// ▷ before the first ▶ after a restart: the service holds nothing, so the list goes over
+    /// from the next song, and the ▶ after it plays that, not the old resume.
+    #[test]
+    fn a_skip_before_the_first_play_hands_the_list_over() {
+        let (_, f) = playing(3, 0);
+        let mut back = Queue::default();
+        back.restore(crate::resume::parse(
+            "ctx=1,2,3\nidx=0\n",
+            "track=1\npos=0\n",
+        ));
+        assert!(back.skip(&f));
+        assert_eq!(back.pending, ["/m/2", "/m/3"]);
+        assert!(!back.take_resume(&f));
     }
 
     /// Shuffle keeps every song and the playing one; off puts the order back and follows it.

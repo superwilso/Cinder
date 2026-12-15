@@ -22,6 +22,7 @@ impl Ui {
         }
         if *cinder_ui::look::active() != chosen.look {
             cinder_ui::look::set_active(chosen.look);
+            self.trim_at = Some(Instant::now());
         }
     }
 
@@ -76,6 +77,19 @@ impl Ui {
 
     /// Each frame: the seconds left, and the end of them.
     pub(super) fn trial_tick(&mut self) {
+        // The old theme's fonts and layers are freed, but the allocator keeps the pages (+2.4 MB
+        // RSS after trying all twelve shared themes): hand them back, once things have settled.
+        if self
+            .trim_at
+            .is_some_and(|t| t.elapsed() >= Duration::from_secs(1))
+        {
+            self.trim_at = None;
+            #[cfg(target_env = "gnu")]
+            // SAFETY: no arguments to get wrong; glibc takes its own arena locks.
+            unsafe {
+                libc::malloc_trim(0);
+            }
+        }
         let Some(at) = self.trial else { return };
         if at.elapsed() >= TRIAL {
             self.end_trial(false);

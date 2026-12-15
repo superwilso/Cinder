@@ -9271,14 +9271,19 @@ pub extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
     // shuffle or an edit that is where the list was handed over, not its first song (12-01), so ▷
     // on the last song hands the whole list over; nothing to do when the service holds it already.
     let last = r.app.context().len() > 1 && r.app.context_idx() + 1 == r.app.context().len();
-    if !r.queue_pending && !r.queue_flush && !last {
+    // A list restored after a boot waits for the first ▶ (`resume_pending`), so the service holds
+    // nothing to skip through: ▷ hands the list over from the next song (12-15: ▷ while paused
+    // after a restart stayed on the song).
+    let resumed = r.resume_pending.is_some();
+    if !resumed && !r.queue_pending && !r.queue_flush && !last {
         return 0;
     }
     if last {
         let uris = context_uris(r, 0);
-        if uris.is_empty() || uris == r.pending_play {
+        if uris.is_empty() || (!resumed && uris == r.pending_play) {
             return 0;
         }
+        (r.resume_pending, r.resume_stale) = (None, false);
         r.queue_pending = false;
         r.queue_flush = false;
         r.pending_play = uris;
@@ -9297,6 +9302,7 @@ pub extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
     if uris.is_empty() {
         return 0; // nothing after this resolved to a playable file; fall through to NextTrack
     }
+    (r.resume_pending, r.resume_stale) = (None, false);
     r.queue_pending = false;
     r.queue_flush = false; // this IS the flush; do not let the boundary re-issue it again
     r.pending_play = uris;

@@ -310,6 +310,8 @@ pub struct Ui {
     /// It is tried for Night, so it is drawn in Night's colours.
     trial_night: bool,
     trial_shown: u32,
+    /// A theme changed then: the freed heap goes back to the system a second later (`theme_ui`).
+    trim_at: Option<Instant>,
     /// The themes and palettes last put to use.
     looks_seen: Arc<crate::looks::Looks>,
     /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
@@ -402,6 +404,7 @@ impl Ui {
             asked: [None; SLOTS],
             shelf_edit: false,
             trial: None,
+            trim_at: None,
             trial_night: false,
             trial_shown: 0,
             looks_seen: Default::default(),
