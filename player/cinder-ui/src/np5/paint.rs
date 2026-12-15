@@ -1,0 +1,438 @@
+//! What a v2 theme adds to Now Playing's drawing: its own ink, face and size for a part
+//! (`colour.<part>`, `type.<part>.font`), the button pictures (`picture.icon.<button>`) and the
+//! cover layer (round cover, frame, stickers).
+//!
+//! The layer is built once per cover and look, not each frame: the cover (masked round when the
+//! theme says), the frame and the stickers are composited into one picture with its own alpha, and
+//! a frame is a copy of that picture over the page. A new song, size, theme, night or dim bakes it
+//! again (`Key`).
+
+use crate::art::{self, Image};
+use crate::canvas::{Canvas, H, W};
+use crate::look::files::Frame;
+use crate::look::{active, parts as p};
+use crate::now_playing::Hit;
+use crate::text::{Family, TextStyle, Weight};
+use crate::theme::Theme;
+use crate::widgets::sty;
+use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
+use std::sync::{Arc, Mutex};
+
+/// `t`'s ink for `part`, or `default` when the theme names none.
+pub(crate) fn ink(t: &Theme, part: usize, default: Rgb888) -> Rgb888 {
+    active().parts[part].ink.map_or(default, |i| i.on(t))
+}
+
+/// A text style for `part`: the theme's face for it (any `type.font` word) in place of `fam`.
+pub(crate) fn face(
+    part: usize,
+    fam: Family,
+    w: Weight,
+    size: f32,
+    col: Rgb888,
+    tr: f32,
+) -> TextStyle {
+    use crate::look::FontV;
+    let size = active().parts[part]
+        .size
+        .filter(|_| part == p::T_TOOLBAR)
+        .unwrap_or(size);
+    match active().parts[part].font {
+        None => sty(fam, w, size, col, tr),
+        Some(FontV::Sans) => TextStyle {
+            fam: Family::Sans,
+            weight: w,
+            size,
+            color: col,
+            tracking: tr,
+        },
+        Some(FontV::Mono) => sty(Family::Mono, w, size, col, tr),
+        Some(f) => sty(
+            crate::text::theme_font(f).map_or(Family::Sans, Family::Theme),
+            w,
+            size,
+            col,
+            tr,
+        ),
+    }
+}
+
+/// `t` with the rail's accent, the transport's ink (and Play's disc) or the toolbar's ink
+/// swapped for the theme's `colour.` of that part.
+pub(crate) fn tinted(t: &Theme, part: usize) -> Theme {
+    let Some(i) = active().parts[part].ink else {
+        return *t;
+    };
+    let c = i.on(t);
+    match part {
+        p::T_RAIL => Theme { acc: c, ..*t },
+        p::T_TRANSPORT => Theme {
+            ink: c,
+            acc: c,
+            ..*t
+        },
+        _ => Theme { ink: c, ..*t },
+    }
+}
+
+/// The picture a button is drawn as, if the theme brings one.
+pub(crate) fn icon(hit: Hit, playing: bool) -> Option<&'static Frame> {
+    let i = match hit {
+        Hit::PlayPause if playing => 1,
+        Hit::PlayPause => 0,
+        Hit::Next => 2,
+        Hit::Prev => 3,
+        Hit::Shuffle => 4,
+        Hit::Repeat => 5,
+        _ => return None,
+    };
+    active().files.icons[i].as_deref()
+}
+
+/// `fr` as it is, centred on (`cx`, `cy`).
+pub(crate) fn blit_centered(c: &mut Canvas, t: &Theme, fr: &Frame, cx: i32, cy: f32) {
+    let (x0, y0) = (cx - fr.w as i32 / 2, cy as i32 - fr.h as i32 / 2);
+    let dim = t.dim_pct.min(100);
+    for (dy, runs) in fr.runs.iter().enumerate() {
+        for &(a, b) in runs {
+            // Only the part on the panel: a picture wider than its box may reach the edge.
+            let (a, b) = (
+                a.max((-x0).max(0) as usize),
+                b.min((W as i32 - x0).max(0) as usize),
+            );
+            if a >= b {
+                continue;
+            }
+            let Some((skip, dst)) = c.row_run(y0 + dy as i32, x0 + a as i32, b - a) else {
+                continue;
+            };
+            for (i, d) in dst.iter_mut().enumerate() {
+                let mut v = 0xff00_0000 | *d;
+                over(&mut v, fr.px[dy * fr.w + a + skip + i], dim);
+                *d = v & 0xff_ffff;
+            }
+        }
+    }
+}
+
+/// The picture `src` (straight alpha, `0xAARRGGBB`, dimmed to `dim` per cent) over `dst`, which
+/// may itself be see-through.
+fn over(dst: &mut u32, src: u32, dim: u32) {
+    let a = src >> 24;
+    if a == 0 {
+        return;
+    }
+    let s = |sh: u32| {
+        let v = (src >> sh) & 255;
+        if dim >= 100 {
+            v
+        } else {
+            v * dim / 100
+        }
+    };
+    let (sr, sg, sb) = (s(16), s(8), s(0));
+    let da = *dst >> 24;
+    if a == 255 {
+        *dst = 0xff00_0000 | (sr << 16) | (sg << 8) | sb;
+    } else if da == 255 {
+        let m = |sc: u32, sh: u32| (sc * a + ((*dst >> sh) & 255) * (255 - a) + 127) / 255;
+        *dst = 0xff00_0000 | (m(sr, 16) << 16) | (m(sg, 8) << 8) | m(sb, 0);
+    } else {
+        let oa = a + (da * (255 - a) + 127) / 255;
+        let m = |sc: u32, sh: u32| {
+            (sc * a * 255 + ((*dst >> sh) & 255) * da * (255 - a) + oa * 255 / 2) / (oa * 255)
+        };
+        *dst = (oa << 24) | (m(sr, 16) << 16) | (m(sg, 8) << 8) | m(sb, 0);
+    }
+}
+
+// ── The cover layer ─────────────────────────────────────────────────────────────────────────
+
+/// Whether the active theme has anything to put in the layer.
+pub(crate) fn wants_layer() -> bool {
+    let l = active();
+    l.cover_circle || l.files.frame.is_some() || l.files.stickers.iter().any(Option::is_some)
+}
+
+/// Where the cover's picture comes from.
+#[derive(Clone, Copy)]
+pub(crate) enum Cover<'a> {
+    /// The baked square, `e` on a side; the band shows its middle rows.
+    Image(&'a Image, i32),
+    /// The gradient of this name, drawn by the cache `art` keeps.
+    Name(&'a str),
+}
+
+/// What the layer holds: the cover (if shown) in `rect`, with the frame over it, and the stickers.
+pub(crate) struct Spec<'a> {
+    pub rect: (i32, i32, i32, i32),
+    pub cover: Option<Cover<'a>>,
+    pub frame: bool,
+    pub op: f32,
+    /// A veil on the cover (Big Art): its box, darkening toward the page under it.
+    pub veil: Option<(i32, i32, i32, i32)>,
+    /// Rows from the panel's top the status bar darkens, when the cover runs under it.
+    pub bar: i32,
+}
+
+#[derive(PartialEq)]
+struct Key {
+    look: usize,
+    rect: (i32, i32, i32, i32),
+    src: u64,
+    frame: bool,
+    veil: Option<(i32, i32, i32, i32)>,
+    bar: i32,
+    op: u32,
+    night: bool,
+    dim: u32,
+    bg: u32,
+}
+
+/// A cheap fingerprint of the cover: where it lives, how big, and 64 of its bytes.
+fn fingerprint(c: Option<Cover>) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100_0000_01b3);
+    match c {
+        None => eat(0),
+        Some(Cover::Name(n)) => n.bytes().for_each(|b| eat(b as u64 + 1)),
+        Some(Cover::Image(img, e)) => {
+            eat(img.rgb.as_ptr() as u64);
+            eat(img.rgb.len() as u64 ^ (e as u64) << 32 ^ (img.w as u64) << 48);
+            let step = (img.rgb.len() / 64).max(1);
+            img.rgb.iter().step_by(step).for_each(|&b| eat(b as u64));
+        }
+    }
+    h
+}
+
+/// The composited picture: colours as `0x00RRGGBB` over `w` columns from panel (`x`, `y`), and for
+/// each row where it is solid (a copy) and where it is part see-through (a blend).
+pub(crate) struct Layer {
+    x: i32,
+    y: i32,
+    w: usize,
+    rgb: Vec<u32>,
+    rows: Vec<RowRuns>,
+}
+
+#[derive(Default)]
+struct RowRuns {
+    /// First and last-plus-one column that is not see-through.
+    span: (usize, usize),
+    opaque: Vec<(usize, usize)>,
+    soft: Vec<(usize, u32)>,
+}
+
+fn bake(t: &Theme, s: &Spec) -> Layer {
+    let look = active();
+    let (cx, cy, cw, ch) = s.rect;
+    let shown = s.cover.is_some() || s.frame;
+    let mut b = if shown {
+        (cx, cy, cx + cw, cy + ch)
+    } else {
+        (W as i32, H as i32, 0, 0)
+    };
+    for (fr, at) in look.files.stickers.iter().zip(look.files.sticker_at) {
+        if let Some(fr) = fr {
+            b = (
+                b.0.min(at.0),
+                b.1.min(at.1),
+                b.2.max(at.0 + fr.w as i32),
+                b.3.max(at.1 + fr.h as i32),
+            );
+        }
+    }
+    let b = (b.0.max(0), b.1.max(0), b.2.min(W as i32), b.3.min(H as i32));
+    let (w, h) = ((b.2 - b.0).max(0) as usize, (b.3 - b.1).max(0) as usize);
+    let mut l = Layer {
+        x: b.0,
+        y: b.1,
+        w,
+        rgb: Vec::new(),
+        rows: Vec::new(),
+    };
+    let mut px = vec![0u32; w * h];
+    let dim = t.dim_pct.min(100);
+    if let (Some(src), true) = (s.cover, cw > 0 && ch > 0) {
+        // The cover as `render` always drew it, on a canvas of its own, then masked.
+        let mut sc = Canvas::new();
+        match src {
+            Cover::Image(img, e) => {
+                let skip = img.h.saturating_sub(ch as usize) / 2;
+                sc.set_clip_x(0, cw);
+                art::draw_image_rows(
+                    &mut sc,
+                    t,
+                    -(e - cw) / 2,
+                    0,
+                    img,
+                    s.op,
+                    skip..skip + ch as usize,
+                );
+            }
+            Cover::Name(n) => art::block_cached(&mut sc, t, 0, 0, cw, ch, n, s.op),
+        }
+        // Big Art's veils, in the cover's own coordinates.
+        if let Some((vx, vy, vw, vh)) = s.veil {
+            for i in 0..vh {
+                let a = (i * 220 / vh.max(1)) as u8;
+                sc.veil_rect(vx - cx, vy - cy + i, vw, 1, t.bg, a);
+            }
+        }
+        if s.bar > cy {
+            sc.veil_rect(0, 0, cw, s.bar - cy, Rgb888::new(0, 0, 0), 120);
+        }
+        let r = cw.min(ch) as f32 / 2.0;
+        for dy in 0..ch.min(H as i32) {
+            let Some((_, row)) = sc.row_run(dy, 0, cw as usize) else {
+                continue;
+            };
+            let y = cy + dy - l.y;
+            for (dx, &v) in row.iter().enumerate() {
+                let x = cx + dx as i32 - l.x;
+                if x < 0 || y < 0 || x as usize >= w || y as usize >= h {
+                    continue;
+                }
+                let a = if look.cover_circle {
+                    let (fx, fy) = (
+                        dx as f32 + 0.5 - cw as f32 / 2.0,
+                        dy as f32 + 0.5 - ch as f32 / 2.0,
+                    );
+                    ((r + 0.5 - (fx * fx + fy * fy).sqrt()).clamp(0.0, 1.0) * 255.0).round() as u32
+                } else {
+                    255
+                };
+                px[y as usize * w + x as usize] = (a << 24) | v;
+            }
+        }
+    }
+    if let (true, Some(fr)) = (s.frame, &look.files.frame) {
+        // Scaled to the cover's box by the nearest pixel.
+        let (fw, bw) = (fr.w, cw.max(1) as usize);
+        let step = (fw << 16) / bw;
+        for dy in 0..ch.max(0) {
+            let sy = dy as usize * fr.h / ch as usize;
+            for &(a, z) in &fr.runs[sy] {
+                for dx in a * bw / fw..(z * bw).div_ceil(fw).min(bw) {
+                    let (x, y) = (cx + dx as i32 - l.x, cy + dy - l.y);
+                    if x < 0 || y < 0 || x as usize >= w || y as usize >= h {
+                        continue;
+                    }
+                    over(
+                        &mut px[y as usize * w + x as usize],
+                        fr.px[sy * fw + ((dx * step) >> 16)],
+                        dim,
+                    );
+                }
+            }
+        }
+    }
+    for (fr, at) in look.files.stickers.iter().zip(look.files.sticker_at) {
+        let Some(fr) = fr else { continue };
+        for (sy, runs) in fr.runs.iter().enumerate() {
+            for &(a, z) in runs {
+                for sx in a..z {
+                    let (x, y) = (at.0 + sx as i32 - l.x, at.1 + sy as i32 - l.y);
+                    if x < 0 || y < 0 || x as usize >= w || y as usize >= h {
+                        continue;
+                    }
+                    over(
+                        &mut px[y as usize * w + x as usize],
+                        fr.px[sy * fr.w + sx],
+                        dim,
+                    );
+                }
+            }
+        }
+    }
+    l.rows = px
+        .chunks(w.max(1))
+        .map(|row| {
+            let mut r = RowRuns::default();
+            for (x, &v) in row.iter().enumerate() {
+                match v >> 24 {
+                    0 => continue,
+                    255 => match r.opaque.last_mut() {
+                        Some(o) if o.1 == x => o.1 = x + 1,
+                        _ => r.opaque.push((x, x + 1)),
+                    },
+                    _ => r.soft.push((x, v)),
+                }
+                r.span = (if r.span.1 == 0 { x } else { r.span.0 }, x + 1);
+            }
+            r
+        })
+        .collect();
+    l.rgb = px.iter().map(|v| v & 0xff_ffff).collect();
+    l
+}
+
+impl Layer {
+    fn draw(&self, c: &mut Canvas) {
+        for (dy, row) in self.rows.iter().enumerate() {
+            let (lo, hi) = row.span;
+            let Some((skip, dst)) = c.row_run(
+                self.y + dy as i32,
+                self.x + lo as i32,
+                hi.saturating_sub(lo),
+            ) else {
+                continue;
+            };
+            let (from, to) = (lo + skip, lo + skip + dst.len());
+            let src = &self.rgb[dy * self.w..(dy + 1) * self.w];
+            for &(s, e) in &row.opaque {
+                let (s, e) = (s.max(from), e.min(to));
+                if s < e {
+                    dst[s - from..e - from].copy_from_slice(&src[s..e]);
+                }
+            }
+            for &(x, v) in row.soft.iter().filter(|(x, _)| (from..to).contains(x)) {
+                let (a, d) = (v >> 24, &mut dst[x - from]);
+                let m =
+                    |sh: u32| (((v >> sh) & 255) * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255;
+                *d = (m(16) << 16) | (m(8) << 8) | m(0);
+            }
+        }
+    }
+}
+
+/// The last few layers: Big, Big cropped, Huge and Night's small cover each keep theirs.
+static CACHE: Mutex<Vec<(Key, Arc<Layer>)>> = Mutex::new(Vec::new());
+const KEPT: usize = 4;
+
+/// Drop every kept layer: a new look never reuses one, so a switch frees them (about 1 MB each).
+pub(crate) fn forget() {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+/// Draw the layer for `s`: from the cache when the cover and the look are the ones it was
+/// built for, else built first.
+pub(crate) fn draw_layer(c: &mut Canvas, t: &Theme, s: &Spec) {
+    let key = Key {
+        look: active() as *const crate::look::DataLook as usize,
+        rect: s.rect,
+        src: fingerprint(s.cover),
+        frame: s.frame,
+        veil: s.veil,
+        bar: s.bar,
+        op: s.op.to_bits(),
+        night: t.night,
+        dim: t.dim_pct,
+        bg: (t.bg.r() as u32) << 16 | (t.bg.g() as u32) << 8 | t.bg.b() as u32,
+    };
+    let held = {
+        let g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        g.iter().find(|(k, _)| *k == key).map(|(_, l)| l.clone())
+    };
+    let layer = held.unwrap_or_else(|| {
+        let l = Arc::new(bake(t, s));
+        let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if g.len() == KEPT {
+            g.remove(0);
+        }
+        g.push((key, l.clone()));
+        l
+    });
+    layer.draw(c);
+}

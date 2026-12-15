@@ -23,6 +23,13 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   verdict as you type; it also comes as one file that works offline. Themes can pick six more fonts
   (serif, slab, narrow, clear, round, pixel), and a theme can bring a frame for the cover and a font of its own. Flint
   installs shared themes. *Not yet on a player.*
+- **Themes can do almost anything.** Any part of Now Playing or the lock can be left out, and parts can go
+  anywhere, over the cover or each other; only what cannot be drawn, or is too slow, is refused, and the
+  rest is shown as a warning. New: a round cover, a fade or two colours behind the page, a colour, font and
+  size for each part, stickers, a theme's own play and skip pictures, and the transport as a column. A
+  frame or stickers no longer slow Now Playing (drawn once a song). The editor deletes, adds back and
+  drags parts, with yellow warnings and red refusals. Twelve new shared themes. Theme fonts are freed when
+  the theme changes. *Not yet on a player.*
 - **Internet radio and speakers in v0.5.** Wi-Fi has a tile for each. Internet radio plays the stations
   in v0.4's `cinder_radio.txt`, finds new ones by name, genre or town (radio-browser.info), and takes a
   station's address typed in; next and back step through the saved ones, and Now Playing shows the

@@ -12,6 +12,7 @@
 
 use crate::canvas::{Canvas, W};
 use crate::icons;
+use crate::look::parts::{self as look, T_ARTIST, T_RAIL, T_TIMES, T_TITLE};
 use crate::now_playing::{Hit, Layout, NowPlaying, Rail, Shape};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
@@ -66,8 +67,8 @@ crate::sizes::size_table! {
         cover_top: i32 = 0..=400,
         cover_h: i32 = 120..=760,
         title_top: i32 = 0..=780,
-        title_px: f32 = 16..=56,
-        title_lh: i32 = 16..=72,
+        title_px: f32 = 12..=72,
+        title_lh: i32 = 16..=88,
         artist_px: f32 = 12..=40,
         heart: i32 = 44..=120,
         heart_icon: f32 = 16..=72,
@@ -343,6 +344,7 @@ fn row(g: &Geo, s: &Slots) -> Vec<(Hit, i32, i32, f32)> {
         .enumerate()
         .map(|(i, &(h, (w, icon)))| {
             let cx = match s.pitch {
+                _ if s.column.is_some() => s.column.map_or(0, |c| c.0),
                 _ if n == 1 => W as i32 / 2,
                 Some(p) => W as i32 / 2 + (i as i32 - n / 2) * p,
                 None => x + w / 2,
@@ -351,6 +353,41 @@ fn row(g: &Geo, s: &Slots) -> Vec<(Hit, i32, i32, f32)> {
             (h, cx, w, icon)
         })
         .collect()
+}
+
+/// Each control's centre row: the row's middle, or down the column, each in a box as tall as it
+/// is wide.
+fn centres_y(g: &Geo, s: &Slots, r: &[(Hit, i32, i32, f32)]) -> Vec<i32> {
+    match s.column {
+        None => vec![g.row_top + g.row_h / 2; r.len()],
+        Some((_, mut y)) => r
+            .iter()
+            .map(|&(_, _, w, _)| {
+                y += w;
+                y - w / 2
+            })
+            .collect(),
+    }
+}
+
+/// The transport's box: x, y, w, h (nothing when it is gone).
+pub(crate) fn transport_box(g: &Geo, s: &Slots) -> Rect {
+    let r = row(g, s);
+    let (Some(first), Some(last)) = (r.first(), r.last()) else {
+        return (0, 0, 0, 0);
+    };
+    if s.column.is_some() {
+        let ws = r.iter().map(|k| k.2);
+        let wide = ws.clone().max().unwrap_or(0);
+        return (first.1 - wide / 2, g.row_top, wide, ws.sum());
+    }
+    let (x0, x1) = (first.1 - first.2 / 2, last.1 + last.2 / 2);
+    (
+        x0,
+        g.row_top + g.row_h / 2 - g.play_w / 2,
+        x1 - x0,
+        g.play_w,
+    )
 }
 
 /// The toolbar's slots: the listener's buttons, then shuffle, like and repeat when a theme puts
@@ -524,16 +561,8 @@ pub(crate) const CODEC_W: i32 = 320;
 pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
     let (tx, tw) = title_x(g, s);
     let (rx, rw) = rail_x(s);
-    let r = row(g, s);
-    let play = g.row_top + g.row_h / 2 - g.play_w / 2;
+    let row_box = transport_box(g, s);
     let none = (0, 0, 0, 0);
-    let row_box = match (r.first(), r.last()) {
-        (Some(first), Some(last)) => {
-            let (x0, x1) = (first.1 - first.2 / 2, last.1 + last.2 / 2);
-            (x0, play, x1 - x0, g.play_w)
-        }
-        _ => none,
-    };
     let shown = |gone, b| if s.gone(gone) { none } else { b };
     vec![
         ("cover_h", shown(none::PAGE, cover_rect_of(g, s, v))),
@@ -586,6 +615,9 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
 /// The row reaches up past the times' line without touching them: they sit at the rail's ends, so
 /// Play may stand between them.
 pub(crate) fn clears_the_times(g: &Geo, s: &Slots) -> bool {
+    if s.column.is_some() {
+        return false;
+    }
     let (rx, rw) = rail_x(s);
     // `-1:02:03`, the longest a song shows.
     let text_w = (g.times_px * 0.66 * 8.0) as i32;
@@ -653,7 +685,13 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
         // A row that reaches up between the times takes taps from its own top.
         false => (g.row_top.min(g.times_base + 6), g.bar_top),
     };
-    for (i, &(h, cx, _, _)) in r.iter().enumerate() {
+    if s.column.is_some() {
+        // A column's controls take taps in the boxes drawn.
+        for (&(h, cx, w, _), cy) in r.iter().zip(centres_y(g, s, &r)) {
+            rect(&mut l, (cx - w / 2, cy - w / 2, w, w), h);
+        }
+    }
+    for (i, &(h, cx, _, _)) in r.iter().enumerate().filter(|_| s.column.is_none()) {
         let x0 = if i == 0 { 0 } else { (r[i - 1].1 + cx) / 2 };
         let x1 = r.get(i + 1).map_or(W as i32, |n| (cx + n.1) / 2);
         rect(&mut l, (x0, top, x1 - x0, bot - top), h);
@@ -711,25 +749,50 @@ pub(crate) fn render_of(
     let page = !sl.gone(none::PAGE);
     let (showing, over) = (np.viz_size != viz::OFF && page, np.viz_size == viz::OVER);
     let hides = showing && !over && !v.small;
-    if hides || !page {
-    } else if np.title.is_empty() && np.artist.is_empty() {
-        crate::widgets::center(
-            c,
-            f,
-            240.0,
-            (g.cover().0 + g.cover().1 / 2) as f32,
-            crate::i18n::text("Nothing playing"),
-            &sty(Family::Sans, Weight::Regular, g.artist_px + 4.0, t.dim, 0.0),
-        );
-    } else {
-        // At a third in Night, or with the palette (not further) where the full cover was asked for.
-        let op = match (t.night, v.small) {
-            (true, false) => Theme::NIGHT_DIM_PCT as f32 / 100.0,
-            _ => t.art_op(),
+    let nothing = np.title.is_empty() && np.artist.is_empty();
+    // At a third in Night, or with the palette (not further) where the full cover was asked for.
+    let op = match (t.night, v.small) {
+        (true, false) => Theme::NIGHT_DIM_PCT as f32 / 100.0,
+        _ => t.art_op(),
+    };
+    // A baked cover is a square `e` on a side: the band shows its middle.
+    let e = cw.max(ch);
+    let x = cx - (e - cw) / 2;
+    let veiled = sl.veil.is_some() || cy < g.top;
+    // The cover's own veils go into its layer when they lie wholly on it.
+    let on_cover = |(x, y, w, h): Rect| x >= cx && y >= cy && x + w <= cx + cw && y + h <= cy + ch;
+    let fold = page
+        && !hides
+        && !nothing
+        && !v.small
+        && sl.veil.is_none_or(on_cover)
+        && (cy >= g.top || (cy <= 0 && cw == W as i32));
+    let folded = fold && veiled;
+    let layered = paint::wants_layer() || folded;
+    if layered && (!veiled || fold) {
+        // Round, framed, stickered or veiled: the cover, its veil, the frame and the stickers are
+        // one picture, built once for this cover and copied each frame (`paint`).
+        let cover = match np.art_full {
+            _ if hides || !page || nothing => None,
+            Some(img) if img.w == e as usize => Some(paint::Cover::Image(img, e)),
+            _ => Some(paint::Cover::Name(np.art)),
         };
-        // A baked cover is a square `e` on a side: the band shows its middle.
-        let e = cw.max(ch);
-        let x = cx - (e - cw) / 2;
+        let spec = paint::Spec {
+            rect: (cx, cy, cw, ch),
+            cover,
+            frame: page && !hides,
+            op,
+            veil: sl.veil.filter(|_| folded),
+            bar: if folded && cy < g.top { g.top } else { 0 },
+        };
+        paint::draw_layer(c, t, &spec);
+        if page && !hides && nothing {
+            nothing_playing(c, t, f, g);
+        }
+    } else if hides || !page {
+    } else if nothing {
+        nothing_playing(c, t, f, g);
+    } else {
         c.set_clip_x(cx, cx + cw);
         match np.art_full {
             Some(img) if img.w == e as usize => {
@@ -740,7 +803,7 @@ pub(crate) fn render_of(
         }
         c.clear_clip_x();
     }
-    if !hides && !v.small {
+    if !hides && !v.small && !folded {
         // Big Art: the cover darkens toward the page under the title, and under the status bar.
         if let Some((x, y, w, h)) = sl.veil {
             for i in 0..h {
@@ -753,8 +816,17 @@ pub(crate) fn render_of(
             c.veil_rect(0, 0, W as i32, g.top, black, 120);
         }
     }
-    if !hides && page {
-        crate::look::draw_frame(c, t, cx, cy, cw, ch);
+    if veiled && !folded && paint::wants_layer() && !hides {
+        // Drawn over the veil, as a frame always was.
+        let spec = paint::Spec {
+            rect: (cx, cy, cw, ch),
+            cover: None,
+            frame: page,
+            op,
+            veil: None,
+            bar: 0,
+        };
+        paint::draw_layer(c, t, &spec);
     }
     if showing {
         if over && !v.small {
@@ -801,10 +873,26 @@ pub(crate) fn render_of(
         crate::widgets::marquee(c, f, x, base as f32, s, st, col_w);
     };
     if (sl.facts.is_none() || v.small) && !sl.gone(none::TITLE) {
-        let tst = sty(Family::Sans, Weight::ExtraBold, g.title_px, t.ink, 0.0);
+        let tcol = paint::ink(t, T_TITLE, t.ink);
+        let tst = paint::face(
+            T_TITLE,
+            Family::Sans,
+            Weight::ExtraBold,
+            g.title_px,
+            tcol,
+            0.0,
+        );
         let base = title_top + g.title_lh - (g.title_lh - g.title_px as i32) / 2 - 4;
         line(c, base, &crate::look::cased(np.title), &tst);
-        let ast = sty(Family::Sans, Weight::Regular, g.artist_px, t.dim, 0.0);
+        let acol = paint::ink(t, T_ARTIST, t.dim);
+        let ast = paint::face(
+            T_ARTIST,
+            Family::Sans,
+            Weight::Regular,
+            g.artist_px,
+            acol,
+            0.0,
+        );
         let abase = title_top + g.title_lh + g.artist_px as i32 + 2;
         // The artist alone scrolls when it is too long; with the album after it the line is cut,
         // or nearly every song would keep the screen repainting. The album needs its whole name or
@@ -833,9 +921,18 @@ pub(crate) fn render_of(
     let (rx, rw) = rail_x(sl);
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
     if !sl.gone(none::RAIL) {
-        crate::parts5::seek_bar(c, t, rx, ry, rw, g.rail_h, np.progress, thumb);
+        let tr = paint::tinted(t, T_RAIL);
+        crate::parts5::seek_bar(c, &tr, rx, ry, rw, g.rail_h, np.progress, thumb);
     }
-    let ts = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
+    let tcol = paint::ink(t, T_TIMES, t.dim);
+    let ts = paint::face(
+        T_TIMES,
+        Family::Mono,
+        Weight::Regular,
+        g.times_px,
+        tcol,
+        0.06,
+    );
     // Under a rail that runs to the screen's edge (Big Art), the times keep the margin.
     let (t0, t1) = (rx.max(SIDE), (rx + rw).min(W as i32 - SIDE));
     if sl.times == Times::Split {
@@ -847,9 +944,9 @@ pub(crate) fn render_of(
     }
 
     // Transport, then shuffle, like and repeat wherever the theme put them.
-    let ty = (g.row_top + g.row_h / 2) as f32;
-    for (hit, cx, w, icon) in row(g, sl) {
-        control(c, t, f, np, hit, (cx, ty), w, icon);
+    let r = row(g, sl);
+    for (&(hit, cx, w, icon), cy) in r.iter().zip(centres_y(g, sl, &r)) {
+        control(c, t, f, np, hit, (cx, cy as f32), w, icon);
     }
     let (n, cells) = bar_slots(sl, tools.len());
     // Seven or eight in the bar: an icon keeps to its slot, with room either side.
@@ -865,8 +962,30 @@ pub(crate) fn render_of(
     // The toolbar: equal slots, shuffle, like and repeat at its right end when a theme moved them.
     let bw = cells.iter().take(n as usize).map(|c| c.1).sum();
     if !sl.gone(none::TOOLBAR) {
-        crate::parts5::toolbar(c, t, f, tools, 0, bw, g.bar_top, bar_icon, v.size);
+        crate::parts5::toolbar(
+            c,
+            &paint::tinted(t, look::T_TOOLBAR),
+            f,
+            tools,
+            0,
+            bw,
+            g.bar_top,
+            bar_icon,
+            v.size,
+        );
     }
+}
+
+/// "Nothing playing" in the cover's place.
+fn nothing_playing(c: &mut Canvas, t: &Theme, f: &FontSet, g: &Geo) {
+    crate::widgets::center(
+        c,
+        f,
+        240.0,
+        (g.cover().0 + g.cover().1 / 2) as f32,
+        crate::i18n::text("Nothing playing"),
+        &sty(Family::Sans, Weight::Regular, g.artist_px + 4.0, t.dim, 0.0),
+    );
 }
 
 /// One control, centred on `at`: `w` is its target's width (Play's disc), `icon` its size.
@@ -882,6 +1001,15 @@ fn control(
     icon: f32,
 ) {
     let (cx, cy) = at;
+    if let Some(fr) = paint::icon(hit, np.playing) {
+        return paint::blit_centered(c, t, fr, cx, cy);
+    }
+    let own = paint::tinted(t, look::T_TRANSPORT);
+    let t = if matches!(hit, Hit::Prev | Hit::Next | Hit::PlayPause) {
+        &own
+    } else {
+        t
+    };
     if crate::parts5::words_transport() {
         let on = match hit {
             Hit::Shuffle => np.shuffle,
@@ -1095,6 +1223,7 @@ pub fn sample() -> NowPlaying<'static> {
 }
 
 mod extras;
+pub(crate) mod paint;
 pub mod viz;
 pub use extras::{line_rect, render_count, render_line};
 pub(crate) mod none;

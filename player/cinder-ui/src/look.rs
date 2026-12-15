@@ -33,6 +33,15 @@
 //! return      = slim         # mini | slim          (v0.5's return bar)
 //! size.now_playing.huge.title_px = 40   # any number in v0.5's size tables (`sizes`)
 //! layout.big.like = 400,498   # Now Playing's slots, in the canvas board's words (`np5::slots`)
+//! shape.cover  = circle      # v2: a round cover (also a number 0–24)
+//! day.bg.to    = #3a1f4d     # v2: the page fades from bg at the top to this at the bottom (night.bg.to too)
+//! day.bg.split = 440         # v2: 0–800, a hard edge at that row instead of a fade
+//! colour.title = accent      # v2: accent | ink | sub | #rrggbb, for title artist rail transport toolbar times
+//! type.title.font = serif    # v2: a `type.font` word, for title artist times toolbar
+//! type.title.size = 56       # v2: px (title 12–72, artist 12–40, times 12–32, toolbar 12–40)
+//! picture.sticker.1 = a.png @ 56,50  # v2: PNG at most 192 px a side, panel coordinates; 1 to 4
+//! picture.icon.play = play.png       # v2: PNG at most 96 px: play pause next prev shuffle repeat
+//! layout.big.transport = column 400,420  # v2: the five controls stacked, top at y, centred on x
 //! np.cover    = crop         # whole | crop: the theme's own; a listener may change these (`NP_KEYS`)
 //! ```
 //!
@@ -42,9 +51,8 @@
 //! Places, the return bar, list rows) and assets come later; their keys are refused until then
 //! rather than silently ignored.
 
-pub use files::{
-    attach as attach_files, clear as clear_page, frame as draw_frame, Decode, Files, BACKGROUNDS,
-};
+pub use files::{attach as attach_files, clear as clear_page, Decode, Files, BACKGROUNDS};
+pub use parts::{Ink, PartLook};
 
 use crate::canvas::{Canvas, W};
 use crate::kit::{self, Row, RowDress, CHIP_H, LEFT, RIGHT, SWITCH_H, SWITCH_W};
@@ -54,7 +62,8 @@ use crate::theme::{Theme, Tokens};
 use crate::widgets::{fill_rect, fit, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
-mod files;
+pub(crate) mod files;
+pub(crate) mod parts;
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";
@@ -174,6 +183,14 @@ pub struct DataLook {
     pub row_type: (f32, Weight),
     pub radius: i32,
     pub cover_radius: i32,
+    /// `shape.cover = circle`.
+    pub cover_circle: bool,
+    /// `day.bg.to` and `night.bg.to`, as `0xRRGGBB` before night's dim.
+    pub bg_to: [Option<u32>; 2],
+    /// `day.bg.split` and `night.bg.split`: the row a hard edge sits at.
+    pub bg_split: [Option<i32>; 2],
+    /// Title, artist, rail, transport, toolbar, times (`parts::PARTS`).
+    pub parts: [PartLook; 6],
     pub density: Density,
     pub row: RowV,
     pub sel: SelV,
@@ -216,6 +233,10 @@ impl Default for DataLook {
             row_type: (crate::scale::ROW, Weight::SemiBold),
             radius: 0,
             cover_radius: 0,
+            cover_circle: false,
+            bg_to: [None; 2],
+            bg_split: [None; 2],
+            parts: [PartLook::default(); 6],
             density: Density::Big,
             row: RowV::Rule,
             sel: SelV::Wash,
@@ -291,6 +312,8 @@ impl DataLook {
         let mut format = None;
         // Layout lines go in after every size line, whatever their order in the file.
         let mut layout: Vec<(usize, &str, &str)> = Vec::new();
+        // `type.<part>.size` lines go in after the layout lines: the part's own size wins.
+        let mut sizes_set = false;
         for (i, raw) in body.lines().enumerate() {
             let n = i + 1;
             // A comment is a line starting `#`, or ` # ` after a value (a colour is `#1a2b3c`).
@@ -389,6 +412,7 @@ impl DataLook {
                     Ok(r) if (0..=RADIUS_MAX).contains(&r) => d.sheet_radius = r,
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
+                "shape.cover" if v == "circle" => d.cover_circle = true,
                 "shape.radius" | "shape.cover" => match v.parse::<i32>() {
                     Ok(r) if (0..=RADIUS_MAX).contains(&r) => {
                         *if k == "shape.radius" {
@@ -396,6 +420,9 @@ impl DataLook {
                         } else {
                             &mut d.cover_radius
                         } = r
+                    }
+                    _ if k == "shape.cover" => {
+                        errs.push(bad("a whole number from 0 to 24, or circle"))
                     }
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
@@ -414,6 +441,33 @@ impl DataLook {
                     match words.iter().position(|w| *w == v) {
                         Some(j) => d.np[i] = j == 1,
                         None => errs.push(bad(&words.join(" | "))),
+                    }
+                }
+                "day.bg.to" | "night.bg.to" => match crate::palette::parse_colour(v) {
+                    Some(c) => d.bg_to[usize::from(k.starts_with('n'))] = Some(c),
+                    None => errs.push(bad("a colour: `#3a1f4d`")),
+                },
+                "day.bg.split" | "night.bg.split" => match v.parse::<i32>() {
+                    Ok(y) if (0..=crate::canvas::H as i32).contains(&y) => {
+                        d.bg_split[usize::from(k.starts_with('n'))] = Some(y)
+                    }
+                    _ => errs.push(bad("a row from 0 to 800")),
+                },
+                _ if k.starts_with("colour.") => {
+                    if let Err(e) = parts::set_colour(&mut d, &k["colour.".len()..], v) {
+                        errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
+                    }
+                }
+                _ if k.starts_with("type.")
+                    && k.split('.').count() == 3
+                    && parts::TYPED.iter().any(|t| k.starts_with(&format!("type.{}.", t.0)))
+                    && matches!(k.rsplit('.').next(), Some("font" | "size")) =>
+                {
+                    let part = k.split('.').nth(1).unwrap_or("");
+                    let what = k.rsplit('.').next().unwrap_or("");
+                    sizes_set |= what == "size";
+                    if let Some(Err(e)) = parts::set_type(&mut d, part, what, v) {
+                        errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
                     }
                 }
                 _ if k.starts_with("day.") || k.starts_with("night.") => {
@@ -442,6 +496,14 @@ impl DataLook {
                     "line {n}: `{k}` is not supported by this version of Cinder yet"
                 )),
                 Err(e) => errs.push(format!("line {n}: `{k}` {e}, got `{v}`")),
+            }
+        }
+        if sizes_set {
+            parts::apply_sizes(&mut d);
+        }
+        for (m, mode) in ["day", "night"].into_iter().enumerate() {
+            if d.bg_split[m].is_some() && d.bg_to[m].is_none() {
+                errs.push(format!("`{mode}.bg.split` needs `{mode}.bg.to`"));
             }
         }
         if d.files.names[1].is_some() && d.files.names[0].is_none() {
@@ -497,6 +559,7 @@ static ACTIVE: std::sync::atomic::AtomicPtr<DataLook> =
 pub fn set_active(d: DataLook) {
     let p = Box::into_raw(Box::new(d));
     ACTIVE.store(p, std::sync::atomic::Ordering::Release);
+    crate::np5::paint::forget();
 }
 
 /// [`set_active`] unless `d` already is: a caller that draws again and again (the editor) does not

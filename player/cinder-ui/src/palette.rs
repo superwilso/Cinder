@@ -231,7 +231,7 @@ fn neutral_mut(n: &mut Neutrals, field: usize) -> &mut u32 {
 
 /// `#1a2b3c` or `1a2b3c`, and nothing else. A palette is read by people as often as by the player,
 /// and one spelling reads more easily than four.
-fn parse_colour(v: &str) -> Option<u32> {
+pub(crate) fn parse_colour(v: &str) -> Option<u32> {
     let hex = v.strip_prefix('#').unwrap_or(v);
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;

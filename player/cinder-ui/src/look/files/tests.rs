@@ -239,6 +239,9 @@ fn the_folder_reader_refuses_the_theme_whole_and_names_why() {
 #[test]
 fn a_frame_is_drawn_over_the_cover_box_and_the_font_replaces_sans() {
     use crate::text::{Family, FontSet, Weight};
+    let _turn = crate::look::tests::TURN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let d = folder("draw");
     std::fs::write(d.join("f.png"), "50 50 200 100 0 255").unwrap();
     std::fs::write(d.join("My.ttf"), font_bytes()).unwrap();
@@ -247,7 +250,15 @@ fn a_frame_is_drawn_over_the_cover_box_and_the_font_replaces_sans() {
         let th = CINDER.theme(false, crate::theme::Accent::Amber);
         let mut c = Canvas::new();
         c.fill(th.bg);
-        frame(&mut c, &th, 40, 100, 100, 80);
+        let spec = crate::np5::paint::Spec {
+            rect: (40, 100, 100, 80),
+            cover: None,
+            frame: true,
+            op: 1.0,
+            veil: None,
+            bar: 0,
+        };
+        crate::np5::paint::draw_layer(&mut c, &th, &spec);
         assert_eq!(c.buf[100 * W + 40], 0xc86400);
         assert_eq!(c.buf[179 * W + 139], 0xc86400);
         assert_eq!(c.buf[100 * W + 39], crate::canvas::to_u32(th.bg));
@@ -267,4 +278,50 @@ fn a_frame_is_drawn_over_the_cover_box_and_the_font_replaces_sans() {
         )
         .fam == Family::Sans
     );
+}
+
+#[test]
+fn stickers_and_icons_are_taken_by_the_frame_s_rules() {
+    let d = folder("stick");
+    std::fs::write(d.join("s.png"), "192 100 1 2 3 255").unwrap();
+    std::fs::write(d.join("i.png"), "96 96 1 2 3 255").unwrap();
+    let t = load(
+        &d,
+        "picture.sticker.3 = s.png @ 100,50\npicture.icon.repeat = i.png\npicture.icon.play = i.png",
+    )
+    .unwrap();
+    assert_eq!(
+        t.files.stickers[2].as_ref().map(|f| (f.w, f.h)),
+        Some((192, 100))
+    );
+    assert_eq!(t.files.sticker_at[2], (100, 50));
+    assert!(t.files.icons[5].is_some() && t.files.icons[0].is_some() && t.files.icons[1].is_none());
+    assert_eq!(t.files.bytes(), (192 * 100 + 2 * 96 * 96) * 4);
+    for (conf, png, want) in [
+        (
+            "picture.sticker.1 = b.png @ 0,0",
+            "193 10 1 1 1 255",
+            "at most 192 x 192",
+        ),
+        (
+            "picture.sticker.1 = b.png @ 300,0",
+            "192 10 1 1 1 255",
+            "runs off the screen",
+        ),
+        (
+            "picture.sticker.1 = b.png @ 0,790",
+            "10 20 1 1 1 255",
+            "runs off the screen",
+        ),
+        (
+            "picture.icon.next = b.png",
+            "97 10 1 1 1 255",
+            "at most 96 x 96",
+        ),
+        ("picture.icon.next = c.png", "", "c.png"),
+    ] {
+        std::fs::write(d.join("b.png"), png).unwrap();
+        let e = why(load(&d, conf));
+        assert!(e.contains(want), "{conf}: {e}");
+    }
 }

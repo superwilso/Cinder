@@ -295,8 +295,30 @@ pub fn verdict_json(
     )
 }
 
+/// Cinder's own line for the part at `key` (`layout.big.title`): what its layout uses at that
+/// size, or the keys list's example for a part Cinder does not place (the codec line, the clock).
+fn default_line(key: &str) -> String {
+    let huge = key.contains(".huge.");
+    let lock = key.contains(".lock.");
+    let own = Sizes::default().parts(lock, huge);
+    let line = own
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, p)| p.value.clone());
+    line.filter(|v| v != "none").unwrap_or_else(|| {
+        let at = |huge: bool| key.replacen(if huge { "huge" } else { "big" }, "big", 1);
+        crate::keys::all()
+            .into_iter()
+            .find(|k| k.key == at(huge))
+            .and_then(|k| k.help)
+            .unwrap_or("")
+            .to_string()
+    })
+}
+
 /// The editor's list of parts: each with its slot, key and box (`null` for a deleted part, whose
-/// value is `none`) and the line that puts it there.
+/// value is `none`), the line that puts it there, and `default`: the line Cinder's own layout
+/// uses, which Add back writes.
 pub fn parts_json(all: &[(String, crate::slots::Spot)]) -> String {
     use crate::json::json_str;
     let one = |(key, part): &(String, crate::slots::Spot)| {
@@ -308,10 +330,11 @@ pub fn parts_json(all: &[(String, crate::slots::Spot)]) -> String {
             }
         };
         format!(
-            "{{\"slot\":{},\"key\":{},\"rect\":{rect},\"value\":{}}}",
+            "{{\"slot\":{},\"key\":{},\"rect\":{rect},\"value\":{},\"default\":{}}}",
             json_str(part.slot),
             json_str(key),
-            json_str(&part.value)
+            json_str(&part.value),
+            json_str(&default_line(key))
         )
     };
     format!("[{}]", all.iter().map(one).collect::<Vec<_>>().join(","))
@@ -504,7 +527,9 @@ mod tests {
         // Deleted parts are listed with a null box.
         let s = sizes(&[("big.title", "none")]);
         let json = parts_json(&s.parts(false, false));
-        assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\"}"), "{json}");
+        assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\",\"default\":\"24,516 w"), "{json}");
+        // A part Cinder does not place has the keys list's example for its default.
+        assert!(json.contains("\"default\":\"24,500 brackets\""), "{json}");
         assert!(
             json.contains("\"slot\":\"page\",\"key\":\"layout.big.page\",\"rect\":[0,36,480,480]"),
             "{json}"

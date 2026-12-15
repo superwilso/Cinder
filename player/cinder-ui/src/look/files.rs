@@ -1,5 +1,6 @@
 //! The files a theme brings in its own folder (`docs/PLAN_v0.5.md` Themes v2): a background
-//! picture (`picture.background`, and `.night`), a frame over the cover (`picture.frame`) and a
+//! picture (`picture.background`, and `.night`), a frame over the cover (`picture.frame`), stickers
+//! (`picture.sticker.1`..`4`), button icons (`picture.icon.<button>`) and a
 //! font (`type.font.file`). The keys are read with the rest of `theme.conf` (the name only, so the
 //! editor's module can take them as text); [`attach`] reads the files, checks them and holds them
 //! in the smallest form the canvas draws from: the background as RGB565, 768 KB each; the frame
@@ -16,14 +17,37 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// The keys, in the order `Files::names` holds them.
-pub const KEYS: [&str; 4] = [
+pub const KEYS: [&str; N_KEYS] = [
     "picture.background",
     "picture.background.night",
     "picture.frame",
     "type.font.file",
+    "picture.sticker.1",
+    "picture.sticker.2",
+    "picture.sticker.3",
+    "picture.sticker.4",
+    "picture.icon.play",
+    "picture.icon.pause",
+    "picture.icon.next",
+    "picture.icon.prev",
+    "picture.icon.shuffle",
+    "picture.icon.repeat",
 ];
+const N_KEYS: usize = 14;
+/// Where the stickers and the icons start in `KEYS`.
+const STICKER: usize = 4;
+const ICON: usize = 8;
+/// A sticker's and an icon's longest side.
+pub const MAX_STICKER: usize = 192;
+pub const MAX_ICON: usize = 96;
 /// What each key's file may end in.
-const EXTS: [&[&str]; 4] = [&["png"], &["png"], &["png"], &["ttf", "otf"]];
+fn exts(i: usize) -> &'static [&'static str] {
+    if i == 3 {
+        &["ttf", "otf"]
+    } else {
+        &["png"]
+    }
+}
 /// Whether `picture.background` is read. OFF: a full-screen picture is drawn two or three times a
 /// frame and the host measure came to +66 % at best over Cinder's frame (budget 10 %), so the keys
 /// are refused as not supported yet. Everything else here is built and tested; flip this to use it.
@@ -87,7 +111,12 @@ impl std::ops::Deref for FontRef {
 /// What a theme names (`names`, by `KEYS`) and, once [`attach`]ed, what it holds.
 #[derive(Clone, Default, PartialEq)]
 pub struct Files {
-    pub names: [Option<String>; 4],
+    pub names: [Option<String>; N_KEYS],
+    /// Where each sticker's top-left corner sits on the panel.
+    pub sticker_at: [(i32, i32); 4],
+    pub stickers: [Option<Arc<Frame>>; 4],
+    /// Play, pause, next, previous, shuffle, repeat: drawn as they are in place of Cinder's icon.
+    pub icons: [Option<Arc<Frame>>; 6],
     /// 480 x 800 RGB565.
     pub bg: Option<Arc<[u16]>>,
     pub bg_night: Option<Arc<[u16]>>,
@@ -108,13 +137,32 @@ impl Files {
     /// Bytes of pixels held (the font is parsed in place: its file's size is what it costs).
     pub fn bytes(&self) -> usize {
         let bg = |p: &Option<Arc<[u16]>>| p.as_ref().map_or(0, |p| p.len() * 2);
-        bg(&self.bg) + bg(&self.bg_night) + self.frame.as_ref().map_or(0, |f| f.px.len() * 4)
+        let fr = |f: &Option<Arc<Frame>>| f.as_ref().map_or(0, |f| f.px.len() * 4);
+        bg(&self.bg)
+            + bg(&self.bg_night)
+            + fr(&self.frame)
+            + self
+                .stickers
+                .iter()
+                .chain(&self.icons)
+                .map(fr)
+                .sum::<usize>()
     }
 }
 
 /// Take `key = v` (from `parse_lenient`): the name must be a plain file name of the right kind.
 pub(super) fn set(d: &mut DataLook, key: &str, v: &str) -> Result<(), String> {
     let i = KEYS.iter().position(|k| *k == key).unwrap_or(0);
+    // A sticker is `file.png @ x,y`.
+    let (v, pos) = match v.split_once('@') {
+        Some((n, p)) if (STICKER..ICON).contains(&i) => (n.trim(), Some(p.trim())),
+        _ if (STICKER..ICON).contains(&i) => {
+            return Err(
+                "a file in the theme's own folder and where it goes: `sticker.png @ 56,50`".into(),
+            )
+        }
+        _ => (v, None),
+    };
     let ext = v.rsplit_once('.').map_or("", |(_, e)| e);
     let plain = !v.is_empty()
         && v.len() <= 64
@@ -122,18 +170,26 @@ pub(super) fn set(d: &mut DataLook, key: &str, v: &str) -> Result<(), String> {
         && !v.contains("..")
         // The characters Flint and the shared list (one line, split at spaces) take.
         && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
-    if !plain || !EXTS[i].iter().any(|e| e.eq_ignore_ascii_case(ext)) {
-        let (a, w) = (EXTS[i].join(" or ."), "a file in the theme's own folder");
+    if !plain || !exts(i).iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+        let (a, w) = (exts(i).join(" or ."), "a file in the theme's own folder");
         return Err(format!(
             "{w}, a plain name (letters, digits, . - _) ending .{a}"
         ));
+    }
+    if let Some(p) = pos {
+        d.files.sticker_at[i - STICKER] = crate::slots::at(Some(p), "`sticker.png @ 56,50`")?;
     }
     d.files.names[i] = Some(v.to_string());
     Ok(())
 }
 
 /// File `i`, as named: not a link, at most `max` bytes.
-fn read(dir: &Path, names: &[Option<String>; 4], i: usize, max: u64) -> Result<Vec<u8>, String> {
+fn read(
+    dir: &Path,
+    names: &[Option<String>; N_KEYS],
+    i: usize,
+    max: u64,
+) -> Result<Vec<u8>, String> {
     let name = names[i].as_deref().unwrap_or_default();
     let path = dir.join(name);
     super::guard(&path, max).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))?;
@@ -171,15 +227,19 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
             .ok()
             .and_then(|p| {
                 let (w, h) = (p.0, p.1);
+                let most = |m: usize| w.max(h) > m || w == 0 || h == 0;
                 let wrong = match i {
                     0 | 1 => (w, h) != (W, H),
-                    _ => w != h || w > MAX_FRAME || w == 0,
+                    2 => w != h || w > MAX_FRAME || w == 0,
+                    STICKER..ICON => most(MAX_STICKER),
+                    _ => most(MAX_ICON),
                 };
                 if wrong {
-                    let want = if i < 2 {
-                        "exactly 480 x 800".to_string()
-                    } else {
-                        format!("square, at most {MAX_FRAME} x {MAX_FRAME}")
+                    let want = match i {
+                        0 | 1 => "exactly 480 x 800".to_string(),
+                        2 => format!("square, at most {MAX_FRAME} x {MAX_FRAME}"),
+                        STICKER..ICON => format!("at most {MAX_STICKER} x {MAX_STICKER}"),
+                        _ => format!("at most {MAX_ICON} x {MAX_ICON}"),
                     };
                     errs.push(format!(
                         "`{}`: {name} is {w} x {h}, it must be {want}",
@@ -206,16 +266,39 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
             } = p;
         }
     }
+    let argb = |(w, h, p): (usize, usize, Vec<u8>)| {
+        let px = (p.as_chunks::<4>().0.iter())
+            .map(|c| u32::from_be_bytes([c[3], c[0], c[1], c[2]]))
+            .collect();
+        Arc::new(Frame::new(w, h, px))
+    };
     if named(2) {
-        d.files.frame = pic(2, &mut errs).map(|(w, h, p)| {
-            let px = p
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| u32::from_be_bytes([c[3], c[0], c[1], c[2]]))
-                .collect();
-            Arc::new(Frame::new(w, h, px))
-        });
+        d.files.frame = pic(2, &mut errs).map(argb);
+    }
+    for i in 0..4 {
+        if named(STICKER + i) {
+            let at = d.files.sticker_at[i];
+            d.files.stickers[i] = pic(STICKER + i, &mut errs).map(argb).filter(|f| {
+                let off = at.0 + f.w as i32 > W as i32 || at.1 + f.h as i32 > H as i32;
+                if off {
+                    errs.push(format!(
+                        "`{}`: {} is {} x {} and at {},{} it runs off the screen",
+                        KEYS[STICKER + i],
+                        names[STICKER + i].as_deref().unwrap_or_default(),
+                        f.w,
+                        f.h,
+                        at.0,
+                        at.1
+                    ));
+                }
+                !off
+            });
+        }
+    }
+    for (i, slot) in d.files.icons.iter_mut().enumerate() {
+        if named(ICON + i) {
+            *slot = pic(ICON + i, &mut errs).map(argb);
+        }
     }
     if named(3) {
         match read(dir, &names, 3, MAX_FONT) {
@@ -324,7 +407,10 @@ pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
     let f = &super::active().files;
     let pic = if t.night { &f.bg_night } else { &f.bg };
     let Some(p) = pic else {
-        return crate::widgets::fill_rect(c, 0, y, W as i32, h, t.bg);
+        return match super::parts::fade(super::active(), t.night) {
+            Some((to, split)) => fade(c, t, to, split, y, h),
+            None => crate::widgets::fill_rect(c, 0, y, W as i32, h, t.bg),
+        };
     };
     let dim = t.dim_pct.min(100);
     let tab = |n: u32, shift: u32| -> Vec<u32> {
@@ -353,39 +439,28 @@ pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
     }
 }
 
-/// The theme's frame over the cover in the box `x, y, w, h`, scaled to it by the nearest pixel.
-pub fn frame(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32) {
-    let Some(fr) = &super::active().files.frame else {
-        return;
-    };
-    if w <= 0 || h <= 0 {
-        return;
-    }
-    let dim = t.dim_pct.min(100);
-    let (w, fw) = (w as usize, fr.w);
-    let step = (fw << 16) / w;
-    for dy in 0..h {
-        let sy = dy as usize * fr.h / h as usize;
-        for &(a, b) in &fr.runs[sy] {
-            let (d0, d1) = (a * w / fw, (b * w).div_ceil(fw).min(w));
-            let Some((skip, dst)) = c.row_run(y + dy, x + d0 as i32, d1 - d0) else {
-                continue;
-            };
-            for (i, d) in dst.iter_mut().enumerate() {
-                let px = fr.px[sy * fw + (((d0 + skip + i) * step) >> 16)];
-                let a = px >> 24;
-                if a == 255 && dim >= 100 {
-                    *d = px & 0xff_ffff;
-                } else if a != 0 {
-                    let mix = |sh: u32| {
-                        let s = (px >> sh) & 255;
-                        let s = if dim >= 100 { s } else { s * dim / 100 };
-                        (s * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255
-                    };
-                    *d = (mix(16) << 16) | (mix(8) << 8) | mix(0);
-                }
+/// Rows `y..y + h` from `bg` at the panel's top to `to` at its foot, or `bg` down to row `split`
+/// and `to` below (`day.bg.to`, `.split`): one fill a row, as a plain clear is one fill.
+fn fade(c: &mut Canvas, t: &Theme, to: u32, split: Option<i32>, y: i32, h: i32) {
+    use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
+    let to = super::parts::scaled(to, if t.night { Theme::NIGHT_DIM_PCT } else { 100 });
+    let last = H as i32 - 1;
+    for yy in y.max(0)..(y + h).min(H as i32) {
+        let col = match split {
+            Some(s) if yy >= s => to,
+            Some(_) => t.bg,
+            None => {
+                let mix = |a: u8, b: u8| {
+                    ((a as i32 * (last - yy) + b as i32 * yy + last / 2) / last) as u8
+                };
+                Rgb888::new(
+                    mix(t.bg.r(), to.r()),
+                    mix(t.bg.g(), to.g()),
+                    mix(t.bg.b(), to.b()),
+                )
             }
-        }
+        };
+        crate::widgets::fill_rect(c, 0, yy, W as i32, 1, col);
     }
 }
 

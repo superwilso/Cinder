@@ -496,3 +496,134 @@ fn the_look_wide_keys_refuse_bad_values() {
         assert!(e.contains(&format!("`{k}` wants")), "{k} in:\n{e}");
     }
 }
+
+/// The active look is process-wide: tests that draw with one take turns.
+pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn the_v2_keys_are_read() {
+    let d = DataLook::parse(
+        "p",
+        "format = 2\nshape.cover = circle\nday.bg.to = #3a1f4d\nday.bg.split = 440\nnight.bg.to = #20102b\n\
+         colour.title = accent\ncolour.times = #fff3e0\ntype.artist.font = mono\ntype.artist.size = 18\n\
+         type.title.size = 56\ntype.toolbar.size = 17\npicture.sticker.2 = a.png @ 5,6\npicture.icon.next = n.png\n\
+         layout.big.transport = column 400,100\n",
+    )
+    .unwrap();
+    assert!(d.cover_circle);
+    assert_eq!(
+        (d.bg_to, d.bg_split),
+        ([Some(0x3a1f4d), Some(0x20102b)], [Some(440), None])
+    );
+    assert_eq!(d.parts[parts::T_TITLE].ink, Some(Ink::Accent));
+    assert_eq!(d.parts[parts::T_TIMES].ink, Some(Ink::Hex(0xfff3e0)));
+    assert_eq!(d.parts[parts::T_ARTIST].font, Some(FontV::Mono));
+    assert_eq!(d.parts[parts::T_TOOLBAR].size, Some(17.0));
+    // The title's size reaches every column's table, and its line grows to hold it.
+    assert!(d
+        .sizes
+        .now_playing
+        .iter()
+        .all(|g| g.title_px == 56.0 && g.title_lh >= 62));
+    assert_eq!(d.sizes.now_playing[0].artist_px, 18.0);
+    assert_eq!(d.files.sticker_at[1], (5, 6));
+    assert_eq!(d.files.names[5].as_deref(), Some("a.png"));
+    assert_eq!(d.files.names[10].as_deref(), Some("n.png"));
+    assert_eq!(d.sizes.np_slots[0].column, Some((400, 100)));
+}
+
+#[test]
+fn the_v2_keys_refuse_bad_values_by_line() {
+    for (line, want) in [
+        (
+            "shape.cover = square",
+            "line 2: `shape.cover` wants a whole number from 0 to 24, or circle",
+        ),
+        ("day.bg.to = blue", "line 2: `day.bg.to` wants a colour"),
+        (
+            "night.bg.split = 900\nnight.bg.to = #000000",
+            "line 2: `night.bg.split` wants a row from 0 to 800",
+        ),
+        ("day.bg.split = 400", "`day.bg.split` needs `day.bg.to`"),
+        (
+            "colour.title = red",
+            "line 2: `colour.title` wants accent | ink | sub | #rrggbb",
+        ),
+        (
+            "colour.cover = ink",
+            "line 2: `colour.cover` has no part `cover`",
+        ),
+        (
+            "type.title.size = 99",
+            "line 2: `type.title.size` wants a size from 12 to 72",
+        ),
+        (
+            "type.artist.font = comic",
+            "line 2: `type.artist.font` wants sans | mono",
+        ),
+        (
+            "type.rail.font = mono",
+            "line 2: unknown key `type.rail.font`",
+        ),
+        (
+            "picture.sticker.1 = a.png",
+            "line 2: `picture.sticker.1` wants a file in the theme's own folder and where it goes",
+        ),
+        (
+            "picture.sticker.1 = a.png @ 500,6",
+            "x 500 is outside 0 to 480",
+        ),
+        (
+            "picture.sticker.5 = a.png @ 5,6",
+            "unknown key `picture.sticker.5`",
+        ),
+        (
+            "picture.icon.like = a.png",
+            "unknown key `picture.icon.like`",
+        ),
+        (
+            "picture.icon.play = a.jpg",
+            "`picture.icon.play` wants a file in the theme's own folder",
+        ),
+        (
+            "layout.big.transport = column 400",
+            "line 2: `layout.big.transport` wants",
+        ),
+        (
+            "layout.big.transport = column 400,420 pitch 90",
+            "a column has no pitch",
+        ),
+    ] {
+        let e = DataLook::parse("p", &format!("format = 2\n{line}\n"))
+            .unwrap_err()
+            .join("\n");
+        assert!(e.contains(want), "{line}: {e}");
+    }
+}
+
+#[test]
+fn a_fade_runs_from_bg_to_the_foot_and_a_split_is_a_hard_edge() {
+    use crate::canvas::{Canvas, H};
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let t = Tokens::theme(&crate::theme::CINDER, false, crate::theme::Accent::Amber);
+    let row = |d: &DataLook, y: usize| {
+        with_active(d, || {
+            let mut c = Canvas::new();
+            clear_page(&mut c, &t, 0, H as i32);
+            c.buf[y * crate::canvas::W]
+        })
+    };
+    let plain = DataLook::default();
+    let fade = DataLook::parse("p", "format = 2\nday.bg.to = #ffffff\n").unwrap();
+    let split =
+        DataLook::parse("p", "format = 2\nday.bg.to = #ffffff\nday.bg.split = 400\n").unwrap();
+    assert_eq!(row(&plain, 799), crate::canvas::to_u32(t.bg));
+    assert_eq!(row(&fade, 0), crate::canvas::to_u32(t.bg));
+    assert_eq!(row(&fade, 799), 0xffffff);
+    let mid = row(&fade, 400) & 0xff;
+    assert!((0x80..0x8a).contains(&mid), "{mid:x}");
+    assert_eq!(
+        (row(&split, 399), row(&split, 400)),
+        (crate::canvas::to_u32(t.bg), 0xffffff)
+    );
+}

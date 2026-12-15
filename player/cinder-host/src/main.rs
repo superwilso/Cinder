@@ -4757,15 +4757,13 @@ fn main() {
                         std::process::exit(1);
                     }
                     println!("{id}: hostile names fit");
-                    // The speed budget: within 10 % of Cinder's own frame. Cinder is timed on
-                    // both sides of the theme and the faster kept, so a slow start is not the
-                    // theme's fault. Noise refuses a good theme now and then: three tries.
+                    // The speed budget: within 10 % of Cinder's own frame. Cinder and the theme
+                    // are timed in turn, seven rounds, and the medians compared, so noise on the
+                    // host does not flip the verdict. A second look before refusing.
                     let name = d.name.clone();
                     let (mut ours, mut theirs, mut over) = (0.0, 0.0, f64::MAX);
-                    for _ in 0..3 {
-                        ours = v5::frame_ms(Default::default());
-                        theirs = v5::frame_ms(d.clone());
-                        ours = ours.min(v5::frame_ms(Default::default()));
+                    for _ in 0..2 {
+                        (ours, theirs) = v5::compare_ms(&d);
                         over = (theirs / ours - 1.0) * 100.0;
                         if over <= 10.0 {
                             break;
@@ -4900,6 +4898,82 @@ mod tests {
     }
 
     /// The hash has to see a one-pixel change, or the test above proves nothing.
+    /// A solid `w` x `h` PNG of one colour, for a theme folder.
+    fn solid_png(path: &std::path::Path, w: u32, h: u32, rgba: [u8; 4]) {
+        let f = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        let mut e = png::Encoder::new(f, w, h);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        let mut wr = e.write_header().unwrap();
+        wr.write_image_data(&rgba.repeat((w * h) as usize)).unwrap();
+    }
+
+    /// Every key themes v2 added to Now Playing is read from a folder as the player reads it,
+    /// and drawn: the fade, the round cover, a sticker, a button picture, a column of controls and
+    /// a part's own ink, face and size.
+    #[test]
+    fn the_v2_keys_parse_and_draw() {
+        use cinder_ui::canvas::{H, W};
+        use cinder_ui::now_playing::Hit;
+        use cinder_ui::preview::{self, Shot};
+        let _turn = render_turn();
+        let dir = std::env::temp_dir().join(format!("v2keys-{}", std::process::id()));
+        let themes = dir.join("themes");
+        let one = themes.join("v2");
+        std::fs::create_dir_all(&one).unwrap();
+        solid_png(&one.join("s.png"), 40, 40, [255, 0, 255, 255]);
+        solid_png(&one.join("p.png"), 30, 30, [0, 255, 255, 255]);
+        let conf = "format = 2\nday.bg = #101010\nday.bg.to = #603000\nshape.cover = circle\n\
+            colour.title = #ff0000\ncolour.rail = accent\ntype.title.size = 56\n\
+            type.artist.font = mono\ntype.times.size = 24\ntype.toolbar.font = serif\n\
+            picture.sticker.1 = s.png @ 20,100\npicture.icon.play = p.png\npicture.icon.pause = p.png\n\
+            layout.big.transport = column 400,200\n";
+        std::fs::write(one.join("theme.conf"), conf).unwrap();
+        let decode = cinder_core::art_load::decode_png_rgba;
+        let (ok, bad) = cinder_ui::look::read_folder(&themes, &[], decode);
+        assert!(bad.is_empty(), "{bad:?}");
+        let d = &ok[0];
+        let tokens = d.own_tokens(&[]).0;
+        let f = FontSet::load();
+        let shot = Shot {
+            screen: 0,
+            huge: false,
+            night: false,
+            sample: 0,
+        };
+        let c = preview::draw(&f, d, &tokens, shot);
+        let at = |x: usize, y: usize| c.buf[y * W + x];
+        // The page runs from bg at the top to bg.to at the foot.
+        assert_eq!(at(1, 1), 0x101010);
+        assert_eq!(at(1, H - 1), 0x603000);
+        // The cover is round: its corner is the page, its middle is not.
+        assert_eq!(at(1, 37), at(478, 37));
+        assert!(at(1, 37) < 0x20_0000 && at(1, 37) != at(240, 276));
+        // A sticker sits over the cover.
+        assert_eq!(at(30, 110), 0xff00ff);
+        // The controls stand in a column: one x, each below the last, a tap in each box.
+        let v = cinder_ui::np5::shown(cinder_ui::np5::Size::Big, cinder_ui::np5::Cover::BySize);
+        let l = cinder_ui::np5::layout(v, false, 4);
+        let boxes: Vec<_> = l
+            .regions()
+            .iter()
+            .filter_map(|(s, h)| match (s, h) {
+                (
+                    cinder_ui::now_playing::Shape::Rect { x, y, w, h: ht },
+                    Hit::Prev | Hit::PlayPause | Hit::Next | Hit::Shuffle | Hit::Repeat,
+                ) => Some((*h, *x + w / 2, *y, *ht)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(boxes.len(), 5, "{boxes:?}");
+        assert!(boxes.iter().all(|b| b.1 == 400), "{boxes:?}");
+        assert!(boxes.iter().any(|b| b.2 == 200), "{boxes:?}");
+        // Play is the picture, as it is.
+        let play = boxes.iter().find(|b| b.0 == Hit::PlayPause).unwrap();
+        assert_eq!(at(400, (play.2 + play.3 / 2) as usize), 0x00ffff);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_single_pixel_changes_the_hash() {
         let mut c = Canvas::new();

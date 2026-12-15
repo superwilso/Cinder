@@ -2638,3 +2638,25 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
     cinder_ui::look::set_active(cinder_ui::look::DataLook::default());
     best
 }
+
+/// Cinder's frame and `d`'s, in ms: [`frame_ms`] of each, alternating (the other first on every
+/// second round) over `ROUNDS` rounds, and the median of each side. A host that slows down or
+/// speeds up for a while moves both sides together, so the ratio holds still.
+pub fn compare_ms(d: &cinder_ui::look::DataLook) -> (f64, f64) {
+    const ROUNDS: usize = 7;
+    let (mut ours, mut theirs) = (Vec::new(), Vec::new());
+    for i in 0..ROUNDS {
+        if i % 2 == 0 {
+            ours.push(frame_ms(Default::default()));
+            theirs.push(frame_ms(d.clone()));
+        } else {
+            theirs.push(frame_ms(d.clone()));
+            ours.push(frame_ms(Default::default()));
+        }
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    (median(&mut ours), median(&mut theirs))
+}

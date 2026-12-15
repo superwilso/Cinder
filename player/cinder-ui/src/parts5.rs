@@ -237,7 +237,8 @@ pub fn toolbar(
 ) {
     let n = tools.len().clamp(2, 5);
     let h = H as i32 - top;
-    let lst = sty(
+    let lst = crate::np5::paint::face(
+        crate::look::parts::T_TOOLBAR,
         Family::Sans,
         Weight::SemiBold,
         if size == Size::Huge { 23.0 } else { 20.0 },

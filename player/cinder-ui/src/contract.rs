@@ -185,6 +185,13 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             format!("{} px leaves no room for the status bar", g.top),
         );
     }
+    if let (Some(p), false) = (sl.pitch, sl.gone(none::TRANSPORT)) {
+        if p < TARGET {
+            let key = format!("layout.{}.transport", c.size);
+            let why = format!("pitch {p} px puts the controls closer than {TARGET} px");
+            c.out.warn(&key, "transport", c.size, why);
+        }
+    }
     let across = 2 * g.side_w + 2 * g.skip_w + g.play_w;
     if across > W as i32 - 20 && !sl.gone(none::TRANSPORT) {
         c.warn(

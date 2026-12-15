@@ -196,6 +196,16 @@ pub fn all() -> Vec<Key> {
         ("picture.background", "colours", "sky.png"),
         ("picture.background.night", "colours", "sky-night.png"),
         ("picture.frame", "shape", "frame.png"),
+        ("picture.sticker.1", "shape", "sticker.png @ 56,50"),
+        ("picture.sticker.2", "shape", "sticker.png @ 317,57"),
+        ("picture.sticker.3", "shape", "sticker.png @ 323,313"),
+        ("picture.sticker.4", "shape", "sticker.png @ 53,324"),
+        ("picture.icon.play", "parts", "play.png"),
+        ("picture.icon.pause", "parts", "pause.png"),
+        ("picture.icon.next", "parts", "next.png"),
+        ("picture.icon.prev", "parts", "prev.png"),
+        ("picture.icon.shuffle", "parts", "shuffle.png"),
+        ("picture.icon.repeat", "parts", "repeat.png"),
     ]
     .into_iter()
     .filter(|k| look::BACKGROUNDS || !k.0.starts_with("picture.background"))
@@ -244,7 +254,60 @@ pub fn all() -> Vec<Key> {
             0.0,
             look::RADIUS_MAX as f32,
         );
-        out.push(r);
+        // `shape.cover` also takes a word: the cover is round.
+        let options = if k == "shape.cover" {
+            vec!["circle"]
+        } else {
+            Vec::new()
+        };
+        out.push(Key { options, ..r });
+    }
+    // v2: the page's fade, each part's ink, face and size.
+    for mode in ["day", "night"] {
+        out.push(Key {
+            help: Some("#3a1f4d"),
+            ..key(&format!("{mode}.bg.to"), "colours", "colour", Def::None)
+        });
+        out.push(Key {
+            help: Some("440"),
+            ..limits(
+                key(&format!("{mode}.bg.split"), "colours", "whole", Def::None),
+                0.0,
+                crate::canvas::H as f32,
+            )
+        });
+    }
+    // What Cinder draws each part in.
+    for (part, own) in look::parts::PARTS
+        .iter()
+        .zip(["ink", "sub", "accent", "ink", "ink", "sub"])
+    {
+        out.push(key(
+            &format!("colour.{part}"),
+            "colours",
+            "text",
+            Def::Text(own.into()),
+        ));
+    }
+    for (part, lo, hi) in look::parts::TYPED {
+        out.push(choice(
+            &format!("type.{part}.font"),
+            "type",
+            look::FontV::ALL,
+            look::FontV::token,
+            d.font,
+        ));
+        let px = match part {
+            "title" => crate::np5::BIG.title_px,
+            "artist" => crate::np5::BIG.artist_px,
+            "times" => crate::np5::BIG.times_px,
+            _ => 20.0,
+        };
+        out.push(limits(
+            key(&format!("type.{part}.size"), "type", "number", Def::Num(px)),
+            lo,
+            hi,
+        ));
     }
     out.push(choice(
         "header",
@@ -404,6 +467,10 @@ mod tests {
                 .into_iter()
                 .filter(|o| ACCENT_KEYS.contains(&o.key.as_str()));
             return others.map(|o| one(&o.key, text_of(&o))).collect();
+        }
+        // A hard edge needs the colour it changes to.
+        if let Some(mode) = k.key.strip_suffix(".bg.split") {
+            return format!("{mode}.bg.to = #000000\n{}", one(&k.key, text_of(k)));
         }
         one(&k.key, text_of(k))
     }

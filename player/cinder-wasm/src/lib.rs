@@ -227,6 +227,6 @@ mod tests {
                 .unwrap()
                 .to_string()
         };
-        assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\"}"), "{json}");
+        assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\",\"default\":\"24,516 w"), "{json}");
     }
 }

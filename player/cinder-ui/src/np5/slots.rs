@@ -88,6 +88,8 @@ pub struct Slots {
     pub(crate) times: Times,
     /// A theme placed the transport row: it takes taps in its own band.
     pub(crate) row: bool,
+    /// `transport = column x,y`: the controls stacked, the first's top at y, centred on x.
+    pub(crate) column: Option<(i32, i32)>,
     /// The transport's centres this far apart, about the screen's middle.
     pub(crate) pitch: Option<i32>,
     /// Repeat on the left, shuffle on the right.
@@ -205,8 +207,10 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
     if r.is_empty() {
         out.push(gone("transport"));
     } else {
-        let (x0, x1) = (r[0].1 - r[0].2 / 2, r[r.len() - 1].1 + r[r.len() - 1].2 / 2);
-        let mut line = g.row_top.to_string();
+        let mut line = match s.column {
+            Some((x, y)) => format!("column {x},{y}"),
+            None => g.row_top.to_string(),
+        };
         if let Some(p) = s.pitch {
             line += &format!(" pitch {p}");
         }
@@ -215,8 +219,7 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
         } else {
             " ends shuffle,repeat"
         };
-        let top = g.row_top + g.row_h / 2 - g.play_w / 2;
-        out.push(part("transport", (x0, top, x1 - x0, g.play_w), line));
+        out.push(part("transport", super::transport_box(g, s), line));
     }
     if !s.gone(none::TRANSPORT) {
         for (slot, bit, _) in none::BUTTONS {
@@ -431,18 +434,27 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
             extra(&mut w)?;
         }
         "transport" => {
-            const WANT: &str = "`640`, then `pitch 120` and `ends shuffle,repeat` if you like";
-            let y: i32 = w
-                .next()
-                .and_then(|y| y.parse().ok())
-                .ok_or_else(|| format!("wants {WANT}"))?;
+            const WANT: &str = "`640`, then `pitch 120` and `ends shuffle,repeat` if you like, or \
+                                `column 400,420`";
+            let first = w.next().ok_or_else(|| format!("wants {WANT}"))?;
+            let y: i32 = if first == "column" {
+                let (x, y) = at(w.next(), WANT)?;
+                s2.column = Some((x, y));
+                y
+            } else {
+                s2.column = None;
+                first.parse().map_err(|_| format!("wants {WANT}"))?
+            };
             put(&mut g2, "row_top", y)?;
             s2.row = true;
             while let Some(k) = w.next() {
                 match (k, w.next()) {
+                    ("pitch", _) if s2.column.is_some() => {
+                        return Err("`pitch` is for a row: a column has no pitch".into())
+                    }
                     ("pitch", Some(p)) => {
                         let p = p.parse().map_err(|_| "`pitch` wants a whole number")?;
-                        s2.pitch = Some(within(p, 44, 240, "pitch")?);
+                        s2.pitch = Some(within(p, 1, 240, "pitch")?);
                     }
                     ("ends", Some("shuffle,repeat")) => s2.swap_ends = false,
                     ("ends", Some("repeat,shuffle")) => s2.swap_ends = true,
@@ -589,6 +601,35 @@ mod tests {
         );
         let (g, s) = try_set("times", "remaining 380").unwrap();
         assert_eq!((g.times_base, s.times), (380, Times::Remaining));
+    }
+
+    #[test]
+    fn a_column_stacks_the_controls_and_a_tight_pitch_is_a_warning() {
+        let (g, s) = try_set("transport", "column 400,100").unwrap();
+        assert_eq!((g.row_top, s.column), (100, Some((400, 100))));
+        let r = super::super::row(&g, &s);
+        assert!(r.iter().all(|c| c.1 == 400));
+        let ys = super::super::centres_y(&g, &s, &r);
+        assert_eq!(ys[0], 100 + 64 / 2);
+        assert_eq!(ys[1], 100 + 64 + 100 / 2);
+        let (x, y, w, h) = super::super::transport_box(&g, &s);
+        assert_eq!((x, y, w, h), (350, 100, 100, 64 + 100 + 100 + 100 + 64));
+        // A row after a column puts the column away.
+        let (mut g2, mut s2) = (g, s);
+        set(&mut g2, &mut s2, "transport", "600").unwrap();
+        assert_eq!(s2.column, None);
+        assert!(try_set("transport", "column 400,100 pitch 90").is_err());
+        let d = crate::look::DataLook::parse_lenient(
+            "p",
+            "format = 2\nlayout.big.transport = 600 pitch 30\n",
+        )
+        .0;
+        assert!(
+            d.warnings.iter().any(|w| w.contains("pitch 30")),
+            "{:?}",
+            d.warnings
+        );
+        assert!(d.marks.iter().any(|m| m.key == "layout.big.transport"));
     }
 
     #[test]

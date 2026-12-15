@@ -11,7 +11,7 @@
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
-| P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15, not yet on a player (DEVICE_CHECKLIST 66): see [the themes site](#the-themes-site-t6t8) |
+| P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15 (DEVICE_CHECKLIST 66), round 2 by day (free placement, new keys, 12 themes; DEVICE_CHECKLIST 67): see [the themes site](#the-themes-site-t6t8) |
 | P7 Switch-over | not started |
 
 Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and nobody else gets it before
@@ -247,8 +247,8 @@ the player pictures; Cinder's orange for the main action only; red and green for
 
 **One check, the same pixels:**
 - On every push, CI runs `cinder-host --check-theme` (T4), built from a pinned Cinder tag. Its speed
-  check (10 % over Cinder's own) compares two timings and can refuse a theme that is fine (once in 12 runs, 12-14):
-  repeat it before CI and the site depend on it. It checks each theme and renders its preview PNGs. Palettes keep the flint-core checker.
+  check (10 % over Cinder's own) compares medians of seven interleaved rounds (12-15; it had refused a fine theme
+  once in 12 runs). It checks each theme and renders its preview PNGs. Palettes keep the flint-core checker.
 - `actions/deploy-pages` publishes the generated site.
 - The editor is `cinder-ui` built for `wasm32-unknown-unknown`. Its only dependencies are embedded-graphics
   and fontdue, and its fonts are bundled. Tried 12-14: it builds as it is, draws Now Playing from a
@@ -259,7 +259,7 @@ the player pictures; Cinder's orange for the main action only; red and green for
 - **Cinder:** `cinder-ui/src/preview.rs` draws the six screens for any theme (the host's previews use it too);
   the long-names check moved into `cinder-ui` (`hostile.rs`); `keys.rs` lists every key; `cinder-host --site
   THEMES PALETTES OUT` writes the site's pictures, `site.json` and `keys.json` (the contract is
-  `site/FORMAT.md` in cinder-themes); the speed check tries three times before it refuses. `cinder-wasm` is the
+  `site/FORMAT.md` in cinder-themes); the speed check compares medians (round 2). `cinder-wasm` is the
   editor's module: 2.29 MB, 0.83 MB compressed (the fonts are most of it), 3–4 ms a screen, and the same pixels
   as the host for all 168 built-in pictures (`cinder-wasm/check.mjs`; one colour level apart at most).
 - **Fonts:** `type.font = serif | slab | narrow | clear | round | pixel` (Source Serif 4 renamed Cinder Serif, Zilla Slab,
@@ -278,6 +278,29 @@ the player pictures; Cinder's orange for the main action only; red and green for
 - **Flint:** a Themes button beside Shared palettes: the list, Install (never over a folder you have),
   the site, and the editor (the one file inside a release build, the web page otherwise). `flint themes`
   does the same from the command line.
+
+**Built 12-15 by day (round 2, the owner's "almost anything"):**
+- **Refused or warned.** The contract (`contract.rs`, `contract/warn.rs`) refuses only what cannot be drawn
+  or loaded: a part off the panel, a size the code cannot draw, bad syntax, keys or files, and more than 10 %
+  slower than Cinder. Everything else is a warning: parts that overlap, a target under 56 px, a deleted
+  part, text that is cut, and a Now Playing with no way to Places or Settings (Hold Power ▸ Use Cinder's
+  theme always leads out). Warnings reach `--check-theme`, `site.json`, the wasm verdict and `verdicts.tsv`.
+- **Any part can go.** Every Now Playing part, each of the five transport buttons and each lock part can be
+  `none` (`np5/none.rs`); parts go anywhere, and a tap goes to the part drawn last.
+- **New keys:** `layout.<size>.transport = column x,y`; `day|night.bg.to` (a fade) and `.bg.split` (two
+  colours); `shape.cover = circle`; `colour.<title|artist|rail|transport|toolbar|times>`;
+  `type.<title|artist|times|toolbar>.font|size` (the title 12–72 px); `picture.sticker.1-4 = f.png @ x,y`
+  (192 px, panel places); `picture.icon.<play|pause|next|prev|shuffle|repeat>` (96 px).
+- **Speed.** The round cover, the frame, the stickers and Big Art's veil are one picture made once per song,
+  size and look and copied each frame (`np5/paint.rs`; four kept, freed when the theme changes), so the
+  frame themes went from −13…+21 % to −7…+3 %. `--check-theme` compares medians of seven rounds, so the
+  verdict no longer changes from run to run.
+- **Fonts free.** A theme font is read in place a glyph at a time and its glyphs are dropped when the theme
+  changes (66.2 re-run due).
+- **The editor:** click a part, Delete it or Add it back, drag it anywhere, arrow keys 2 px; yellow
+  outlines for warnings, red for a refusal; "Make the title narrower".
+- **12 shared themes** in cinder-themes, each made to use the new keys: bare, big-buttons, dusk, magazine,
+  neon, pixel, poster, receipt, sidebar, stickers, two-tone, vinyl. Not yet on a player (DEVICE_CHECKLIST 67).
 
 **Order (11 days):**
 1. The site's skeleton (with the service worker) and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
