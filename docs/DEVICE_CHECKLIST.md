@@ -1509,3 +1509,20 @@ Needs a v0.5 development build. Back up settings, the queue, resume, Shelf and `
 | 68.4 | Tap a lyric to seek | A song with a timed `.lrc`: title ▸ Lyrics, tap a line ahead, then one behind | The song jumps to exactly that line's time, both ways | **PASS 2026-12-15**: 86 140 ms and 77 250 ms, the two lines' timestamps exactly. Lyrics open from the song's actions (the cover chip is off since 12-02). |
 | 68.5 | Bluetooth on, buds reconnect | Bluetooth switched on with the buds open; tap their row | Connected, volume follows the buds | **PASS, slow 2026-12-15**: CMF Buds Pro 2 connected ~55 s after the switch; Sony's side said "connecting" for 30 s with no link, then the retry got through. AVRCP volume worked. Worth a look in A4. |
 | 68.6 | `devctl queue restore` on v0.5 | Restore a saved queue while another song is loaded | Now Playing shows the restored song | **FAIL 2026-12-15 (dev tool only)**: the files are restored and ▶ resumes them, but Now Playing keeps the previous song until then: v0.5's Resume takes the name only when nothing is loaded. |
+
+## 69 — 2026-12-15 — v0.5 against the canvas: queue feedback, holds, playlist chips, bars
+
+Needs a v0.5 development build. Back up settings, the queue, resume, Shelf and `cinder_v5.conf` first; play only to headphones.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 69.1 | A row follows the finger | Library ▸ Songs: drag a row right slowly, then left; let go short of 60 px once | The row slides; the layer under it says Add to Up Next / Play next and turns accent at about 60 px; short of that nothing is added and the row eases home | |
+| 69.2 | Added card and Undo | Swipe a song right, then an album right, then tap Undo on the card | Card: the title, then "Nth in Up Next" / "N songs, from Nth in Up Next"; gone after 4 s; Undo puts Up Next back | |
+| 69.3 | Up Next count | Add two songs, look at the return bar, open Up Next | "+2" on the bar; it clears once Up Next opens | |
+| 69.4 | Up Next row swipe | In Up Next swipe a row right, another left | Right plays it next, left takes it out; both cards offer Undo | |
+| 69.5 | Back from the edge never queues | On a song list, swipe right from the very left edge, short (about 1 cm) and long | Short: nothing (no card); long: Back | Note: dev builds log `edge-back near miss` |
+| 69.6 | A–Z letter popup | Library ▸ Artists sorted by name: drag down the A–Z rail | Each letter shows in the toast as the finger passes it | |
+| 69.7 | Holds on whole items | Hold an album row, a grid cover, Library Shuffle, a page's "+" | Album/cover: the item sheet (Play next, Add to Up Next, Shuffle it, Add to playlist, Open); Shuffle: Shuffle by; "+": the page plays next | |
+| 69.8 | Playlist editor chips | Edit a playlist: Cover, then Add songs | Cover lists Automatic and its albums and changes the cover; Add songs opens the Library | |
+| 69.9 | Moving bars | Play a song with its row on screen, then pause | The bars move while playing and lie still on pause; `devctl.sh log` frame times stay inside budget | |
+| 69.10 | Two toasts | Up Next ▸ clear what you played; turn the pull-down off and pull from the top | "Cleared what you played"; "The pull-down panel is off: Settings ▸ Controls" | |

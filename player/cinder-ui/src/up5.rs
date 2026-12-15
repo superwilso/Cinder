@@ -58,6 +58,10 @@ pub enum UpHit {
     Save,
     /// Clear, or Delete for a playlist.
     Clear,
+    /// A playlist's Cover chip.
+    Cover,
+    /// A playlist's Add songs chip.
+    AddSongs,
     ClearHistory,
     /// The playing row.
     Now,
@@ -175,6 +179,15 @@ impl Up<'_> {
         unreachable!()
     }
 
+    /// The screen band (y, h) of the Up Next row under `y`, which a swipe moves.
+    pub fn next_band(&self, y: i32) -> Option<(i32, i32)> {
+        let top = list_top(self.size);
+        match self.at(y - top + self.scroll)? {
+            (Slot::Next(_), at) if y >= top => Some((top + at - self.scroll, self.row_h())),
+            _ => None,
+        }
+    }
+
     /// A row picked up at screen (x, y): on its handle, or anywhere on it after a hold.
     pub fn pick_up(&self, x: i32, y: i32, hold: bool) -> Option<Drag> {
         if y < list_top(self.size) || y >= lib5::ret_top(self.size) || !(hold || x < GRIP_W) {
@@ -220,13 +233,11 @@ fn chips(u: &Up) -> Vec<(String, UpHit, bool)> {
     let text = |s| crate::i18n::text(s).to_string();
     let n = u.next.len();
     if u.list.is_some() {
-        let del = if u.sure {
-            "Delete this playlist?"
-        } else {
-            "Delete"
-        };
+        let del = if u.sure { "Delete?" } else { "Delete" };
         return vec![
             (text("Rename"), UpHit::Mix, true),
+            (text("Cover"), UpHit::Cover, true),
+            (text("Add songs"), UpHit::AddSongs, true),
             (text(del), UpHit::Clear, true),
         ];
     }
@@ -245,12 +256,24 @@ fn chips(u: &Up) -> Vec<(String, UpHit, bool)> {
 /// Each chip's (x, w), measured with the fonts.
 fn chip_rects(f: &FontSet, t: &Theme, u: &Up) -> Vec<(i32, i32)> {
     let st = chip_style(t, u.size);
-    let mut x = SIDE;
+    let words: Vec<i32> = chips(u)
+        .iter()
+        .map(|c| text::measure(f, &c.0, &st).ceil() as i32)
+        .collect();
+    // 40 px of padding a chip, less when the row would not fit; four playlist chips at Huge
+    // take 12 px margins and 4 px gaps as well.
+    let n = words.len().max(1) as i32;
+    let sum: i32 = words.iter().sum();
+    let (side, gap) = match (W as i32 - 2 * SIDE - 8 * (n - 1) - sum) / n {
+        p if p >= 12 => (SIDE, 8),
+        _ => (12, 4),
+    };
+    let pad = ((W as i32 - 2 * side - gap * (n - 1) - sum) / n).clamp(8, 40);
+    let mut x = side;
     let mut out = Vec::new();
-    for (word, ..) in chips(u) {
-        let w = 40 + text::measure(f, &word, &st).ceil() as i32;
-        out.push((x, w));
-        x += w + 8;
+    for w in words {
+        out.push((x, pad + w));
+        x += pad + w + gap;
     }
     out
 }
@@ -532,8 +555,17 @@ mod tests {
             (u.next, u.now, u.hist, u.list, u.scroll) = (&next, None, &[], Some("Running"), 0);
             assert_eq!(at(&u, 240, lt + 5), Some(UpHit::Row(0)));
             let r = chip_rects(&f, &t, &u);
-            assert_eq!(at(&u, r[1].0 + 5, cy), Some(UpHit::Clear));
-            assert!(r[1].0 + r[1].1 <= W as i32 - SIDE);
+            assert_eq!(at(&u, r[0].0 + 5, cy), Some(UpHit::Mix));
+            assert_eq!(at(&u, r[1].0 + 5, cy), Some(UpHit::Cover));
+            assert_eq!(at(&u, r[2].0 + 5, cy), Some(UpHit::AddSongs));
+            assert_eq!(at(&u, r[3].0 + 5, cy), Some(UpHit::Clear));
+            assert!(
+                r[3].0 + r[3].1 <= W as i32 - 12,
+                "four chips fit {size:?} {r:?}"
+            );
+            u.sure = true;
+            let r = chip_rects(&f, &t, &u);
+            assert!(r[3].0 + r[3].1 <= W as i32 - 12, "Delete? fits");
         }
     }
 

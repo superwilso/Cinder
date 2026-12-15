@@ -35,6 +35,15 @@ struct Before {
     parked: Vec<Parked>,
 }
 
+/// Up Next as it stood before an add, a removal or a move, for the queue note's Undo.
+pub struct Snap {
+    list: Vec<i64>,
+    idx: usize,
+    unshuffled: Option<Vec<i64>>,
+    glue: String,
+    armed: bool,
+}
+
 #[derive(Default)]
 pub struct Queue {
     pub list: Vec<i64>,
@@ -227,6 +236,27 @@ impl Queue {
         (self.list, self.idx, self.unshuffled, self.glue) = (b.list, b.idx, b.unshuffled, b.glue);
         (self.src, self.parked) = (b.src, b.parked);
         self.shelf_rev += 1;
+        self.changed();
+        true
+    }
+
+    pub fn snap(&self) -> Snap {
+        Snap {
+            list: self.list.clone(),
+            idx: self.idx,
+            unshuffled: self.unshuffled.clone(),
+            glue: self.glue.clone(),
+            armed: self.armed,
+        }
+    }
+
+    /// Put Up Next back as `s` had it. False (nothing changed) once another song is playing.
+    pub fn put_back(&mut self, s: Snap) -> bool {
+        if !s.list.is_empty() && s.list.get(s.idx).copied() != self.now() {
+            return false;
+        }
+        (self.list, self.idx, self.unshuffled) = (s.list, s.idx, s.unshuffled);
+        (self.glue, self.armed) = (s.glue, s.armed);
         self.changed();
         true
     }

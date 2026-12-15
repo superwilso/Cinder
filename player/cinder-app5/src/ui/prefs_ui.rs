@@ -233,23 +233,29 @@ impl Ui {
         self.sheet == Some(Sheet::Power)
     }
 
-    /// A pull from the top edge is the panel's: on by default in v0.5 (owner, 11-30).
+    /// A pull from the top edge is the panel's: on by default in v0.5 (owner, 11-30). Taken even
+    /// with the panel off, so the pull can say where to turn it on.
     pub fn pull_begin(&self, y: i32) -> bool {
-        let on = settings::flag("v5_quick", true);
         // Not over USB storage: the computer has the drives, and the panel leads elsewhere.
-        on && y < cinder_ui::chrome::STATUS_H
+        y < cinder_ui::chrome::STATUS_H
             && self.sheet.is_none()
             && !self.locked
             && self.screen != Screen::Usb
     }
 
     pub fn pull_open(&mut self) -> bool {
-        let opens = self.pull_begin(0);
-        if opens {
+        if !self.pull_begin(0) {
+            return false;
+        }
+        if settings::flag("v5_quick", true) {
             self.sheet = Some(Sheet::Quick);
             self.dirty = true;
+        } else {
+            self.say(cinder_ui::i18n::text(
+                "The pull-down panel is off: Settings ▸ Controls",
+            ));
         }
-        opens
+        true
     }
 
     pub(super) fn tap_rows(&mut self, sheet: Sheet, x: i32, y: i32) -> i32 {

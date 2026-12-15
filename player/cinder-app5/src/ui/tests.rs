@@ -292,7 +292,7 @@ fn up_next_edits_the_list() {
     let first = s.library.songs[u.order.rows[0]].object_id;
     u.swipe(1, 240, 200);
     assert_eq!(u.q().list, [first]);
-    assert!(u.toast.is_some());
+    assert!(u.fx_note().is_some(), "the card says where it went");
     assert_eq!(u.input(BTN_PLAY), ACT_PLAY_INDEX, "▶ starts it");
     assert_eq!(u.input(BTN_PLAY), ACT_PLAYPAUSE);
     u.back();
@@ -458,10 +458,9 @@ fn the_plus_on_a_page_adds_its_songs_to_up_next() {
     u.tap(x, y);
     let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
     assert_eq!(u.q().list, want);
-    assert_eq!(
-        u.toast.as_ref().map(|t| t.0.as_str()),
-        Some("Added to Up Next")
-    );
+    let (title, sub) = u.fx_note().unwrap();
+    assert_eq!(title, a.name, "the page's name");
+    assert!(sub.contains("in Up Next"), "{sub}");
 }
 
 #[test]
@@ -851,7 +850,12 @@ fn the_side_keys_hold_power_and_the_panel() {
     u.tap(240, 60);
     assert_eq!(u.sheet, None, "above it closes it");
     let _ = crate::settings::set("v5_quick", "0");
-    assert!(!u.pull_begin(5));
+    assert!(u.pull_open(), "off, the pull is still taken");
+    assert_eq!(u.sheet, None, "but opens nothing");
+    assert!(u
+        .toast
+        .as_ref()
+        .is_some_and(|(t, _)| t.contains("Settings ▸ Controls")));
 }
 
 /// Bluetooth opens from the toolbar and asks for its list; its search stops when its page is left;
@@ -2055,4 +2059,142 @@ fn a_preset_is_named_loaded_and_deleted() {
     let (_, acts) = sound::rows(Page::Presets);
     assert!(acts.contains(&Do::Kept(Kept::Save)), "{acts:?}");
     assert!(!acts.contains(&Do::Kept(Kept::Load)));
+}
+
+/// The first (x, y) on screen where `hit` says `want`.
+fn find_at(hit: impl Fn(i32, i32) -> bool) -> (i32, i32) {
+    (0..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| hit(x, y))
+        .unwrap()
+}
+
+/// A hold on an album row opens its item sheet; its rows queue, shuffle or open the album. A
+/// hold on Shuffle asks what to shuffle by, and the answer is kept.
+#[test]
+fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    u.set_view(View::Albums);
+    draw(&mut u, &s);
+    let n = u.order.rows.len();
+    let (x, y) = find_at(|x, y| {
+        lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, n, x, y) == Some(LibHit::Row(0))
+    });
+    let want: Vec<i64> = s.library.albums_flat()[u.order.rows[0]]
+        .track_list
+        .iter()
+        .map(|t| t.object_id)
+        .collect();
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(u.sheet, Some(Sheet::Item));
+    assert_eq!(u.item.ids, want);
+    // Play next (row 0): the sheet closes and the songs are queued.
+    draw(&mut u, &s);
+    let top = (0..800)
+        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(0))
+        .unwrap();
+    u.tap(240, top + 4);
+    assert_eq!(u.sheet, None);
+    assert_eq!(u.q().list, want);
+    // Open (row 4) taps the album row again: its page.
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    let open = (0..800)
+        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(4))
+        .unwrap();
+    u.tap(240, open + 4);
+    assert!(matches!(u.screen, Screen::Page(Kind::Album(..))));
+    // Shuffle, held, asks for the mode (the library is on Songs again here).
+    u.go(Screen::Library);
+    u.set_view(View::Songs);
+    draw(&mut u, &s);
+    let (x, y) = find_at(|x, y| {
+        lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, 0, x, y) == Some(LibHit::Shuffle)
+    });
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(u.sheet, Some(Sheet::ShuffleBy));
+    let albums = (0..800)
+        .find(|&y| sheet5::sort_hit(4, false, 240, y) == SheetHit::Item(1))
+        .unwrap();
+    u.tap(240, albums + 4);
+    assert_eq!(u.q().by, cinder_ui::shuffle::ShuffleBy::Albums);
+    assert_eq!(u.sheet, None);
+    assert_eq!(
+        crate::settings::get("shuffle_by").as_deref(),
+        Some("albums")
+    );
+}
+
+/// A hold on a page's "+" plays the page next; a hold on nothing does nothing.
+#[test]
+fn a_hold_on_the_plus_plays_the_page_next() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let a = s.library.albums_flat()[0].clone();
+    let mut u = test_ui();
+    u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
+    draw(&mut u, &s);
+    let at = u.page.acts.iter().position(|d| *d == Do::AddUp).unwrap();
+    let (x, y) = find_at(|x, y| u.page_hit(x, y) == Some(PageHit::Chip(at)));
+    let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
+    u.q().play(&ids, 0, &s.files);
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
+    assert_eq!(
+        &u.q().list[1..1 + want.len()],
+        &want[..],
+        "straight after the playing song"
+    );
+}
+
+/// The playlist editor's Cover chip lists its covers and Add songs opens the Library.
+#[test]
+fn the_playlist_editor_offers_cover_and_add_songs() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let mut u = test_ui();
+    u.go(Screen::EditList(-1));
+    draw(&mut u, &s);
+    let find = |u: &Ui, want| find_at(|x, y| u.up_hit(x, y) == Some(want));
+    let (x, y) = find(&u, UpHit::Cover);
+    u.tap(x, y);
+    assert_eq!(u.sheet, Some(Sheet::Cover(-1)));
+    u.sheet = None;
+    let (x, y) = find(&u, UpHit::AddSongs);
+    u.tap(x, y);
+    assert_eq!(u.screen, Screen::Library);
+}
+
+/// The bars move while a song plays and a frame drew them, and stop when it pauses.
+#[test]
+fn the_playing_bars_move_only_while_playing_and_drawn() {
+    use cinder_ui::bars;
+    let mut u = test_ui();
+    let mut snap = Snapshot {
+        playing: true,
+        ..Snapshot::default()
+    };
+    u.snap = Arc::new(snap.clone());
+    bars::clear_seen();
+    u.bars_tick();
+    assert_eq!(u.bars, None, "no frame has drawn them");
+    let mut c = cinder_ui::Canvas::new();
+    bars::draw(&mut c, &u.theme, (0, 0, 22, 20));
+    u.dirty = false;
+    u.bars_tick();
+    assert!(u.bars.is_some() && u.dirty, "playing and drawn: it steps");
+    assert!(!bars::seen(), "the next frame says again");
+    // Paused: one frame to lay them still, then nothing.
+    bars::draw(&mut c, &u.theme, (0, 0, 22, 20));
+    snap.playing = false;
+    u.snap = Arc::new(snap);
+    u.dirty = false;
+    u.bars_tick();
+    assert!(u.bars.is_none() && u.dirty);
+    u.dirty = false;
+    u.bars_tick();
+    assert!(!u.dirty);
+    bars::set(None);
 }

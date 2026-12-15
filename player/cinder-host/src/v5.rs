@@ -241,6 +241,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                             playing: true,
                             elapsed: "1:47",
                             progress: 0.4,
+                            up_new: 0,
                         };
                         let mut c = Canvas::new();
                         c.fill(t.bg);
@@ -526,6 +527,7 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     let tag = if bar { "huge" } else { "big" };
     let save = |name: &str, u: &up5::Up| {
@@ -803,6 +805,7 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     let tag = if bar { "huge" } else { "big" };
     let base = || {
@@ -902,6 +905,7 @@ fn settings(
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     let row = |label: &str, sub: &str, kind| Row {
         label: label.into(),
@@ -2208,6 +2212,7 @@ fn themes(
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     for (name, title, rows) in pages {
         let mut c = Canvas::new();
@@ -2298,6 +2303,7 @@ fn lyrics(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     let laid = lyr5::lay(f, t, size, &l);
     let mut c = Canvas::new();
@@ -2532,6 +2538,7 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     let l = set5::lay(f, t, size, &rows);
     set5::render(
@@ -2611,6 +2618,7 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     };
     // As the app: the cover comes baked at its edge, never drawn from scratch each frame.
     let baked = [np5::Size::Big, np5::Size::Huge].map(|size| {

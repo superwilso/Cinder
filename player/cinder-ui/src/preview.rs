@@ -142,6 +142,7 @@ pub fn playing<'a>(id: Option<i64>, title: &'a str, artist: &'a str) -> lib5::Pl
         playing: true,
         elapsed: "1:47",
         progress: 0.4,
+        up_new: 0,
     }
 }
 

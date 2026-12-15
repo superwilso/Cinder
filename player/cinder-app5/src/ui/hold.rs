@@ -15,7 +15,9 @@ impl Ui {
         if self.viz_hold(x, y) {
             return Some(ACT_NONE);
         }
-        let id = self.song_at(x, y)?;
+        let Some(id) = self.song_at(x, y) else {
+            return self.hold_item(x, y).then_some(ACT_NONE);
+        };
         self.open_actions(id);
         self.dirty = true;
         Some(ACT_NONE)

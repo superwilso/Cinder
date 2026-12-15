@@ -855,6 +855,8 @@ pub struct Playing<'a> {
     /// The song's elapsed time as shown ("1:47") and how far through it is, 0 to 1.
     pub elapsed: &'a str,
     pub progress: f32,
+    /// Songs added to Up Next since it was last opened: a "+N" on the bar.
+    pub up_new: u32,
 }
 
 /// A row's cover: the shell's 48 px thumbnail scaled once to `size` (kept by `art`), else the
@@ -879,10 +881,7 @@ pub(crate) fn cover(
 
 /// The three bars that mark the playing row, in an 18 px box centred on (cx, cy).
 pub(crate) fn playing_bars(c: &mut Canvas, t: &Theme, cx: i32, cy: i32) {
-    let (x, y) = (cx - 9, cy - 9);
-    for (dx, dy, h) in [(1, 7, 10), (7, 2, 15), (13, 9, 8)] {
-        fill_rect(c, x + dx, y + dy, 3, h, t.acc);
-    }
+    crate::bars::draw(c, t, (cx - 9, cy - 9, 18, 18));
 }
 
 /// The id of the Playlists view's first row, which makes a new playlist (no real one has it).

@@ -872,6 +872,21 @@ pub extern "C" fn cinder_swipe(dir: libc::c_int, x: libc::c_int, y: libc::c_int)
     act_ui(|u| u.swipe(dir, x, y))
 }
 
+/// A horizontal drag moved `dx_px` from where it began at `y`: 1 = a row takes it and follows.
+#[no_mangle]
+pub extern "C" fn cinder_swipe_track(dx_px: libc::c_int, y: libc::c_int) -> libc::c_int {
+    with_ui(|u| u.swipe_track(dx_px, y) as i32)
+}
+
+/// The finger lifted from a row that followed it: the row eases home.
+#[no_mangle]
+pub extern "C" fn cinder_swipe_release() {
+    with_ui(|u| {
+        u.swipe_release();
+        0
+    });
+}
+
 /// A vertical drag ended `dy` px down on Now Playing: what Controls picked. 1: it took it.
 #[no_mangle]
 pub extern "C" fn cinder_np_swipe(dy: libc::c_int) -> libc::c_int {

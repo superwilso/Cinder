@@ -155,6 +155,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Add a palette" => Some("添加配色方案"),
         "Add an address" => Some("添加地址"),
         "Add by name" => Some("按名称添加"),
+        "Add songs" => Some("添加歌曲"),
         "Add to Up Next" => Some("加入待播队列"),
         "Add to Up Next, at the end" => Some("添加到待播队列末尾"),
         "Add to playlist" => Some("添加到播放列表"),
@@ -361,6 +362,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Could not start the search" => Some("无法开始搜索"),
         "Couldn't set up Sony's receiver" => Some("无法启动索尼蓝牙接收服务"),
         "Cover" => Some("封面"),
+        "Cover changed" => Some("封面已更改"),
         "Cover colours" => Some("封面配色"),
         "Cover · spectrum · level" => Some("封面 · 频谱 · 电平"),
         "Cover: automatic" => Some("封面：自动"),
@@ -407,6 +409,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Delete the album from the player" => Some("从播放器删除专辑"),
         "Delete this playlist?" => Some("删除此播放列表？"),
         "Delete this smart playlist?" => Some("删除此智能播放列表？"),
+        "Delete?" => Some("删除？"),
         "Deleted {title}. The library catches up" => Some("已删除 {title}。音乐库随后更新"),
         "Deleted. The library updates in a moment." => Some("已删除。音乐库随后更新"),
         "Dev" => Some("开发"),
@@ -953,6 +956,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Playing & Up Next" => Some("播放与待播队列"),
         "Playing from {peer}" => Some("正在播放 {peer} 的声音"),
         "Playing in order" => Some("正在顺序播放"),
+        "Playing next" => Some("下一首播放"),
         "Playing next — {}" => Some("下一首播放：{}"),
         "Playing next — {} songs" => Some("接下来播放：{} 首歌曲"),
         "Playing on {name}" => Some("正在 {name} 上播放"),
@@ -1043,10 +1047,12 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Reinstall with the battery component on" => Some("重新安装时启用电池组件"),
         "Relax" => Some("舒缓"),
         "Remember for this album" => Some("用于此专辑"),
+        "Remove" => Some("移除"),
         "Remove a song" => Some("移除歌曲"),
         "Remove it" => Some("移除歌曲"),
         "Remove station" => Some("移除电台"),
         "Removed" => Some("已移除"),
+        "Removed from Up Next" => Some("已从待播队列移除"),
         "Removed — {}" => Some("已移除：{}"),
         "Rename" => Some("重命名"),
         "Rename playlist" => Some("重命名列表"),
@@ -1101,6 +1107,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "SMART" => Some("智能列表"),
         "SMART PLAYLIST" => Some("智能播放列表"),
         "SMOOTH" => Some("平滑"),
+        "SONG" => Some("歌曲"),
         "SONGS" => Some("歌曲"),
         "SONGS · {}" => Some("歌曲 · {}"),
         "SONY STOCK" => Some("索尼原厂"),
@@ -1198,8 +1205,10 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Shuffle all analysed" => Some("随机播放全部已分析曲目"),
         "Shuffle all songs" => Some("随机播放所有歌曲"),
         "Shuffle artist" => Some("随机播放此歌手"),
+        "Shuffle by" => Some("随机方式"),
         "Shuffle by album" => Some("按专辑随机播放"),
         "Shuffle by artist" => Some("按歌手随机播放"),
+        "Shuffle it" => Some("随机播放"),
         "Shuffle off puts the list back in order." => Some("关闭随机播放可恢复列表顺序。"),
         "Shuffle the list" => Some("打乱列表"),
         "Shuffle the whole list" => Some("打乱整个列表"),
@@ -1559,6 +1568,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{added} ADDED" => Some("已添加 {added} 首"),
         "{a} to {b} of {n}" => Some("第 {a} 至 {b} 项，共 {n} 项"),
         "{codec}, through the jack" => Some("{codec}，通过耳机插孔"),
+        "{count}, from {place}" => Some("{count}，从{place}起"),
+        "{count}, playing next" => Some("{count}，下一首播放"),
         "{c} channels · {n} tracks" => Some("{c} 个频道 · {n} 首曲目"),
         "{left} LEFT" => Some("剩余 {left} 首"),
         "{mins} MIN" => Some("{mins} 分钟"),
@@ -1587,6 +1598,10 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{n} tracks" => Some("{n} 首曲目"),
         "{n}, finished" => Some("{n}，已听完"),
         "{n}, {left} left" => Some("{n}，剩余 {left}"),
+        "{n}nd in Up Next" => Some("待播队列第 {n} 首"),
+        "{n}rd in Up Next" => Some("待播队列第 {n} 首"),
+        "{n}st in Up Next" => Some("待播队列第 {n} 首"),
+        "{n}th in Up Next" => Some("待播队列第 {n} 首"),
         "{other_letter} becomes the same as {live_letter}, to tune from there" => Some("用 {live_letter} 覆盖 {other_letter}，便于进一步调整"),
         "{other} is now a copy of {live}" => Some("已将 {live} 复制到 {other}"),
         "{other} starts as {}, to change one thing and compare" => Some("使 {other} 与 {} 相同，再调整一项以便对比"),
@@ -2277,6 +2292,18 @@ macro_rules! ui_format {
             _ => format!("{codec}, through the jack" $(, $($args)*)?),
         }
     };
+    ("{count}, from {place}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{count}，从{place}起" $(, $($args)*)?),
+            _ => format!("{count}, from {place}" $(, $($args)*)?),
+        }
+    };
+    ("{count}, playing next" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{count}，下一首播放" $(, $($args)*)?),
+            _ => format!("{count}, playing next" $(, $($args)*)?),
+        }
+    };
     ("{c} channels · {n} tracks" $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{c} 个频道 · {n} 首曲目" $(, $($args)*)?),
@@ -2443,6 +2470,30 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{n}，剩余 {left}" $(, $($args)*)?),
             _ => format!("{n}, {left} left" $(, $($args)*)?),
+        }
+    };
+    ("{n}nd in Up Next" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("待播队列第 {n} 首" $(, $($args)*)?),
+            _ => format!("{n}nd in Up Next" $(, $($args)*)?),
+        }
+    };
+    ("{n}rd in Up Next" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("待播队列第 {n} 首" $(, $($args)*)?),
+            _ => format!("{n}rd in Up Next" $(, $($args)*)?),
+        }
+    };
+    ("{n}st in Up Next" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("待播队列第 {n} 首" $(, $($args)*)?),
+            _ => format!("{n}st in Up Next" $(, $($args)*)?),
+        }
+    };
+    ("{n}th in Up Next" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("待播队列第 {n} 首" $(, $($args)*)?),
+            _ => format!("{n}th in Up Next" $(, $($args)*)?),
         }
     };
     ("{other_letter} becomes the same as {live_letter}, to tune from there" $(, $($args:tt)*)?) => {

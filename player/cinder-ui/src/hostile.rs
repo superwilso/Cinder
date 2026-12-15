@@ -120,6 +120,7 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
                 playing: true,
                 elapsed: "1:47",
                 progress: 0.4,
+                up_new: 0,
             };
             let name = format!(
                 "Songs{} ({tag})",

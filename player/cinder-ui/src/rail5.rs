@@ -203,6 +203,14 @@ pub fn hit(rail: &Rail, area: (i32, i32, i32, i32), _x: i32, y: i32) -> Option<u
     }
 }
 
+/// The letter under a touch at `y` on an A–Z rail, for the popup while the finger moves; None
+/// on the bar or no rail. The letter touched, even when the list jumps on to the next one with rows.
+pub fn letter_at(rail: &Rail, size: Size, y: i32) -> Option<u8> {
+    let (_, ay, _, ah) = area(size);
+    matches!(rail, Rail::Letters { .. })
+        .then(|| AZ_LETTERS[((y - ay).clamp(0, ah - 1) * 27 / ah).clamp(0, 26) as usize])
+}
+
 /// Where the list scrolls to for a touch at `y` on the rail: px, within the list's reach. A letter
 /// gives an item, whose line goes to the top; the bar gives a line.
 pub fn scroll_for(rail: &Rail, st: &State, rows: usize, size: Size, y: i32) -> Option<i32> {
@@ -356,5 +364,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_popup_names_the_letter_under_the_finger() {
+        let (_, ay, _, ah) = area(Size::Big);
+        let rail = Rail::Letters {
+            first: [Some(0); 27],
+        };
+        assert_eq!(letter_at(&rail, Size::Big, ay), Some(b'#'));
+        assert_eq!(letter_at(&rail, Size::Big, ay + ah / 2), Some(b'M'));
+        assert_eq!(
+            letter_at(&rail, Size::Big, ay + ah + 50),
+            Some(b'Z'),
+            "a drag past the foot"
+        );
+        let bar = Rail::Bar {
+            rows: 90,
+            page: 6,
+            row_h: 88,
+        };
+        assert_eq!(letter_at(&bar, Size::Big, ay), None);
     }
 }

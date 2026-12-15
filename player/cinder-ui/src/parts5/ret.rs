@@ -267,7 +267,17 @@ pub(crate) fn draw(
         }
     }
     let rx = l.text.0 as f32;
-    let rw = (l.text.1 - l.text.0) as f32;
+    let mut rw = (l.text.1 - l.text.0) as f32;
+    if now.up_new > 0 {
+        // "+N" at the text's right end: what Up Next has gained since it was opened.
+        let st = sty(Family::Mono, Weight::Bold, 17.0, t.acc_ink, 0.0);
+        let word = format!("+{}", now.up_new);
+        let w = text::measure(f, &word, &st).ceil() as i32 + 16;
+        let x = l.text.1 - w;
+        fill_rect(c, x, mid - 15, w, 30, t.acc);
+        text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &word, &st);
+        rw -= (w + 12) as f32;
+    }
     let shown: Vec<Line> = s.lines.iter().flatten().copied().collect();
     let (first, pitch) = match shown.len() {
         1 => (None, 0),

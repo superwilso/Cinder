@@ -1580,5 +1580,20 @@
   "Tap again to do it": "再次点按以确认",
   "Use Sony’s receiver": "使用 Sony 蓝牙接收",
   "From {peer}": "来自 {peer}",
-  "Bluetooth receiver, plays through the jack": "蓝牙接收，通过耳机插孔播放"
+  "Bluetooth receiver, plays through the jack": "蓝牙接收，通过耳机插孔播放",
+  "Playing next": "下一首播放",
+  "Remove": "移除",
+  "Removed from Up Next": "已从待播队列移除",
+  "{n}st in Up Next": "待播队列第 {n} 首",
+  "{n}nd in Up Next": "待播队列第 {n} 首",
+  "{n}rd in Up Next": "待播队列第 {n} 首",
+  "{n}th in Up Next": "待播队列第 {n} 首",
+  "{count}, playing next": "{count}，下一首播放",
+  "{count}, from {place}": "{count}，从{place}起",
+  "Shuffle it": "随机播放",
+  "Shuffle by": "随机方式",
+  "Add songs": "添加歌曲",
+  "Delete?": "删除？",
+  "Cover changed": "封面已更改",
+  "SONG": "歌曲"
 }

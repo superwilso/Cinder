@@ -263,10 +263,11 @@ static void touch_release() {
         } else if (adx < 26 && ady < 26) {           // ~stationary = tap (26: sloppy thumbs drift)
             int act = cinder_tap(cx, cy);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
-        } else if (adx > ady && adx >= 60) {         // horizontal swipe: onboarding pages, NP skip,
-            // rightward-on-a-song-row = add to queue (start point picks the row). Edge-back
-            // already won above, so the two rightward gestures coexist: from the left edge it's
-            // Back, anywhere else on a list row it's queue.
+        } else if (adx > ady && adx >= 60 && !(sx <= EDGE_BACK_W && dx > 0)) {
+            // Horizontal swipe: onboarding pages, NP skip, rightward-on-a-song-row = add to queue
+            // (start point picks the row). A rightward swipe from the edge band is Back or
+            // nothing: one that falls short of EDGE_BACK_TRAVEL must not queue the row under the
+            // thumb (the row never followed it there, so the add came as a surprise).
             int act = cinder_swipe(dx < 0 ? -1 : 1, sx, sy);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
         }

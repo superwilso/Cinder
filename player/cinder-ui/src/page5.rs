@@ -394,6 +394,12 @@ fn grow(p: &Page, g: &lib5::Geo, items: &mut [(i32, i32, i32, i32)], spare: i32)
 }
 
 impl Laid {
+    /// The screen band (y, h) of item `i`, which a swipe moves.
+    pub fn item_band(&self, size: Size, scroll: i32, i: usize) -> Option<(i32, i32)> {
+        let &(_, y, _, h) = self.items.get(i)?;
+        Some((top(size) + y - scroll, h))
+    }
+
     pub fn max_scroll(&self, size: Size) -> i32 {
         (self.h - (lib5::ret_top(size) - top(size))).max(0)
     }

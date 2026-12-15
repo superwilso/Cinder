@@ -15,6 +15,8 @@ pub enum Edit {
     Delete(i64),
     /// Its songs, in this order: a move or a song taken out.
     Order(i64, Vec<i64>),
+    /// Its cover: a song's file (and its album), or None for the automatic one.
+    Cover(i64, Option<String>, i64),
 }
 
 /// Carry `e` out and put the new rows in the snapshot. The answer is what to tell the listener.
@@ -48,6 +50,22 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
             store
                 .delete(id)
                 .map(|_| cinder_ui::ui_format!("Deleted {name}", name = name))
+        }
+        Edit::Cover(id, path, album) => {
+            let done = store
+                .set_cover(id, path.as_deref())
+                .map(|_| text("Cover changed").to_string());
+            s.playlists = Arc::new(merged(store, s));
+            // The row keeps the album the listener chose (`row` cannot know it).
+            let mut rows = (*s.playlists).clone();
+            if let Some(p) = rows.iter_mut().find(|p| p.id == id && album != 0) {
+                p.cover_album_id = album;
+            }
+            s.playlists = Arc::new(rows);
+            return done.unwrap_or_else(|e| {
+                eprintln!("cinder-app5: playlist cover: {e}");
+                text("Not saved: the storage is busy or full").to_string()
+            });
         }
         Edit::Order(id, order) => {
             let Some(list) = store.get(id) else {

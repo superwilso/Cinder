@@ -11,7 +11,7 @@ cdd418a763875386 v5/cinder-lib-artists-big
 088a0d17e49f2e7f v5/cinder-lib-folders-big
 31e095eab9544ec3 v5/cinder-lib-albums-grid2-big
 d48b2379fbce5c9f v5/cinder-lib-albums-grid5-big
-a3611bf2e164c2bd v5/cinder-lib-songs-compact-big
+024bb3467c38e419 v5/cinder-lib-songs-compact-big
 4bbcb725a661c4f4 v5/cinder-lib-artists-grid1-big
 21f42b1916d5b65b v5/cinder-lib-folders-compact-big
 5c895ebe782a5530 v5/cinder-lib-folders-in-big
@@ -22,7 +22,7 @@ fbb520b21782ef91 v5/cinder-lib-songs-fading-big
 82c97f576f8a72da v5/cinder-up-list-big
 3a6c56815cd9d5c4 v5/cinder-up-drag-big
 5cc313d04d31b861 v5/cinder-up-empty-big
-cd7d2e2d64e841f9 v5/cinder-up-edit-big
+d4f8fd2dd04deec7 v5/cinder-up-edit-big
 f6439065cbea588b v5/cinder-page-album-big
 75d28f6da371ca70 v5/cinder-page-book-big
 1b53860902fed3fd v5/cinder-page-book-foot-big
@@ -144,7 +144,7 @@ c0c54920b185ce57 v5/cinder-lib-albums-huge
 b885eb4703ebffeb v5/cinder-lib-folders-huge
 8bdef0cce6ddf0ab v5/cinder-lib-albums-grid2-huge
 1079082086ca6847 v5/cinder-lib-albums-grid5-huge
-5b48ff134706317e v5/cinder-lib-songs-compact-huge
+61994461ac42d582 v5/cinder-lib-songs-compact-huge
 a3c2426b61958a33 v5/cinder-lib-artists-grid1-huge
 af398a2257680195 v5/cinder-lib-folders-compact-huge
 477e1a5452a7ab82 v5/cinder-lib-folders-in-huge
@@ -155,7 +155,7 @@ c0da2a3e64f57c55 v5/cinder-lib-songs-scrolled-huge
 a692e55dd310495b v5/cinder-up-list-huge
 0416afdcbab8880b v5/cinder-up-drag-huge
 5c8c03fb76748525 v5/cinder-up-empty-huge
-820027ac6940da49 v5/cinder-up-edit-huge
+76d011c40c73ee35 v5/cinder-up-edit-huge
 ea02021a97637290 v5/cinder-page-album-huge
 29b9dd18ef68ed5f v5/cinder-page-book-huge
 ebfe438e4b72853e v5/cinder-page-book-foot-huge
@@ -283,7 +283,7 @@ cfb6260c18feddcf v5/zz-look-term-lib-playlists-big
 613a5ffb3738117b v5/zz-look-term-lib-folders-big
 420d5f962f182e7d v5/zz-look-term-lib-albums-grid2-big
 8238a8c5653166bd v5/zz-look-term-lib-albums-grid5-big
-acb92a2d76d30fcb v5/zz-look-term-lib-songs-compact-big
+f3833fc4e7dcb78f v5/zz-look-term-lib-songs-compact-big
 3d6a275c8b767bbf v5/zz-look-term-lib-artists-grid1-big
 f093404bcdc38f5f v5/zz-look-term-lib-folders-compact-big
 a17d1774da45238f v5/zz-look-term-lib-folders-in-big
@@ -294,7 +294,7 @@ b4a389e92c106fdc v5/zz-look-term-lib-songs-scrolled-big
 c5e40b9a1109a09f v5/zz-look-term-up-list-big
 f82098dfe489f038 v5/zz-look-term-up-drag-big
 8f0a965bfa20a2ca v5/zz-look-term-up-empty-big
-538008a8b6902786 v5/zz-look-term-up-edit-big
+166f9c2d0db271a2 v5/zz-look-term-up-edit-big
 55fdb850e822a8e3 v5/zz-look-term-page-album-big
 641f454c3f21836c v5/zz-look-term-page-book-big
 7fade7bf3de6c121 v5/zz-look-term-page-book-foot-big
@@ -416,7 +416,7 @@ e77cfe7e951eb6bc v5/zz-look-term-lib-albums-huge
 124d3e2c23febc97 v5/zz-look-term-lib-folders-huge
 e04f1f86c89298a2 v5/zz-look-term-lib-albums-grid2-huge
 542260832b397f86 v5/zz-look-term-lib-albums-grid5-huge
-bc653289d6629c6d v5/zz-look-term-lib-songs-compact-huge
+bc90716066ef4821 v5/zz-look-term-lib-songs-compact-huge
 49ea6325cedf2d90 v5/zz-look-term-lib-artists-grid1-huge
 f41683fa8fc8ed9b v5/zz-look-term-lib-folders-compact-huge
 e840541ddd43c7db v5/zz-look-term-lib-folders-in-huge
@@ -425,9 +425,9 @@ cf7bf131524d3210 v5/zz-look-term-lib-songs-fading-huge
 b1c0fa3ca37a9d48 v5/zz-look-term-lib-songs-scrolled-huge
 fc50d06fa8967957 v5/zz-look-term-up-history-huge
 938cd5394ba3e960 v5/zz-look-term-up-list-huge
-e47efed1abe715d7 v5/zz-look-term-up-drag-huge
+75a1d5e799a68c29 v5/zz-look-term-up-drag-huge
 8024a97a75e0a45c v5/zz-look-term-up-empty-huge
-21c69daf464f5251 v5/zz-look-term-up-edit-huge
+fd19926deff5817e v5/zz-look-term-up-edit-huge
 c44ed9b16e851f4d v5/zz-look-term-page-album-huge
 b939a9157710cb37 v5/zz-look-term-page-book-huge
 4ab535c028a50658 v5/zz-look-term-page-book-foot-huge
@@ -555,7 +555,7 @@ d8bc7b9bfc337a9c v5/zz-look-wide-lib-playlists-big
 d8c8b2331265a47f v5/zz-look-wide-lib-folders-big
 31e095eab9544ec3 v5/zz-look-wide-lib-albums-grid2-big
 d48b2379fbce5c9f v5/zz-look-wide-lib-albums-grid5-big
-15e89f76ba546cbd v5/zz-look-wide-lib-songs-compact-big
+f6f667ff7dae2019 v5/zz-look-wide-lib-songs-compact-big
 4bbcb725a661c4f4 v5/zz-look-wide-lib-artists-grid1-big
 9873bfcfd703925b v5/zz-look-wide-lib-folders-compact-big
 83a2ec2e8d740c80 v5/zz-look-wide-lib-folders-in-big
@@ -566,7 +566,7 @@ dbb76f23eaa08422 v5/zz-look-wide-lib-songs-scrolled-big
 9a48d9cad7e89e4a v5/zz-look-wide-up-list-big
 c9a06bc201167154 v5/zz-look-wide-up-drag-big
 7145c9f9e3d8e491 v5/zz-look-wide-up-empty-big
-30b0fdf932f23071 v5/zz-look-wide-up-edit-big
+7813cd06fcb2274f v5/zz-look-wide-up-edit-big
 e01477bf3a89b30f v5/zz-look-wide-page-album-big
 e2a50a8438495f62 v5/zz-look-wide-page-book-big
 0bb52e241f279d7b v5/zz-look-wide-page-book-foot-big
@@ -688,7 +688,7 @@ c8d8ae25b7eb8d38 v5/zz-look-wide-lib-artists-huge
 a5fbde325d2e77eb v5/zz-look-wide-lib-folders-huge
 8bdef0cce6ddf0ab v5/zz-look-wide-lib-albums-grid2-huge
 1079082086ca6847 v5/zz-look-wide-lib-albums-grid5-huge
-468057303e03b97e v5/zz-look-wide-lib-songs-compact-huge
+f1925bb1d2b74382 v5/zz-look-wide-lib-songs-compact-huge
 a3c2426b61958a33 v5/zz-look-wide-lib-artists-grid1-huge
 1aed6a752d9f1f95 v5/zz-look-wide-lib-folders-compact-huge
 204356e86fd340a3 v5/zz-look-wide-lib-folders-in-huge
@@ -699,7 +699,7 @@ c2e9427b41a1e5d4 v5/zz-look-wide-up-history-huge
 7603e2d2bf359a00 v5/zz-look-wide-up-list-huge
 9f3417c327fa6a54 v5/zz-look-wide-up-drag-huge
 ee8fd836a74d2b0a v5/zz-look-wide-up-empty-huge
-903b8fa651f19e57 v5/zz-look-wide-up-edit-huge
+03849a690cc57b3b v5/zz-look-wide-up-edit-huge
 26122f2f3f1dfde8 v5/zz-look-wide-page-album-huge
 5da9d8f1532d18a9 v5/zz-look-wide-page-book-huge
 dfb4b5353949823c v5/zz-look-wide-page-book-foot-huge
@@ -827,7 +827,7 @@ d8cd9509f85a69f6 v5/zz-picks-lib-artists-big
 6c4526a70713d7b3 v5/zz-picks-lib-folders-big
 bacbd03eb3867828 v5/zz-picks-lib-albums-grid2-big
 fbc91c5b861e5d10 v5/zz-picks-lib-albums-grid5-big
-7f2a85b255664f49 v5/zz-picks-lib-songs-compact-big
+5c3c584b57865c3d v5/zz-picks-lib-songs-compact-big
 f62d388af157c670 v5/zz-picks-lib-artists-grid1-big
 eed4c300b0b5fc6f v5/zz-picks-lib-folders-compact-big
 eb2db53ac0401c2c v5/zz-picks-lib-folders-in-big
@@ -838,7 +838,7 @@ d3a0a30d8e42f234 v5/zz-picks-lib-songs-scrolling-big
 86b20e8bd4c61d59 v5/zz-picks-up-list-big
 632bce526bfb7f7b v5/zz-picks-up-drag-big
 42f3afd7661971e1 v5/zz-picks-up-empty-big
-5a49480c495f396c v5/zz-picks-up-edit-big
+17aa24381a429c04 v5/zz-picks-up-edit-big
 262d1302abdabc94 v5/zz-picks-page-album-big
 677b835d39c7f7c4 v5/zz-picks-page-book-big
 d7d79a5e21012068 v5/zz-picks-page-book-foot-big
@@ -960,7 +960,7 @@ a9c0dc0b0ae8a0f1 v5/zz-picks-lib-artists-huge
 247b95f20cdfc87a v5/zz-picks-lib-folders-huge
 e6db985dc0e14d30 v5/zz-picks-lib-albums-grid2-huge
 59489490b013a0d0 v5/zz-picks-lib-albums-grid5-huge
-563baa26a0c85027 v5/zz-picks-lib-songs-compact-huge
+9f5954db4575264b v5/zz-picks-lib-songs-compact-huge
 3a6be4459655fc3e v5/zz-picks-lib-artists-grid1-huge
 8a4c6a9f08900e20 v5/zz-picks-lib-folders-compact-huge
 1a89708b21045be5 v5/zz-picks-lib-folders-in-huge
@@ -971,7 +971,7 @@ e61d39690b594055 v5/zz-picks-lib-songs-scrolled-huge
 566bb45f4de2561b v5/zz-picks-up-list-huge
 ee5937817f4df5e4 v5/zz-picks-up-drag-huge
 a23e3f2589567e97 v5/zz-picks-up-empty-huge
-b52f871351358293 v5/zz-picks-up-edit-huge
+a55fa5a420a0f392 v5/zz-picks-up-edit-huge
 96e2f880e8e7cdc0 v5/zz-picks-page-album-huge
 3d38d2db5e0d896b v5/zz-picks-page-book-huge
 4cdcc4915a896653 v5/zz-picks-page-book-foot-huge
@@ -1099,7 +1099,7 @@ bba28e98c023a69f v5/zz-picks-night-np-full-huge
 04dbc2a1e46e6203 v5/zz-picks-pill-lib-folders-big
 bacbd03eb3867828 v5/zz-picks-pill-lib-albums-grid2-big
 fbc91c5b861e5d10 v5/zz-picks-pill-lib-albums-grid5-big
-7f2a85b255664f49 v5/zz-picks-pill-lib-songs-compact-big
+5c3c584b57865c3d v5/zz-picks-pill-lib-songs-compact-big
 f62d388af157c670 v5/zz-picks-pill-lib-artists-grid1-big
 eed4c300b0b5fc6f v5/zz-picks-pill-lib-folders-compact-big
 44a4a21c3c031a70 v5/zz-picks-pill-lib-folders-in-big
@@ -1110,7 +1110,7 @@ a4d9670965083dda v5/zz-picks-pill-lib-songs-scrolled-big
 ddfb34dcc84645f1 v5/zz-picks-pill-up-list-big
 d9f0d77698aed710 v5/zz-picks-pill-up-drag-big
 b95ceb5c952e82f5 v5/zz-picks-pill-up-empty-big
-73ca6792e8278ecc v5/zz-picks-pill-up-edit-big
+230cbbd673ac0504 v5/zz-picks-pill-up-edit-big
 262d1302abdabc94 v5/zz-picks-pill-page-album-big
 677b835d39c7f7c4 v5/zz-picks-pill-page-book-big
 d7d79a5e21012068 v5/zz-picks-pill-page-book-foot-big
@@ -1232,7 +1232,7 @@ a9c0dc0b0ae8a0f1 v5/zz-picks-pill-lib-artists-huge
 247b95f20cdfc87a v5/zz-picks-pill-lib-folders-huge
 e6db985dc0e14d30 v5/zz-picks-pill-lib-albums-grid2-huge
 59489490b013a0d0 v5/zz-picks-pill-lib-albums-grid5-huge
-563baa26a0c85027 v5/zz-picks-pill-lib-songs-compact-huge
+9f5954db4575264b v5/zz-picks-pill-lib-songs-compact-huge
 3a6be4459655fc3e v5/zz-picks-pill-lib-artists-grid1-huge
 8a4c6a9f08900e20 v5/zz-picks-pill-lib-folders-compact-huge
 1a89708b21045be5 v5/zz-picks-pill-lib-folders-in-huge
@@ -1243,7 +1243,7 @@ e61d39690b594055 v5/zz-picks-pill-lib-songs-scrolled-huge
 566bb45f4de2561b v5/zz-picks-pill-up-list-huge
 ee5937817f4df5e4 v5/zz-picks-pill-up-drag-huge
 a23e3f2589567e97 v5/zz-picks-pill-up-empty-huge
-b52f871351358293 v5/zz-picks-pill-up-edit-huge
+a55fa5a420a0f392 v5/zz-picks-pill-up-edit-huge
 96e2f880e8e7cdc0 v5/zz-picks-pill-page-album-huge
 3d38d2db5e0d896b v5/zz-picks-pill-page-book-huge
 4cdcc4915a896653 v5/zz-picks-pill-page-book-foot-huge
@@ -1371,7 +1371,7 @@ ae0617582338a1f5 v5/zz-topbar-lib-artists-big
 f5b661f3b66fabe4 v5/zz-topbar-lib-folders-big
 c019cdd7cedc8194 v5/zz-topbar-lib-albums-grid2-big
 89df710d243b14b8 v5/zz-topbar-lib-albums-grid5-big
-f7078c158f951cbe v5/zz-topbar-lib-songs-compact-big
+c11391097fabb2b2 v5/zz-topbar-lib-songs-compact-big
 83de71506fccc4ff v5/zz-topbar-lib-artists-grid1-big
 ade5d273f0ff6d90 v5/zz-topbar-lib-folders-compact-big
 fc2b3b06af8f9677 v5/zz-topbar-lib-folders-in-big
@@ -1382,7 +1382,7 @@ abc0b49df7d262e9 v5/zz-topbar-up-history-big
 8bdd441d29e0b13a v5/zz-topbar-up-list-big
 860dcb569f652b60 v5/zz-topbar-up-drag-big
 e3580ec2d24162ea v5/zz-topbar-up-empty-big
-07c9e7a45d431366 v5/zz-topbar-up-edit-big
+06b362420f8c63f4 v5/zz-topbar-up-edit-big
 c49b7d3fd91f884c v5/zz-topbar-page-album-big
 58e109c4496a6c2b v5/zz-topbar-page-book-big
 dae8d12409b775d3 v5/zz-topbar-page-book-foot-big
@@ -1504,7 +1504,7 @@ c0c54920b185ce57 v5/zz-topbar-lib-albums-huge
 b885eb4703ebffeb v5/zz-topbar-lib-folders-huge
 8bdef0cce6ddf0ab v5/zz-topbar-lib-albums-grid2-huge
 1079082086ca6847 v5/zz-topbar-lib-albums-grid5-huge
-5b48ff134706317e v5/zz-topbar-lib-songs-compact-huge
+61994461ac42d582 v5/zz-topbar-lib-songs-compact-huge
 a3c2426b61958a33 v5/zz-topbar-lib-artists-grid1-huge
 af398a2257680195 v5/zz-topbar-lib-folders-compact-huge
 477e1a5452a7ab82 v5/zz-topbar-lib-folders-in-huge
@@ -1515,7 +1515,7 @@ c0da2a3e64f57c55 v5/zz-topbar-lib-songs-scrolled-huge
 a692e55dd310495b v5/zz-topbar-up-list-huge
 0416afdcbab8880b v5/zz-topbar-up-drag-huge
 5c8c03fb76748525 v5/zz-topbar-up-empty-huge
-820027ac6940da49 v5/zz-topbar-up-edit-huge
+76d011c40c73ee35 v5/zz-topbar-up-edit-huge
 ea02021a97637290 v5/zz-topbar-page-album-huge
 29b9dd18ef68ed5f v5/zz-topbar-page-book-huge
 ebfe438e4b72853e v5/zz-topbar-page-book-foot-huge
@@ -1654,7 +1654,7 @@ d695db375aa2ed5a v5/zz-slots-up-history-big
 1efed4b8e0d31082 v5/zz-slots-up-list-big
 17f6cfba4d236a8b v5/zz-slots-up-drag-big
 75ecf72a2e3e359c v5/zz-slots-up-empty-big
-8b506e4e680d1e10 v5/zz-slots-up-edit-big
+3e6a418d35a8c532 v5/zz-slots-up-edit-big
 c9f4745735918692 v5/zz-slots-page-album-big
 db8bfb7e363a6ad9 v5/zz-slots-page-book-big
 f1be851830a3ade0 v5/zz-slots-page-book-foot-big
@@ -1776,7 +1776,7 @@ ea828343bcc33554 v5/zz-slots-lib-playlists-huge
 e5f387fb4c8cf0dc v5/zz-slots-lib-folders-huge
 8d4e26cfc2cbebaa v5/zz-slots-lib-albums-grid2-huge
 a6c2a166b703fa74 v5/zz-slots-lib-albums-grid5-huge
-b69d55662a12b2a6 v5/zz-slots-lib-songs-compact-huge
+6c19a9095ea6314a v5/zz-slots-lib-songs-compact-huge
 3ed75ec32d76eb56 v5/zz-slots-lib-artists-grid1-huge
 99e7c21686b9d876 v5/zz-slots-lib-folders-compact-huge
 ddc41bce99bc2eca v5/zz-slots-lib-folders-in-huge
@@ -1787,7 +1787,7 @@ da5d47d9a1ef99ea v5/zz-slots-lib-songs-scrolled-huge
 d38071d6faace37b v5/zz-slots-up-list-huge
 ba654a6de3389ddf v5/zz-slots-up-drag-huge
 6b24c35fbde73838 v5/zz-slots-up-empty-huge
-64abd21aa46ae959 v5/zz-slots-up-edit-huge
+fd0e074f85cc0d25 v5/zz-slots-up-edit-huge
 7a17a826ae71b36b v5/zz-slots-page-album-huge
 4633e52e5d4ad37c v5/zz-slots-page-book-huge
 34ca49055545e1c9 v5/zz-slots-page-book-foot-huge

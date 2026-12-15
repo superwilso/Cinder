@@ -298,10 +298,8 @@ pub(crate) fn song_row_liked(
     }
     let mut end = l.end;
     if mark == Some(Mark::Bars) && r.bars {
-        // The live player's bars: 22 x 20, bottom-aligned, still.
-        for (dx, w, h) in [(0, 5, 18), (8, 6, 20), (17, 5, 15)] {
-            fill_rect(c, end - 22 + dx, mid + 10 - h, w, h, t.acc);
-        }
+        // The live player's bars: 22 x 20, bottom-aligned.
+        crate::bars::draw(c, t, (end - 22, mid - 10, 22, 20));
         end -= 22 + r.gap;
     } else if s.time && !r.time.is_empty() {
         let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.06);
