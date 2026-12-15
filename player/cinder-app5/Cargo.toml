@@ -16,5 +16,5 @@ dev = ["cinder-ui/dev", "cinder-core/dev"]
 [dependencies]
 cinder-core = { path = "../cinder-core" }
 cinder-db = { path = "../cinder-db" }
-cinder-ui = { path = "../cinder-ui" }
+cinder-ui = { path = "../cinder-ui", features = ["theme-fonts"] }
 libc = "0.2"

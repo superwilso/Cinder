@@ -23,7 +23,9 @@
 //! play        = ring         # disc | ring | square | text
 //! rail        = thin         # line | thin | cells | edge (v0.5's seek bar; edge is a flush bar)
 //! toolbar     = icons        # labels | icons | pill | caps | text (v0.5's Now Playing toolbar)
-//! type.font   = sans         # sans | mono: every text role in that family
+//! type.font   = sans         # sans | mono | serif | slab | narrow | clear: every text role in that family
+//! type.font.file = Own.ttf  # a font in the theme's own folder, for every sans role (wins over type.font)
+//! picture.frame = frame.png # a square PNG in the folder, at most 480, drawn over the cover on Now Playing
 //! type.title.case = as-is    # as-is | upper: Now Playing's title and page headers
 //! shape.line  = 1 solid      # 1 | 2, then solid | dashed: rules and hairlines
 //! shape.sheet = 0            # 0–24: the top corners of a sheet
@@ -40,6 +42,10 @@
 //! Places, the return bar, list rows) and assets come later; their keys are refused until then
 //! rather than silently ignored.
 
+pub use files::{
+    attach as attach_files, clear as clear_page, frame as draw_frame, Decode, Files, BACKGROUNDS,
+};
+
 use crate::canvas::{Canvas, W};
 use crate::kit::{self, Row, RowDress, CHIP_H, LEFT, RIGHT, SWITCH_H, SWITCH_W};
 use crate::palette::Palette;
@@ -47,6 +53,8 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::{Theme, Tokens};
 use crate::widgets::{fill_rect, fit, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
+
+mod files;
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";
@@ -58,6 +66,10 @@ pub const MAX_BYTES: u64 = 16 * 1024;
 pub const MAX_ABOUT: usize = 120;
 /// The only format this build reads.
 pub const FORMAT: u32 = 2;
+/// The limits of the two type roles' sizes, and of every `shape.` radius.
+pub const TITLE_PX: (f32, f32) = (18.0, 40.0);
+pub const ROW_PX: (f32, f32) = (16.0, 28.0);
+pub const RADIUS_MAX: i32 = 24;
 
 macro_rules! variants {
     ($(#[$m:meta])* $name:ident { $($v:ident = $s:literal),+ $(,)? }) => {
@@ -110,7 +122,14 @@ variants!(
 );
 variants!(
     /// The face of every text role.
-    FontV { Sans = "sans", Mono = "mono" }
+    FontV {
+        Sans = "sans",
+        Mono = "mono",
+        Serif = "serif",
+        Slab = "slab",
+        Narrow = "narrow",
+        Clear = "clear"
+    }
 );
 variants!(
     /// Now Playing's title and page headers: as written, or in capitals.
@@ -176,6 +195,8 @@ pub struct DataLook {
     pub sizes: crate::sizes::Sizes,
     /// Its own value of each of `NP_KEYS`, in that order: true is the second word.
     pub np: [bool; 7],
+    /// The pictures and font it brings: the names here, the files once `read_folder` read them.
+    pub files: Files,
 }
 
 impl Default for DataLook {
@@ -209,6 +230,7 @@ impl Default for DataLook {
             version: None,
             sizes: Default::default(),
             np: NP_KEYS.map(|k| k.2),
+            files: Files::default(),
         }
     }
 }
@@ -236,6 +258,15 @@ impl DataLook {
     /// Parse and check `theme.conf` from the folder `id`. Every problem is reported, as for
     /// palettes: a theme is fixed by copying it back and forth over USB.
     pub fn parse(id: &str, body: &str) -> Result<DataLook, Vec<String>> {
+        match DataLook::parse_lenient(id, body) {
+            (d, errs) if errs.is_empty() => Ok(d),
+            (_, errs) => Err(errs),
+        }
+    }
+
+    /// What `parse` reads, without refusing: the theme from every good line, and the problems.
+    /// The editor draws a theme the player would turn away.
+    pub fn parse_lenient(id: &str, body: &str) -> (DataLook, Vec<String>) {
         let mut d = DataLook {
             id: id.to_string(),
             name: id.to_string(),
@@ -328,11 +359,11 @@ impl DataLook {
                     }
                 }
                 "palette" => d.palette = Some(v.to_string()),
-                "type.title" => match type_role(v, 18.0, 40.0) {
+                "type.title" => match type_role(v, TITLE_PX.0, TITLE_PX.1) {
                     Some(r) => d.title = r,
                     None => errs.push(bad("a size from 18 to 40 and a weight: `30 / 700`")),
                 },
-                "type.row" => match type_role(v, 16.0, 28.0) {
+                "type.row" => match type_role(v, ROW_PX.0, ROW_PX.1) {
                     Some(r) => d.row_type = r,
                     None => errs.push(bad("a size from 16 to 28 and a weight: `19 / 600`")),
                 },
@@ -347,11 +378,11 @@ impl DataLook {
                     _ => errs.push(bad("a width 1 or 2 and solid or dashed: `1 dashed`")),
                 },
                 "shape.sheet" => match v.parse::<i32>() {
-                    Ok(r) if (0..=24).contains(&r) => d.sheet_radius = r,
+                    Ok(r) if (0..=RADIUS_MAX).contains(&r) => d.sheet_radius = r,
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
                 "shape.radius" | "shape.cover" => match v.parse::<i32>() {
-                    Ok(r) if (0..=24).contains(&r) => {
+                    Ok(r) if (0..=RADIUS_MAX).contains(&r) => {
                         *if k == "shape.radius" {
                             &mut d.radius
                         } else {
@@ -382,6 +413,14 @@ impl DataLook {
                     colours.push('\n');
                 }
                 _ if k.starts_with("layout.") => layout.push((n, k, v)),
+                _ if !files::BACKGROUNDS && k.starts_with("picture.background") => errs.push(format!(
+                    "line {n}: `{k}` is not supported by this version of Cinder yet: a full-screen picture draws too slowly"
+                )),
+                _ if files::KEYS.contains(&k) => {
+                    if let Err(w) = files::set(&mut d, k, v) {
+                        errs.push(bad(&w));
+                    }
+                }
                 _ if k.starts_with("asset.") || k == "icons" || k == "type.sans" => errs.push(
                     format!("line {n}: `{k}` is not supported by this version of Cinder yet"),
                 ),
@@ -396,6 +435,9 @@ impl DataLook {
                 )),
                 Err(e) => errs.push(format!("line {n}: `{k}` {e}, got `{v}`")),
             }
+        }
+        if d.files.names[1].is_some() && d.files.names[0].is_none() {
+            errs.push("`picture.background.night` needs `picture.background` too".into());
         }
         match format.as_deref() {
             Some(f) if f == FORMAT.to_string() => {}
@@ -414,10 +456,21 @@ impl DataLook {
         }
         // The contract (T4): the numbers must still make a usable player.
         errs.extend(crate::contract::check(&d.sizes));
-        if errs.is_empty() {
-            Ok(d)
-        } else {
-            Err(errs)
+        (d, errs)
+    }
+
+    /// The colours a theme brings: its own, or its palette's among `palettes`. Cinder's when it
+    /// has neither, and the palette's id when that one is not there.
+    pub fn own_tokens(&self, palettes: &[Palette]) -> (Tokens, Option<String>) {
+        match (&self.colours, self.palette.as_deref()) {
+            (Some(c), _) => (*c, None),
+            (None, Some(id)) if id != crate::palette::BUILTIN_ID => {
+                match palettes.iter().find(|p| p.id == id) {
+                    Some(p) => (p.tokens, None),
+                    None => (crate::theme::CINDER, Some(id.to_string())),
+                }
+            }
+            _ => (crate::theme::CINDER, None),
         }
     }
 }
@@ -433,6 +486,24 @@ static ACTIVE: std::sync::atomic::AtomicPtr<DataLook> =
 pub fn set_active(d: DataLook) {
     let p = Box::into_raw(Box::new(d));
     ACTIVE.store(p, std::sync::atomic::Ordering::Release);
+}
+
+/// [`set_active`] unless `d` already is: a caller that draws again and again (the editor) does not
+/// leak a look each time.
+pub fn set_active_if_new(d: &DataLook) {
+    if active() != d {
+        set_active(d.clone());
+    }
+}
+
+/// Run `f` with `d` active, and the look that was there before back after. Nothing is leaked when
+/// `d` already is the active one.
+pub fn with_active<R>(d: &DataLook, f: impl FnOnce() -> R) -> R {
+    let before = ACTIVE.load(std::sync::atomic::Ordering::Acquire);
+    set_active_if_new(d);
+    let r = f();
+    ACTIVE.store(before, std::sync::atomic::Ordering::Release);
+    r
 }
 
 /// The active theme, Cinder's when none was set.
@@ -784,7 +855,7 @@ pub fn kit_preview(t: &Theme, f: &FontSet) -> Canvas {
 pub const CINDER_CONF: &str = include_str!("../themes/cinder/theme.conf");
 
 /// The themes that ship inside Cinder, Cinder's first. The `--v5` previews draw the same files.
-const BUILTIN: [(&str, &str); 7] = [
+pub const BUILTIN: [(&str, &str); 7] = [
     ("cinder", CINDER_CONF),
     ("big-art", include_str!("../themes/big-art/theme.conf")),
     ("ledger", include_str!("../themes/ledger/theme.conf")),
@@ -852,6 +923,70 @@ pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook
         };
         bad.push(Refused { id, name, problems });
     }
+    (ok, bad)
+}
+
+/// `path` is a file, not a link, of at most `max` bytes.
+fn guard(path: &std::path::Path, max: u64) -> Result<(), String> {
+    let m = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if m.file_type().is_symlink() {
+        return Err("it is a link".into());
+    }
+    if m.len() > max {
+        return Err(format!("{} bytes, far larger than it should be", m.len()));
+    }
+    Ok(())
+}
+
+/// A file read whole, refused when it is a link or larger than `max`.
+pub fn read_small(path: &std::path::Path, max: u64) -> Result<String, String> {
+    guard(path, max)?;
+    std::fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+/// The theme folders in `dir` (a folder that is missing is empty), read as the player reads them:
+/// the files a theme names are read with `decode` and checked against the colours it resolves to
+/// among `palettes`.
+pub fn read_folder(
+    dir: &std::path::Path,
+    palettes: &[Palette],
+    decode: Decode,
+) -> (Vec<DataLook>, Vec<Refused>) {
+    let dirs = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let id = e.file_name().to_string_lossy().into_owned();
+            let ty = e.file_type().ok()?;
+            if id.starts_with('.') || !(ty.is_dir() || ty.is_symlink()) {
+                return None;
+            }
+            let body = if ty.is_symlink() {
+                Err("the folder is a link".to_string())
+            } else {
+                read_small(&e.path().join(FILE_NAME), MAX_BYTES)
+            };
+            Some((id, body))
+        })
+        .collect();
+    let (ok, mut bad) = load_folder(dirs);
+    let ok = ok
+        .into_iter()
+        .filter_map(|mut d| {
+            let at = dir.join(&d.id);
+            let problems = files::attach(&mut d, &at, decode, palettes);
+            if problems.is_empty() {
+                return Some(d);
+            }
+            bad.push(Refused {
+                id: d.id,
+                name: d.name,
+                problems,
+            });
+            None
+        })
+        .collect();
     (ok, bad)
 }
 

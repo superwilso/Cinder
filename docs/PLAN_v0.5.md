@@ -11,7 +11,7 @@
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
 | P4 Settings, Size sheet, toolbar | built for every row that works, unrun |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; the rest is [What is left](#what-is-left) |
-| P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 next |
+| P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15, not yet on a player (DEVICE_CHECKLIST 66): see [the themes site](#the-themes-site-t6t8) |
 | P7 Switch-over | not started |
 
 Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and nobody else gets it before
@@ -214,7 +214,7 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | A theme and size (`density`) | A suggestion only. The listener's Size wins; a theme that names a size shows "Made for Huge · Use Huge" in its trial bar, and one tap switches. It never switches by itself |
 | `base =` | Built-in themes only, one level deep. Not built: the parser refuses the key (12-14); the editor copies the whole file instead |
 | `author`, `about`, `version` | Added in T3. The player shows author and about under the name; Flint compares `version` |
-| Editor home (T6) | GitHub Pages on cinder-themes, and the same page bundled in Flint for offline use |
+| Editor home (T6) | GitHub Pages on cinder-themes. It stands alone and also works offline; Flint carries a copy as an extra (owner 12-14: nobody has to use Flint) |
 | Licence of shared themes | MIT, as the cinder-themes repo; stated on the submit form |
 | Speed check | In: Now Playing and Songs cost no more than Cinder's + 10 % in `render_bench` (T4 contract) |
 | Fuzzing | In: `proptest` over the parser (T3) and the slot resolver (T4); a theme can be refused, never crash |
@@ -228,10 +228,20 @@ on GitHub. The pages go on the design canvas for the owner's comments before the
 
 Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There is no web framework.
 
+**Three separate things (owner 12-14).** Nothing on the site needs Flint, and Cinder needs neither:
+- **Cinder** loads any theme folder in `/contents/cinder_themes`, however it got there.
+- **The site** makes, checks, downloads and submits themes in a browser. A small service worker keeps it
+  working offline after the first visit. Each theme's page gives the copy-by-hand steps first, Flint's after.
+- **Flint** adds one-click install and carries the editor for offline use: the site's one-file editor, fetched when
+  Flint's release is built. It has no editor of its own.
+
+Colours, as on the canvas (owner 12-14: plain ones): white with black text, or dark grey at night; light grey behind
+the player pictures; Cinder's orange for the main action only; red and green for the check's verdict.
+
 | Page | What it shows |
 |---|---|
 | Gallery (home) | Every theme and palette: name, author, Now Playing and Songs previews, a day/night switch, "Made for Huge". Filters: themes or palettes, light or dark |
-| A theme's page | Six screens at Big and Huge, by day and by night; its `theme.conf`; Download (the folder as a zip); Install with Flint; its licence (MIT) |
+| A theme's page | Six screens at Big and Huge, by day and by night; its `theme.conf`; Download (the folder as a zip) and how to copy it over; Flint's way after that; its licence (MIT) |
 | Editor | Cinder's own drawing code as WebAssembly. The keys as controls on the left, from the generated key list; a live 480×800 screen on the right; the contract's verdicts as you edit; Export the folder, or Submit it |
 | Submit | The issue form: one `theme.conf` pasted in, as palettes are now. A theme with assets comes as a pull request |
 
@@ -245,11 +255,35 @@ Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There
   `theme.conf` in 2–5 ms, the same screens as on the player, and is 705 KB to download. A small `cinder-wasm` crate in Cinder exports one call: draw this
   screen, at this size, by day or night, with this `theme.conf`, giving RGBA pixels and the verdicts.
 
+**Built 12-15 (one night, uncommitted until the owner commits):**
+- **Cinder:** `cinder-ui/src/preview.rs` draws the six screens for any theme (the host's previews use it too);
+  the long-names check moved into `cinder-ui` (`hostile.rs`); `keys.rs` lists every key; `cinder-host --site
+  THEMES PALETTES OUT` writes the site's pictures, `site.json` and `keys.json` (the contract is
+  `site/FORMAT.md` in cinder-themes); the speed check tries three times before it refuses. `cinder-wasm` is the
+  editor's module: 2.29 MB, 0.83 MB compressed (the fonts are most of it), 3–4 ms a screen, and the same pixels
+  as the host for all 168 built-in pictures (`cinder-wasm/check.mjs`; one colour level apart at most).
+- **Fonts:** `type.font = serif | slab | narrow | clear` (Source Serif 4 renamed Cinder Serif, Zilla Slab,
+  Barlow Condensed, Atkinson Hyperlegible; Latin cuts made by `assets/fonts/make_theme_fonts.py`). A
+  cargo feature (`theme-fonts`) keeps them out of v0.4. Each loads when a theme first draws with it, about
+  2 MB on the host. **Round (Nunito) and pixel (Pixelify Sans) are left out:** on the lock at Huge the long Thai
+  title runs into the artist (7 and 2 px).
+- **A theme's own files:** `picture.frame = <file>.png` (a square, at most 480, drawn over the cover) and
+  `type.font.file = <file>.ttf`; 2 MB a folder, 1 MB a file, plain names. **`picture.background` is built
+  but switched off** (`BACKGROUNDS` in `look/files.rs`): a full-screen picture made a frame 64 % slower at
+  best against the 10 % budget, so the player refuses the key as "not supported yet".
+- **The site** (cinder-themes `site/`): plain Python builds it, no packages; gallery, a page per theme and
+  palette, the editor at `make/`, the share page, a service worker, the issue form and `accept.yml` for
+  themes, `site.yml` for Pages. `cinder.ref` names the Cinder version it builds (`main` until v0.5's tag).
+  The editor is also one file, `cinder-theme-editor.html`, that works with no internet.
+- **Flint:** a Themes button beside Shared palettes: the list, Install (never over a folder you have),
+  the site, and the editor (the one file inside a release build, the web page otherwise). `flint themes`
+  does the same from the command line.
+
 **Order (11 days):**
-1. The site's skeleton and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
+1. The site's skeleton (with the service worker) and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
 2. The editor, with the built-in fonts in its type control. 4 days, and 1 for the six fonts.
 3. Flint's Shared themes (as Shared palettes: `themes/index.txt`, installed to
-   `/contents/cinder_themes/<id>/`), and the editor bundled in Flint for offline use. 2 days.
+   `/contents/cinder_themes/<id>/`), and a built copy of the site bundled in Flint. 2 days.
 4. Assets: a background, a cover frame, one font; 2 MB in all; pull requests only. 2 days.
 
 **Needs first:**

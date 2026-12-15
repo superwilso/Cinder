@@ -469,7 +469,7 @@ pub fn render<'a>(
     now: &Playing,
 ) {
     let g = lib5::geo(p.size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (tp, rt) = (top(p.size), g.foot_now());
     let sy = |y: i32| tp + y - p.scroll;
     let hero = hero(p.size);
@@ -542,7 +542,7 @@ pub fn render<'a>(
         }
     }
     // What scrolled up past the body's top edge is cut off: the gap under the header is bare.
-    fill_rect(c, 0, g.top, W as i32, tp - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, tp - g.top);
     lib5::header(c, t, f, p.size, p.head);
     crate::parts5::return_bar(c, t, f, thumbs, p.size, tp, now);
 }

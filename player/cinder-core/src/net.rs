@@ -93,22 +93,8 @@ pub fn listens(log: &str, after: u64, max: usize) -> Vec<Listen> {
     out
 }
 
-/// A JSON string literal. `<` too, so the phone remote's page can carry one inside a `<script>`.
-pub fn json_str(s: &str) -> String {
-    let mut o = String::with_capacity(s.len() + 2);
-    o.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            '<' => o.push_str("\\u003c"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-            c => o.push(c),
-        }
-    }
-    o.push('"');
-    o
-}
+/// A JSON string literal (`cinder_ui::json`: the editor's module writes the same ones).
+pub use cinder_ui::json::json_str;
 
 /// The submit-listens body. `offset_s` is the player's clock minus UTC (what `cinder-wifi status`
 /// reports as `utc_offset=`), taken off every time so ListenBrainz gets real UTC.

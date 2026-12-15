@@ -1013,7 +1013,7 @@ pub fn render(
 ) {
     let g = geo(size);
     let lib = src.lib;
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
 
     // The list first, so the header and the bars cover a row scrolled under them.
     let (lt, rt) = (g.list_top(), g.foot_now());
@@ -1212,7 +1212,7 @@ pub fn render(
 
     // The chips: Shuffle filled, the others outlined with their caption.
     let top = lt - st.up;
-    fill_rect(c, 0, g.chips_top(), W as i32, top - g.chips_top(), t.bg);
+    crate::look::clear_page(c, t, g.chips_top(), top - g.chips_top());
     let (word, cap) = chip_styles(t, g);
     let cy = g.chips_top() - st.up;
     if src.search {
@@ -1265,7 +1265,7 @@ pub fn render(
     crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
-    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
+    crate::look::clear_page(c, t, g.top, g.head_h);
     if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders) {
         // Inside a folder the header names it and Back goes up.
         header(c, t, f, size, name);
@@ -1353,7 +1353,7 @@ pub fn title(
 /// A page's header: the way back, and its name.
 pub fn header(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, words: &str) {
     let g = geo(size);
-    fill_rect(c, 0, g.top, W as i32, g.head_h, t.bg);
+    crate::look::clear_page(c, t, g.top, g.head_h);
     icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, t.ink);
     title(c, t, f, size, words, BACK_W, 0);
 }

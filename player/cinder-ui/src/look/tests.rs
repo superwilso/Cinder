@@ -480,7 +480,7 @@ fn the_look_wide_keys_parse() {
 fn the_look_wide_keys_refuse_bad_values() {
     let e = DataLook::parse(
         "p",
-        "format = 2\ntype.font = serif\ntype.title.case = lower\nshape.line = 3 solid\nshape.sheet = 30\nheader = left\nrail = bar\ntoolbar = word\n",
+        "format = 2\ntype.font = bold\ntype.title.case = lower\nshape.line = 3 solid\nshape.sheet = 30\nheader = left\nrail = bar\ntoolbar = word\n",
     )
     .unwrap_err()
     .join("\n");

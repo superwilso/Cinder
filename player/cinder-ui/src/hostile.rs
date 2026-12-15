@@ -5,11 +5,11 @@
 //! drawn over it. `--check-theme` refuses such a theme; a
 //! test keeps Cinder's own and the shipped themes clean.
 
-use cinder_ui::canvas::Canvas;
-use cinder_ui::lib5::{self, Order, State, View};
-use cinder_ui::look::DataLook;
-use cinder_ui::np5::{self, Size};
-use cinder_ui::text::FontSet;
+use crate::canvas::Canvas;
+use crate::lib5::{self, Order, State, View};
+use crate::look::DataLook;
+use crate::np5::{self, Size};
+use crate::text::FontSet;
 
 /// Names that have broken a layout somewhere: each stresses one way text grows.
 pub const NAMES: [&str; 9] = [
@@ -30,10 +30,13 @@ pub fn check(d: DataLook) -> Vec<String> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let f = FontSet::load();
-    let tokens = d.colours.unwrap_or(cinder_ui::theme::CINDER);
-    cinder_ui::look::set_active(d);
-    let mut t = tokens.theme(false, cinder_ui::theme::Accent::Amber);
-    t.style = cinder_ui::style::Style::Data;
+    let tokens = d.colours.unwrap_or(crate::theme::CINDER);
+    crate::look::with_active(&d, || audit_with(&f, &tokens))
+}
+
+fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
+    let mut t = tokens.theme(false, crate::theme::Accent::Amber);
+    t.style = crate::style::Style::Data;
     let mut bad = Vec::new();
     let mut audit = |name: String, draw: &mut dyn FnMut(&mut Canvas)| {
         let mut c = Canvas::new();
@@ -52,7 +55,7 @@ pub fn check(d: DataLook) -> Vec<String> {
             bad.push(format!("{name}: {a:?} is covered ({n} px)"));
         }
     };
-    let mut lib = cinder_ui::model::Library::sample();
+    let mut lib = crate::model::Library::sample();
     for (i, s) in lib.songs.iter_mut().enumerate() {
         s.title = NAMES[i % NAMES.len()].into();
         s.artist = NAMES[(i + 3) % NAMES.len()].into();
@@ -75,10 +78,10 @@ pub fn check(d: DataLook) -> Vec<String> {
                 };
                 audit(
                     format!("Now Playing ({tag}{})", if crop { ", crop" } else { "" }),
-                    &mut |c| np5::render(c, &t, &f, &np, v, &np5::Tool::DEFAULT),
+                    &mut |c| np5::render(c, &t, f, &np, v, &np5::Tool::DEFAULT),
                 );
             }
-            let song = cinder_ui::lock5::Song {
+            let song = crate::lock5::Song {
                 title: np.title,
                 artist: np.artist,
                 art: "kind",
@@ -88,7 +91,7 @@ pub fn check(d: DataLook) -> Vec<String> {
             audit(format!("Lock ({tag})"), &mut |c| {
                 let none = Default::default();
                 let date = "Mittwoch, 30. September";
-                cinder_ui::lock5::render(c, &t, &f, &none, size, "23:59", date, &song)
+                crate::lock5::render(c, &t, f, &none, size, "23:59", date, &song)
             });
         }
     }
@@ -123,48 +126,11 @@ pub fn check(d: DataLook) -> Vec<String> {
                 if word.is_empty() { "" } else { ", compact" }
             );
             audit(name, &mut |c| {
-                lib5::render(c, &t, &f, &src, &rows, &st, size, &now)
+                lib5::render(c, &t, f, &src, &rows, &st, size, &now)
             });
         }
     }
-    cinder_ui::look::set_active(DataLook::default());
     bad.sort();
     bad.dedup();
     bad
-}
-
-#[cfg(test)]
-mod tests {
-    /// Cinder's own look and every shipped theme fit the hostile names.
-    #[test]
-    fn cinder_and_the_shipped_themes_fit_hostile_names() {
-        let _turn = crate::tests::render_turn();
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../cinder-ui/themes");
-        let mut bad = super::check(Default::default());
-        for e in std::fs::read_dir(root).unwrap().flatten() {
-            let id = e.file_name().into_string().unwrap();
-            let body = std::fs::read_to_string(e.path().join(cinder_ui::look::FILE_NAME)).unwrap();
-            let d = cinder_ui::look::DataLook::parse(&id, &body).unwrap();
-            bad.extend(super::check(d).into_iter().map(|b| format!("{id}: {b}")));
-        }
-        assert!(bad.is_empty(), "{}", bad.join("\n"));
-    }
-
-    /// Title and artist apart by the contract's reckoning (cap height above the line, a quarter
-    /// below), yet "Ǻ" over "gjpqy" touches: the measured check catches what the estimate misses.
-    #[test]
-    fn accents_on_descenders_are_caught() {
-        let _turn = crate::tests::render_turn();
-        let body = "name = Tight\nformat = 2\n\
-                    layout.big.lock.cover = none\n\
-                    layout.big.lock.title = 24,600 size 26\n\
-                    layout.big.lock.artist = 24,622 size 19\n";
-        let d = cinder_ui::look::DataLook::parse("tight", body).expect("the contract passes it");
-        let bad = super::check(d);
-        assert!(
-            bad.iter()
-                .any(|b| b.starts_with("Lock (big)") && b.contains("runs into")),
-            "{bad:?}"
-        );
-    }
 }

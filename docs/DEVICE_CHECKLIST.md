@@ -1468,3 +1468,16 @@ Needs v0.5 on the player, with the installer's volume curve and "Mono and sounds
 | 65.22 | The title leads back | Play FM, USB-DAC, Internet radio, a media server's song and the receiver in turn; tap the title on Now Playing | Each opens its own screen; the server's song opens its folder | Partly, 12-14: FM and the receiver. Open: the other three |
 | 65.23 | The player's own thread (development builds, v0.4 and v0.5) | Skip ten times fast; pick a song while it skips; pause straight after a pick; drag the bar straight after Play; then use USB storage with a song open; then an evening's normal use | The screen never stands still; what plays is what was asked last; USB storage opens. `tools/devctl.sh stalls` has nothing over about 200 ms at a pick or skip. If music stops answering: put an empty `cinder_no_player_thread` on the drive and restart | Partly, 12-14: all but USB storage and normal use, on both (v0.4 at most 208 ms, v0.5 about 120 ms; before: 966–1027 ms) |
 | 65.7 | Back to v0.4 | Install v0.4 again | The same presets, album sounds, A and B, DAC EQ, curve, crossfeed and soundscape settings | Open |
+
+## 66 — 2026-12-15 — v0.5 T6–T8: theme fonts and a theme's own files
+
+Needs a v0.5 development build and the theme folders from the themes site (or made by hand) in `cinder_themes`.
+
+| # | What | Do | Expect | If not |
+|---|---|---|---|---|
+| 66.1 | The four fonts | Copy four themes, one each with `type.font = serif`, `slab`, `narrow`, `clear`. Pick each in Settings ▸ Look ▸ Theme; open Now Playing, Songs, an album and the lock, at Big and Huge | Every text in that font, nothing cut or overlapping; the clock and numbers keep the mono face | Open |
+| 66.2 | Memory with a theme font | `tools/devctl.sh` memory before and after picking a font theme | About 2 MB more, not more than 3 | Open |
+| 66.3 | A cover frame | A theme with `picture.frame = frame.png`; play a song with a cover, then one without; open Night | The frame sits on the cover's edge, dimmed at night; scrolling and skipping feel no slower | Open |
+| 66.4 | A theme's own font | A theme with `type.font.file = Own.ttf`; pick it | All the sans text in that font; a missing or broken file makes the theme refused with a reason in Look ▸ Theme | Open |
+| 66.5 | A background is refused | A theme with `picture.background = x.png` | Look ▸ Theme lists it as refused: "not supported by this version of Cinder yet" | Open |
+| 66.6 | Back to v0.4 | Install v0.4 again with those folders still there | v0.4 starts as before; it does not read themes | Open |

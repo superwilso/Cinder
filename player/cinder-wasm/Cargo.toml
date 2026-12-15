@@ -1,0 +1,13 @@
+[package]
+name = "cinder-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The theme editor's module (`site/FORMAT.md` in cinder-themes): Cinder's own drawing and parser in
+# the browser. Build: cargo build --profile wasm -p cinder-wasm --target wasm32-unknown-unknown
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cinder-ui = { path = "../cinder-ui", features = ["theme-fonts"] }

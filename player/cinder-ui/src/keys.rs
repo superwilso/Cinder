@@ -1,0 +1,455 @@
+//! Every key a `theme.conf` takes, for the site and the editor: its kind, group, Cinder's value, its
+//! limits and its words. Built from what the parser reads (the `variants!` enums, `NP_KEYS`, the
+//! size tables, the palette's key lists); only the keys that have no list to read (the identity
+//! keys, `type.`, `shape.`, `layout.`) are written out here. A test feeds every key to the parser,
+//! and every key the shipped themes use must be in this list.
+
+use crate::look::{self, DataLook, NP_KEYS};
+use crate::palette::{ACCENT_KEYS, NEUTRAL_KEYS};
+use crate::text::Weight;
+use crate::theme::{Accent, Neutrals, CINDER};
+
+/// What a key is worth when it is not written.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Def {
+    None,
+    Text(String),
+    Num(f32),
+}
+
+#[derive(Clone, Debug)]
+pub struct Key {
+    pub key: String,
+    pub group: &'static str,
+    pub kind: &'static str,
+    pub default: Def,
+    pub lo: Option<f32>,
+    pub hi: Option<f32>,
+    pub options: Vec<&'static str>,
+    /// A layout key's words, as a line that parses.
+    pub help: Option<&'static str>,
+}
+
+const WEIGHTS: [&str; 5] = ["300", "400", "600", "700", "800"];
+
+fn key(key: &str, group: &'static str, kind: &'static str, default: Def) -> Key {
+    Key {
+        key: key.into(),
+        group,
+        kind,
+        default,
+        lo: None,
+        hi: None,
+        options: Vec::new(),
+        help: None,
+    }
+}
+
+fn choice<T: Copy>(
+    k: &str,
+    group: &'static str,
+    all: &[T],
+    word: fn(T) -> &'static str,
+    d: T,
+) -> Key {
+    Key {
+        options: all.iter().map(|v| word(*v)).collect(),
+        ..key(k, group, "choice", Def::Text(word(d).into()))
+    }
+}
+
+fn limits(k: Key, lo: f32, hi: f32) -> Key {
+    Key {
+        lo: Some(lo),
+        hi: Some(hi),
+        ..k
+    }
+}
+
+fn text(k: &str, hi: usize, help: &'static str) -> Key {
+    Key {
+        help: Some(help),
+        ..limits(key(k, "about", "text", Def::None), 1.0, hi as f32)
+    }
+}
+
+fn weight(w: Weight) -> &'static str {
+    WEIGHTS[w as usize]
+}
+
+fn type_role(k: &str, (px, w): (f32, Weight), (lo, hi): (f32, f32)) -> Key {
+    Key {
+        options: WEIGHTS.to_vec(),
+        ..limits(
+            key(
+                k,
+                "type",
+                "type",
+                Def::Text(format!("{px} / {}", weight(w))),
+            ),
+            lo,
+            hi,
+        )
+    }
+}
+
+fn hex(c: u32) -> Def {
+    Def::Text(format!("#{c:06x}"))
+}
+
+fn neutral(n: &Neutrals, i: usize) -> u32 {
+    [n.bg, n.panel, n.line, n.ink, n.dim, n.faint][i]
+}
+
+/// Now Playing's slots at Big, Big with the cover cropped and Huge, each with a line that parses.
+const NP_SLOTS: [(&str, &str); 13] = [
+    ("page", "cover 432 @ 24,52 lyrics top-right"),
+    ("title", "24,516 w376 align left size 34"),
+    ("like", "400,516"),
+    ("rail", "24,596 w432"),
+    ("times", "split"),
+    ("transport", "617 pitch 120 ends shuffle,repeat"),
+    ("toolbar", "724 places, library, upnext"),
+    ("codec", "24,500 brackets"),
+    ("clock", "0,52 480x250"),
+    ("veil", "0,424 480x92"),
+    ("elapsed", "18,240 456x122"),
+    ("facts", "212,56 244x176"),
+    ("extras", "row"),
+];
+/// The slots of the other screens, at Big and Huge.
+const OTHER_SLOTS: [(&str, &str); 18] = [
+    ("lock.time", "240,142 size 100 align center"),
+    ("lock.date", "240,756 size 20 align center"),
+    ("lock.cover", "480 @ 0,172"),
+    ("lock.title", "240,694 w432 size 27 align center"),
+    ("lock.artist", "240,726 w432 align center"),
+    ("lock.hint", "240,784"),
+    ("return", "h72 at bottom"),
+    ("return.up", "left"),
+    ("return.cover", "left"),
+    ("return.play", "right"),
+    ("return.lines", "title, artist"),
+    ("return.progress", "top"),
+    ("row.cover", "left 64"),
+    ("row.second", "artist"),
+    ("row.time", "right"),
+    ("row.more", "right"),
+    ("row.playing", "bars"),
+    ("places.tiles", "9 cols 3 h104 icon top sub none"),
+];
+const PLACES_LIST: (&str, &str) = ("places.list", "cols 1 h64");
+
+/// Every key, in the order an editor shows them.
+pub fn all() -> Vec<Key> {
+    let d = DataLook::default();
+    let mut out = vec![
+        text("name", crate::palette::MAX_NAME, "Paper Soft"),
+        text("author", crate::palette::MAX_NAME, "Your name"),
+        text("about", look::MAX_ABOUT, "Light, round and centred"),
+        text("version", 16, "1.0"),
+        Key {
+            options: vec!["2"],
+            ..key("format", "about", "choice", Def::Text("2".into()))
+        },
+        choice(
+            "density",
+            "about",
+            look::Density::ALL,
+            look::Density::token,
+            d.density,
+        ),
+        Key {
+            help: Some("paper"),
+            ..key("palette", "colours", "text", Def::None)
+        },
+    ];
+    for (mode, night) in [("day", false), ("night", true)] {
+        let n = if night { &CINDER.night } else { &CINDER.day };
+        for (i, k) in NEUTRAL_KEYS.iter().enumerate() {
+            out.push(key(
+                &format!("{mode}.{k}"),
+                "colours",
+                "colour",
+                hex(neutral(n, i)),
+            ));
+        }
+    }
+    for (i, k) in ACCENT_KEYS.iter().enumerate() {
+        let a = Accent::Amber.tokens(i >= 3);
+        let c = [a.acc, a.acc_ink, a.row_sel][i % 3];
+        out.push(key(k, "colours", "colour", hex(c)));
+    }
+    for (k, group, help) in [
+        ("picture.background", "colours", "sky.png"),
+        ("picture.background.night", "colours", "sky-night.png"),
+        ("picture.frame", "shape", "frame.png"),
+    ]
+    .into_iter()
+    .filter(|k| look::BACKGROUNDS || !k.0.starts_with("picture.background"))
+    {
+        out.push(Key {
+            help: Some(help),
+            ..key(k, group, "text", Def::None)
+        });
+    }
+    out.push(type_role("type.title", d.title, look::TITLE_PX));
+    out.push(type_role("type.row", d.row_type, look::ROW_PX));
+    out.push(choice(
+        "type.font",
+        "type",
+        look::FontV::ALL,
+        look::FontV::token,
+        d.font,
+    ));
+    out.push(Key {
+        help: Some("MyFont.ttf"),
+        ..key("type.font.file", "type", "text", Def::None)
+    });
+    out.push(choice(
+        "type.title.case",
+        "type",
+        look::CaseV::ALL,
+        look::CaseV::token,
+        d.title_case,
+    ));
+    let line = format!(
+        "{} {}",
+        d.line_w,
+        if d.line_dashed { "dashed" } else { "solid" }
+    );
+    out.push(Key {
+        options: vec!["1", "2", "solid", "dashed"],
+        ..key("shape.line", "shape", "line", Def::Text(line))
+    });
+    for (k, v) in [
+        ("shape.sheet", d.sheet_radius),
+        ("shape.radius", d.radius),
+        ("shape.cover", d.cover_radius),
+    ] {
+        let r = limits(
+            key(k, "shape", "whole", Def::Num(v as f32)),
+            0.0,
+            look::RADIUS_MAX as f32,
+        );
+        out.push(r);
+    }
+    out.push(choice(
+        "header",
+        "parts",
+        look::HeaderV::ALL,
+        look::HeaderV::token,
+        d.header,
+    ));
+    out.push(choice(
+        "row",
+        "parts",
+        look::RowV::ALL,
+        look::RowV::token,
+        d.row,
+    ));
+    out.push(choice(
+        "row.sel",
+        "parts",
+        look::SelV::ALL,
+        look::SelV::token,
+        d.sel,
+    ));
+    out.push(choice(
+        "chip",
+        "parts",
+        look::ChipV::ALL,
+        look::ChipV::token,
+        d.chip,
+    ));
+    out.push(choice(
+        "switch",
+        "parts",
+        look::SwitchV::ALL,
+        look::SwitchV::token,
+        d.switch,
+    ));
+    out.push(choice(
+        "play",
+        "parts",
+        look::PlayV::ALL,
+        look::PlayV::token,
+        d.play,
+    ));
+    out.push(choice(
+        "rail",
+        "parts",
+        look::RailV::ALL,
+        look::RailV::token,
+        d.rail,
+    ));
+    out.push(choice(
+        "toolbar",
+        "parts",
+        look::ToolbarV::ALL,
+        look::ToolbarV::token,
+        d.toolbar,
+    ));
+    out.push(choice(
+        "return",
+        "parts",
+        look::ReturnV::ALL,
+        look::ReturnV::token,
+        d.ret,
+    ));
+    for (k, words, on) in NP_KEYS {
+        out.push(Key {
+            options: words.to_vec(),
+            ..key(
+                k,
+                "now_playing",
+                "choice",
+                Def::Text(words[usize::from(on)].into()),
+            )
+        });
+    }
+    for k in crate::sizes::Sizes::keys() {
+        let kind = if k.field.whole { "whole" } else { "number" };
+        let n = limits(
+            key(&k.key, "sizes", kind, Def::Num(k.default)),
+            k.field.lo,
+            k.field.hi,
+        );
+        out.push(n);
+    }
+    let layout = |k: String, help| Key {
+        help: Some(help),
+        ..key(&k, "layout", "layout", Def::None)
+    };
+    for size in ["big", "crop", "huge"] {
+        for (slot, help) in NP_SLOTS {
+            out.push(layout(format!("layout.{size}.{slot}"), help));
+        }
+    }
+    for size in ["big", "huge"] {
+        for (slot, help) in OTHER_SLOTS.into_iter().chain([PLACES_LIST]) {
+            out.push(layout(format!("layout.{size}.{slot}"), help));
+        }
+    }
+    out
+}
+
+fn num(v: f32) -> String {
+    format!("{v}")
+}
+
+/// `all()` as keys.json.
+pub fn json() -> String {
+    use crate::json::json_str;
+    let rows: Vec<String> = all()
+        .iter()
+        .map(|k| {
+            let mut s = format!(
+                "{{\"key\":{},\"group\":{},\"kind\":{},\"default\":{}",
+                json_str(&k.key),
+                json_str(k.group),
+                json_str(k.kind),
+                match &k.default {
+                    Def::None => "null".into(),
+                    Def::Text(t) => json_str(t),
+                    Def::Num(n) => num(*n),
+                }
+            );
+            for (name, v) in [("lo", k.lo), ("hi", k.hi)] {
+                if let Some(v) = v {
+                    s.push_str(&format!(",\"{name}\":{}", num(v)));
+                }
+            }
+            if !k.options.is_empty() {
+                let o: Vec<String> = k.options.iter().map(|o| json_str(o)).collect();
+                s.push_str(&format!(",\"options\":[{}]", o.join(",")));
+            }
+            if let Some(h) = k.help {
+                s.push_str(&format!(",\"help\":{}", json_str(h)));
+            }
+            s + "}"
+        })
+        .collect();
+    format!("[{}]", rows.join(",\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The lines that must stand beside `k` for the parser to take it: an accent comes with all six.
+    fn with(k: &Key) -> String {
+        let one = |k: &str, v: String| format!("{k} = {v}\n");
+        if ACCENT_KEYS.contains(&k.key.as_str()) {
+            let others = all()
+                .into_iter()
+                .filter(|o| ACCENT_KEYS.contains(&o.key.as_str()));
+            return others.map(|o| one(&o.key, text_of(&o))).collect();
+        }
+        one(&k.key, text_of(k))
+    }
+
+    fn text_of(k: &Key) -> String {
+        match (&k.default, k.help) {
+            (Def::Text(t), _) => t.clone(),
+            (Def::Num(n), _) => num(*n),
+            (Def::None, Some(h)) => h.to_string(),
+            _ => panic!("{} has neither a default nor an example", k.key),
+        }
+    }
+
+    #[test]
+    fn every_key_is_accepted_with_its_default_or_its_example() {
+        let mut bad = Vec::new();
+        for k in all() {
+            let head = if k.key == "format" {
+                ""
+            } else {
+                "format = 2\n"
+            };
+            let body = format!("{head}{}", with(&k));
+            // A layout line alone may crowd Cinder's own parts: that is the contract's say, not
+            // the line's. What the line itself says is checked.
+            let e = DataLook::parse_lenient("probe", &body).1;
+            let e: Vec<_> = e
+                .iter()
+                .filter(|e| k.kind != "layout" || e.starts_with("line "))
+                .collect();
+            if !e.is_empty() {
+                bad.push(format!("{}: {e:?}", k.key));
+            }
+        }
+        assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn every_key_the_shipped_themes_use_is_listed() {
+        let known: Vec<String> = all().into_iter().map(|k| k.key).collect();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/themes");
+        let mut missing = Vec::new();
+        for e in std::fs::read_dir(root).unwrap().flatten() {
+            let body = std::fs::read_to_string(e.path().join(look::FILE_NAME)).unwrap();
+            for l in body.lines() {
+                let k = l.split('=').next().unwrap_or("").trim();
+                if !l.trim_start().starts_with('#')
+                    && l.contains('=')
+                    && !known.iter().any(|n| n == k)
+                {
+                    missing.push(format!("{}: {k}", e.file_name().to_string_lossy()));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
+
+    #[test]
+    fn the_json_is_one_list_with_every_key_once() {
+        let j = json();
+        assert!(j.starts_with("[{\"key\":\"name\"") && j.ends_with("}]"));
+        let mut names: Vec<String> = all().into_iter().map(|k| k.key).collect();
+        let n = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), n);
+    }
+}

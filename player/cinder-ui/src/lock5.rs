@@ -7,7 +7,7 @@ use crate::lib5::{self, Thumbs};
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, fit, sty};
+use crate::widgets::{center, fit, sty};
 
 pub(crate) mod slots;
 pub use slots::Slots;
@@ -100,7 +100,7 @@ pub fn render(
 ) {
     let g = lib5::geo(size);
     let top = crate::chrome::BAR5_H;
-    fill_rect(c, 0, top, W as i32, H as i32 - top, t.bg);
+    crate::look::clear_page(c, t, top, H as i32 - top);
     let l = slots::layout(slots::slots(size), g.title_px, g.sub_px);
     let px = |p: &Placed| p.size;
     if let Some(p) = &l.time {

@@ -1,0 +1,393 @@
+//! The files a theme brings in its own folder (`docs/PLAN_v0.5.md` Themes v2): a background
+//! picture (`picture.background`, and `.night`), a frame over the cover (`picture.frame`) and a
+//! font (`type.font.file`). The keys are read with the rest of `theme.conf` (the name only, so the
+//! editor's module can take them as text); [`attach`] reads the files, checks them and holds them
+//! in the smallest form the canvas draws from: the background as RGB565, 768 KB each; the frame
+//! as it came, at most 480 x 480 x 4 bytes; the font as the parsed face.
+//!
+//! cinder-ui has no image decoder: the loader (cinder-core's PNG reader, in the player and the host)
+//! is handed in as a [`Decode`].
+
+use super::DataLook;
+use crate::canvas::{Canvas, H, W};
+use crate::palette::{self, Palette};
+use crate::theme::{Accent, Theme, Tokens};
+use std::path::Path;
+use std::sync::Arc;
+
+/// The keys, in the order `Files::names` holds them.
+pub const KEYS: [&str; 4] = [
+    "picture.background",
+    "picture.background.night",
+    "picture.frame",
+    "type.font.file",
+];
+/// What each key's file may end in.
+const EXTS: [&[&str]; 4] = [&["png"], &["png"], &["png"], &["ttf", "otf"]];
+/// Whether `picture.background` is read. OFF: a full-screen picture is drawn two or three times a
+/// frame and the host measure came to +66 % at best over Cinder's frame (budget 10 %), so the keys
+/// are refused as not supported yet. Everything else here is built and tested; flip this to use it.
+pub const BACKGROUNDS: bool = false;
+/// The whole folder, one picture, the font.
+pub const MAX_FOLDER: u64 = 2 << 20;
+pub const MAX_PICTURE: u64 = 1 << 20;
+pub const MAX_FONT: u64 = 1 << 20;
+/// The frame's longest side.
+pub const MAX_FRAME: usize = 480;
+
+/// A PNG as width, height and RGBA bytes, or why it cannot be read.
+pub type Decode = fn(&[u8]) -> Result<(usize, usize, Vec<u8>), String>;
+
+/// The cover frame: straight-alpha `0xAARRGGBB`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<u32>,
+    /// Each row's runs of columns that are not fully transparent, so a border costs its ink.
+    pub runs: Vec<Vec<(usize, usize)>>,
+}
+
+impl Frame {
+    fn new(w: usize, h: usize, px: Vec<u32>) -> Frame {
+        let runs = px
+            .chunks(w)
+            .map(|row| {
+                let mut runs: Vec<(usize, usize)> = Vec::new();
+                for x in (0..row.len()).filter(|&x| row[x] >> 24 != 0) {
+                    match runs.last_mut() {
+                        Some(r) if r.1 == x => r.1 = x + 1,
+                        _ => runs.push((x, x + 1)),
+                    }
+                }
+                runs
+            })
+            .collect();
+        Frame { w, h, px, runs }
+    }
+}
+
+/// The font a theme brings, compared by identity.
+#[derive(Clone)]
+pub struct FontRef(pub Arc<fontdue::Font>);
+
+impl PartialEq for FontRef {
+    fn eq(&self, o: &FontRef) -> bool {
+        Arc::ptr_eq(&self.0, &o.0)
+    }
+}
+
+impl std::ops::Deref for FontRef {
+    type Target = fontdue::Font;
+    fn deref(&self) -> &fontdue::Font {
+        &self.0
+    }
+}
+
+/// What a theme names (`names`, by `KEYS`) and, once [`attach`]ed, what it holds.
+#[derive(Clone, Default, PartialEq)]
+pub struct Files {
+    pub names: [Option<String>; 4],
+    /// 480 x 800 RGB565.
+    pub bg: Option<Arc<[u16]>>,
+    pub bg_night: Option<Arc<[u16]>>,
+    pub frame: Option<Arc<Frame>>,
+    pub font: Option<FontRef>,
+}
+
+impl std::fmt::Debug for Files {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("Files")
+            .field("names", &self.names)
+            .field("bytes", &self.bytes())
+            .finish()
+    }
+}
+
+impl Files {
+    /// Bytes of pixels held (the font is parsed in place: its file's size is what it costs).
+    pub fn bytes(&self) -> usize {
+        let bg = |p: &Option<Arc<[u16]>>| p.as_ref().map_or(0, |p| p.len() * 2);
+        bg(&self.bg) + bg(&self.bg_night) + self.frame.as_ref().map_or(0, |f| f.px.len() * 4)
+    }
+}
+
+/// Take `key = v` (from `parse_lenient`): the name must be a plain file name of the right kind.
+pub(super) fn set(d: &mut DataLook, key: &str, v: &str) -> Result<(), String> {
+    let i = KEYS.iter().position(|k| *k == key).unwrap_or(0);
+    let ext = v.rsplit_once('.').map_or("", |(_, e)| e);
+    let plain = !v.is_empty()
+        && v.len() <= 64
+        && !v.starts_with('.')
+        && !v.contains("..")
+        // The characters Flint and the shared list (one line, split at spaces) take.
+        && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    if !plain || !EXTS[i].iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+        let (a, w) = (EXTS[i].join(" or ."), "a file in the theme's own folder");
+        return Err(format!(
+            "{w}, a plain name (letters, digits, . - _) ending .{a}"
+        ));
+    }
+    d.files.names[i] = Some(v.to_string());
+    Ok(())
+}
+
+/// File `i`, as named: not a link, at most `max` bytes.
+fn read(dir: &Path, names: &[Option<String>; 4], i: usize, max: u64) -> Result<Vec<u8>, String> {
+    let name = names[i].as_deref().unwrap_or_default();
+    let path = dir.join(name);
+    super::guard(&path, max).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))?;
+    std::fs::read(&path).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))
+}
+
+/// Read and check the files `d` names, which sit in `dir`; holds them in `d.files`. Every problem
+/// comes back; with any, `d` is not to be used. `palettes` resolve the colours the text is held to.
+pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]) -> Vec<String> {
+    if d.files.names.iter().all(Option::is_none) {
+        return Vec::new();
+    }
+    let names = d.files.names.clone();
+    let mut errs = Vec::new();
+    let folder: u64 = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    if folder > MAX_FOLDER {
+        errs.push(format!(
+            "the folder holds {folder} bytes, at most {MAX_FOLDER} (2 MB): make the pictures smaller"
+        ));
+    }
+    let named = |i: usize| names[i].is_some();
+    let pic = |i: usize, errs: &mut Vec<String>| -> Option<(usize, usize, Vec<u8>)> {
+        let bytes = read(dir, &names, i, MAX_PICTURE)
+            .map_err(|e| errs.push(e))
+            .ok()?;
+        let name = names[i].as_deref().unwrap_or_default();
+        decode(&bytes)
+            .map_err(|e| errs.push(format!("`{}`: {name}: {e}", KEYS[i])))
+            .ok()
+            .and_then(|p| {
+                let (w, h) = (p.0, p.1);
+                let wrong = match i {
+                    0 | 1 => (w, h) != (W, H),
+                    _ => w != h || w > MAX_FRAME || w == 0,
+                };
+                if wrong {
+                    let want = if i < 2 {
+                        "exactly 480 x 800".to_string()
+                    } else {
+                        format!("square, at most {MAX_FRAME} x {MAX_FRAME}")
+                    };
+                    errs.push(format!(
+                        "`{}`: {name} is {w} x {h}, it must be {want}",
+                        KEYS[i]
+                    ));
+                }
+                (!wrong).then_some(p)
+            })
+    };
+    let rgb565 = |p: (usize, usize, Vec<u8>)| -> Arc<[u16]> {
+        p.2.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| ((c[0] as u16 >> 3) << 11) | ((c[1] as u16 >> 2) << 5) | (c[2] as u16 >> 3))
+            .collect()
+    };
+    for i in 0..2 {
+        if named(i) {
+            let p = pic(i, &mut errs).map(rgb565);
+            *if i == 0 {
+                &mut d.files.bg
+            } else {
+                &mut d.files.bg_night
+            } = p;
+        }
+    }
+    if named(2) {
+        d.files.frame = pic(2, &mut errs).map(|(w, h, p)| {
+            let px = p
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| u32::from_be_bytes([c[3], c[0], c[1], c[2]]))
+                .collect();
+            Arc::new(Frame::new(w, h, px))
+        });
+    }
+    if named(3) {
+        match read(dir, &names, 3, MAX_FONT) {
+            Err(e) => errs.push(e),
+            Ok(b) => match crate::text::parse_font(b) {
+                Some(f) => d.files.font = Some(FontRef(Arc::new(f))),
+                None => errs.push(format!(
+                    "`type.font.file`: {} is not a font Cinder can read (use a .ttf or .otf)",
+                    names[3].as_deref().unwrap_or_default()
+                )),
+            },
+        }
+    }
+    let tokens = d.own_tokens(palettes).0;
+    errs.extend(d.files.unreadable(&tokens).into_iter().flatten());
+    errs
+}
+
+/// The luminance 2 % of the picture is darker than, and 2 % lighter than, as the panel shows it
+/// at night's dim `dim` per cent. Over the whole picture, a stray pixel apart.
+fn spread(p: &[u16], dim: u32) -> (f32, f32) {
+    let lin = |v: u32| {
+        let s = (v * dim.min(100) / 100) as f32 / 255.0;
+        if s <= 0.040_45 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let tab = |n: u32| -> Vec<f32> { (0..n).map(|v| lin((v * 255 + n / 2) / (n - 1))).collect() };
+    let (lr, lg, lb) = (tab(32), tab(64), tab(32));
+    // Bins of the square root of the luminance, so the dark end keeps its resolution.
+    let mut hist = [0u32; 1024];
+    for &v in p {
+        let l = 0.2126 * lr[(v >> 11) as usize]
+            + 0.7152 * lg[((v >> 5) & 63) as usize]
+            + 0.0722 * lb[(v & 31) as usize];
+        hist[((l.sqrt() * 1023.0) as usize).min(1023)] += 1;
+    }
+    let at = |n: usize| {
+        let (mut seen, mut bin) = (0, 0);
+        while bin < 1023 && seen + hist[bin] as usize <= n {
+            seen += hist[bin] as usize;
+            bin += 1;
+        }
+        let l = bin as f32 / 1023.0;
+        l * l
+    };
+    (at(p.len() / 50), at(p.len() - p.len() / 50 - 1))
+}
+
+impl Files {
+    /// Why each of the day and the night picture cannot sit behind `tokens`' text: its ink and dim
+    /// colours must keep the contrast palettes are held to against the picture's lightest and its
+    /// darkest part (or the picture holds them in its range, where the text would vanish).
+    pub fn unreadable(&self, tokens: &Tokens) -> [Vec<String>; 2] {
+        let one = |pic: &Option<Arc<[u16]>>, night: bool, key: &str| {
+            let (mode, f) = if night {
+                ("night", palette::NIGHT)
+            } else {
+                ("day", palette::DAY)
+            };
+            let mut out = Vec::new();
+            let Some(p) = pic else { return out };
+            let th = tokens.theme(night, Accent::Amber);
+            let (lo, hi) = spread(p, th.dim_pct);
+            for (what, c, need) in [("ink", th.ink, f.ink), ("dim", th.dim, f.dim)] {
+                let l = palette::luminance(c);
+                let got = if (lo..=hi).contains(&l) {
+                    1.0
+                } else {
+                    palette::contrast_l(l, lo).min(palette::contrast_l(l, hi))
+                };
+                if got < need {
+                    out.push(format!(
+                        "`{key}`: the {mode} text colour {mode}.{what} reaches contrast {got:.2} on the picture's lightest or darkest part, needs {need:.2}: make the picture plainer or change {mode}.{what}"
+                    ));
+                }
+            }
+            out
+        };
+        [
+            one(&self.bg, false, KEYS[0]),
+            one(&self.bg_night, true, KEYS[1]),
+        ]
+    }
+
+    /// `self` with the pictures that cannot sit behind `tokens`' text left out: the listener's
+    /// choice of another palette may bring colours the picture was not made for.
+    pub fn readable_for(&self, tokens: &Tokens) -> Files {
+        let bad = self.unreadable(tokens);
+        let mut f = self.clone();
+        if !bad[0].is_empty() {
+            f.bg = None;
+        }
+        if !bad[1].is_empty() {
+            f.bg_night = None;
+        }
+        f
+    }
+}
+
+/// Clear rows `y..y + h` across the panel to the page: the theme's picture for this mode, or the
+/// plain background colour. The one place a v0.5 screen is cleared.
+pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
+    let f = &super::active().files;
+    let pic = if t.night { &f.bg_night } else { &f.bg };
+    let Some(p) = pic else {
+        return crate::widgets::fill_rect(c, 0, y, W as i32, h, t.bg);
+    };
+    let dim = t.dim_pct.min(100);
+    let tab = |n: u32, shift: u32| -> Vec<u32> {
+        (0..n)
+            .map(|v| (((v * 255 + n / 2) / (n - 1)) * dim / 100) << shift)
+            .collect()
+    };
+    let (tr, tg, tb) = (tab(32, 16), tab(64, 8), tab(32, 0));
+    for yy in y.max(0)..(y + h).min(H as i32) {
+        let Some((skip, dst)) = c.row_run(yy, 0, W) else {
+            continue;
+        };
+        let src = &p[yy as usize * W + skip..];
+        if dim >= 100 {
+            for (d, &v) in dst.iter_mut().zip(src) {
+                let (r, g, b) = ((v as u32 >> 11) & 31, (v as u32 >> 5) & 63, v as u32 & 31);
+                *d = (((r << 3) | (r >> 2)) << 16)
+                    | (((g << 2) | (g >> 4)) << 8)
+                    | ((b << 3) | (b >> 2));
+            }
+            continue;
+        }
+        for (d, &v) in dst.iter_mut().zip(src) {
+            *d = tr[(v >> 11) as usize] | tg[((v >> 5) & 63) as usize] | tb[(v & 31) as usize];
+        }
+    }
+}
+
+/// The theme's frame over the cover in the box `x, y, w, h`, scaled to it by the nearest pixel.
+pub fn frame(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32) {
+    let Some(fr) = &super::active().files.frame else {
+        return;
+    };
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let dim = t.dim_pct.min(100);
+    let (w, fw) = (w as usize, fr.w);
+    let step = (fw << 16) / w;
+    for dy in 0..h {
+        let sy = dy as usize * fr.h / h as usize;
+        for &(a, b) in &fr.runs[sy] {
+            let (d0, d1) = (a * w / fw, (b * w).div_ceil(fw).min(w));
+            let Some((skip, dst)) = c.row_run(y + dy, x + d0 as i32, d1 - d0) else {
+                continue;
+            };
+            for (i, d) in dst.iter_mut().enumerate() {
+                let px = fr.px[sy * fw + (((d0 + skip + i) * step) >> 16)];
+                let a = px >> 24;
+                if a == 255 && dim >= 100 {
+                    *d = px & 0xff_ffff;
+                } else if a != 0 {
+                    let mix = |sh: u32| {
+                        let s = (px >> sh) & 255;
+                        let s = if dim >= 100 { s } else { s * dim / 100 };
+                        (s * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255
+                    };
+                    *d = (mix(16) << 16) | (mix(8) << 8) | mix(0);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

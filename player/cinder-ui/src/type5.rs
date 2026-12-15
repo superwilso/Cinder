@@ -155,7 +155,7 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
 
 fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &str) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, list_top(size, w.keys) - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, list_top(size, w.keys) - g.top);
     let mid = g.top + g.head_h / 2;
     icons::back(c, 36.0, mid as f32, 26.0, t.ink);
     let (x, fw, h) = (lib5::BACK_W, W as i32 - lib5::BACK_W - SIDE, g.head_h - 8);
@@ -187,7 +187,7 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
 }
 
 fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, w: &Typed) {
-    fill_rect(c, 0, KEYS, W as i32, H as i32 - KEYS, t.bg);
+    crate::look::clear_page(c, t, KEYS, H as i32 - KEYS);
     fill_rect(c, 0, KEYS, W as i32, 1, t.line);
     keyboard::keys(c, t, f, w.page, w.shift, DY);
 }
@@ -204,7 +204,7 @@ pub fn name(
     note: &str,
 ) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     field(c, t, f, size, w, hint);
     let st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
     let y = (list_top(size, true) + 70) as f32;
@@ -236,7 +236,7 @@ pub fn search(
     now: &Playing,
 ) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (lt, bot) = (list_top(size, w.keys), list_bottom(size, w.keys));
     let flat = lib.albums_flat();
     for (k, at, head) in places(rows, g.row_h) {

@@ -17,7 +17,7 @@
 use super::EDGE;
 use crate::canvas::{H, W};
 use crate::np5::Size;
-use crate::slots::{at, done, not_yet, within};
+use crate::slots::{at, done, not_yet, within, Spot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Align {
@@ -128,6 +128,61 @@ pub fn layout(sl: &Slots, title_px: f32, sub_px: f32) -> Layout {
         artist: pick(&sl.artist, own(240, base as i32 + 32, sub_px)),
         hint: sl.hint.unwrap_or((240, 784)),
     }
+}
+
+/// Every part the lock shows with a box, and the line that puts it there. Cinder's own date is
+/// not shown, so it has none.
+pub(crate) fn lines(sl: &Slots, title_px: f32, sub_px: f32) -> Vec<Spot> {
+    let l = layout(sl, title_px, sub_px);
+    let text = |slot, p: Option<Placed>| {
+        p.map(|p| {
+            let align = match p.align {
+                Align::Left => "left",
+                Align::Center => "center",
+                Align::Right => "right",
+            };
+            let line = format!(
+                "{},{} w{} size {} align {align}",
+                p.x,
+                p.y,
+                p.w,
+                p.size.round()
+            );
+            Spot {
+                slot,
+                rect: p.rect(),
+                value: line,
+            }
+        })
+    };
+    let cover = l.cover.map(|(x, y, w, h)| {
+        let size = if w == h {
+            w.to_string()
+        } else {
+            format!("{w}x{h}")
+        };
+        Spot {
+            slot: "cover",
+            rect: (x, y, w, h),
+            value: format!("{size} @ {x},{y}"),
+        }
+    });
+    let hint = Spot {
+        slot: "hint",
+        rect: (l.hint.0 - 216, l.hint.1 - 13, 432, 17),
+        value: format!("{},{}", l.hint.0, l.hint.1),
+    };
+    [
+        text("time", l.time),
+        text("date", l.date),
+        cover,
+        text("title", l.title),
+        text("artist", l.artist),
+        Some(hint),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 const TEXT: &str =

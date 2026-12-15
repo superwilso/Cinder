@@ -346,7 +346,7 @@ pub fn render<'a>(
     now: &Playing,
 ) {
     let g = lib5::geo(u.size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (lt, rt, h) = (list_top(u.size), g.foot(), g.row_h);
     let sy = |content: i32| lt + content - u.scroll;
 
@@ -425,7 +425,7 @@ pub fn render<'a>(
     }
 
     // The header and the chips cover what scrolled under them.
-    fill_rect(c, 0, g.top, W as i32, lt - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, lt - g.top);
     let words = u.list.unwrap_or(crate::i18n::text("Up Next"));
     lib5::header(c, t, f, u.size, words);
     let cy = chips_top(u.size);

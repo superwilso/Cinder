@@ -240,6 +240,37 @@ impl Sizes {
         Ok(true)
     }
 
+    /// The parts of Now Playing (or the lock) that a `layout.` key places at Big or Huge: each with
+    /// its box and the line that puts it there. Feeding a line back gives the same box.
+    pub fn parts(&self, lock: bool, huge: bool) -> Vec<(String, crate::slots::Spot)> {
+        let size = if huge { "huge" } else { "big" };
+        let i = usize::from(huge);
+        let (prefix, parts) = if lock {
+            let g = &self.library[i];
+            (
+                "lock.",
+                crate::lock5::slots::lines(&self.lock[i], g.title_px, g.sub_px),
+            )
+        } else {
+            let v = np5::Shown {
+                size: if huge {
+                    np5::Size::Huge
+                } else {
+                    np5::Size::Big
+                },
+                crop: false,
+                small: false,
+            };
+            let c = np5::col(v);
+            (
+                "",
+                np5::slots::lines(&self.now_playing[c], &self.np_slots[c], v),
+            )
+        };
+        let key = |p: &crate::slots::Spot| format!("layout.{size}.{prefix}{}", p.slot);
+        parts.into_iter().map(|p| (key(&p), p)).collect()
+    }
+
     /// Every size key, in order, with Cinder's value and its limits.
     pub fn keys() -> Vec<Key> {
         let d = Sizes::default();
@@ -267,6 +298,29 @@ mod tests {
                 f.lo,
                 f.hi
             );
+        }
+    }
+
+    /// The line each part reports puts it back where it is: for every shipped theme, both sizes.
+    #[test]
+    fn a_part_s_line_gives_the_same_box_back() {
+        for d in crate::look::builtins() {
+            for (lock, huge) in [(false, false), (false, true), (true, false), (true, true)] {
+                let before = d.sizes.parts(lock, huge);
+                assert!(!before.is_empty());
+                for (key, p) in &before {
+                    let mut s = d.sizes.clone();
+                    let rest = key.strip_prefix("layout.").unwrap();
+                    assert_eq!(
+                        s.set_layout(rest, &p.value),
+                        Ok(true),
+                        "{}: {key} = {}",
+                        d.id,
+                        p.value
+                    );
+                    assert_eq!(s.parts(lock, huge), before, "{}: {key} = {}", d.id, p.value);
+                }
+            }
         }
     }
 

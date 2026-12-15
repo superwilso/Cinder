@@ -395,6 +395,40 @@ fn decode_png(bytes: &[u8]) -> Option<Image> {
     Some(Image { w, h, rgb })
 }
 
+/// A PNG as (width, height, RGBA bytes), for a theme's pictures: at most 1024 px a side.
+pub fn decode_png_rgba(bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::STRIP_16 | png::Transformations::EXPAND);
+    let mut reader = dec.read_info().map_err(|e| format!("not a PNG ({e})"))?;
+    let (w, h) = (reader.info().width as usize, reader.info().height as usize);
+    if w > 1024 || h > 1024 {
+        return Err(format!("{w} x {h} is far larger than a theme needs"));
+    }
+    let mut buf = vec![0u8; reader.output_buffer_size().ok_or("too large")?];
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|e| format!("not a PNG ({e})"))?;
+    let px = &buf[..info.buffer_size()];
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => px.to_vec(),
+        png::ColorType::Rgb => px
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => px
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        png::ColorType::Indexed => return Err("a palette PNG that did not expand".into()),
+    };
+    Ok((w, h, rgba))
+}
+
 /// Minimal BMP reader: BITMAPINFOHEADER (or larger), uncompressed 24/32bpp, bottom-up or
 /// top-down. That's what thumbnail caches write; anything else returns None.
 fn decode_bmp(b: &[u8]) -> Option<Image> {
@@ -518,6 +552,62 @@ fn decode_pkm(b: &[u8]) -> Option<Image> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rgba_png(w: u32, h: u32, color: png::ColorType, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, w, h);
+        e.set_color(color);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(data).unwrap();
+        out
+    }
+
+    /// A theme folder with real PNGs goes through the player's reader: taken, and refused when a
+    /// picture is the wrong size.
+    #[test]
+    fn a_theme_with_real_pngs_loads_through_the_folder_reader() {
+        use cinder_ui::look;
+        let rgba = |n: usize| [200u8, 100, 0, 255].repeat(n);
+        let root = std::env::temp_dir().join(format!("core-theme-png-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (id, edge) in [("framed", 120u32), ("small", 120), ("wide", 100)] {
+            let d = root.join(id);
+            std::fs::create_dir_all(&d).unwrap();
+            let h = if id == "wide" { 60 } else { edge };
+            std::fs::write(
+                d.join("f.png"),
+                rgba_png(edge, h, png::ColorType::Rgba, &rgba((edge * h) as usize)),
+            )
+            .unwrap();
+            std::fs::write(d.join("theme.conf"), "format = 2\npicture.frame = f.png\n").unwrap();
+        }
+        let (ok, bad) = look::read_folder(&root, &[], decode_png_rgba);
+        assert_eq!(ok.len(), 2, "{bad:?}");
+        let f = ok[0].files.frame.as_ref().unwrap();
+        assert_eq!((f.w, f.h, f.px[0]), (120, 120, 0xffc86400));
+        assert!(bad[0].problems[0].contains("100 x 60"), "{bad:?}");
+        // Grey, grey+alpha and RGB come out as RGBA; a hostile size is refused before it is read.
+        assert_eq!(
+            decode_png_rgba(&rgba_png(1, 1, png::ColorType::Grayscale, &[7])).unwrap(),
+            (1, 1, vec![7, 7, 7, 255])
+        );
+        assert_eq!(
+            decode_png_rgba(&rgba_png(1, 1, png::ColorType::GrayscaleAlpha, &[7, 9]))
+                .unwrap()
+                .2,
+            vec![7, 7, 7, 9]
+        );
+        assert_eq!(
+            decode_png_rgba(&rgba_png(1, 1, png::ColorType::Rgb, &[1, 2, 3]))
+                .unwrap()
+                .2,
+            vec![1, 2, 3, 255]
+        );
+        let big = rgba_png(2000, 2, png::ColorType::Grayscale, &vec![0; 4000]);
+        assert!(decode_png_rgba(&big).unwrap_err().contains("2000 x 2"));
+        assert!(decode_png_rgba(b"nope").is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     /// A `.pkm` of `ew`×`eh` blocks area, real size `w`×`h`, from 64-bit blocks (hi, lo).
     fn pkm(ew: u16, eh: u16, w: u16, h: u16, blocks: &[(u32, u32)]) -> Vec<u8> {

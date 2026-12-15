@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cinder-ui", "cinder-host", "cinder-sim", "cinder-ffi", "cinder-db", "cinder-core", "cinder-app5"]
+members = ["cinder-ui", "cinder-host", "cinder-sim", "cinder-ffi", "cinder-db", "cinder-core", "cinder-app5", "cinder-wasm"]
 
 [profile.release]
 # OPTIMISE FOR SPEED, NOT SIZE. This was `"z"` from the first commit, with no rationale recorded
@@ -63,3 +63,8 @@ lto = true
 strip = true
 panic = "abort"
 codegen-units = 1
+
+# The editor's module: the release build, smaller (a page downloads it).
+[profile.wasm]
+inherits = "release"
+opt-level = "s"

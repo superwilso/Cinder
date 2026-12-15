@@ -3,6 +3,7 @@
 use super::*;
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::np5;
+use cinder_ui::preview::{self, stat, stat_busy};
 use cinder_ui::theme::Theme;
 
 /// `--v5`: each theme folder in `cinder-ui/themes`, refused with its reasons or drawn as the kit
@@ -136,23 +137,15 @@ fn draw(want: impl Fn(&str) -> bool) {
                 continue;
             }
         };
-        let tokens = match (&d.colours, d.palette.as_deref()) {
-            (Some(t), _) => *t,
-            (None, Some(p)) if p != cinder_ui::palette::BUILTIN_ID => {
-                let body = std::fs::read_to_string(format!("{root}/palettes/{p}.palette"))
-                    .unwrap_or_default();
-                match cinder_ui::palette::Palette::parse(p, &body) {
-                    Ok(p) => p.tokens,
-                    Err(e) => {
-                        eprintln!("{id}: palette `{p}`: {}", e.join("; "));
-                        bad += 1;
-                        continue;
-                    }
-                }
+        let tokens = match d.own_tokens(&cinder_ui::palette::builtins()) {
+            (t, None) => t,
+            (_, Some(p)) => {
+                eprintln!("{id}: palette `{p}` is not there");
+                bad += 1;
+                continue;
             }
-            _ => cinder_ui::theme::CINDER,
         };
-        look::set_active(d);
+        look::set_active(d.clone());
         cinder_ui::lib5::set_top_bar(id == "zz-topbar");
         for (size, name, bar) in [
             (np5::Size::Big, "np-big", false),
@@ -164,38 +157,13 @@ fn draw(want: impl Fn(&str) -> bool) {
                 t
             };
             let np = np5::sample();
-            let base = || {
-                let mut c = Canvas::new();
-                c.fill(t.bg);
-                cinder_ui::scale::set_big_bar(bar);
-                cinder_ui::chrome::status_bar5(
-                    &mut c,
-                    &t,
-                    &f,
-                    np.clock,
-                    np.badge,
-                    np.battery,
-                    None,
-                    Some(""),
-                );
-                let v = np5::shown(size, np5::Cover::BySize);
-                np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
-                // As the app: a cover under the status bar (Big Art) gets the bar again on top.
-                if np5::cover_under_bar(v) {
-                    cinder_ui::chrome::status_bar5(
-                        &mut c,
-                        &t,
-                        &f,
-                        np.clock,
-                        np.badge,
-                        np.battery,
-                        None,
-                        Some(""),
-                    );
-                }
-                cinder_ui::scale::set_big_bar(false);
-                c
+            let shot = |screen| preview::Shot {
+                screen,
+                huge: bar,
+                night: false,
+                sample: 0,
             };
+            let base = || preview::draw(&f, &d, &tokens, shot(0));
             save_png(&base(), &format!("v5/{id}-{name}"));
             {
                 // Look ▸ Cover the other way round.
@@ -259,35 +227,40 @@ fn draw(want: impl Fn(&str) -> bool) {
                             _ => lib5::hides(size)[1],
                         });
                     }
-                    let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
-                    let now = lib5::Playing {
-                        id: Some(first.object_id),
-                        title: &first.title,
-                        artist: np.artist,
-                        art: "kind",
-                        album: 0,
-                        cover: None,
-                        playing: true,
-                        elapsed: "1:47",
-                        progress: 0.4,
+                    let c = if (v, word) == (View::Songs, "") {
+                        preview::draw(&f, &d, &tokens, shot(1))
+                    } else {
+                        let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
+                        let now = lib5::Playing {
+                            id: Some(first.object_id),
+                            title: &first.title,
+                            artist: np.artist,
+                            art: "kind",
+                            album: 0,
+                            cover: None,
+                            playing: true,
+                            elapsed: "1:47",
+                            progress: 0.4,
+                        };
+                        let mut c = Canvas::new();
+                        c.fill(t.bg);
+                        cinder_ui::scale::set_big_bar(bar);
+                        cinder_ui::chrome::status_bar5(
+                            &mut c,
+                            &t,
+                            &f,
+                            np.clock,
+                            np.badge,
+                            np.battery,
+                            None,
+                            Some(""),
+                        );
+                        cinder_ui::scale::set_big_bar(false);
+                        lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
+                        cinder_ui::hide5::set_bar(0);
+                        stat(&mut c, &t, &f, &np, size);
+                        c
                     };
-                    let mut c = Canvas::new();
-                    c.fill(t.bg);
-                    cinder_ui::scale::set_big_bar(bar);
-                    cinder_ui::chrome::status_bar5(
-                        &mut c,
-                        &t,
-                        &f,
-                        np.clock,
-                        np.badge,
-                        np.battery,
-                        None,
-                        Some(""),
-                    );
-                    cinder_ui::scale::set_big_bar(false);
-                    lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
-                    cinder_ui::hide5::set_bar(0);
-                    stat(&mut c, &t, &f, &np, size);
                     let tag = if bar { "huge" } else { "big" };
                     save_png(
                         &c,
@@ -302,9 +275,13 @@ fn draw(want: impl Fn(&str) -> bool) {
             up_next(&id, &t, &f, &np, size, bar);
             pages(&id, &t, &f, &np, size, bar);
             typing(&id, &t, &f, &np, size, bar);
-            settings(&id, &t, &f, &np, size, bar);
+            settings(&id, &t, &f, &np, size, bar, &|| {
+                preview::draw(&f, &d, &tokens, shot(5))
+            });
             lyrics(&id, &t, &f, &np, size, bar);
-            overlays(&id, &t, &f, &np, size, &base());
+            overlays(&id, &t, &f, &np, size, &base(), &|| {
+                preview::draw(&f, &d, &tokens, shot(4))
+            });
             viz_np(&id, &t, &f, size, bar);
             themes(&id, &t, &f, &np, size, bar, &base());
             if size == np5::Size::Big {
@@ -361,77 +338,10 @@ fn draw(want: impl Fn(&str) -> bool) {
                     sheet5::song_actions(&mut a, &t, &f, z, "SONG", np.title, &rows);
                     save_png(&a, &format!("v5/{id}-song-menu-{zn}"));
                 }
-                let mut p = base();
-                sheet5::places(
-                    &mut p,
-                    &t,
-                    &f,
-                    cinder_ui::np5::Size::Big,
-                    &[
-                        sheet5::Tile {
-                            name: "Library",
-                            sub: "412 albums",
-                            icon: Some(cinder_ui::icons::books),
-                        },
-                        sheet5::Tile {
-                            name: "Up Next",
-                            sub: "14 songs · 52 min",
-                            icon: Some(cinder_ui::icons::queue),
-                        },
-                        sheet5::Tile {
-                            name: "Sound",
-                            sub: "DSEE HX · VPT",
-                            icon: Some(cinder_ui::icons::eq),
-                        },
-                        sheet5::Tile {
-                            name: "Bluetooth",
-                            sub: "WH-1000XM5 · LDAC",
-                            icon: Some(cinder_ui::icons::bt),
-                        },
-                        sheet5::Tile {
-                            name: "Wi-Fi",
-                            sub: "Home network",
-                            icon: Some(cinder_ui::icons::wifi),
-                        },
-                        sheet5::Tile {
-                            name: "Settings",
-                            sub: "Look · playback · system",
-                            icon: Some(cinder_ui::icons::settings),
-                        },
-                        sheet5::Tile {
-                            name: "Folders",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::folder),
-                        },
-                        sheet5::Tile {
-                            name: "FM radio",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::radio),
-                        },
-                        sheet5::Tile {
-                            name: "Soundscapes",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::waves),
-                        },
-                        sheet5::Tile {
-                            name: "USB-DAC",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::usb),
-                        },
-                        sheet5::Tile {
-                            name: "Audiobooks",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::book),
-                        },
-                        sheet5::Tile {
-                            name: "Help",
-                            sub: "",
-                            icon: Some(cinder_ui::icons::help),
-                        },
-                    ],
-                    0,
+                save_png(
+                    &preview::draw(&f, &d, &tokens, shot(3)),
+                    &format!("v5/{id}-np-places"),
                 );
-                save_png(&p, &format!("v5/{id}-np-places"));
                 let mut so = base();
                 sheet5::sort(
                     &mut so,
@@ -598,35 +508,6 @@ fn np_extras(id: &str, t: &Theme, f: &FontSet) {
     }
 }
 
-/// What the app draws at the right end of every header, or, under Look ▸ Top bar, above it.
-fn stat(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
-    stat_busy(c, t, f, np, size, None);
-}
-
-fn stat_busy(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    np: &NowPlaying,
-    size: np5::Size,
-    busy: Option<f32>,
-) {
-    if cinder_ui::lib5::top_bar() {
-        use cinder_ui::chrome::{status_bar5, STATUS_H};
-        cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
-        cinder_ui::scale::set_big_bar(size == np5::Size::Huge);
-        status_bar5(c, t, f, np.clock, np.badge, np.battery, busy, Some(""));
-        cinder_ui::scale::set_big_bar(false);
-        return;
-    }
-    let s = cinder_ui::lib5::Status {
-        clock: np.clock,
-        battery: np.battery,
-        busy,
-    };
-    cinder_ui::lib5::status(c, t, f, size, &s);
-}
-
 /// Up Next: the list, a row in the hand with Clear asking, and nothing after the song.
 fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar: bool) {
     use cinder_ui::{lib5, up5};
@@ -693,79 +574,21 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
 
 /// The album, artist and Song info pages.
 fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar: bool) {
-    use cinder_ui::page5::{self, Chip, Item, Page};
+    use cinder_ui::page5::{self, Item, Page};
     let mut lib = cinder_ui::model::Library::sample();
     lib.prepare_order();
-    let row = |id: i64| lib.songs.iter().find(|r| r.object_id == id);
     let s = &lib.songs[0];
-    let now = cinder_ui::lib5::Playing {
-        id: Some(s.object_id),
-        title: &s.title,
-        artist: np.artist,
-        art: "kind",
-        album: 0,
-        cover: None,
-        playing: true,
-        elapsed: "1:47",
-        progress: 0.4,
-    };
-    let chips = |words: &[&str]| -> Vec<Chip> {
-        let chip = |w: &&str| Chip {
-            word: w.to_string(),
-            main: matches!(*w, "Play" | "Resume"),
-            plus: *w == "+",
-        };
-        words.iter().map(chip).collect()
-    };
+    let now = preview::playing(Some(s.object_id), &s.title, np.artist);
+    let chips = preview::chips;
     let tag = if bar { "huge" } else { "big" };
     let save = |name: &str, p: &Page| {
-        let mut c = Canvas::new();
-        c.fill(t.bg);
-        cinder_ui::scale::set_big_bar(bar);
-        cinder_ui::chrome::status_bar5(
-            &mut c,
-            t,
-            f,
-            np.clock,
-            np.badge,
-            np.battery,
-            None,
-            Some(""),
-        );
-        cinder_ui::scale::set_big_bar(false);
-        let l = page5::lay(f, t, p);
-        page5::render(&mut c, t, f, &Default::default(), &row, p, &l, &now);
-        stat(&mut c, t, f, np, size);
+        let c = preview::page_canvas(f, t, np, &lib, p, &now);
         save_png(&c, &format!("v5/{id}-page-{name}-{tag}"));
     };
     let a = lib.albums_flat()[0];
-    let songs = a.track_list.iter().enumerate();
-    let items: Vec<Item> = songs
-        .map(|(i, t)| Item::Song(t.object_id, Some(i as u32 + 1)))
-        .collect();
-    let two = [
-        "2011 · 10 songs · 38 min".to_string(),
-        "FLAC 16/44 · Folk".into(),
-    ];
-    let mut p = Page {
-        size,
-        head: "Album",
-        title: "Last Smoke Before the Snowstorm",
-        sub: &a.artist,
-        facts: &two,
-        under: false,
-        links: true,
-        bottom: false,
-        round: false,
-        smart: false,
-        cover: None,
-        album: 0,
-        art: &a.art,
-        stars: None,
-        chips: &chips(&["Play", "Shuffle", "+"]),
-        items: &items,
-        scroll: 0,
-    };
+    let data = preview::AlbumData::new(a);
+    let items = &data.items;
+    let mut p = data.page(size, np.album, &a.artist, &a.art);
     save("album", &p);
     // A book: its buttons, a bookmark, the chapters, and the listening option.
     let chap = |n: u32, t: &str, end: &str, on: bool, del: bool| Item::Row {
@@ -851,7 +674,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     p.scroll = 0;
     p.items = &info;
     (p.under, p.bottom) = (false, false);
-    p.items = &items;
+    p.items = items;
     let mut items = vec![Item::Sec("ALBUMS")];
     for a in lib.albums_flat().iter().take(2) {
         items.push(Item::Album(0, a.name.clone(), "2011, 10 songs".into()));
@@ -1059,7 +882,15 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
 }
 
 /// A settings page with every kind of row.
-fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar: bool) {
+fn settings(
+    id: &str,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    size: np5::Size,
+    bar: bool,
+    eq_page: &dyn Fn() -> Canvas,
+) {
     use cinder_ui::set5::{self, Glyph, Kind, Row};
     let now = cinder_ui::lib5::Playing {
         id: None,
@@ -1793,23 +1624,7 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             Kind::Toggle(false),
         ),
     ];
-    let eq = [
-        row(
-            "Preset",
-            "Moving a band makes it your own",
-            words(&["Flat", "Rock", "Jazz", "A1", "A2"], 1),
-        ),
-        row("32 Hz", "", slide(-20, 20, 8, "+4 dB")),
-        row("64 Hz", "", slide(-20, 20, 6, "+3 dB")),
-        row("125 Hz", "", slide(-20, 20, 2, "+1 dB")),
-        row("250 Hz", "", slide(-20, 20, -2, "-1 dB")),
-        row("500 Hz", "", slide(-20, 20, -5, "-2.5 dB")),
-        row("1k Hz", "", slide(-20, 20, 0, "0 dB")),
-        row("2k Hz", "", slide(-20, 20, 4, "+2 dB")),
-        row("4k Hz", "", slide(-20, 20, 6, "+3 dB")),
-        row("8k Hz", "", slide(-20, 20, 8, "+4 dB")),
-        row("16k Hz", "", slide(-20, 20, 10, "+5 dB")),
-    ];
+    let eq = preview::eq_rows();
     // Sound's own pages (`cinder-app5/src/sound_pages.rs`).
     let eqs = [
         row("Equalizer", "Ten bands", nav("Rock")),
@@ -2207,6 +2022,10 @@ fn settings(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
         ("system", "System", &system[..]),
         ("rules", "Smart playlist", &rules[..]),
     ] {
+        if name == "eq" {
+            save_png(&eq_page(), &format!("v5/{id}-{name}-{tag}"));
+            continue;
+        }
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
@@ -2301,20 +2120,12 @@ fn themes(
     use cinder_ui::{look, palette};
     let tag = if bar { "huge" } else { "big" };
     let pals = palette::builtins();
-    let own = |d: &look::DataLook| match (&d.colours, d.palette.as_deref()) {
-        (Some(c), _) => *c,
-        (None, Some(p)) => pals
-            .iter()
-            .find(|x| x.id == p)
-            .map_or(cinder_ui::theme::CINDER, |x| x.tokens),
-        _ => cinder_ui::theme::CINDER,
-    };
     let day = |k: cinder_ui::theme::Tokens| k.theme(false, cinder_ui::theme::Accent::Amber);
     let mut minis: Vec<Mini> = look::builtins()
         .iter()
         .map(|d| Mini {
             name: d.name.clone(),
-            look: day(own(d)),
+            look: day(d.own_tokens(&pals).0),
             play: d.play,
             sizes: d.sizes.clone(),
             crop: d.np[0],
@@ -2502,9 +2313,17 @@ fn lyrics(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
 }
 
 /// The lock screen, the quick panel, the power menu.
-fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, np_c: &Canvas) {
+fn overlays(
+    id: &str,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    size: np5::Size,
+    np_c: &Canvas,
+    lock: &dyn Fn() -> Canvas,
+) {
     use cinder_ui::set5::{self, Kind, Row};
-    use cinder_ui::{lock5, sheet5};
+    use cinder_ui::sheet5;
     let row = |label: &str, kind| Row {
         label: label.into(),
         sub: String::new(),
@@ -2591,31 +2410,7 @@ fn overlays(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, 
             save_png(&c, &format!("v5/{id}-{name}-{tag}"));
         }
     }
-    // The lock starts from a cleared screen and the status bar, as on the player.
-    let mut c = Canvas::new();
-    c.fill(t.bg);
-    cinder_ui::scale::set_big_bar(huge);
-    cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, np.battery, None, Some(""));
-    cinder_ui::scale::set_big_bar(false);
-    let song = lock5::Song {
-        title: np.title,
-        artist: np.artist,
-        art: "kind",
-        album: 0,
-        cover: None,
-    };
-    let none = Default::default();
-    lock5::render(
-        &mut c,
-        t,
-        f,
-        &none,
-        size,
-        np.clock,
-        "Saturday 6 December",
-        &song,
-    );
-    save_png(&c, &format!("v5/{id}-lock-{tag}"));
+    save_png(&lock(), &format!("v5/{id}-lock-{tag}"));
     let mut c = copy();
     cinder_ui::overlay::volume5(&mut c, t, f, 64, None);
     save_png(&c, &format!("v5/{id}-volume-{tag}"));
@@ -2833,7 +2628,7 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
             };
             for _ in 0..4 {
                 let mut c = Canvas::new();
-                c.fill(t.bg);
+                cinder_ui::look::clear_page(&mut c, &t, 0, cinder_ui::canvas::H as i32);
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 lib5::render(&mut c, &t, &f, &src, &rows, &st, size, &now);
             }

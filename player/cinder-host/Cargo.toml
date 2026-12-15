@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-cinder-ui = { path = "../cinder-ui" }
+cinder-core = { path = "../cinder-core" }
+cinder-ui = { path = "../cinder-ui", features = ["theme-fonts"] }
 png = "0.18"

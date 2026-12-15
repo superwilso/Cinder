@@ -12,6 +12,12 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 
+mod theme_fonts;
+pub(crate) use theme_fonts::index as theme_font;
+
+/// `Family::Theme`'s slot for the theme's own font file (`type.font.file`), past the four faces.
+pub(crate) const FILE_FACE: u8 = 4;
+
 // ── UI text scale (Settings ▸ UI scale) ─────────────────────────────────────────────────────
 // One global multiplier applied to every `TextStyle::size`, by BOTH `measure` and `draw`. Doing
 // it here (rather than scaling the call sites) is what keeps truncation, centring and
@@ -127,6 +133,8 @@ pub fn scaled(size: f32) -> f32 {
 pub enum Family {
     Sans,
     Mono,
+    /// A v0.5 `type.font` face (`theme_fonts`), standing in for Sans.
+    Theme(u8),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -427,6 +435,8 @@ pub struct FontSet {
     fallbacks: RefCell<Vec<Slot>>,
     /// The user's own font (`set_user_font`), drawn for every Sans weight. None = the bundled one.
     user_sans: RefCell<Option<&'static Font>>,
+    /// The theme's own font the glyph cache was filled from (its address): a different one empties it.
+    file_font: std::cell::Cell<usize>,
     /// Times a lookup has gone past both bundled families into the device chain, and which
     /// characters did it. Diagnostic only (see `chain_walks`/`chain_chars`); the regression test
     /// asserts the count is zero for UI chrome and prints the set when it is not.
@@ -468,6 +478,7 @@ impl FontSet {
         FontSet {
             fallbacks: RefCell::new((0..FALLBACK_FONTS.len()).map(|_| Slot::Untried).collect()),
             user_sans: RefCell::new(None),
+            file_font: std::cell::Cell::new(0),
             chain_walks: std::cell::Cell::new(0),
             chain_chars: RefCell::new(std::collections::BTreeSet::new()),
             unresolved: RefCell::new(std::collections::BTreeSet::new()),
@@ -618,6 +629,8 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => 5,
                 Weight::Bold | Weight::ExtraBold => 6,
             },
+            // After the fallbacks' 16.., the Chinese UI face's 8 and the 0..6 above.
+            Family::Theme(i) => 24 + 3 * i + theme_fonts::slot(w) as u8,
         }
     }
 
@@ -630,6 +643,12 @@ impl FontSet {
         ch: char,
         size: f32,
     ) -> (Metrics, std::sync::Arc<Vec<u8>>) {
+        if let (Family::Theme(FILE_FACE), Some(f)) = (fam, &crate::look::active().files.font) {
+            let at = std::sync::Arc::as_ptr(&f.0) as usize;
+            if self.file_font.replace(at) != at {
+                self.glyph_cache.borrow_mut().clear();
+            }
+        }
         let (font_id, font) = self.resolve(fam, w, ch);
         let key = GlyphKey {
             font: font_id,
@@ -655,10 +674,7 @@ impl FontSet {
     /// Use `bytes` (a TTF/OTF) for all Sans text, Wampy's user font. False if it is not a font.
     /// One weight: bold text draws in it too. Characters it lacks resolve as before.
     pub fn set_user_font(&self, bytes: Vec<u8>) -> bool {
-        if !cmap_is_sane(&bytes) {
-            return false;
-        }
-        let Ok(font) = Font::from_bytes(bytes, FontSettings::default()) else {
+        let Some(font) = parse_font(bytes) else {
             return false;
         };
         // Leak: loaded once per start, alive until exit, like the fallbacks.
@@ -668,7 +684,14 @@ impl FontSet {
     }
 
     fn pick(&self, fam: Family, w: Weight) -> &Font {
-        if let (Family::Sans, Some(f)) = (fam, *self.user_sans.borrow()) {
+        if fam == Family::Theme(FILE_FACE) {
+            return crate::look::active()
+                .files
+                .font
+                .as_ref()
+                .map_or(&BUNDLED[0], |f| &f.0);
+        }
+        if let (Family::Sans | Family::Theme(_), Some(f)) = (fam, *self.user_sans.borrow()) {
             return f;
         }
         match fam {
@@ -683,6 +706,7 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => &BUNDLED[5],
                 Weight::Bold | Weight::ExtraBold => &BUNDLED[6],
             },
+            Family::Theme(i) => theme_fonts::face(i, w),
         }
     }
 }
@@ -742,6 +766,14 @@ pub fn draw_land(
 /// character a map claims when it loads a font, so one damaged 12-byte group saying "4 billion
 /// characters" is a load that never ends (found by fuzzing 2026-11-11), on the thread that draws.
 /// Only the three map formats that list ranges can do it: 4, 12 and 13.
+/// A TTF/OTF read as a font, or None: not a font, or a map that would never finish loading.
+pub fn parse_font(bytes: Vec<u8>) -> Option<Font> {
+    if !cmap_is_sane(&bytes) {
+        return None;
+    }
+    Font::from_bytes(bytes, FontSettings::default()).ok()
+}
+
 pub fn cmap_is_sane(b: &[u8]) -> bool {
     let u16_at = |at: usize| {
         b.get(at..at + 2)

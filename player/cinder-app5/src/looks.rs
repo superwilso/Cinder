@@ -49,60 +49,21 @@ impl Looks {
     }
 }
 
-/// A file read whole, refused when it is a link or larger than a theme or palette ever is.
-fn read_small(path: &Path, max: u64) -> Result<String, String> {
-    let m = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if m.file_type().is_symlink() {
-        return Err("it is a link".into());
-    }
-    if m.len() > max {
-        return Err(format!("{} bytes, far larger than it should be", m.len()));
-    }
-    std::fs::read_to_string(path).map_err(|e| e.to_string())
-}
-
 /// Read `contents`'s `cinder_palettes/` and `cinder_themes/`. A folder that is missing is empty.
 pub fn read(contents: &Path) -> Looks {
     let mut l = Looks::builtin();
-    let dir = contents.join(palette::DIR_NAME);
-    let files: Vec<(String, Result<String, String>)> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            palette::palette_stem(&name)?;
-            let body = read_small(&e.path(), palette::MAX_BYTES);
-            Some((name, body))
-        })
-        .collect();
-    let (own, skipped) = palette::load_files(files);
+    let (own, skipped) = palette::read_folder(&contents.join(palette::DIR_NAME));
     for p in own {
         l.palettes.retain(|b| b.id != p.id);
         l.palettes.push(p);
     }
     l.palettes.sort_by(|a, b| a.name.cmp(&b.name));
     l.skipped = skipped;
-    let dir = contents.join(look::DIR_NAME);
-    let dirs: Vec<(String, Result<String, String>)> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let id = e.file_name().to_string_lossy().into_owned();
-            let ty = e.file_type().ok()?;
-            if id.starts_with('.') || !(ty.is_dir() || ty.is_symlink()) {
-                return None;
-            }
-            let body = if ty.is_symlink() {
-                Err("the folder is a link".to_string())
-            } else {
-                read_small(&e.path().join(look::FILE_NAME), look::MAX_BYTES)
-            };
-            Some((id, body))
-        })
-        .collect();
-    let (ok, refused) = look::load_folder(dirs);
+    let (ok, refused) = look::read_folder(
+        &contents.join(look::DIR_NAME),
+        &l.palettes,
+        cinder_core::art_load::decode_png_rgba,
+    );
     l.themes.extend(ok);
     l.refused = refused;
     l
@@ -143,19 +104,12 @@ pub struct Chosen {
 
 /// What "the theme's own" colours are, and the palette it named when that is missing.
 pub fn own_tokens(l: &Looks, t: &DataLook) -> (Tokens, Option<String>) {
-    match (&t.colours, t.palette.as_deref()) {
-        (Some(c), _) => (*c, None),
-        (None, Some(id)) if id != palette::BUILTIN_ID => match l.palette(id) {
-            Some(p) => (p.tokens, None),
-            None => (CINDER, Some(id.to_string())),
-        },
-        _ => (CINDER, None),
-    }
+    t.own_tokens(&l.palettes)
 }
 
 /// `theme` and `colours` as stored (`own`, or a palette's id).
 pub fn resolve(l: &Looks, theme: &str, colours: &str) -> Chosen {
-    let look = l.theme(theme).cloned().unwrap_or_default();
+    let mut look = l.theme(theme).cloned().unwrap_or_default();
     let text = cinder_ui::i18n::text;
     let (tokens, colours, missing) = match colours {
         "own" | "" => {
@@ -172,6 +126,8 @@ pub fn resolve(l: &Looks, theme: &str, colours: &str) -> Chosen {
             ),
         },
     };
+    // Another palette may bring colours its pictures were not made for.
+    look.files = look.files.readable_for(&tokens);
     Chosen {
         look,
         tokens,

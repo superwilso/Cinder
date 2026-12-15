@@ -33,6 +33,10 @@ PARTS = [
     ("Cinder Hans UI", "player/cinder-ui/assets/fonts/CinderHansUI-OFL.txt"),
     ("Hanken Grotesk", "player/cinder-ui/assets/fonts/HankenGrotesk-OFL.txt"),
     ("JetBrains Mono", "player/cinder-ui/assets/fonts/JetBrainsMono-OFL.txt"),
+    ("Cinder Serif (from Source Serif 4)", "player/cinder-ui/assets/fonts/CinderSerif-OFL.txt"),
+    ("Zilla Slab", "player/cinder-ui/assets/fonts/ZillaSlab-OFL.txt"),
+    ("Barlow Condensed", "player/cinder-ui/assets/fonts/BarlowCondensed-OFL.txt"),
+    ("Atkinson Hyperlegible", "player/cinder-ui/assets/fonts/AtkinsonHyperlegible-OFL.txt"),
 ]
 
 

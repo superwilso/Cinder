@@ -537,7 +537,7 @@ impl Ui {
             tinted.as_ref().unwrap_or(&self.theme),
             &self.fonts,
         );
-        c.fill(t.bg);
+        cinder_ui::look::clear_page(c, t, 0, cinder_ui::canvas::H as i32);
         // The return bar is in its place, but for the lists that `fit` it below.
         cinder_ui::hide5::set_bar(0);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);

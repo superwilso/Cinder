@@ -31,7 +31,7 @@
 
 use super::Geo;
 use crate::canvas::{H, W};
-use crate::slots::{at, put, width, within};
+use crate::slots::{at, put, width, within, Spot};
 
 /// Which corner of the cover the lyrics chip sits on, or none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -110,6 +110,111 @@ fn boxed<'a>(w: &mut impl Iterator<Item = &'a str>, want: &str) -> Result<Rect, 
     let bw = within(bw, 44, W as i32 - x, "width")?;
     let bh = within(bh, 44, H as i32 - y, "height")?;
     Ok((x, y, bw, bh))
+}
+
+/// Every part with a box that a slot places, with the line that puts it there. A part a theme
+/// took away (times none, no heart) has no box and is left out.
+pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
+    use super::{cover_rect_of, has_heart, heart_rect, rail_x, row, title_block_h, title_x};
+    use super::{CODEC_H, CODEC_W};
+    let part = |slot, rect, value| Spot { slot, rect, value };
+    let at = |(x, y, w, h): Rect| format!("{x},{y} {w}x{h}");
+    let mut out = Vec::new();
+    let (x, y, w, h) = cover_rect_of(g, s, v);
+    let size = if w == h {
+        w.to_string()
+    } else {
+        format!("{w}x{h}")
+    };
+    let corner = match s.lyrics {
+        Corner::TopLeft => "top-left",
+        Corner::TopRight => "top-right",
+        Corner::BottomLeft => "bottom-left",
+        Corner::BottomRight => "bottom-right",
+        Corner::Hidden => "none",
+    };
+    out.push(part(
+        "page",
+        (x, y, w, h),
+        format!("cover {size} @ {x},{y} lyrics {corner}"),
+    ));
+    if s.facts.is_none() {
+        let (tx, tw) = title_x(g, s);
+        let align = if s.center { "center" } else { "left" };
+        out.push(part(
+            "title",
+            (tx, g.title_top, tw, title_block_h(g)),
+            // No `size`: setting it re-fits the line height, and the box with it.
+            format!("{tx},{} w{tw} align {align}", g.title_top),
+        ));
+    }
+    if has_heart(s) {
+        let r = heart_rect(g, s);
+        out.push(part("like", r, format!("{},{}", r.0, r.1)));
+    }
+    let (rx, rw) = rail_x(s);
+    let band = g.rail_bot - g.rail_top;
+    out.push(part(
+        "rail",
+        (rx, g.rail_top, rw, band),
+        format!("{rx},{} w{rw}", (g.rail_top + g.rail_bot) / 2),
+    ));
+    if s.times != Times::Hidden {
+        let word = if s.times == Times::Split {
+            "split"
+        } else {
+            "remaining"
+        };
+        let px = g.times_px as i32;
+        out.push(part(
+            "times",
+            (rx, g.times_base - px, rw, px),
+            format!("{word} {}", g.times_base),
+        ));
+    }
+    let r = row(g, s);
+    let (x0, x1) = (r[0].1 - r[0].2 / 2, r[r.len() - 1].1 + r[r.len() - 1].2 / 2);
+    let mut line = g.row_top.to_string();
+    if let Some(p) = s.pitch {
+        line += &format!(" pitch {p}");
+    }
+    line += if s.swap_ends {
+        " ends repeat,shuffle"
+    } else {
+        " ends shuffle,repeat"
+    };
+    let top = g.row_top + g.row_h / 2 - g.play_w / 2;
+    out.push(part("transport", (x0, top, x1 - x0, g.play_w), line));
+    let mut line = g.bar_top.to_string();
+    if s.tools[0].is_some() {
+        let words: Vec<&str> = s.tools.iter().flatten().map(|t| t.token()).collect();
+        line += &format!(" {}", words.join(", "));
+    }
+    out.push(part(
+        "toolbar",
+        (0, g.bar_top, W as i32, H as i32 - g.bar_top),
+        line,
+    ));
+    if let Some((x, y, brackets)) = s.codec {
+        let line = format!("{x},{y}{}", if brackets { " brackets" } else { "" });
+        out.push(part(
+            "codec",
+            (x, y, CODEC_W.min(W as i32 - x), CODEC_H),
+            line,
+        ));
+    }
+    for (slot, r) in [
+        ("clock", s.clock),
+        ("veil", s.veil),
+        ("elapsed", s.elapsed),
+        ("facts", s.facts),
+    ] {
+        out.extend(r.map(|r| part(slot, r, at(r))));
+    }
+    if let Extras::Band(r) = s.extras {
+        out.push(part("extras", r, at(r)));
+    }
+    out
 }
 
 /// Set slot `slot` from its line `v`. Every word is checked; nothing is set from a bad line.

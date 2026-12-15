@@ -680,7 +680,7 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
 /// Draw Now Playing below the status bar.
 pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, tools: &[Tool]) {
     let (g, sl) = (geo(v), slots(v));
-    fill_rect(c, 0, g.top, W as i32, crate::canvas::H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, crate::canvas::H as i32 - g.top);
     let (cx, cy, cw, ch) = cover_rect(v);
     // The visualiser takes the cover's place (or sits dimmed over it); Night's small cover stays.
     let (showing, over) = (np.viz_size != viz::OFF, np.viz_size == viz::OVER);
@@ -726,6 +726,9 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown,
             let black = embedded_graphics::pixelcolor::Rgb888::new(0, 0, 0);
             c.veil_rect(0, 0, W as i32, g.top, black, 120);
         }
+    }
+    if !hides {
+        crate::look::draw_frame(c, t, cx, cy, cw, ch);
     }
     if showing {
         if over && !v.small {

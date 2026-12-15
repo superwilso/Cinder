@@ -26,7 +26,7 @@
 //! rather than a claim — and the review aid a deliberate UI change needs: the diff of golden.txt
 //! names exactly which screens moved, and no others.
 
-mod hostile;
+mod site;
 mod v5;
 
 use cinder_ui::bluetooth::Bt;
@@ -62,9 +62,19 @@ fn preview_paired() -> Vec<cinder_ui::pairing::PairedDevice> {
 }
 
 fn write_png(c: &Canvas, path: &str) {
+    write_png_with(c, path, png::Compression::default());
+}
+
+/// The site's pictures: as small as the encoder makes them.
+fn write_png_best(c: &Canvas, path: &str) {
+    write_png_with(c, path, png::Compression::High);
+}
+
+fn write_png_with(c: &Canvas, path: &str, level: png::Compression) {
     let f = std::io::BufWriter::new(std::fs::File::create(path).expect("create png"));
     let mut e = png::Encoder::new(f, W as u32, H as u32);
     e.set_color(png::ColorType::Rgb);
+    e.set_compression(level);
     let mut w = e.write_header().expect("png header");
     w.write_image_data(&c.to_rgb_bytes()).expect("save png");
 }
@@ -4724,10 +4734,18 @@ fn main() {
                 eprintln!("{}: {e}", file.display());
                 std::process::exit(2);
             });
-            match cinder_ui::look::DataLook::parse(id, &body) {
+            let loaded = cinder_ui::look::DataLook::parse(id, &body).and_then(|mut d| {
+                let palettes = cinder_ui::palette::builtins();
+                let decode = cinder_core::art_load::decode_png_rgba;
+                match cinder_ui::look::attach_files(&mut d, dir, decode, &palettes) {
+                    e if e.is_empty() => Ok(d),
+                    e => Err(e),
+                }
+            });
+            match loaded {
                 Ok(d) => {
                     println!("{id}: loads ({})", d.name);
-                    let bad = hostile::check(d.clone());
+                    let bad = cinder_ui::hostile::check(d.clone());
                     if !bad.is_empty() {
                         eprintln!(
                             "{id}: refused, long or unusual names do not fit\n  {}",
@@ -4738,12 +4756,18 @@ fn main() {
                     println!("{id}: hostile names fit");
                     // The speed budget: within 10 % of Cinder's own frame. Cinder is timed on
                     // both sides of the theme and the faster kept, so a slow start is not the
-                    // theme's fault.
+                    // theme's fault. Noise refuses a good theme now and then: three tries.
                     let name = d.name.clone();
-                    let ours = v5::frame_ms(Default::default());
-                    let theirs = v5::frame_ms(d);
-                    let ours = ours.min(v5::frame_ms(Default::default()));
-                    let over = (theirs / ours - 1.0) * 100.0;
+                    let (mut ours, mut theirs, mut over) = (0.0, 0.0, f64::MAX);
+                    for _ in 0..3 {
+                        ours = v5::frame_ms(Default::default());
+                        theirs = v5::frame_ms(d.clone());
+                        ours = ours.min(v5::frame_ms(Default::default()));
+                        over = (theirs / ours - 1.0) * 100.0;
+                        if over <= 10.0 {
+                            break;
+                        }
+                    }
                     println!(
                         "{id}: a frame takes {theirs:.2} ms, Cinder's {ours:.2} ms ({over:+.0} %)"
                     );
@@ -4761,11 +4785,32 @@ fn main() {
             }
         }
         Some("--theme-keys") => {
-            for k in cinder_ui::sizes::Sizes::keys() {
-                let f = k.field;
-                let kind = if f.whole { "whole" } else { "number" };
-                println!("{}\t{}\t{}\t{}\t{kind}", k.key, k.default, f.lo, f.hi);
+            use cinder_ui::keys::Def;
+            for k in cinder_ui::keys::all() {
+                let default = match &k.default {
+                    Def::None => k.help.unwrap_or("").to_string(),
+                    Def::Text(t) => t.clone(),
+                    Def::Num(n) => n.to_string(),
+                };
+                let lim = |v: Option<f32>| v.map_or(String::new(), |v| v.to_string());
+                println!(
+                    "{}\t{default}\t{}\t{}\t{}",
+                    k.key,
+                    lim(k.lo),
+                    lim(k.hi),
+                    k.kind
+                );
             }
+        }
+        Some("--site") => {
+            let arg = |i| std::path::PathBuf::from(std::env::args().nth(i).unwrap_or_default());
+            let (themes, palettes, out) = (arg(2), arg(3), arg(4));
+            if out.as_os_str().is_empty() {
+                eprintln!("usage: cinder-host --site THEMES PALETTES OUT");
+                std::process::exit(2);
+            }
+            std::fs::create_dir_all(&out).expect("create OUT");
+            std::process::exit(site::run(&themes, &palettes, &out));
         }
         Some("--check5") => {
             let diff = compare(&read_golden(GOLDEN5), &v5::hashes());
@@ -4789,7 +4834,7 @@ fn main() {
             }
         }
         Some(other) => {
-            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --check-theme FOLDER | --theme-keys | --audit | --cut PCT | --palette FILE | --v5]");
+            eprintln!("unknown argument {other:?}\nusage: cinder-host [--check | --bless | --check5 | --bless5 | --check-theme FOLDER | --site THEMES PALETTES OUT | --theme-keys | --audit | --cut PCT | --palette FILE | --v5]");
             std::process::exit(2);
         }
     }

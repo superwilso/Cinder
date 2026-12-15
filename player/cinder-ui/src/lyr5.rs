@@ -101,7 +101,7 @@ pub fn render(
     now: &Playing,
 ) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (tp, rt) = (top(size), g.foot());
     let lh = (px(size) * 1.3) as i32;
     match l {

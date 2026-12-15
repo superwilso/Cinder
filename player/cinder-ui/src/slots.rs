@@ -6,6 +6,14 @@
 use crate::canvas::{H, W};
 use crate::sizes::Table;
 
+/// A part a `layout.` line places: its slot, the box it fills and the line that puts it there now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub slot: &'static str,
+    pub rect: (i32, i32, i32, i32),
+    pub value: String,
+}
+
 /// `x,y` as two whole numbers.
 pub(crate) fn pair(s: &str) -> Option<(i32, i32)> {
     let (a, b) = s.split_once(',')?;

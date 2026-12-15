@@ -127,6 +127,7 @@ dependencies = [
 name = "cinder-host"
 version = "0.1.0"
 dependencies = [
+ "cinder-core",
  "cinder-ui",
  "png",
 ]
@@ -147,6 +148,13 @@ dependencies = [
  "ab_glyph",
  "embedded-graphics",
  "fontdue",
+]
+
+[[package]]
+name = "cinder-wasm"
+version = "0.1.0"
+dependencies = [
+ "cinder-ui",
 ]
 
 [[package]]

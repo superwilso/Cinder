@@ -60,9 +60,15 @@ pub fn disc(c: &mut Canvas, cx: i32, cy: i32, d: u32, col: Rgb888) {
 }
 
 pub fn sty(fam: Family, weight: Weight, size: f32, color: Rgb888, tracking: f32) -> TextStyle {
-    // `type.font = mono`: every Sans role takes the mono face.
+    // `type.font`: every Sans role takes the mono face, or a theme face (`text::theme_font`).
     let fam = match fam {
-        Family::Sans if crate::look::active().font == crate::look::FontV::Mono => Family::Mono,
+        Family::Sans if crate::look::active().files.font.is_some() => {
+            Family::Theme(crate::text::FILE_FACE)
+        }
+        Family::Sans => match crate::look::active().font {
+            crate::look::FontV::Mono => Family::Mono,
+            f => crate::text::theme_font(f).map_or(Family::Sans, Family::Theme),
+        },
         f => f,
     };
     TextStyle {

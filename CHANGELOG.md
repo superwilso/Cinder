@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Themes can be made and shared in a browser, for v0.5.** The cinder-themes site shows every theme and
+  palette drawn by Cinder itself, and has an editor that draws the real screens and gives the player's
+  verdict as you type; it also comes as one file that works offline. Themes can pick four more fonts
+  (serif, slab, narrow, clear), and a theme can bring a frame for the cover and a font of its own. Flint
+  installs shared themes. *Not yet on a player.*
 - **Internet radio and speakers in v0.5.** Wi-Fi has a tile for each. Internet radio plays the stations
   in v0.4's `cinder_radio.txt`, finds new ones by name, genre or town (radio-browser.info), and takes a
   station's address typed in; next and back step through the saved ones, and Now Playing shows the

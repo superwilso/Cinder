@@ -763,7 +763,7 @@ pub fn render(
     now: &Playing,
 ) {
     let g = lib5::geo(size);
-    fill_rect(c, 0, g.top, W as i32, H as i32 - g.top, t.bg);
+    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.foot_now()));
     lib5::header(c, t, f, size, title);
     crate::parts5::return_bar(c, t, f, thumbs, size, top(size), now);

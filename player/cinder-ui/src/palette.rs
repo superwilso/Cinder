@@ -393,22 +393,30 @@ pub fn luminance(c: Rgb888) -> f32 {
 
 /// WCAG contrast ratio between two colours, 1.0 to 21.0, in either order.
 pub fn contrast(a: Rgb888, b: Rgb888) -> f32 {
-    let (la, lb) = (luminance(a), luminance(b));
+    contrast_l(luminance(a), luminance(b))
+}
+
+/// [`contrast`] of two relative luminances.
+pub fn contrast_l(la: f32, lb: f32) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 /// The palettes that ship inside Cinder, so a built-in theme that names one always finds it. A
 /// file of the same id in the folder takes its place.
 pub fn builtins() -> Vec<Palette> {
-    [
-        ("paper", include_str!("../palettes/paper.palette")),
-        ("slate", include_str!("../palettes/slate.palette")),
-        ("sony", include_str!("../palettes/sony.palette")),
-    ]
-    .iter()
-    .filter_map(|(id, body)| Palette::parse(id, body).ok())
-    .collect()
+    SOURCES
+        .iter()
+        .filter_map(|(id, body)| Palette::parse(id, body).ok())
+        .collect()
 }
+
+/// The files those palettes are read from, and Cinder's own (the one `builtins` leaves out).
+pub const CINDER_SOURCE: &str = include_str!("../palettes/cinder.palette");
+pub const SOURCES: [(&str, &str); 3] = [
+    ("paper", include_str!("../palettes/paper.palette")),
+    ("slate", include_str!("../palettes/slate.palette")),
+    ("sony", include_str!("../palettes/sony.palette")),
+];
 
 // ── The folder ──────────────────────────────────────────────────────────────────────────────
 
@@ -458,6 +466,26 @@ pub fn load_files(files: Vec<(String, Result<String, String>)>) -> (Vec<Palette>
         }
     }
     (list, skipped)
+}
+
+/// The palette files in `dir` (a folder that is missing is empty), as (file name, contents).
+pub fn read_files(dir: &std::path::Path) -> Vec<(String, Result<String, String>)> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            palette_stem(&name)?;
+            let body = crate::look::read_small(&e.path(), MAX_BYTES);
+            Some((name, body))
+        })
+        .collect()
+}
+
+/// The palette files in `dir`, loaded as the player loads them.
+pub fn read_folder(dir: &std::path::Path) -> (Vec<Palette>, Vec<String>) {
+    load_files(read_files(dir))
 }
 
 #[cfg(test)]
