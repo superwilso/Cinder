@@ -451,6 +451,8 @@ impl Ui {
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         #[cfg(test)]
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        // Take this before reading the sender. Art arriving during draw needs another frame.
+        self.wifi_rev = crate::wifi::rev();
         let s = &crate::live::view(s, self.live);
         self.snap = s.clone();
         self.apply_prefs();
@@ -2083,6 +2085,13 @@ impl Ui {
         .hit(x, y)
         {
             Some(Hit::PlayPause) => self.play_pause(),
+            // AirPlay has no local track. Leave the paused queue and its saved modes intact.
+            Some(Hit::Shuffle | Hit::Repeat | Hit::Like)
+                if self.live.0 == cinder_ui::live::AIRPLAY =>
+            {
+                self.say(cinder_ui::i18n::text("Use the sending device"));
+                ACT_NONE
+            }
             Some(Hit::Shuffle) => {
                 let on = {
                     let mut q = self.q();

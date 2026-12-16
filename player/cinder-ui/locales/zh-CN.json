@@ -1614,5 +1614,21 @@
   "Playing from AirPlay": "正在播放 AirPlay 音乐",
   "Waiting for the audio output": "正在等待音频输出",
   "Receiver not ready": "接收器尚未就绪",
-  "Wi-Fi stays on while AirPlay is enabled.": "开启 AirPlay 后，无线网络将保持连接。"
+  "Wi-Fi stays on while AirPlay is enabled.": "开启 AirPlay 后，无线网络将保持连接。",
+  "Control playback from a phone": "用手机控制播放",
+  "Forget phones": "移除所有手机",
+  "New code": "更换配对码",
+  "Open on this Wi-Fi": "在同一无线网络下打开",
+  "Paired phones: {}": "已配对的手机：{}",
+  "Pairing code": "配对码",
+  "Phone remote": "手机控制",
+  "Starting…": "正在启动…",
+  "Tap again to forget phones": "再点一次以移除所有手机",
+  "Turn the remote off and on to retry": "请关闭手机控制后重新打开以重试",
+  "Use only on a trusted Wi-Fi network.": "请仅在可信的无线网络中使用。",
+  "Use the sending device": "请在发送设备上操作",
+  "Play or pause": "播放或暂停",
+  "Volume up": "提高音量",
+  "Volume down": "降低音量",
+  "Disconnected · retrying…": "已断开 · 正在重试…"
 }

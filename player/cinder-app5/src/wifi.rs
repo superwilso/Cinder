@@ -30,6 +30,7 @@ pub enum Page {
     Networks,
     Options,
     AirPlay,
+    Phone,
     /// Internet radio, and what its search found (`radio.rs`).
     Radio,
     Stations,
@@ -94,6 +95,22 @@ pub fn on() -> bool {
     with(|s| s.target.unwrap_or(s.status.state != State::Off))
 }
 
+pub fn phone_ip() -> Option<std::net::Ipv4Addr> {
+    if !installed() {
+        return None;
+    }
+    with(|s| {
+        if s.status.state != State::Connected {
+            return None;
+        }
+        s.status
+            .ip
+            .parse::<std::net::Ipv4Addr>()
+            .ok()
+            .filter(|ip| !ip.is_unspecified())
+    })
+}
+
 fn name_of(ssid: &[u8]) -> String {
     String::from_utf8_lossy(ssid).into_owned()
 }
@@ -123,6 +140,7 @@ pub fn title(p: Page) -> std::borrow::Cow<'static, str> {
     text(match p {
         Page::Main => "Wi-Fi",
         Page::AirPlay => "AirPlay",
+        Page::Phone => "Phone remote",
         Page::Networks => "Networks",
         Page::Options => "Wi-Fi options",
         Page::Radio => "Internet radio",
@@ -147,17 +165,21 @@ pub enum Do {
     AddByName,
     Autostart,
     AirPlay,
+    Phone,
+    PhoneCode,
+    ForgetPhones,
     Radio(crate::radio::Do),
     Speaker(crate::speakers::Do),
     Server(crate::servers::Do),
 }
 
 /// The main page's tiles, in order.
-pub const TILES: [Page; 5] = [
+pub const TILES: [Page; 6] = [
     Page::AirPlay,
     Page::Radio,
     Page::Servers,
     Page::Speakers,
+    Page::Phone,
     Page::Options,
 ];
 
@@ -172,6 +194,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         rows.map(|(r, t)| (r, t.map_or(Do::Nothing, d))).unzip()
     }
     match p {
+        Page::Phone => return crate::phone::rows(asking == Some(usize::MAX)),
         Page::Radio => return carried(crate::radio::rows(), Do::Radio),
         Page::Stations => return carried(crate::radio::found_rows(), Do::Radio),
         Page::Speakers => return carried(crate::speakers::rows(), Do::Speaker),
@@ -213,6 +236,10 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 let kind = Kind::Card(Glyph::Wifi, text("Networks").to_string());
                 put(&name, &sub, kind, Do::Open(Page::Networks));
                 let tiles = TILES.map(|t| match t {
+                    Page::Phone => (
+                        text("Phone").to_string(),
+                        text(if crate::phone::enabled() { "On" } else { "Off" }).to_string(),
+                    ),
                     Page::AirPlay => (
                         title(t).to_string(),
                         text(if crate::airplay::cinder_wifi_airplay() != 0 {
@@ -304,7 +331,12 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             let kind = Kind::Toggle(settings::flag(AUTOSTART, false));
             put(text("Join at start"), sub, kind, Do::Autostart);
         }
-        Page::Radio | Page::Stations | Page::Speakers | Page::Servers | Page::Folder(_) => {}
+        Page::Phone
+        | Page::Radio
+        | Page::Stations
+        | Page::Speakers
+        | Page::Servers
+        | Page::Folder(_) => {}
     });
     out.into_iter().unzip()
 }
@@ -416,6 +448,22 @@ pub fn choose(d: Do) -> Out {
             ask: Ask::Name,
             ..out(0)
         },
+        Do::Phone => {
+            let save = settings::set(
+                crate::phone::KEY,
+                if crate::phone::enabled() { "0" } else { "1" },
+            );
+            Out { save, ..out(0) }
+        }
+        Do::PhoneCode | Do::ForgetPhones => {
+            let a = if d == Do::PhoneCode {
+                crate::phone::Action::NewCode
+            } else {
+                crate::phone::Action::Forget
+            };
+            crate::backend().send(crate::backend::Cmd::Phone(a));
+            out(0)
+        }
         Do::AirPlay => {
             let on = crate::airplay::cinder_wifi_airplay() == 0;
             Out {
@@ -438,6 +486,10 @@ pub fn choose(d: Do) -> Out {
 pub fn opened(p: Page) -> i32 {
     match p {
         Page::Networks => {}
+        Page::Phone => {
+            crate::backend().send(crate::backend::Cmd::Phone(crate::phone::Action::Sync));
+            return 0;
+        }
         Page::Main if installed() => return crate::radio::ACT_OPEN,
         Page::Speakers => {
             crate::speakers::opened();

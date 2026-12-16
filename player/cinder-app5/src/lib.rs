@@ -25,6 +25,7 @@ mod live;
 mod looks;
 mod pages;
 mod persist;
+mod phone;
 mod prefs;
 mod presets;
 mod queue;
@@ -93,17 +94,16 @@ pub(crate) unsafe fn words(p: *const c_char) -> String {
 /// The library store last opened: the index scan takes the songs' ids from it.
 static DB_PATH: Mutex<Option<String>> = Mutex::new(None);
 
-/// Is the player serving the network? A speaker fetches its songs here: the shell keeps Wi-Fi out
-/// of power save meanwhile.
+/// Keep Wi-Fi out of power save while a speaker or the phone remote is being served.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_serving() -> libc::c_int {
-    cinder_core::cast::serving() as libc::c_int
+    (cinder_core::cast::serving() || cinder_core::remote::running()) as libc::c_int
 }
 
-/// Seconds since the network last needed the player; 0 while a speaker plays from it.
+/// Seconds since network activity. A live speaker or phone connection counts as busy.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
-    if cinder_core::cast::active() {
+    if cinder_core::cast::active() || cinder_core::remote::busy() {
         return 0;
     }
     cinder_core::net::quiet_s()

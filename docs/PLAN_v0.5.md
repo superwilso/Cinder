@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-15)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
+> **State (2026-12-16)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
 
 **Where it stands**
 
@@ -411,16 +411,77 @@ on the player before changing the worker default.
 
 ### B. Finish the existing screens · 9–14 days
 
-Start with the phone remote and AirPlay (session 7), then art, lyrics, scrobbling and source details.
-Reuse the shell interface and background workers. A music title opens its song sheet. A live title
-returns to its source, including the server folder. Cover FM, USB-DAC, internet radio, receiver and
-server songs with navigation tests, then AirPlay when available. Check microphone and source
-indicators against the prototype wherever they apply.
+**Session 7, 12-16.** The AirPlay switch, status, sender metadata, artwork, clock and title
+return are built. Check them with an iPhone ([71.5](DEVICE_CHECKLIST.md)). While receiving,
+verify that playback controls leave the paused local queue and position intact. Finish checking
+USB-DAC, internet radio and server folder returns (65.22). FM and receiver returns passed.
+
+**Phone remote, first part built 12-16 (session 7).** Places ▸ Wi-Fi ▸ Phone reuses the
+existing switch and paired browsers. The server and button queue are now in `cinder-core`.
+v0.4 supplies its full page. v0.5 supplies a playback page with title, artist, time, previous,
+play/pause, next and volume. Its listener binds to the connected Wi-Fi address. The backend
+opens and stops it, changes codes and forgets phones. Button presses take the shell's
+normal input path. Test the real device and browser against [71.6](DEVICE_CHECKLIST.md).
+
+Next bring across library browsing, queue actions and likes, then uploads and account linking.
+Include Share the drive (WebDAV for internal storage and the card) and Play to this player
+(inbound UPnP/DLNA) in the Wi-Fi options review. v0.4 offers both.
+v0.5 reports casting and Phone remote in `cinder_wifi_serving`. Check idle timers while serving
+and after a disconnect. Verify that network transfers and USB storage cannot write together.
+Uploads and deletions share the shell’s rescan notification. Test both together. Follow with
+art, lyrics, scrobbling and source details.
 
 Finish the library interactions, Preview and the remaining Sound, Look and System rows
 [listed below](#what-is-left). Compare every installed option with the feature map. Exercise the
 disabled, offline and empty cases. Every call needed by a release feature must have a working
 implementation or a documented reason why the control is unavailable.
+
+#### Automatic library care while charging
+
+**First Wi-Fi expansion after parity, chosen 12-16.** Proposed behaviour and test order follow.
+Estimate separately from the original B budget.
+
+1. Start with a read-only summary of missing album covers, artist photos, lyrics and listens
+   waiting to sync. List the services each task contacts. Keep covers, portraits, lyrics and history separate
+   and opt-in. Use only configured scrobbling accounts. Never upload the listening journal.
+2. Reuse the existing MusicBrainz and Cover Art Archive, LRCLIB, ListenBrainz and Last.fm
+   paths in `cinder-core/src/net.rs`. Start when external power and a known Wi-Fi connection
+   are available and playback is idle. Respect manual Wi-Fi Off. Stop before USB storage,
+   a library scan or a competing sync, and on unplug or playback. Release the radio when done.
+3. Check embedded and neighbouring files before lookup and again before writing. Preserve
+   local edits, skip uncertain matches, deduplicate per album and bound retries. Use temporary
+   files and publish only complete results without replacing user files. Keep separate upload
+   checkpoints for each service. Show counts for completed, skipped and retryable items.
+4. Test a small fixture first. Include a hand-edited lyric, an existing cover, a duplicate album,
+   a wrong match, a dropped connection, unplug, playback, full disk and restart. Repeat the run
+   to check for duplicate uploads and unnecessary requests. Measure battery and wired audio
+   continuity before expanding the trial.
+
+#### Artist photos and removal
+
+**Decision 12-16.** Remove only Cinder downloads. Personal photos can be hidden. Both
+choices persist until the listener explicitly restores them.
+
+- Restore v0.4’s JPG and PNG support in the Artists list, grid and artist page. Honour the
+  existing escaped names and folder order from `cinder-ffi/src/artist_photos.rs`, including
+  `cinder_artists` on both drives and `ARTIST-PHOTOS` on internal storage. Personal images
+  take priority over downloads. Use the existing album artwork when a portrait is absent.
+- Offer artist photos separately in charging-time care. Fetch only missing portraits from
+  an approved source. Require a reliable identity match, skip ambiguous names and preserve
+  source, credit and licence. Keep originals and thumbnails in a managed cache away from
+  user folders. Avoid reading or decoding from the render thread.
+- In artist actions, show the origin and **Hide photo** for a personal image or **Remove
+  download** for a managed one. Save the suppression first, then remove only the recorded,
+  unchanged managed file and derived thumbnails. A file changed by the user is personal.
+  Never delete by artist name, follow a link outside the cache or remove an album cover.
+- A suppressed artist always falls back to album art. Persist by stable identity across
+  rescans, reboots, drive changes, cache clearing and sync. Recheck before publishing any
+  in-flight download. **Restore photo** unhides a personal image immediately or allows the
+  next eligible fetch. Enabling the setting again does not clear suppressions.
+- In **Manage artist photos**, show downloaded count and space, hidden and removed entries,
+  per-artist restore and confirmed **Remove all downloads** with the same suppression rules.
+  Test conflicting sources, two artists with the same name, a replaced file, offline restore,
+  interrupted cleanup, a returning SD card and unchanged hashes of all personal files.
 
 ### C. New listening features · 14–23 days
 
@@ -446,7 +507,8 @@ after 30 minutes of inactivity. Keep at most 10,000 events with 64-bit timestamp
 Pause recording and clear history independently of play totals and the scrobble log. Test clock
 changes, long pauses, deleted tracks, restarts and the retention limit. No uploads.
 
-**Offline moods and similar songs · 7–12 days.** Prototype on the computer first (session 11).
+**Offline moods and similar songs · 7–12 days.** Selected for the first PC trial on 12-16
+(session 11). Test six fixed presets and recommendations from a starting song first.
 Benchmark [Vibe-Embed](https://huggingface.co/Divi19/vibe-embed) against hand-labelled examples
 and [existing SensMe channels](PLAN_sensme_sync.md). Try precomputed mood vectors with the matching
 small audio encoder. Measure agreement, CPU time per album, RAM and download size, and review
@@ -455,6 +517,43 @@ Melancholy and Dance. Cache by content and model version. Write a compact versio
 for offline channels and nearest songs, leaving music files unchanged. The same optional Flint
 job should work in the GUI and CLI on Windows, macOS and Linux. Keep legacy SensMe tags and
 chorus data readable. If analysis is absent, stale or invalid, ordinary playback still works.
+
+**Feasibility check, 12-16.** The quantised Vibe-Embed v1.2 audio model ran locally on two
+CPU threads. Decoding and embedding 96 tracks by different artists took 150 seconds for 6.1 hours
+of audio. For each track, compare the five closest of the other 95. The full vectors matched
+at least one of the eight SensMe mood channels in 50.6% of these pairs, against 28.5% of all
+pairs. Keeping 128 values per song as signed bytes retained 96.5% of the full vectors’ top-five
+picks. A 5,000-track library needs about 625 KiB for those vectors before identifiers and
+headers. This checks storage and similarity. Blind listening and labelled mood, genre and
+language tests are still needed before picking a model. No model ships with this build.
+
+**Listening pilot, 12-16.** Each preset averages three text embeddings, then normalises the
+result. Only the authoring step uses the text encoder. Rank each mood independently by cosine
+with the full audio embedding. Assigning just one mood put 44 of 96 songs in Melancholy.
+Independent top tens cover 46 different songs. The compact file kept all 60 mood picks and
+463 of 480 neighbour picks from full precision. That measures compression, not listening quality.
+The first listening pilot compared 18 mood pairs and six similar-song pairs against middle-ranked
+songs with a “neither” choice. Keep the six presets for further trials. The larger 288-track
+test kept 1,368 of 1,440 neighbour picks. Check whether a short list offers a useful choice when
+the closest match falls short. Test on other libraries before integrating the optional analysis in Flint.
+
+**Experimental index.** From `player/`, run
+`cargo run -p cinder-core --example mood_review -- FILE` on a small sample to print all six
+top tens and five neighbours per song. The example queries every seed, so its cost grows
+quadratically. The apps do not load this file yet.
+
+- The 24-byte header holds `CMOOD001`, `VE12P001`, a little-endian u32 count and a
+  little-endian u32 Adler-32 of all rows. Change the second identifier with the encoder,
+  preprocessing or presets. Limit the pilot to 32,768 rows (under 5 MiB).
+- Sort by the first 16 bytes of SHA-256 over the UTF-8 Flint content key. Store that key
+  prefix once per recording, followed by six little-endian signed 16-bit cosine scores
+  (round after scaling by 32,767) in the order above. Append the first 128 audio values
+  divided by their maximum absolute value, scaled by 127 and rounded to signed bytes.
+  This uses 156 bytes per row, about 762 KiB for 5,000 songs including the header.
+- The reader rejects unknown revisions, bad checksums, invalid ranges and duplicate keys.
+  Filter absent recordings before ranking. Break ties by key. Similar songs use cosine
+  on the signed bytes and exclude the seed. Before device integration, test mapping source
+  keys to transferred tracks after conversion, duplicate imports, rescans and deletion.
 
 ### D. Screen and player checks, then E. switch-over · 5–8 days
 
@@ -475,15 +574,18 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-Counted at the 12-15 audit, including 18 Preview calls, `cinder-app5` still stubs 43 of the shell's `cinder_*` calls (128 on
-12-02; `tools/gen_app5_stubs.py` writes the list to `cinder-app5/src/stubs.rs`). With what the run notes add:
+On 12-16, `cinder-app5` still has **35** stubbed shell calls, down from 41 before AirPlay
+and 128 on 12-02. Of those 35, 18 are `cinder_zappin_*` calls for Preview. The install flag
+`cinder_set_preview_enabled` is separate. Use `python3 tools/gen_app5_stubs.py --check` to
+verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
+checks separately from shell calls.
 
 | Area | Missing in v0.5 |
 |---|---|
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
 | Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
 | Now Playing | DLNA details, which come with its screen (`live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | phone remote, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99); the AirPlay switch and its status 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Wi-Fi | phone library, queue, likes, uploads and accounts, Share the drive, Play to this player, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
@@ -607,7 +709,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
 | Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | keep |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
-| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output. Live titles return to the source or server folder | same | built for local songs, FM, USB-DAC, internet radio, receiver and server songs (65.22). AirPlay left | keep (new) |
+| Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output. Live titles return to the source or server folder | same | built for local songs, FM, USB-DAC, internet radio, receiver, server songs and AirPlay. Player checks in 65.22 and 71.5 | keep (new) |
 
 ### Library
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -621,7 +723,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | built 12-15. Holding the chip and Playback ▸ Shuffle share v0.4's `shuffle_by` | keep |
 | A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | done (12-06) | keep, grown (owner 12-01) |
 | Swipe a row to queue | Settings ▸ Library ▸ Swipe a row | Right adds, Swapped or Off | built 12-15. List rows slide and Undo restores the queue. Grid and playlist editor gestures still lack a live slide | keep |
-| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; buttons under the cover at both sizes, fading album scroll bar | built (updated 12-16) | keep |
+| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; buttons under the cover at both sizes, fading album scroll bar | pages built. Artist portraits still use album artwork in v0.5. Restore local images, then [photo management](#artist-photos-and-removal) | keep |
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
 | Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists (P8), Cover and Add songs built. Pictures from the drive and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
@@ -654,7 +756,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | BT Receiver | Bluetooth ▸ Receiver | the pairing code on the page; it stays on when the page is left, until its switch or other music ends it | done (12-14), untested with a phone | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-14): networks (scan, join with a password, forget), internet radio, speakers and media servers; remote and AirPlay missing | keep, grown (owner 12-01) |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers, Share the drive, Play to this player | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-16). Networks, internet radio, speakers, media servers and AirPlay built. Phone remote pairing and transport built. Library actions, Share the drive and Play to this player open | keep, grown (owner 12-01) |
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock and Updates built. Art, lyrics and scrobbles left | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
@@ -710,7 +812,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | playlist file support exists. Scope and editing left |
 | L2 | Play for… from Places or a collection, proposed | planned after L1 |
 | L3 | Listening journal, proposed | planned, opt-in |
-| L4 | Moods and similar songs, proposed | Flint evaluation first |
+| L4 | Moods and similar songs, selected | PC listening pilot ready. Flint integration pending |
 
 ## Checks
 - **Moving code:**

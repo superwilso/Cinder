@@ -159,6 +159,7 @@ drifted apart.
 | Shuffle, or pick something at random | `shuffle::Rng` (`below`, `shuffle`); deal rows by song/album/artist/spread with `shuffle::deal`, reorder with `shuffle::apply`; in the FFI `rng()` seeds one from the clock; `uri_index(r)` maps object id → path (cached per database) | `player/cinder-ui/src/shuffle.rs`, `player/cinder-ffi/src/lib.rs` |
 | Turn object ids into tracks in their order | `tracks_in_order(r, &ids, n)` (one query; counts survivors before row `n`) | `player/cinder-ffi/src/lib.rs` |
 | Write a file the player must never see half-written | `write_atomic` | `player/cinder-ffi/src/lib.rs` |
+| Serve the Wi-Fi phone remote | `remote::start_with` with the app's page and `Api::Transport` or `Api::Full`, then `remote::take_button` on the shell input path | `player/cinder-core/src/remote.rs` |
 | Plain HTTP to the LAN | `cast::http` (`resolve` adds port 80) | `player/cinder-core/src/cast.rs` |
 | Percent-encode / decode a URL path | `drive::pct_encode`, `drive::pct_decode`; a form value: `remote::url_decode` | `player/cinder-ffi/src/{drive,remote}.rs` |
 | Escape text for JSON / XML | `net::json_str`, `cast::escape` / `cast::unescape` | `player/cinder-ffi/src/{net,cast}.rs` |

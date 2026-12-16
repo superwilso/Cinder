@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinder · {{remote}}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f3ece4;background:#17130f;font:16px/1.4 system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:clamp(20px,5vh,56px) 20px;text-align:center}
+header{color:#ffa76b;font-weight:700;letter-spacing:.15em;text-transform:uppercase;font-size:13px}
+.disc{margin:24px auto 0;width:clamp(104px,24vh,200px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#17130f 0 4%,#ff9248 4.5% 9%,#ed621f 9.5% 24%,transparent 24.5%),repeating-radial-gradient(circle,transparent 0 4px,#ffffff12 4.5px 5px),conic-gradient(from 40deg,#302a25,#654f3e,#201b17,#302a25,#51443a,#201b17,#302a25);box-shadow:0 12px 30px #0005,inset 0 0 0 2px #ffffff0c}
+@media(max-height:600px){.disc{display:none}}
+svg{display:block;margin:auto;width:24px;height:24px;fill:currentColor}
+#play svg{width:36px;height:36px}
+#play[data-playing=true] .triangle,#play:not([data-playing=true]) .pause{display:none}
+h1{font-size:clamp(24px,6vw,32px);line-height:1.1;margin:32px 0 6px;overflow-wrap:anywhere}
+p{color:#d0c5b9;margin:4px 0 24px;overflow-wrap:anywhere}
+progress{display:block;margin:0 0 8px;appearance:none;border:none;width:100%;height:5px;border-radius:10px;overflow:hidden;background:#483a30}
+progress::-webkit-progress-bar{background:#483a30}progress::-webkit-progress-value{background:#f26a21}progress::-moz-progress-bar{background:#f26a21}
+small{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:#d0c5b9}
+div{display:flex;align-items:center;justify-content:space-around;gap:8px;margin:26px 0}
+button{font:inherit;cursor:pointer;padding:0;min-width:56px;min-height:56px;color:inherit;font-size:24px;border-radius:50%;background:#2b241f;border:0}
+#play{width:84px;height:84px;color:#17130f;background:#f26a21;font-size:32px}
+button:disabled{opacity:.4}button:active{transform:scale(.95)}
+</style>
+<main>
+<header>Cinder · {{remote}}</header>
+<div class="disc" aria-hidden="true"></div>
+<h1 id="title" data-empty="{{empty}}">…</h1><p id="artist"></p>
+<progress id="bar" max="1" value="0"></progress>
+<small><span id="pos"></span><span id="dur"></span></small>
+<div>
+<button disabled id="prev" aria-label="{{prev}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h3v16H4zM20 4v16L8 12z"/></svg></button>
+<button disabled id="play" aria-label="{{play}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="triangle" d="M6 3v18l14-9z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+<button disabled id="next" aria-label="{{next}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4h3v16h-3zM4 4v16l12-8z"/></svg></button>
+</div>
+<div>
+<button disabled id="voldown" aria-label="{{down}}">−</button>
+<span>{{volume}}</span>
+<button disabled id="volup" aria-label="{{up}}">+</button>
+</div>
+<p id="status" data-lost="{{lost}}" role="status"></p>
+</main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id),buttons=document.querySelectorAll("button");
+function time(ms){let s=Math.floor(ms/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function offline(){el("status").textContent=el("status").dataset.lost;for(const b of buttons)b.disabled=true}
+async function request(path,options){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+ let r;try{r=await fetch(path,{...options,signal:controller.signal})}finally{clearTimeout(timeout)}
+ if(r.status===403)location.reload();
+ if(!r.ok)throw Error();
+ return r
+}
+let polling=false;
+async function refresh(){
+ if(document.hidden||polling)return;
+ polling=true;
+ try{
+  const s=await (await request("/api/now")).json();
+  el("title").textContent=s.title||el("title").dataset.empty;el("artist").textContent=s.artist;
+  el("play").dataset.playing=s.playing;
+  el("bar").value=s.dur?s.pos/s.dur:0;
+  el("pos").textContent=time(s.pos);el("dur").textContent=time(s.dur);
+  el("status").textContent="";for(const b of buttons)b.disabled=false
+ }catch{offline()}finally{polling=false}
+}
+for(const b of buttons)b.onclick=async()=>{
+ try{await request("/api/button/"+b.id,{method:"POST",headers:{"X-Cinder":"1"}});setTimeout(refresh,350)}
+ catch{offline()}
+};
+document.addEventListener("visibilitychange",refresh);setInterval(refresh,2500);refresh()
+</script></html>

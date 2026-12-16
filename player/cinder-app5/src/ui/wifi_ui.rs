@@ -42,6 +42,10 @@ impl Ui {
                 self.radio(crate::radio::choose(d, button))
             }
             // Forgetting cannot be taken back, so it asks: the second tap within SURE does it.
+            wifi::Do::ForgetPhones if self.asking != Some(usize::MAX) || self.sure.is_none() => {
+                (self.asking, self.sure) = (Some(usize::MAX), Some(Instant::now()));
+                ACT_NONE
+            }
             wifi::Do::Forget(n) if self.asking != Some(n) || self.sure.is_none() => {
                 (self.asking, self.sure) = (Some(n), Some(Instant::now()));
                 ACT_NONE
@@ -87,6 +91,82 @@ mod tests {
     use std::{ptr::null, sync::Arc};
 
     #[test]
+    fn airplay_leaves_library_controls_and_cover_preference_alone() {
+        let _turn = crate::settings::fresh();
+        let song = Arc::new(Snapshot {
+            now_id: Some(9),
+            total_ms: 250_000,
+            ..Snapshot::default()
+        });
+        for size in [Size::Big, Size::Huge] {
+            let mut u = Ui::new(None, Default::default());
+            u.prefs_rev = None;
+            u.size = size;
+            u.go(Screen::NowPlaying);
+            crate::viz::set_on(true);
+            u.q().insert(&[9, 3, 7, 6], false);
+            u.set_live((AIRPLAY, true));
+            u.draw(&song);
+            let layout = np5::layout(u.np(), false, u.tools.len());
+            let rail = &layout.rail;
+            assert!(!u.scrub_hit(rail.x0 + rail.w / 2, rail.y));
+            let original = {
+                let q = u.q();
+                (q.shuffle, q.repeat)
+            };
+            for hit in [Hit::Shuffle, Hit::Repeat, Hit::Like] {
+                let (x, y) = layout.at(hit).unwrap().centre();
+                assert_eq!(u.tap(x, y), ACT_NONE);
+                let q = u.q();
+                assert_eq!((q.shuffle, q.repeat), original, "{hit:?}");
+            }
+            assert!(!u.viz_shown(), "show the sender's cover");
+            assert!(!u.tap_cover(240, 240));
+            u.set_live((0, false));
+            u.draw(&song);
+            assert_eq!(u.q().now(), Some(9));
+            assert_eq!(u.q().next(), &[3, 7, 6]);
+            assert!(u.viz_shown(), "restore the local visualiser");
+            let (x, y) = layout.at(Hit::Repeat).unwrap().centre();
+            assert_eq!(u.tap(x, y), ACT_REPEAT);
+        }
+    }
+
+    #[test]
+    fn phone_tile_and_offline_switch_at_both_sizes() {
+        let _turn = crate::settings::fresh();
+        wifi::reset();
+        wifi::cinder_set_wifi_installed(1);
+        unsafe { wifi::cinder_set_wifi_status(c"state=on\n".as_ptr(), null()) }
+        for size in [Size::Big, Size::Huge] {
+            let mut u = Ui::new(None, Default::default());
+            u.prefs_rev = None;
+            u.size = size;
+            u.open_wifi(Page::Main);
+            let s = Arc::new(Snapshot::default());
+            u.draw(&s);
+            let rows = u.wifi_rows(Page::Main).0;
+            let l = set5::lay(&u.fonts, &u.theme, size, &rows);
+            let y=(0..800).find(|&y|matches!(set5::hit(size,&rows,&l,0,100,y),Some(SetHit::Opt(_,k)) if wifi::TILES[k]==Page::Phone)).expect("phone tile");
+            u.tap(100, y + 10);
+            assert_eq!(u.screen, Screen::Wifi(Page::Phone));
+            u.draw(&s);
+            let y = set5::top(size) + 20;
+            assert_eq!(u.tap(240, y), ACT_NONE);
+            assert!(crate::phone::enabled());
+            u.draw(&s);
+            assert!(u
+                .wifi_rows(Page::Phone)
+                .0
+                .iter()
+                .any(|r| r.label == "Join a Wi-Fi network first"));
+            u.tap(240, y);
+            assert!(!crate::phone::enabled());
+        }
+        wifi::reset();
+    }
+
+    #[test]
     fn airplay_switch_sender_and_return_to_the_library() {
         let _turn = crate::settings::fresh();
         wifi::reset();
@@ -108,8 +188,10 @@ mod tests {
             let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
             let y = (0..800)
                 .find(|&y| {
-                    matches!(set5::hit(size, &rows, &l, 0, 100, y),
-                Some(SetHit::Opt(_, k)) if wifi::TILES[k] == Page::AirPlay)
+                    matches!(
+                        set5::hit(size, &rows, &l, 0, 100, y),
+                        Some(SetHit::Opt(_, k)) if wifi::TILES[k] == Page::AirPlay
+                    )
                 })
                 .expect("visible tile");
             u.tap(100, y + 10);
@@ -134,7 +216,7 @@ mod tests {
             u.set_live((AIRPLAY, true));
             u.draw(&s);
             assert_eq!(u.snap.title, "AirPlay");
-            assert_ne!(u.snap.elapsed, "0:00");
+            assert_eq!(u.snap.elapsed, "LIVE");
             unsafe {
                 airplay::cinder_set_airplay_meta(
                     c"Sender song".as_ptr(),

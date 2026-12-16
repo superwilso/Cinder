@@ -80,6 +80,7 @@ pub enum Cmd {
     Listen(bool, u64),
     /// Write a setting's line.
     Save(crate::settings::Save),
+    Phone(crate::phone::Action),
     /// Delete these files (the song's, or an album's) and rescan; the title is for the toast.
     Delete(Vec<String>, String),
     /// Sort as if a leading "The" were not there.
@@ -628,6 +629,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if let Some(id) = s.files.id.get(&path).copied() {
                 Arc::make_mut(&mut s.rated).insert(id, st);
             }
+        }
+        Cmd::Phone(action) => {
+            crate::phone::run(action);
+            return false;
         }
         Cmd::Save(s) => {
             s.write();

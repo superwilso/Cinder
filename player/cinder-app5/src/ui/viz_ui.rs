@@ -24,6 +24,8 @@ impl Ui {
     /// but the chooser's own.
     pub(super) fn viz_shown(&self) -> bool {
         self.screen == Screen::NowPlaying
+            // No local samples while receiving AirPlay. Keep the sender's artwork visible.
+            && self.live.0 != cinder_ui::live::AIRPLAY
             && !self.locked
             && matches!(self.sheet, None | Some(Sheet::Viz))
             && viz::on()
@@ -67,7 +69,10 @@ impl Ui {
 
     /// A tap that is the cover's: show the visualiser in its place, or the cover again.
     pub(super) fn tap_cover(&mut self, x: i32, y: i32) -> bool {
-        if self.screen != Screen::NowPlaying || !at::cover_hit(self.np(), viz::on(), x, y) {
+        if self.live.0 == cinder_ui::live::AIRPLAY
+            || self.screen != Screen::NowPlaying
+            || !at::cover_hit(self.np(), viz::on(), x, y)
+        {
             return false;
         }
         self.cmds.extend(viz::set_on(!viz::on()).map(Cmd::Save));
