@@ -2,8 +2,9 @@
 //! (`docs/design/v0.5/Library.dc.html` for Big, `ProposalHugeLibrary.dc.html` for Huge).
 //!
 //! What changed from v0.4's: one header with the view's name as a picker (no tab strip), one bar
-//! of three chips (Shuffle, Sort, Filter) instead of a chip row per tab, bigger rows, and the
-//! return bar at the bottom with its own play button. The orders are v0.4's own functions
+//! of chips (Shuffle, Sort, Filter) instead of a chip row per tab, bigger rows, and the
+//! return bar at the bottom with its own play button. The chips are two rows (owner 12-16, canvas
+//! "Library header"): Sort, Filter, layout and Search share the top row, Shuffle spans the one under it. The orders are v0.4's own functions
 //! (`library::song_order`, `album_display_order`), with fewer sorts on offer.
 //!
 //! Every number lives in [`Geo`]; [`render`] and [`hit`] both read it, so a target cannot drift
@@ -49,8 +50,6 @@ pub struct Src<'a> {
     pub thumbs: &'a Thumbs,
     pub liked: &'a BTreeSet<i64>,
     pub playlists: &'a [PlaylistRow],
-    /// Search is installed: its button shows.
-    pub search: bool,
     /// Grid covers, already the cell's size, by album id (the app loads what the grid shows).
     pub grid: &'a Thumbs,
 }
@@ -128,11 +127,6 @@ impl View {
             _ => Layout::List,
         }
     }
-
-    /// Shuffle, Sort and Filter, in every view.
-    fn chips(self) -> usize {
-        3
-    }
 }
 
 /// One way to order a view: v0.4's order function with its index, or one v0.5 adds.
@@ -194,6 +188,8 @@ pub struct State {
     pub up: i32,
     /// How solid the A–Z rail or scroll bar is, 0 (away) to 255 (`hide5`: only around a scroll).
     pub rail: u8,
+    /// Search is installed: its button shows. The app sets it before each draw, so taps match.
+    pub search: bool,
 }
 
 impl State {
@@ -426,7 +422,7 @@ crate::sizes::size_table! {
         head_px: f32 = 16..=56,
         caret: f32 = 12..=40,
         search: f32 = 16..=48,
-        chips_h: i32 = 56..=140,
+        chips_h: i32 = 56..=200,
         chip_h: i32 = 44..=120,
         chip_px: f32 = 12..=36,
         chip_icon: f32 = 12..=40,
@@ -462,8 +458,8 @@ pub(crate) const BIG: Geo = Geo {
     head_px: 32.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 68,
-    chip_h: 56,
+    chips_h: 148,
+    chip_h: 64,
     chip_px: 22.0,
     chip_icon: 22.0,
     row_h: 88,
@@ -489,8 +485,8 @@ pub(crate) const HUGE: Geo = Geo {
     head_px: 38.0,
     caret: 22.0,
     search: 28.0,
-    chips_h: 76,
-    chip_h: 64,
+    chips_h: 164,
+    chip_h: 72,
     chip_px: 26.0,
     chip_icon: 22.0,
     row_h: 104,
@@ -627,45 +623,50 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
     )
 }
 
-/// Each chip's (x, w): padding 16, the Shuffle icon and gap 8, the word, gap 8 and the caption.
-/// Measured with the fonts, so render and hit share it.
-fn chip_rects(f: &FontSet, t: &Theme, g: &Geo, size: Size, st: &State) -> Vec<(i32, i32)> {
-    let (word, cap) = chip_styles(t, g);
-    // Captions, then no captions, then Shuffle as its icon alone (Huge, long words).
-    let row = |caps: bool, shuffle_word: bool| {
-        let mut x = SIDE;
-        let mut out = Vec::new();
-        for (i, (w, c)) in chip_words(st).iter().take(st.view.chips()).enumerate() {
-            let mut inner = text::measure(f, w, &word);
-            if i == 0 && !shuffle_word {
-                out.push((x, g.chip_h));
-                x += g.chip_h + 8;
-                continue;
-            }
-            if i == 0 {
-                inner += g.chip_icon + 8.0;
-            } else if caps {
-                inner += 8.0 + text::measure(f, c, &cap);
-            }
-            let wd = 32 + inner.ceil() as i32;
-            out.push((x, wd));
-            x += wd + 8;
-        }
-        (out, x)
-    };
-    // Huge is the live player's: Shuffle is its icon alone.
-    let words = if size == Size::Huge {
-        &[][..]
-    } else {
-        &[(true, true), (false, true)][..]
-    };
-    for &(caps, shuffle_word) in words {
-        let (out, end) = row(caps, shuffle_word);
-        if end <= squares_x(g) {
-            return out;
-        }
+/// The top row of chips: Sort, Filter, the layout square and Search (when installed) share the
+/// width equally, each (x, w, what it is). Render and hit both read it.
+fn top_cells(search: bool) -> Vec<(i32, i32, LibHit)> {
+    let mut hits = vec![LibHit::Sort, LibHit::Filter, LibHit::Layout];
+    if search {
+        hits.push(LibHit::Search);
     }
-    row(false, false).0
+    let n = hits.len() as i32;
+    let w = (W as i32 - 2 * SIDE - (n - 1) * CHIP_GAP) / n;
+    hits.into_iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let x = SIDE + i as i32 * (w + CHIP_GAP);
+            // The last takes what rounding left, so the row ends at the margin.
+            let w = if i as i32 == n - 1 {
+                W as i32 - SIDE - x
+            } else {
+                w
+            };
+            (x, w, h)
+        })
+        .collect()
+}
+
+const CHIP_GAP: i32 = 8;
+
+/// The Shuffle chip's top: the row under the others, across the whole width.
+fn shuffle_y(g: &Geo) -> i32 {
+    g.chips_top() + g.chip_h + CHIP_GAP
+}
+
+/// What Shuffle plays from, counted on its chip: "1,519 songs". Folders mix folders and songs, so
+/// they get none.
+fn shuffle_count(view: View, n: usize) -> Option<String> {
+    let k = n as u32;
+    Some(match view {
+        View::Songs => n_songs(n),
+        View::Albums => crate::library::n_albums(k),
+        View::Artists if k == 1 => crate::ui_format!("{} artist", k),
+        View::Artists => crate::ui_format!("{} artists", k),
+        View::Playlists if k == 1 => crate::ui_format!("{} playlist", k),
+        View::Playlists => crate::ui_format!("{} playlists", k),
+        View::Folders => return None,
+    })
 }
 
 /// "12 songs".
@@ -674,11 +675,6 @@ pub fn n_songs(n: usize) -> String {
         1 => crate::i18n::text("1 song").to_string(),
         n => crate::ui_format!("{n} songs", n = n),
     }
-}
-
-/// Where the Search and layout squares start: the chips end before it.
-fn squares_x(g: &Geo) -> i32 {
-    W as i32 - SIDE - 2 * g.chip_h - 8
 }
 
 /// One line of the list: how many items it holds and how tall it is.
@@ -774,8 +770,8 @@ pub fn hides(size: Size) -> [i32; 2] {
 }
 
 pub fn hit(
-    f: &FontSet,
-    t: &Theme,
+    _f: &FontSet,
+    _t: &Theme,
     size: Size,
     st: &State,
     rows: usize,
@@ -813,17 +809,15 @@ pub fn hit(
         let at = if more { LibHit::More } else { LibHit::Row };
         return (i < rows).then_some(at(i));
     }
-    if x >= W as i32 - SIDE - g.chip_h {
-        return Some(LibHit::Search);
+    let y = y + st.up;
+    if y >= shuffle_y(g) {
+        return (y < shuffle_y(g) + g.chip_h && (SIDE..W as i32 - SIDE).contains(&x))
+            .then_some(LibHit::Shuffle);
     }
-    if x >= squares_x(g) {
-        return Some(LibHit::Layout);
-    }
-    let hits = [LibHit::Shuffle, LibHit::Sort, LibHit::Filter];
-    chip_rects(f, t, g, size, st)
-        .iter()
-        .position(|&(cx, w)| (cx..cx + w).contains(&x))
-        .map(|i| hits[i])
+    top_cells(st.search)
+        .into_iter()
+        .find(|&(cx, w, _)| (cx..cx + w).contains(&x) && y < g.chips_top() + g.chip_h)
+        .map(|c| c.2)
 }
 
 /// Makes the square cover just drawn at (x, y) round: the corners go back to the page colour.
@@ -1209,58 +1203,82 @@ pub fn render(
         );
     }
 
-    // The chips: Shuffle filled, the others outlined with their caption.
+    // The chips: Sort, Filter, layout and Search outlined, Shuffle filled under them.
     let top = lt - st.up;
     crate::look::clear_page(c, t, g.chips_top(), top - g.chips_top());
     let (word, cap) = chip_styles(t, g);
     let cy = g.chips_top() - st.up;
-    if src.search {
-        let x = W as i32 - SIDE - g.chip_h;
-        crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
-        let (mx, my) = (x + g.chip_h / 2, cy + g.chip_h / 2);
-        icons::search(c, mx as f32, my as f32, g.search, t.dim);
-    }
-    let x = squares_x(g);
-    crate::parts5::chip(c, t, x, cy, g.chip_h, g.chip_h, crate::parts5::Chip::Off);
-    layout_icon(c, t, st.layout, x + g.chip_h / 2, cy + g.chip_h / 2);
-    let base = (cy + g.chip_h / 2) as f32 + g.chip_px * 0.35;
-    for (i, ((x, w), (wd, cp))) in chip_rects(f, t, g, size, st)
-        .into_iter()
-        .zip(chip_words(st))
-        .enumerate()
-    {
-        if i == 0 {
-            let ink = crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::On);
-            let alone = w == g.chip_h;
-            let ix = if alone {
-                (x + w / 2) as f32
-            } else {
-                (x + 16) as f32 + g.chip_icon / 2.0
-            };
-            let iy = (cy + g.chip_h / 2) as f32;
-            icons::shuffle(c, ix, iy, g.chip_icon, ink);
-            if !alone {
-                let st0 = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
-                text::draw(c, f, (x + 16) as f32 + g.chip_icon + 8.0, base, wd, &st0);
+    let words = chip_words(st);
+    // The top row: Sort and Filter as a word over its caption, then the layout and Search squares.
+    for (x, w, what) in top_cells(st.search) {
+        let ink = crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::Off);
+        let (mx, my) = (x + w / 2, cy + g.chip_h / 2);
+        match what {
+            LibHit::Sort | LibHit::Filter => {
+                let (wd, cp) = words[1 + (what == LibHit::Filter) as usize];
+                let on = what == LibHit::Filter && st.filters() > 0;
+                let word = text::TextStyle {
+                    color: if on { t.acc } else { ink },
+                    ..word
+                };
+                let base = my as f32 + g.chip_px * 0.2;
+                let wx = mx as f32 - text::measure(f, wd, &word) / 2.0;
+                text::draw(c, f, wx, base, wd, &word);
+                let cx = mx as f32 - text::measure(f, cp, &cap) / 2.0;
+                text::draw(c, f, cx, base + g.chip_px * 0.75, cp, &cap);
             }
-        } else {
-            crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::Off);
-            text::draw(c, f, (x + 16) as f32, base, wd, &word);
-            let cx = (x + 16) as f32 + text::measure(f, wd, &word) + 8.0;
-            // Beside Search the captions can have no room: the words alone, then.
-            if cx + text::measure(f, cp, &cap) <= (x + w) as f32 {
-                text::draw(c, f, cx, base, cp, &cap);
-            }
+            LibHit::Layout => layout_icon(c, t, st.layout, mx, my),
+            _ => icons::search(c, mx as f32, my as f32, g.search, t.dim),
         }
+    }
+    // Under it, Shuffle across the whole width, with how much it plays from.
+    let sy = shuffle_y(g) - st.up;
+    let ink = crate::parts5::chip(
+        c,
+        t,
+        SIDE,
+        sy,
+        W as i32 - 2 * SIDE,
+        g.chip_h,
+        crate::parts5::Chip::On,
+    );
+    let my = (sy + g.chip_h / 2) as f32;
+    icons::shuffle(
+        c,
+        (SIDE + 20) as f32 + g.chip_icon / 2.0,
+        my,
+        g.chip_icon,
+        ink,
+    );
+    let base = my + g.chip_px * 0.35;
+    let bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
+    text::draw(
+        c,
+        f,
+        (SIDE + 20) as f32 + g.chip_icon + 10.0,
+        base,
+        words[0].0,
+        &bold,
+    );
+    if let Some(n) = shuffle_count(st.view, rows.len()) {
+        let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
+        let nx = (W as i32 - SIDE - 20) as f32 - text::measure(f, &n, &small);
+        text::draw(c, f, nx, base, &n, &small);
     }
 
     if st.rail > 0 {
         let rail = crate::rail5::for_list(src, rows, st, size);
-        let (x, y, w, h) = crate::rail5::area(size);
-        c.faded(x, y, w, h, st.rail, |c| {
-            crate::rail5::draw(c, t, f, &rail, size, st.scroll_px)
-        });
+        crate::rail5::draw_faded(
+            c,
+            t,
+            f,
+            &rail,
+            crate::rail5::area(size),
+            st.scroll_px,
+            st.rail,
+        );
     }
+
     crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
@@ -1450,7 +1468,6 @@ mod tests {
             thumbs: BARE.get_or_init(Default::default),
             liked: &NONE,
             playlists: &lib.playlists,
-            search: true,
             grid: BARE.get_or_init(Default::default),
         }
     }
@@ -1479,22 +1496,25 @@ mod tests {
                 assert!(n > 2, "{v:?} has rows");
                 let at = |x, y| hit(&f, &t, size, &st, n, x, y);
                 assert_eq!(at(40, g.top + 10), Some(LibHit::View));
-                assert_eq!(at(440, g.chips_top() + 10), Some(LibHit::Search));
                 assert!(!clock_hit(size, 300, 20) && clock_hit(size, 400, 20));
-                let rects = chip_rects(&f, &t, g, size, &st);
-                assert_eq!(rects.len(), v.chips());
-                assert_eq!(
-                    at(rects[0].0 + 4, g.chips_top() + 30),
-                    Some(LibHit::Shuffle)
-                );
-                if v != View::Artists {
-                    assert_eq!(at(rects[1].0 + 4, g.chips_top() + 30), Some(LibHit::Sort));
-                    assert_eq!(at(rects[2].0 + 4, g.chips_top() + 30), Some(LibHit::Filter));
-                    assert!(
-                        rects[2].0 + rects[2].1 <= squares_x(g),
-                        "{v:?} chips end before the layout square"
-                    );
+                // Both rows of chips, with and without Search installed.
+                for search in [false, true] {
+                    st.search = search;
+                    let at = |x, y| hit(&f, &t, size, &st, n, x, y);
+                    let cells = top_cells(search);
+                    assert_eq!(cells.len(), 3 + search as usize);
+                    for &(x, w, what) in &cells {
+                        assert_eq!(at(x + w / 2, g.chips_top() + 10), Some(what), "{v:?}");
+                    }
+                    let (x, w, _) = *cells.last().unwrap();
+                    assert_eq!(x + w, W as i32 - SIDE, "the top row fills the width");
+                    for x in [SIDE + 1, 240, W as i32 - SIDE - 1] {
+                        assert_eq!(at(x, shuffle_y(g) + 10), Some(LibHit::Shuffle));
+                    }
+                    assert!(shuffle_y(g) + g.chip_h <= g.chips_top() + g.chips_h);
                 }
+                st.search = false;
+                let at = |x, y| hit(&f, &t, size, &st, n, x, y);
                 assert_eq!(at(240, g.list_top() + 1), Some(LibHit::Row(0)));
                 assert_eq!(at(240, g.list_top() + g.row_h), Some(LibHit::Row(1)));
                 let more = [LibHit::Row(0), LibHit::More(0)]
@@ -1510,6 +1530,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Shuffle counts what it plays from, in each view's own word; Folders mix folders and songs.
+    #[test]
+    fn shuffle_counts_its_view() {
+        assert_eq!(
+            shuffle_count(View::Songs, 1519).as_deref(),
+            Some("1519 songs")
+        );
+        assert_eq!(shuffle_count(View::Albums, 1).as_deref(), Some("1 album"));
+        assert_eq!(
+            shuffle_count(View::Artists, 2).as_deref(),
+            Some("2 artists")
+        );
+        assert_eq!(
+            shuffle_count(View::Playlists, 1).as_deref(),
+            Some("1 playlist")
+        );
+        assert_eq!(shuffle_count(View::Folders, 9), None);
     }
 
     /// The settings words go round; junk and out-of-range across leave the layout alone; v0.4's
@@ -1547,18 +1586,21 @@ mod tests {
                 st.across = across;
                 let k = cells(size, across);
                 let l = line(size, &st);
+                // Half a line scrolled, so the second line is on screen even one across.
+                st.scroll_px = l.h / 2;
                 let at = |x, y| hit(&f, &t, size, &st, 100, x, y);
                 for col in 0..across as i32 {
                     let x = k.x0 + col * (k.cell + k.gap) + k.cell / 2;
-                    let row1 = g.list_top() + l.h + 4;
+                    let row1 = g.list_top() + l.h - st.scroll_px + 4;
                     assert_eq!(at(x, row1), Some(LibHit::Row(l.per + col as usize)));
                 }
                 assert!(
                     k.x0 + across as i32 * k.cell + (across as i32 - 1) * k.gap <= W as i32 - 14
                 );
+                let (x, _, what) = top_cells(false)[2];
                 assert_eq!(
-                    at(squares_x(g) + 4, g.chips_top() + 10),
-                    Some(LibHit::Layout)
+                    (at(x + 4, g.chips_top() + 10), what),
+                    (Some(what), LibHit::Layout)
                 );
             }
         }

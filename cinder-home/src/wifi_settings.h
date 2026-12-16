@@ -3,6 +3,10 @@
 // Moved out of main.cpp (2026-12-15); behaviour unchanged. Not self-contained: included once, inside main.cpp's anonymous namespace, at the point where this section used to sit, and relies on everything declared above it there.
 #pragma once
 
+#if defined(CINDER_DEV) && defined(CINDER_APP5)
+#include "wifi_idle.h"
+#endif
+
 // ── Wi-Fi (Settings > Wi-Fi) ──────────────────────────────────────────────────────────────────────
 // The radio, its driver and wpa_supplicant are the Wi-Fi install option's (wifi/ in the repo:
 // modules built from Sony's own GPL kernel source). cinder-home runs as uid 100, so every step goes
@@ -72,7 +76,21 @@ static void* wifi_thread(void* arg) {
             if (at != std::string::npos) clog_(("wifi: " + out.substr(at, out.find('\n', at) - at)).c_str());
             break;
         }
-        case CINDER_ACT_WIFI_OFF: rc = wifi_helper("off", nullptr, &out); break;
+        case CINDER_ACT_WIFI_OFF: {
+#if defined(CINDER_DEV) && defined(CINDER_APP5)
+            // The jack log uses CLOCK_MONOTONIC since boot. Its copy in cinderhome.log
+            // can arrive a second later. Time the actual helper, excluding the status poll.
+            const long long begin = now_ms();
+#endif
+            rc = wifi_helper("off", nullptr, &out);
+#if defined(CINDER_DEV) && defined(CINDER_APP5)
+            char line[128];
+            std::snprintf(line, sizeof line, "wifi: off helper mono_ms=%lld..%lld rc=%d",
+                          begin, now_ms(), rc);
+            clog_(line);
+#endif
+            break;
+        }
         case CINDER_ACT_WIFI_SCAN: rc = wifi_helper("scan", nullptr, &scan); scanned = true; break;
         case CINDER_ACT_WIFI_JOIN:
             rc = wifi_helper("join", &job->join, nullptr);

@@ -145,12 +145,6 @@ pub unsafe extern "C" fn cinder_remote_take_action() -> libc::c_int {
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_airplay() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_airplay_note(_a0: *const libc::c_char) {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
     -1
 }
@@ -164,18 +158,6 @@ pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_airplay_meta(
-    _a0: *const libc::c_char,
-    _a1: *const libc::c_char,
-    _a2: *const libc::c_char,
-) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_airplay_art(_a0: *const libc::c_uchar, _a1: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_airplay_progress(_a0: libc::c_longlong, _a1: libc::c_longlong) {
-}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0

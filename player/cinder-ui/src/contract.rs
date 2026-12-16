@@ -301,7 +301,8 @@ fn library(c: &mut Check, g: &lib5::Geo, cinder: &lib5::Geo) {
     }
     c.at_least("head_h", g.head_h, BAND, cinder.head_h);
     let inside = [
-        ("chip_h", g.chip_h, g.chips_h, "chips_h"),
+        // Two rows of chips and the 8 px between them (owner 12-16).
+        ("chip_h", 2 * g.chip_h + 8, g.chips_h, "chips_h"),
         ("cover", g.cover, g.row_h, "row_h"),
         ("sub_base", g.sub_base, g.row_h, "row_h"),
         ("ret_cover", g.ret_cover, g.ret_h, "ret_h"),
@@ -573,7 +574,7 @@ mod tests {
             "48 px is too small to tap; 56 or more (big)",
             "two parts overlap: page and rail (huge)",
             "50 px is too small to tap; 56 or more (big)",
-            "100 px does not fit in `chips_h` (76) (huge)",
+            "208 px does not fit in `chips_h` (164) (huge)",
             "two lines of text do not fit in a 84 px row (big)",
             "Next and Like overlap (big)",
         ] {

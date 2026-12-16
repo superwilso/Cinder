@@ -9,14 +9,24 @@ impl Ui {
     /// A still hold that the reorder did not take. Some = handled (the sheet is open); None = no
     /// song row here, nothing changed.
     pub fn hold(&mut self, x: i32, y: i32) -> Option<i32> {
-        if self.locked || self.sheet.is_some() {
+        if self.locked {
+            return None;
+        }
+        if self.sheet == Some(Sheet::Shelf) && !self.shelf_edit {
+            return self.hold_pin(x, y).then_some(ACT_NONE);
+        }
+        if self.sheet.is_some() {
             return None;
         }
         if self.viz_hold(x, y) {
             return Some(ACT_NONE);
         }
         let Some(id) = self.song_at(x, y) else {
-            return self.hold_item(x, y).then_some(ACT_NONE);
+            if !self.hold_item(x, y) {
+                return None;
+            }
+            self.dirty = true;
+            return Some(ACT_NONE);
         };
         self.open_actions(id);
         self.dirty = true;

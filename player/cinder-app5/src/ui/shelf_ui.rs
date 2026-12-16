@@ -168,13 +168,15 @@ impl Ui {
         }
     }
 
+    pub(super) fn shelf_hit(&self, x: i32, y: i32) -> ShelfHit {
+        let w = words(&self.snap, &self.q(), self.here());
+        let sheet = w.sheet(&self.snap, &self.asked, self.shelf_edit);
+        shelf5::hit(self.size, &sheet, x, y)
+    }
+
     pub(super) fn tap_shelf(&mut self, x: i32, y: i32) -> i32 {
         let snap = self.snap.clone();
-        let hit = {
-            let w = words(&snap, &self.q(), self.here());
-            let sheet = w.sheet(&snap, &self.asked, self.shelf_edit);
-            shelf5::hit(self.size, &sheet, x, y)
-        };
+        let hit = self.shelf_hit(x, y);
         let text = cinder_ui::i18n::text;
         match hit {
             ShelfHit::Close => self.sheet = None,
@@ -218,7 +220,7 @@ impl Ui {
         ACT_NONE
     }
 
-    fn open_place(&mut self, p: Place) -> i32 {
+    pub(super) fn open_place(&mut self, p: Place) -> i32 {
         let gone = match &p {
             Place::Album(id, name) => pages::find_album(&self.snap, *id, name).is_none(),
             Place::Artist(name) => !self.snap.library.artists.iter().any(|a| a.name == *name),

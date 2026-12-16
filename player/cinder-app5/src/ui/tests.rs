@@ -218,8 +218,8 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     let mut u = test_ui();
     u.screen = Screen::Library;
     draw(&mut u, &s);
-    let row = |k: i32| 180 + 78 * k + 30;
-    assert_eq!(u.tap(240, row(2)), ACT_PLAY_INDEX);
+    let (x, y) = lib_at(&u, LibHit::Row(2));
+    assert_eq!(u.tap(x, y + 10), ACT_PLAY_INDEX);
     let want: Vec<String> = u
         .order
         .rows
@@ -229,7 +229,8 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     assert_eq!(pending(&u), (want.clone(), 2));
     // Nothing playing: a shuffle dealing the playing song first keeps it (ACT_PLAYPAUSE), 1 in n.
     *u.q() = Default::default();
-    assert_eq!(u.tap(60, 80), ACT_PLAY_INDEX, "Shuffle");
+    let (x, y) = lib_at(&u, LibHit::Shuffle);
+    assert_eq!(u.tap(x, y + 10), ACT_PLAY_INDEX, "Shuffle");
     let mut got = pending(&u).0;
     got.sort();
     let mut all = want;
@@ -239,11 +240,12 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     *u.q() = Default::default();
     u.lib.set_view(View::Albums);
     draw(&mut u, &s);
-    assert_eq!(u.tap(240, row(0)), ACT_NONE, "an album opens its page");
+    let (x, y) = lib_at(&u, LibHit::Row(0));
+    assert_eq!(u.tap(x, y + 10), ACT_NONE, "an album opens its page");
     draw(&mut u, &s);
-    // Play sits beside the cover, at its foot, under the data lines.
-    let y = page5::top(u.size) + page5::hero(u.size);
-    assert_eq!(u.tap(240, y), ACT_PLAY_INDEX, "Play");
+    let (x, y) = page_button(&u, Do::Play);
+    assert_eq!(u.tap(x, y), ACT_PLAY_INDEX, "Play");
+
     u.back();
     let a = s.library.albums_flat()[u.order.rows[0]];
     assert_eq!(pending(&u).0.len(), a.track_list.len());
@@ -290,7 +292,7 @@ fn up_next_edits_the_list() {
     u.go(Screen::Library);
     draw(&mut u, &s);
     let first = s.library.songs[u.order.rows[0]].object_id;
-    u.swipe(1, 240, 200);
+    u.swipe(1, 240, lib_at(&u, LibHit::Row(0)).1 + 10);
     assert_eq!(u.q().list, [first]);
     assert!(u.fx_note().is_some(), "the card says where it went");
     assert_eq!(u.input(BTN_PLAY), ACT_PLAY_INDEX, "▶ starts it");
@@ -431,6 +433,14 @@ fn the_song_sheet_leads_to_its_pages() {
     assert_eq!(u.screen, Screen::NowPlaying);
 }
 
+/// Lay out the page once, then find the same action a finger would hit at either size.
+fn page_button(u: &Ui, action: Do) -> (i32, i32) {
+    let p = page_view(u.size, &u.page, u.page_scroll);
+    let l = page5::lay(&u.fonts, &u.theme, &p);
+    let i = u.page.acts.iter().position(|d| *d == action).unwrap();
+    find_at(|x, y| page5::hit(&p, &l, x, y) == Some(PageHit::Chip(i)))
+}
+
 /// The "+" under an album's name puts the album's songs at the end of Up Next and says so.
 #[test]
 fn the_plus_on_a_page_adds_its_songs_to_up_next() {
@@ -450,11 +460,8 @@ fn the_plus_on_a_page_adds_its_songs_to_up_next() {
     let mut u = test_ui();
     u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
     draw(&mut u, &s);
-    let at = u.page.acts.iter().position(|d| *d == Do::AddUp).unwrap();
-    let (x, y) = (4..480)
-        .flat_map(|x| (44..800).step_by(4).map(move |y| (x, y)))
-        .find(|&(x, y)| u.page_hit(x, y) == Some(PageHit::Chip(at)))
-        .unwrap();
+    let (x, y) = page_button(&u, Do::AddUp);
+
     u.tap(x, y);
     let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
     assert_eq!(u.q().list, want);
@@ -575,7 +582,8 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     // Search: typed, then a result plays.
     u.go(Screen::Library);
     draw(&mut u, &s);
-    u.tap(460, 70);
+    let (x, y) = lib_at(&u, LibHit::Search);
+    u.tap(x + 4, y + 4);
     assert_eq!(u.screen, Screen::Search);
     u.typed.text = s.library.songs[2].title.to_lowercase();
     draw(&mut u, &s);
@@ -1012,6 +1020,20 @@ fn the_shelf_pins_opens_and_carries_on() {
     assert!(u.open_shelf());
     draw(&mut u, &s);
     let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    // Holding a music pin offers the same songs as opening its page. Open follows
+    // the pin even though the sheet replaced the Shelf, and Back returns to the Shelf.
+    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(u.sheet, Some(Sheet::Item));
+    let songs = u.item.ids.clone();
+    let open = (0..800)
+        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(4))
+        .unwrap();
+    u.tap(240, open);
+    assert_eq!(u.screen, Screen::Page(Kind::Artist(name.clone())));
+    draw(&mut u, &s);
+    assert_eq!(songs, u.page.songs);
+    u.back();
+    assert_eq!(u.sheet, Some(Sheet::Shelf));
     u.tap(x, y);
     assert_eq!(
         (u.sheet, &u.screen),
@@ -1043,6 +1065,7 @@ fn the_shelf_pins_opens_and_carries_on() {
     u.tap(x, y);
     assert!(u.q().parked.is_empty() && u.shelf_edit);
     let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    assert_eq!(u.hold(x, y), None, "editing");
     u.tap(x, y);
     assert!(crate::shelf::pins().is_empty() && !u.shelf_edit);
     // A pin of something that left the library says so.
@@ -1051,12 +1074,45 @@ fn the_shelf_pins_opens_and_carries_on() {
     u.open_shelf();
     draw(&mut u, &s);
     let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
+    assert_eq!(u.hold(x, y), None, "missing album");
     u.tap(x, y);
     assert_eq!(u.sheet, Some(Sheet::Shelf));
     assert!(u.toast.is_some());
     u.tap(240, 790);
     u.locked = true;
     assert!(!u.open_shelf());
+}
+
+#[test]
+fn a_trial_uses_its_toolbar_at_once_and_respects_a_saved_one() {
+    let _turn = crate::settings::fresh();
+    let mut s = Snapshot::default();
+    let theme = cinder_ui::look::DataLook::parse(
+        "custom",
+        "format = 2\nname = Custom\nlayout.big.toolbar = 724 places, library, upnext, sound\n",
+    )
+    .unwrap();
+    let looks = Arc::make_mut(&mut s.looks);
+    let slot = looks.themes.len();
+    looks.themes.push(theme);
+    let s = Arc::new(s);
+    let mut u = Ui::new(None, Default::default());
+    draw(&mut u, &s);
+    u.try_theme(slot, false);
+    draw(&mut u, &s);
+    assert_eq!(
+        u.tools,
+        [Tool::Places, Tool::Library, Tool::UpNext, Tool::Sound]
+    );
+    u.end_trial(false);
+    draw(&mut u, &s);
+    assert_eq!(u.tools, Tool::DEFAULT);
+    let _ = crate::settings::set("v5_toolbar", "sound,library");
+    u.try_theme(slot, false);
+    draw(&mut u, &s);
+    assert_eq!(u.tools, [Tool::Sound, Tool::Library]);
+    u.end_trial(false);
+    draw(&mut u, &s);
 }
 
 /// Look ▸ Theme: a tile puts the theme on trial at once; Go back, Keep and the clock end it;
@@ -1326,6 +1382,34 @@ fn the_bars_leave_as_the_library_scrolls() {
     u.go(Screen::UpNext);
     draw(&mut u, &s);
     assert_eq!(cinder_ui::hide5::bar(), 0);
+}
+
+#[test]
+fn an_album_rail_drags_to_both_ends_only_after_scrolling() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let a = s.library.albums_flat()[0];
+    for size in [Size::Big, Size::Huge] {
+        let mut u = test_ui();
+        u.size = size;
+        u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
+        draw(&mut u, &s);
+        let (x, y, _, h) = cinder_ui::rail5::area(size);
+        u.page.items = (1..=80).map(|i| Item::Song(i, Some(i as u32))).collect();
+        let max = u.page_max();
+        assert!(max > h);
+        assert!(!u.sbar_begin(x + 10, y + 10));
+        u.drag(100);
+        assert!(!u.sbar_begin(x - 1, y + 10));
+        assert!(u.sbar_begin(x + 10, y + 10));
+        u.sbar_track(h);
+        assert_eq!(u.page_scroll, max);
+        u.sbar_track(-h);
+        assert_eq!(u.page_scroll, 0);
+        u.sbar_release();
+        u.page.items.clear();
+        assert!(!u.sbar_begin(x + 10, y + 10));
+    }
 }
 
 fn long_library() -> Arc<Snapshot> {
@@ -1632,10 +1716,7 @@ fn a_smart_playlist_opens_with_rules() {
     // The Rules button opens the rules page.
     u.back();
     draw(&mut u, &s);
-    let at = (44..800)
-        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
-        .find(|&(x, y)| matches!(u.page_hit(x, y), Some(PageHit::Chip(3))))
-        .unwrap();
+    let at = page_button(&u, Do::Edit);
     u.tap(at.0, at.1);
     assert_eq!(u.screen, Screen::Rules);
     assert_eq!(u.rules.old, None, "the file has no such view on this host");
@@ -1964,7 +2045,7 @@ fn now_playing_says_what_is_heard() {
 #[test]
 fn the_title_opens_the_screen_of_its_source() {
     use crate::wifi::Page as W;
-    use cinder_ui::live::{FM, RADIO, RECEIVER, USB_DAC};
+    use cinder_ui::live::{AIRPLAY, FM, RADIO, RECEIVER, USB_DAC};
     let _turn = crate::settings::fresh();
     crate::servers::reset();
     let s = Arc::new(Snapshot::default());
@@ -1981,6 +2062,7 @@ fn the_title_opens_the_screen_of_its_source() {
         (FM, Screen::Fm),
         (USB_DAC, Screen::UsbDac),
         (RADIO, Screen::Wifi(W::Radio)),
+        (AIRPLAY, Screen::Wifi(W::AirPlay)),
         (RECEIVER, Screen::Bt(crate::bt::Page::Receiver)),
     ] {
         u.set_live((kind, true));
@@ -2069,6 +2151,94 @@ fn find_at(hit: impl Fn(i32, i32) -> bool) -> (i32, i32) {
         .unwrap()
 }
 
+#[test]
+fn swipe_choice_controls_both_slide_and_insertion() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let (rows, acts) = crate::prefs::rows(Group::Library, &s, None);
+    let choice = acts[rows.iter().position(|r| r.label == "Swipe a row").unwrap()];
+    for (mode, dir, next) in [
+        (0, 1, false),
+        (0, -1, true),
+        (1, 1, true),
+        (1, -1, false),
+        (2, 1, false),
+        (2, -1, false),
+    ] {
+        crate::prefs::choose(choice, mode, &s);
+        let mut u = test_ui();
+        u.go(Screen::Library);
+        draw(&mut u, &s);
+        let id = s.library.songs[u.order.rows[0]].object_id;
+        let mut expected = vec![-1, -2];
+        u.q().list = expected.clone();
+        let y = (0..800)
+            .find(|&y| {
+                lib5::hit(
+                    &u.fonts,
+                    &u.theme,
+                    u.size,
+                    &u.lib,
+                    u.order.rows.len(),
+                    240,
+                    y,
+                ) == Some(LibHit::Row(0))
+            })
+            .unwrap();
+        assert_eq!(u.swipe_track(dir * 85, y), mode != 2);
+        u.swipe(dir, 240, y);
+        u.swipe_release();
+        if mode != 2 {
+            expected.insert(if next { 1 } else { 2 }, id);
+        }
+        assert_eq!(u.q().list, expected);
+        assert_eq!(u.fx_note().is_some(), mode != 2);
+    }
+}
+
+#[test]
+fn night_rows_remove_only_left_and_undo_restores_the_queue() {
+    let _turn = crate::settings::fresh();
+    let s = held_snap();
+    let ids: Vec<_> = s
+        .library
+        .songs
+        .iter()
+        .take(3)
+        .map(|r| r.object_id)
+        .collect();
+    let _ = crate::settings::set("v5_adj.cinder.np.night_next", "1");
+    for size in [Size::Big, Size::Huge] {
+        let mut u = test_ui();
+        u.size = size;
+        u.theme = Theme::night();
+        // The missing song has no row but still occupies a place in the queue.
+        let list = [ids[0], -999, ids[1], ids[2], ids[1]];
+        u.q().list = list.to_vec();
+        draw(&mut u, &s);
+        let (_, top, _, h) = np5::next_rows(u.np(), false).nth(1).unwrap();
+        let y = top + h / 2;
+        assert!(!u.swipe_track(100, y));
+        assert_eq!(u.swipe(1, 240, y), ACT_NONE);
+        assert!(u.fx_note().is_none());
+        assert_eq!(u.q().list, list);
+        assert!(u.swipe_track(-100, y));
+        assert_eq!(u.swipe(-1, 240, y), ACT_NONE);
+        u.swipe_release();
+        assert_eq!(u.q().list, [ids[0], -999, ids[1], ids[1]]);
+        assert_eq!(u.fx_note().unwrap().1, "Removed from Up Next");
+        u.tap(400, u.toast_bot() - 32);
+        assert_eq!(u.q().list, list);
+        let _ = crate::settings::set("v5_row_swipe", "off");
+        assert!(!u.swipe_track(-100, y));
+        assert_eq!(u.swipe(-1, 240, y), ACT_NONE);
+        assert_eq!(u.q().list, list);
+        let _ = crate::settings::set("v5_row_swipe", "right");
+        u.tap(240, y);
+        assert_eq!(u.screen, Screen::UpNext);
+    }
+}
+
 /// A hold on an album row opens its item sheet; its rows queue, shuffle or open the album. A
 /// hold on Shuffle asks what to shuffle by, and the answer is kept.
 #[test]
@@ -2136,8 +2306,7 @@ fn a_hold_on_the_plus_plays_the_page_next() {
     let mut u = test_ui();
     u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
     draw(&mut u, &s);
-    let at = u.page.acts.iter().position(|d| *d == Do::AddUp).unwrap();
-    let (x, y) = find_at(|x, y| u.page_hit(x, y) == Some(PageHit::Chip(at)));
+    let (x, y) = page_button(&u, Do::AddUp);
     let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
     u.q().play(&ids, 0, &s.files);
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
@@ -2197,4 +2366,14 @@ fn the_playing_bars_move_only_while_playing_and_drawn() {
     u.bars_tick();
     assert!(!u.dirty);
     bars::set(None);
+}
+
+/// The first point (scanning down, then across) where the Library answers `want`.
+fn lib_at(u: &Ui, want: LibHit) -> (i32, i32) {
+    (0..800)
+        .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y) == Some(want)
+        })
+        .unwrap_or_else(|| panic!("nothing answers {want:?}"))
 }

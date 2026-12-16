@@ -18,6 +18,33 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **AirPlay** has its switch and status under Wi-Fi, and Now Playing shows the sender's song,
+  artist, cover and clock while it plays. *Device-unverified.*
+- **Library header** is two rows on every library page: Sort, Filter, layout and Search share
+  the top row with their captions back, and a full-width Shuffle with the song or album count
+  sits under them. *Device-unverified.*
+- **Detail pages** put larger buttons in a full row below the cover. Play and Shuffle get
+  equal space and the queue button is wider. *Device-unverified.*
+- **Settings** uses the space at the foot of the screen for more settings. The playing bar
+  stays on music and source screens. *Device-unverified.*
+- **Long albums** show a draggable scroll bar while scrolling. It fades like the Library bar
+  and follows the Edge bar setting. *Device-unverified.*
+- **Theme gallery** previews open with each theme's starting cover, toolbar and queue count.
+  The editor still lets you inspect each layout separately. *Host-verified.*
+- **Trying a theme** shows its toolbar on the first frame and restores the previous one on
+  Go back. Your own toolbar still takes priority. *Device-unverified.*
+- **Restoring a queue** updates Now Playing before you press Play, even when another song
+  was loaded. *Device-verified 12-15, including the saved time.*
+- **Swipe a row** in Settings ▸ Library lets you reverse the queue gestures or turn them off.
+  By default, swiping right adds to the end and swiping left plays next. *Device-verified in Songs, including Off across a restart.*
+- **Next songs at night** lets you swipe left under the small cover to remove a song and tap
+  Undo to put it back. Swiping right there leaves playback alone. *Device-unverified.*
+- **Hold a music pin on the Shelf** to play it next, queue it, shuffle it, add it to a playlist
+  or open it. *Device-unverified.*
+- **Moving bars** run at six frames per second while the playing row is visible. Turn them off
+  in Settings ▸ Library for a still indicator. *Motion and Off device-verified, frame rate checked on host.*
+- **Short messages** sit above the toolbar or return bar in a left-aligned strip with reversed
+  colours. Longer messages can wrap to a second line. *Device-unverified.*
 - **Themes can be made and shared in a browser, for v0.5.** The cinder-themes site shows every theme and
   palette drawn by Cinder itself, and has an editor that draws the real screens and gives the player's
   verdict as you type; it also comes as one file that works offline. Themes can pick six more fonts

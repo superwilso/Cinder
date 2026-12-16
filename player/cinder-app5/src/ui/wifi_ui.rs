@@ -78,3 +78,87 @@ impl Ui {
         ACT_NONE
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{airplay, backend::Snapshot};
+    use cinder_ui::live::AIRPLAY;
+    use std::{ptr::null, sync::Arc};
+
+    #[test]
+    fn airplay_switch_sender_and_return_to_the_library() {
+        let _turn = crate::settings::fresh();
+        wifi::reset();
+        wifi::cinder_set_wifi_installed(1);
+        unsafe { wifi::cinder_set_wifi_status(c"state=connected\nssid=6162\n".as_ptr(), null()) };
+        let s = Arc::new(Snapshot {
+            title: "Local song".into(),
+            now_id: Some(9),
+            total_ms: 250_000,
+            ..Snapshot::default()
+        });
+        for size in [Size::Big, Size::Huge] {
+            let mut u = Ui::new(None, Default::default());
+            u.prefs_rev = None;
+            u.size = size;
+            u.open_wifi(Page::Main);
+            u.draw(&s);
+            let rows = u.wifi_rows(Page::Main).0;
+            let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
+            let y = (0..800)
+                .find(|&y| {
+                    matches!(set5::hit(size, &rows, &l, 0, 100, y),
+                Some(SetHit::Opt(_, k)) if wifi::TILES[k] == Page::AirPlay)
+                })
+                .expect("visible tile");
+            u.tap(100, y + 10);
+            assert_eq!(u.screen, Screen::Wifi(Page::AirPlay));
+            u.draw(&s);
+            assert_eq!(airplay::cinder_wifi_airplay(), 0);
+            let toggle = set5::top(size) + 20;
+            assert_eq!(u.tap(240, toggle), airplay::SWITCH);
+            assert!(crate::settings::flag("wifi_airplay", false));
+            unsafe { airplay::cinder_set_airplay_note(c"Shows up as Walkman (Cinder)".as_ptr()) };
+            u.draw(&s);
+            assert!(u
+                .wifi_rows(Page::AirPlay)
+                .0
+                .iter()
+                .any(|r| r.label == "Walkman (Cinder)"));
+            assert_ne!(airplay::status(false), airplay::status(true));
+            assert_eq!(u.tap(240, toggle), airplay::SWITCH);
+            assert_eq!(airplay::cinder_wifi_airplay(), 0);
+            unsafe { airplay::cinder_set_airplay_note(null()) };
+            u.go(Screen::NowPlaying);
+            u.set_live((AIRPLAY, true));
+            u.draw(&s);
+            assert_eq!(u.snap.title, "AirPlay");
+            assert_ne!(u.snap.elapsed, "0:00");
+            unsafe {
+                airplay::cinder_set_airplay_meta(
+                    c"Sender song".as_ptr(),
+                    c"The artist".as_ptr(),
+                    c"Album".as_ptr(),
+                )
+            };
+            airplay::cinder_set_airplay_progress(30_000, 120_000);
+            u.draw(&s);
+            assert_eq!(u.snap.title, "Sender song");
+            assert_eq!(u.snap.artist, "The artist");
+            assert_eq!(u.snap.elapsed, "0:30");
+            assert_eq!(u.snap.remaining, "-1:30");
+            assert_eq!(u.snap.progress, 0.25);
+            assert_eq!(u.snap.total_ms, 0, "sender owns seeking");
+            assert_eq!(u.snap.now_id, None);
+            assert_eq!(u.play_pause(), ACT_PLAYPAUSE);
+            unsafe { airplay::cinder_set_airplay_meta(null(), null(), null()) };
+            u.set_live((0, false));
+            u.draw(&s);
+            assert_eq!(u.snap.title, "Local song");
+            assert_eq!(u.snap.now_id, Some(9));
+            assert_eq!(u.snap.total_ms, 250_000);
+        }
+        wifi::reset();
+    }
+}

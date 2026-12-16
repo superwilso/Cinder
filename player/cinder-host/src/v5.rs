@@ -165,6 +165,17 @@ fn draw(want: impl Fn(&str) -> bool) {
             };
             let base = || preview::draw(&f, &d, &tokens, shot(0));
             save_png(&base(), &format!("v5/{id}-{name}"));
+            if id == "cinder" {
+                let mut c = preview::draw(&f, &d, &tokens, shot(1));
+                cinder_ui::sheet5::toast(
+                    &mut c,
+                    &t,
+                    &f,
+                    cinder_ui::lib5::ret_top(size),
+                    "Cleared what you played",
+                );
+                save_png(&c, &format!("v5/{id}-toast-library-{name}"));
+            }
             {
                 // Look ▸ Cover the other way round.
                 let mut c = base();
@@ -203,12 +214,12 @@ fn draw(want: impl Fn(&str) -> bool) {
                     if word == "in" {
                         st.folder = Some(1);
                     }
+                    st.search = true;
                     let src = lib5::Src {
                         lib: &lib,
                         thumbs: &Default::default(),
                         liked: &Default::default(),
                         playlists: &lib.playlists,
-                        search: true,
                         grid: &Default::default(),
                     };
                     let mut rows = Order::default().update(&src, &st).to_vec();
@@ -471,6 +482,23 @@ fn night_np(id: &str, t: &Theme, f: &FontSet) {
                 np5::render_next(&mut c, t, f, v, line, &songs);
             }
             save_png(&c, &format!("v5/{id}-night-np-{kind}-{tag}"));
+            if id == "cinder" && kind == "next" {
+                use cinder_ui::swipe5;
+                let (_, y, _, h) = np5::next_rows(v, line).next().unwrap();
+                swipe5::paint(&mut c, t, f, (y, h), (y, y + h), -156, swipe5::Kind::Up);
+                save_png(&c, &format!("v5/{id}-night-remove-{tag}"));
+            }
+            if id == "cinder" && kind == "small" {
+                cinder_ui::sheet5::toast_with(
+                    &mut c,
+                    t,
+                    f,
+                    np5::toolbar_top(v),
+                    "Kept this song",
+                    "Undo",
+                );
+                save_png(&c, &format!("v5/{id}-night-toast-{tag}"));
+            }
         }
     }
 }
@@ -644,6 +672,9 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     p.items = &foot;
     p.scroll = page5::lay(f, t, &p).max_scroll(size);
     save("album-foot", &p);
+    p.rail = 255;
+    save("album-scroll", &p);
+    p.rail = 0;
     // Album info: the same header, the buttons under it, then the facts.
     let btn = chips(&["Play", "Shuffle", "Artist"]);
     let info = [
@@ -660,7 +691,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         line("ReplayGain", "−5.8 dB album"),
         line("Location", "/contents/MUSIC/Benjamin Francis Leftwich"),
     ];
-    (p.head, p.chips, p.items, p.under, p.scroll) = ("Album info", &btn, &info, true, 0);
+    (p.head, p.chips, p.items, p.scroll) = ("Album info", &btn, &info, 0);
     p.bottom = true;
     save("album-info", &p);
     // With Delete on: its button at the foot, asking, then armed.
@@ -675,7 +706,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     save("album-info-delete-armed", &p);
     p.scroll = 0;
     p.items = &info;
-    (p.under, p.bottom) = (false, false);
+    p.bottom = false;
     p.items = items;
     let mut items = vec![Item::Sec("ALBUMS")];
     for a in lib.albums_flat().iter().take(2) {
@@ -704,10 +735,10 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         line("First added", "1 year ago"),
         line("Location", "/contents/MUSIC/Benjamin Francis Leftwich"),
     ];
-    (p.head, p.chips, p.items, p.under) = ("Artist info", &btn, &info, true);
+    (p.head, p.chips, p.items) = ("Artist info", &btn, &info);
     p.bottom = true;
     save("artist-info", &p);
-    (p.under, p.round, p.bottom) = (false, false, false);
+    (p.round, p.bottom) = (false, false);
     let pl = [
         "14 songs · 52 min".to_string(),
         "Updated 3 days ago".to_string(),
@@ -731,7 +762,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         fld("Updated", "3 d"),
     ];
     let c = chips(&["Play", "Shuffle", "Edit"]);
-    (p.head, p.under, p.items, p.chips, p.bottom) = ("Playlist info", true, &info, &c, true);
+    (p.head, p.items, p.chips, p.bottom) = ("Playlist info", &info, &c, true);
     save("playlist-info", &p);
     // A smart playlist: the rules in words under the title, Rules where Edit was.
     let (fresh, chips_smart) = (
@@ -740,7 +771,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     );
     let rule = "Added in the last 30 days";
     (p.head, p.title, p.sub, p.facts) = ("Smart playlist", "Added this month", rule, &fresh);
-    (p.under, p.bottom, p.chips, p.items) = (false, false, &chips_smart, &songs);
+    (p.bottom, p.chips, p.items) = (false, &chips_smart, &songs);
     p.smart = true;
     save("playlist-smart", &p);
     let info = [
@@ -753,10 +784,10 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         fld("Type", "Smart"),
     ];
     let c = chips(&["Play", "Shuffle", "Rules"]);
-    (p.head, p.under, p.items, p.chips, p.bottom) = ("Playlist info", true, &info, &c, true);
+    (p.head, p.items, p.chips, p.bottom) = ("Playlist info", &info, &c, true);
     save("playlist-smart-info", &p);
     p.sub = "";
-    (p.under, p.bottom) = (false, true);
+    p.bottom = true;
     p.facts = &[];
     let fld = |k, v: &str| Item::Field(k, v.to_string());
     let items = [
@@ -1210,6 +1241,16 @@ fn settings(
     ];
     let library = [
         row(
+            "Swipe a row",
+            "Right adds to Up Next, left plays it next. Swapped turns them round",
+            words(&["Right adds", "Swapped", "Off"], 0),
+        ),
+        row(
+            "Moving bars",
+            "Animate the playing song’s bars",
+            Kind::Toggle(true),
+        ),
+        row(
             "Folders",
             "Browse the music folders as a Library view",
             Kind::Toggle(true),
@@ -1224,8 +1265,7 @@ fn settings(
             "Adds Delete to Song info and Album info",
             Kind::Toggle(true),
         ),
-        row("Rebuild the library", "Tap again to do it", Kind::Act(true)),
-        row("Songs", "", Kind::Info("4,985".into())),
+        row("Database", "", nav("4,985 songs")),
     ];
     let bt = [
         row("Bluetooth", "", Kind::Toggle(true)),
@@ -2044,7 +2084,14 @@ fn settings(
             Some(""),
         );
         cinder_ui::scale::set_big_bar(false);
-        let l = set5::lay(f, t, size, rows);
+        let l = match name {
+            "settings" | "zone" | "welcome" | "help" | "about" | "look" | "viz" | "adjust"
+            | "power" | "clock" | "controls" | "database" | "library" | "storage" | "system" => {
+                set5::settings(f, t, size, rows)
+            }
+            _ if name.starts_with("updates") => set5::settings(f, t, size, rows),
+            _ => set5::lay(f, t, size, rows),
+        };
         let none = Default::default();
         set5::render(&mut c, t, f, &none, size, title, rows, &l, 0, &now);
         stat(&mut c, t, f, np, size);
@@ -2229,7 +2276,7 @@ fn themes(
             Some(""),
         );
         cinder_ui::scale::set_big_bar(false);
-        let l = set5::lay(f, t, size, &rows);
+        let l = set5::settings(f, t, size, &rows);
         set5::render(
             &mut c,
             t,
@@ -2540,7 +2587,7 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
         progress: 0.4,
         up_new: 0,
     };
-    let l = set5::lay(f, t, size, &rows);
+    let l = set5::settings(f, t, size, &rows);
     set5::render(
         &mut c,
         t,
@@ -2598,12 +2645,12 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
     lib.prepare_order();
     let mut st = State::default();
     st.set_view(View::Songs);
+    st.search = true;
     let src = lib5::Src {
         lib: &lib,
         thumbs: &Default::default(),
         liked: &Default::default(),
         playlists: &lib.playlists,
-        search: true,
         grid: &Default::default(),
     };
     let rows = Order::default().update(&src, &st).to_vec();

@@ -907,62 +907,7 @@ void volume_forget_last_write();  // defined below: drop the write-dedupe (see b
 void volume_limit_forget_cap();   // defined below: re-ask Sony for the AVLS threshold
 void apply_volume();        // defined below (volume backend); writes the UI level to the mixer
 
-// Start/stop Sony's spectrum analyzer to match what the screen is actually showing.
-//
-// The visualiser only draws when REAL spectrum data is arriving (cinder-ffi hides it otherwise), so
-// the analyzer is the thing that makes it exist at all — and running it when nothing displays it is
-// pure waste: an FFT plus an IPC callback stream, for pixels nobody sees.
-//
-// Conditions, all required: the panel is ON, the user hasn't disabled the visualiser, Now Playing
-// is the current screen, and audio is actually playing. Anything else stops the stream. Guarded,
-// because Start/Stop are Sony-service calls; failure just means no visualiser.
-//
-// The emit rate and the detector window are now the user's (Settings ▸ Visualiser), so this also
-// watches them and restarts the stream when either changes. A restart, rather than a live poke:
-// SetUpdateRate is only read when the monitor thread starts, and the window has to be handed over
-// in SAMPLES, which means the two are set together or not at all.
-// Start arguments for the guarded lambda below. File scope because run_guarded's callback is a
-// bare function pointer; written immediately before the call that reads them, on the pump thread.
-float    g_an_rate_hz = 20.0f;
-unsigned g_an_window  = 0;
-
-void viz_analyzer_tick() {
-    bool want = g_screen_on && viz_analyzer_enabled() && cinder_viz_wants_analyzer();
-    bool running = cinder_analyzer_is_running() != 0;
-
-    // The window arrives in MILLISECONDS because only this side knows a sample rate. 44100 is the
-    // rate this player is overwhelmingly fed; being one step out on a 48k track costs a few
-    // percent of an averaging window, which is not something an eye can see on a bar display.
-    static const unsigned kAssumedRate = 44100;
-    const int   rate_hz   = cinder_viz_analyzer_rate_hz();
-    const int   window_ms = cinder_viz_analyzer_window_ms();
-    const unsigned window_samples =
-        window_ms > 0 ? static_cast<unsigned>(window_ms) * kAssumedRate / 1000u : 0u;
-    static int      s_rate = 0;
-    static unsigned s_window = 0;
-    const bool params_changed = running && (rate_hz != s_rate || window_samples != s_window);
-
-    if (want == running && !params_changed) return;
-    if (params_changed) {
-        // Stop first; the start below re-applies both. Two guarded calls rather than one, because
-        // a hang in Stop() must not be attributed to Start().
-        run_guarded("viz: analyzer restart (settings)", 6, []() { cinder_analyzer_stop(); });
-        running = false;
-    }
-    if (want) {
-        // run_guarded takes a plain function pointer (it siglongjmps out of the call, so a capturing
-        // closure has nothing safe to unwind), hence the two statics rather than a capture.
-        g_an_rate_hz = static_cast<float>(rate_hz);
-        g_an_window  = window_samples;
-        run_guarded("viz: analyzer start", 10, []() {
-            cinder_analyzer_start(CINDER_ANALYZER_SPECTRUM, g_an_rate_hz, g_an_window);
-        });
-        s_rate = rate_hz;
-        s_window = window_samples;
-    } else if (running) {
-        run_guarded("viz: analyzer stop", 6, []() { cinder_analyzer_stop(); });
-    }
-}
+#include "viz_analyzer.h"   // start or stop the fallback spectrum stream
 
 // Re-apply the EQ when the Bluetooth fine-volume trim moves.
 //
@@ -3893,10 +3838,17 @@ void* render_driver(void*) {
                     const bool wifi_idle = !g_screen_on && g_wifi_on && !src.net && !g_wifi_slept_at
                                            && !g_wifi_updating && cinder_wifi_airplay() == 0;
                     const bool serving = cinder_wifi_serving() != 0;
-                    if (!wifi_idle) {
-                        wifi_idle_secs = 0;
-                    } else if (++wifi_idle_secs >= (serving ? kWifiServeIdleS : kWifiIdleOffS)
-                               && (!serving || cinder_wifi_quiet_s() >= kWifiServeIdleS)) {
+                    if (!wifi_idle) wifi_idle_secs = 0;
+                    bool due = wifi_idle && ++wifi_idle_secs >= (serving ? kWifiServeIdleS : kWifiIdleOffS)
+                               && (!serving || cinder_wifi_quiet_s() >= kWifiServeIdleS);
+#if defined(CINDER_DEV) && defined(CINDER_APP5)
+                    static WifiIdleTrial trial;
+                    const bool control = due && ::access("/tmp/cinder_wifi_hold_playing", F_OK) == 0;
+                    if (trial.update(due, control, src.library, g_jack_last, g_bt_link_last))
+                        clog_("wifi: idle off deferred during wired playback (dev trial)");
+                    if (trial.held) due = false;
+#endif
+                    if (due) {
                         wifi_idle_secs = 0;
                         clog_(serving ? "wifi: servers unused 10 min with the screen off -> Wi-Fi off until the player is used"
                                       : "wifi: idle 2 min with the screen off -> Wi-Fi off until the player is used");

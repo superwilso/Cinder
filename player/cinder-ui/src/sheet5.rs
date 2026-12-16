@@ -84,45 +84,56 @@ pub fn rows_hit(
     }
 }
 
-/// A short message over what is at the bottom of the screen: its foot is 12 px above `bot`.
-pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
-    let st = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
-    let s = fit(f, words, &st, (W as i32 - 2 * SIDE - 48) as f32);
-    let w = 48 + text::measure(f, &s, &st).ceil() as i32;
-    let (x, y) = ((W as i32 - w) / 2, bot - 12 - 56);
-    fill_rect(c, x, y, w, 56, t.panel);
-    stroke_rect(c, x, y, w, 56, t.ctrl(), 1);
-    center(c, f, W as f32 / 2.0, (y + 35) as f32, &s, &st);
-}
-
-/// The toast's action button: the right [`TOAST_ACT`] px of a full-width toast.
+/// 24 px of type plus 14 px above and below, 12 px clear of the bar.
+const TOAST_H: i32 = 52;
+const TOAST_GAP: i32 = 12;
+const TOAST_PAD: i32 = 16;
 const TOAST_ACT: i32 = 112;
 
-/// [`toast`] the width of the screen, with `action` (Undo) on its right.
+/// A long notice can take a second line. Keep the bottom fixed above the bar.
+pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
+    let st = sty(Family::Sans, Weight::SemiBold, 19.0, t.bg, 0.0);
+    let x = (SIDE + TOAST_PAD) as f32;
+    let right = W as f32 - x;
+    let line = 24.0;
+    let extra = if text::measure(f, words, &st) > right - x {
+        text::scaled(line).ceil() as i32
+    } else {
+        0
+    };
+    let h = TOAST_H + extra;
+    let y = bot - TOAST_GAP - h;
+    fill_rect(c, SIDE, y, W as i32 - 2 * SIDE, h, t.ink);
+    crate::widgets::draw_wrap2(c, f, x, (y + 33) as f32, words, &st, right, line);
+}
+
+/// An actionable notice keeps the same touch target for Undo in every language.
 pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str, action: &str) {
-    let st = sty(Family::Sans, Weight::SemiBold, 22.0, t.ink, 0.0);
-    let (x, y, w) = (SIDE, bot - 12 - 56, W as i32 - 2 * SIDE);
-    let s = fit(f, words, &st, (w - TOAST_ACT - 24) as f32);
-    fill_rect(c, x, y, w, 56, t.panel);
-    stroke_rect(c, x, y, w, 56, t.ctrl(), 1);
-    text::draw(c, f, (x + 20) as f32, (y + 35) as f32, &s, &st);
-    let ax = x + w - TOAST_ACT;
-    fill_rect(c, ax, y + 12, 1, 32, t.ctrl());
-    let act = sty(Family::Sans, Weight::Bold, 22.0, t.acc, 0.0);
-    center(
+    let st = sty(Family::Sans, Weight::SemiBold, 19.0, t.bg, 0.0);
+    let w = W as i32 - 2 * SIDE;
+    let y = bot - TOAST_GAP - TOAST_H;
+    let ax = SIDE + w - TOAST_ACT;
+    let base = (y + 33) as f32;
+    fill_rect(c, SIDE, y, w, TOAST_H, t.ink);
+    crate::widgets::draw_fit(
         c,
         f,
-        (ax + TOAST_ACT / 2) as f32,
-        (y + 35) as f32,
-        action,
-        &act,
+        (SIDE + TOAST_PAD) as f32,
+        base,
+        words,
+        &st,
+        (ax - TOAST_PAD) as f32,
     );
+    fill_rect(c, ax, y + 10, 1, TOAST_H - 20, t.bg);
+    let act = sty(Family::Sans, Weight::Bold, 19.0, t.bg, 0.0);
+    let action = fit(f, action, &act, (TOAST_ACT - TOAST_PAD) as f32);
+    center(c, f, (ax + TOAST_ACT / 2) as f32, base, &action, &act);
 }
 
 /// A tap on [`toast_with`]'s action, for the same `bot`.
 pub fn toast_action_hit(bot: i32, x: i32, y: i32) -> bool {
-    let (top, right) = (bot - 12 - 56, W as i32 - SIDE);
-    (top..bot - 12).contains(&y) && (right - TOAST_ACT..right).contains(&x)
+    let (foot, right) = (bot - TOAST_GAP, W as i32 - SIDE);
+    (foot - TOAST_H..foot).contains(&y) && (right - TOAST_ACT..right).contains(&x)
 }
 
 // ── This song's actions ─────────────────────────────────────────────────────────────────────
@@ -719,6 +730,38 @@ pub fn genre_hit(n: usize, scroll: i32, y: i32) -> SheetHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toast_keeps_its_margins_and_only_the_button_takes_undo() {
+        use crate::canvas::to_u32;
+        let f = FontSet::load();
+        for t in [Theme::day(), Theme::night()] {
+            let mut c = Canvas::new();
+            let bot = crate::np5::bar_top(Size::Huge);
+            let foot = bot - 12;
+            c.fill(t.bg);
+            toast(
+                &mut c,
+                &t,
+                &f,
+                bot,
+                "A long notice should fit above the toolbar even when the words need two lines",
+            );
+            let pixel = |x: i32, y: i32| c.buf[y as usize * W + x as usize];
+            assert_eq!(pixel(23, foot - 1), to_u32(t.bg));
+            assert_eq!(pixel(24, foot - 1), to_u32(t.ink));
+            assert_eq!(
+                pixel(24, foot - 60),
+                to_u32(t.ink),
+                "long text wraps upward"
+            );
+            assert_eq!(pixel(24, foot), to_u32(t.bg));
+            assert!(toast_action_hit(bot, 400, foot - 1));
+            assert!(!toast_action_hit(bot, 400, foot));
+            assert!(!toast_action_hit(bot, 240, foot - 20));
+            assert!(!toast_action_hit(bot, 456, foot - 20));
+        }
+    }
 
     #[test]
     fn every_action_row_answers_where_it_is_drawn() {

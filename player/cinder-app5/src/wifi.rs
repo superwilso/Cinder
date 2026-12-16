@@ -29,6 +29,7 @@ pub enum Page {
     Main,
     Networks,
     Options,
+    AirPlay,
     /// Internet radio, and what its search found (`radio.rs`).
     Radio,
     Stations,
@@ -121,6 +122,7 @@ pub fn title(p: Page) -> std::borrow::Cow<'static, str> {
     }
     text(match p {
         Page::Main => "Wi-Fi",
+        Page::AirPlay => "AirPlay",
         Page::Networks => "Networks",
         Page::Options => "Wi-Fi options",
         Page::Radio => "Internet radio",
@@ -144,13 +146,20 @@ pub enum Do {
     Forget(usize),
     AddByName,
     Autostart,
+    AirPlay,
     Radio(crate::radio::Do),
     Speaker(crate::speakers::Do),
     Server(crate::servers::Do),
 }
 
 /// The main page's tiles, in order.
-pub const TILES: [Page; 4] = [Page::Radio, Page::Servers, Page::Speakers, Page::Options];
+pub const TILES: [Page; 5] = [
+    Page::AirPlay,
+    Page::Radio,
+    Page::Servers,
+    Page::Speakers,
+    Page::Options,
+];
 
 /// The network it is on, by name (a name two access points share is one network).
 fn joined(s: &Live, n: &Network) -> bool {
@@ -204,6 +213,15 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 let kind = Kind::Card(Glyph::Wifi, text("Networks").to_string());
                 put(&name, &sub, kind, Do::Open(Page::Networks));
                 let tiles = TILES.map(|t| match t {
+                    Page::AirPlay => (
+                        title(t).to_string(),
+                        text(if crate::airplay::cinder_wifi_airplay() != 0 {
+                            "On"
+                        } else {
+                            "Off"
+                        })
+                        .to_string(),
+                    ),
                     // Its full name does not fit a tile at Huge; under Wi-Fi it is clear.
                     Page::Radio => (text("Radio").to_string(), crate::radio::tile_sub()),
                     Page::Speakers => (title(t).to_string(), crate::speakers::tile_sub()),
@@ -256,6 +274,30 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             put(word, sub, Kind::Act(false), Do::Scan);
             let sub = text("For a network that does not show its name");
             put(text("Add by name"), sub, Kind::Act(false), Do::AddByName);
+        }
+        Page::AirPlay => {
+            let on = crate::airplay::cinder_wifi_airplay() != 0;
+            put(
+                text("AirPlay"),
+                text("Phones and computers can send music here"),
+                Kind::Toggle(on),
+                Do::AirPlay,
+            );
+            if on {
+                let note = crate::airplay::status(s.status.state == State::Connected);
+                put(
+                    "Walkman (Cinder)",
+                    note,
+                    Kind::Hero(Glyph::Phone),
+                    Do::Nothing,
+                );
+                put(
+                    text("Wi-Fi stays on while AirPlay is enabled."),
+                    "",
+                    Kind::Note,
+                    Do::Nothing,
+                );
+            }
         }
         Page::Options => {
             let sub = text("Turns Wi-Fi on and joins when the player starts");
@@ -374,6 +416,13 @@ pub fn choose(d: Do) -> Out {
             ask: Ask::Name,
             ..out(0)
         },
+        Do::AirPlay => {
+            let on = crate::airplay::cinder_wifi_airplay() == 0;
+            Out {
+                save: settings::set(crate::airplay::KEY, if on { "1" } else { "0" }),
+                ..out(crate::airplay::SWITCH)
+            }
+        }
         Do::Autostart => {
             let now = !settings::flag(AUTOSTART, false);
             Out {

@@ -476,7 +476,12 @@ pub fn cover_under_bar(v: Shown) -> bool {
 /// Where the toolbar starts with the default cover: what sits over it (a theme's trial bar)
 /// covers nothing else.
 pub fn bar_top(size: Size) -> i32 {
-    geo(shown(size, Cover::BySize)).bar_top
+    toolbar_top(shown(size, Cover::BySize))
+}
+
+/// Messages must clear the active column's toolbar, including a cropped cover.
+pub fn toolbar_top(v: Shown) -> i32 {
+    geo(v).bar_top
 }
 
 /// The cover's square edge in px: what the app bakes or scales a cover to. A band shows the
@@ -1141,6 +1146,19 @@ pub fn next_rect(v: Shown, line: bool) -> Option<(i32, i32, i32, i32)> {
     Some((SIDE, top, W as i32 - 2 * SIDE, g.title_top - 8 - top))
 }
 
+/// Row rectangles shared by drawing and gestures. Leave any space after the last row blank.
+pub fn next_rows(v: Shown, line: bool) -> impl Iterator<Item = (i32, i32, i32, i32)> {
+    let (x, y, w, h) = next_rect(v, line).unwrap_or_default();
+    // As many as fit at 64 px each: one at Huge under the lyric line.
+    let limit = match v.size {
+        Size::Big => 3,
+        Size::Huge => 2,
+    };
+    let n = (h / 64).clamp(1, limit);
+    let row = (h / n).min(88);
+    (0..if row > 0 { n } else { 0 }).map(move |i| (x, y + i * row, w, row))
+}
+
 /// The next songs (title, artist), dim, one under another: three at Big, two at Huge.
 pub fn render_next(
     c: &mut Canvas,
@@ -1150,22 +1168,10 @@ pub fn render_next(
     line: bool,
     songs: &[(&str, &str)],
 ) {
-    let Some((x, y, w, h)) = next_rect(v, line) else {
-        return;
-    };
-    // As many as fit at 64 px each: one at Huge under the lyric line.
-    let n = match v.size {
-        Size::Big => 3,
-        Size::Huge => 2,
-    }
-    .min(h / 64)
-    .max(1);
     let px = 22.0;
-    let row = (h / n).min(88);
     let tst = sty(Family::Sans, Weight::Regular, px, t.dim, 0.0);
     let ast = sty(Family::Sans, Weight::Regular, px - 4.0, t.faint, 0.0);
-    for (i, (title, artist)) in songs.iter().take(n as usize).enumerate() {
-        let ry = y + i as i32 * row;
+    for ((x, ry, w, row), (title, artist)) in next_rows(v, line).zip(songs) {
         fill_rect(c, x, ry, w, 1, t.line);
         let line = |s: &str, st| crate::widgets::fit(f, s, st, w as f32);
         text::draw(

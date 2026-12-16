@@ -18,8 +18,20 @@ pub const ARM: i32 = 60;
 pub enum Kind {
     /// A song, album or playlist row: right adds it to Up Next, left plays it next.
     Add,
+    /// The listener swapped the two Library gestures.
+    Swapped,
     /// An Up Next row: right plays it next, left takes it out.
     Up,
+}
+
+impl Kind {
+    /// Drawing and release agree even if the finger changes direction.
+    pub fn plays_next(self, right: bool) -> bool {
+        match self {
+            Self::Add => !right,
+            Self::Swapped | Self::Up => right,
+        }
+    }
 }
 
 /// The finger's travel as the row's offset.
@@ -34,10 +46,10 @@ pub fn armed(dx: i32) -> bool {
 /// The layer's words and icon for a drag of `dx`.
 fn word(kind: Kind, dx: i32) -> &'static str {
     let t = crate::i18n::text;
-    match (kind, dx > 0) {
-        (Kind::Add, true) => t("Add to Up Next"),
-        (Kind::Add, false) | (Kind::Up, true) => t("Play next"),
+    match (kind, kind.plays_next(dx > 0)) {
+        (_, true) => t("Play next"),
         (Kind::Up, false) => t("Remove"),
+        (_, false) => t("Add to Up Next"),
     }
 }
 
@@ -93,10 +105,10 @@ pub fn paint(
     let cy = y + h / 2;
     c.set_clip_y(a, b);
     let ic = (left + icon / 2.0, cy as f32);
-    match (kind, dx > 0) {
-        (Kind::Add, true) => crate::icons::plus(c, ic.0, ic.1, icon, ink),
+    match (kind, kind.plays_next(dx > 0)) {
+        (_, true) => crate::icons::next(c, ic.0, ic.1, icon, ink),
         (Kind::Up, false) => crate::icons::close(c, ic.0, ic.1, icon, ink),
-        _ => crate::icons::next(c, ic.0, ic.1, icon, ink),
+        (_, false) => crate::icons::plus(c, ic.0, ic.1, icon, ink),
     }
     text::draw(c, f, left + icon + gap, (cy + 8) as f32, words, &st);
     c.clear_clip();
@@ -179,6 +191,8 @@ mod tests {
     fn the_layer_names_each_direction() {
         assert_eq!(word(Kind::Add, 10), "Add to Up Next");
         assert_eq!(word(Kind::Add, -10), "Play next");
+        assert_eq!(word(Kind::Swapped, 10), "Play next");
+        assert_eq!(word(Kind::Swapped, -10), "Add to Up Next");
         assert_eq!(word(Kind::Up, 10), "Play next");
         assert_eq!(word(Kind::Up, -10), "Remove");
     }

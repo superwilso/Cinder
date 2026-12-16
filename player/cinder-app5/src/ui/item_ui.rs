@@ -3,15 +3,16 @@
 
 use super::*;
 use crate::settings;
+use crate::shelf::{self, Place};
 use cinder_ui::shuffle::ShuffleBy;
 
-/// What the item sheet is about: the songs, their name, and where the hold was, so Open can
-/// tap the row again.
+/// Open repeats a row tap, or follows the pin itself (the Shelf has been replaced by the sheet).
 #[derive(Default)]
 pub(super) struct Held {
     pub(super) ids: Vec<i64>,
     name: String,
     at: (i32, i32),
+    pin: Option<Place>,
 }
 
 /// The item sheet's rows, in order.
@@ -34,6 +35,36 @@ fn icon(word: &str) -> cinder_ui::kit::Icon {
 }
 
 impl Ui {
+    /// Only pins with songs have an item menu. Resolve collections in their page's play order.
+    pub(super) fn hold_pin(&mut self, x: i32, y: i32) -> bool {
+        let cinder_ui::shelf5::ShelfHit::Pin(i) = self.shelf_hit(x, y) else {
+            return false;
+        };
+        let Some(pin) = shelf::pins().into_iter().nth(i) else {
+            return false;
+        };
+        let mut page = Built::default();
+        match &pin {
+            Place::Album(id, name) => page.update(&Kind::Album(*id, name.clone()), &self.snap),
+            Place::Artist(name) => page.update(&Kind::Artist(name.clone()), &self.snap),
+            Place::Playlist(id, _) => page.update(&Kind::Playlist(*id), &self.snap),
+            Place::Moment(id, _) if self.snap.song(*id).is_some() => page.songs.push(*id),
+            _ => return false,
+        }
+        if page.songs.is_empty() {
+            return false;
+        }
+        self.item = Held {
+            ids: page.songs,
+            name: pin.name(&self.snap),
+            pin: Some(pin),
+            ..Held::default()
+        };
+        self.sheet = Some(Sheet::Item);
+        self.dirty = true;
+        true
+    }
+
     /// The songs a collection row, grid cover or album line under (x, y) stands for, and its name.
     pub(super) fn collection_at(&self, x: i32, y: i32) -> Option<(Vec<i64>, String)> {
         match self.screen {
@@ -78,6 +109,7 @@ impl Ui {
                 ids,
                 name,
                 at: (x, y),
+                pin: None,
             };
             self.sheet = Some(Sheet::Item);
             return true;
@@ -137,7 +169,13 @@ impl Ui {
                 return self.play(&ids, 0);
             }
             3 => (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick)),
-            _ => return self.tap(self.item.at.0, self.item.at.1),
+            _ => {
+                if let Some(pin) = self.item.pin.take() {
+                    self.sheet = Some(Sheet::Shelf);
+                    return self.open_place(pin);
+                }
+                return self.tap(self.item.at.0, self.item.at.1);
+            }
         }
         ACT_NONE
     }

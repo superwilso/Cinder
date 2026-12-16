@@ -100,12 +100,12 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
             let mut st = State::default();
             st.set_view(View::Songs);
             st.set_layout_word(word);
+            st.search = true;
             let src = lib5::Src {
                 lib: &lib,
                 thumbs: &Default::default(),
                 liked: &Default::default(),
                 playlists: &lib.playlists,
-                search: true,
                 grid: &Default::default(),
             };
             let rows = Order::default().update(&src, &st).to_vec();

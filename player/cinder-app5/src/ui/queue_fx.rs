@@ -76,6 +76,24 @@ pub(super) fn where_text(next: bool, n: usize, k: usize) -> String {
 }
 
 impl Ui {
+    /// Queue index and vertical band of the visible night row. As in draw, missing songs
+    /// have no row, but still count towards the index passed to the queue.
+    pub(super) fn night_row(&self, y: i32) -> Option<(usize, i32, i32)> {
+        if !self.np().small || self.viz_shown() || !on(Key::NightNext) {
+            return None;
+        }
+        let q = self.q();
+        let songs = q
+            .next()
+            .iter()
+            .enumerate()
+            .filter(|(_, id)| self.snap.song(**id).is_some());
+        np5::next_rows(self.np(), sung(&self.snap).is_some())
+            .zip(songs)
+            .find(|((_, top, _, h), _)| (*top..top + h).contains(&y))
+            .map(|((_, top, _, h), (k, _))| (k, top, h))
+    }
+
     /// The songs a swipe on Library row `k` queues; none for a subfolder.
     pub(super) fn lib_swipe_ids(&self, k: usize) -> Vec<i64> {
         match self.lib.view {
@@ -180,20 +198,31 @@ impl Ui {
             return false;
         }
         if let Some(s) = self.fx.slide.as_mut().filter(|s| !s.home && s.y == y) {
-            s.dx = swipe5::offset(dx);
+            // Reversing across the start on a night row must never promise Play next.
+            s.dx = swipe5::offset(if self.screen == Screen::NowPlaying {
+                dx.min(0)
+            } else {
+                dx
+            });
             self.dirty = true;
             return true;
         }
         let at = cinder_ui::canvas::W as i32 / 2;
         let size = self.size;
+        let Some(kind) = crate::prefs::row_swipe() else {
+            return false;
+        };
         let found = match self.screen {
+            Screen::NowPlaying if dx < 0 => self
+                .night_row(y)
+                .map(|(_, top, h)| ((top, h), (top, top + h), Kind::Up)),
             Screen::Library => {
                 let n = self.order.rows.len();
                 let hit = lib5::hit(&self.fonts, &self.theme, size, &self.lib, n, at, y);
                 match hit {
                     Some(LibHit::Row(k) | LibHit::More(k)) if !self.lib_swipe_ids(k).is_empty() => {
                         swipe5::lib_band(size, &self.lib, y)
-                            .map(|b| (b, swipe5::lib_clip(size, &self.lib), Kind::Add))
+                            .map(|b| (b, swipe5::lib_clip(size, &self.lib), kind))
                     }
                     _ => None,
                 }
@@ -207,7 +236,7 @@ impl Ui {
                         i,
                     );
                     let clip = (page5::top(size), lib5::ret_top(size));
-                    band.map(|b| (b, clip, Kind::Add))
+                    band.map(|b| (b, clip, kind))
                 }
                 _ => None,
             },
@@ -360,6 +389,7 @@ mod tests {
 
     #[test]
     fn a_row_follows_the_finger_clamped_then_eases_home() {
+        let _turn = crate::settings::fresh();
         let mut u = up_next(&[1, 2, 3]);
         let s = std::sync::Arc::new(Snapshot {
             library: std::sync::Arc::new(cinder_ui::Library::sample()),

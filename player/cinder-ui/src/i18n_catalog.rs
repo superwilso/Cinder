@@ -185,6 +185,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Analog block" => Some("模拟电路"),
         "Analog-amp low-frequency phase" => Some("模拟放大器的低频相位"),
         "Analyser" => Some("分析器"),
+        "Animate the playing song’s bars" => Some("让正在播放的歌曲旁的音柱跳动"),
         "Any" => Some("不限"),
         "App data free" => Some("应用数据可用空间"),
         "Apple's · AirPods and Beats" => Some("适合 AirPods 和 Beats"),
@@ -321,6 +322,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Choose a preview length" => Some("选择试听时长"),
         "Choose a style" => Some("选择样式"),
         "Choose a track from your library" => Some("请从曲库选择曲目"),
+        "Choose it in the AirPlay list" => Some("请在 AirPlay 列表中选择此设备"),
         "Choose “Walkman” in its Bluetooth list" => Some("请在手机的蓝牙列表中选择“Walkman”"),
         "Chorus start" => Some("副歌起点"),
         "Cinder hands over by itself" => Some("Cinder 会自动交回 Sony 播放器"),
@@ -566,6 +568,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "High quality, if they have it" => Some("高音质，耳机支持时可用"),
         "History cleared" => Some("播放历史已清空"),
         "Hold a row" => Some("长按列表行"),
+        "Hold a song and choose Add to Up Next or Play next" => Some("长按歌曲，选择加入队尾或下一首播放"),
         "Hold lock · side keys active · slide Hold off" => Some("HOLD 已锁定 · 侧键可用 · 滑动 HOLD 解锁"),
         "Hold lock · side keys locked · slide Hold off" => Some("HOLD 已锁定 · 侧键已锁定 · 滑动 HOLD 解锁"),
         "Hold locks the buttons" => Some("锁定时也锁按键"),
@@ -597,6 +600,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "January" => Some("一月"),
         "Join" => Some("加入"),
         "Join Wi-Fi first" => Some("请先连接 Wi-Fi"),
+        "Join a Wi-Fi network first" => Some("请先连接无线网络"),
         "Join at start" => Some("开机时加入"),
         "Join without typing the password" => Some("无需输入即可加入"),
         "Joined" => Some("已加入"),
@@ -710,6 +714,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Morning" => Some("清晨"),
         "Move a song" => Some("移动歌曲"),
         "Move it anywhere" => Some("移动到任意位置"),
+        "Moving bars" => Some("动态音柱"),
         "Music" => Some("音乐"),
         "Music Center. Tag your files, then rescan." => Some("Music Center 写入标签，然后重新扫描。"),
         "Music and files are unavailable until you're done." => Some("传输期间，音乐和本机文件暂不可用。"),
@@ -918,6 +923,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Per track" => Some("按曲目"),
         "Percussion" => Some("打击乐"),
         "Phone" => Some("手机"),
+        "Phones and computers can send music here" => Some("可从手机和电脑向此播放器发送音乐"),
         "Pick a song first" => Some("请先选择一首歌曲"),
         "Pick up a song" => Some("拖起歌曲"),
         "Picture" => Some("图片"),
@@ -954,6 +960,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Player" => Some("播放器"),
         "Playing" => Some("正在播放"),
         "Playing & Up Next" => Some("播放与待播队列"),
+        "Playing from AirPlay" => Some("正在播放 AirPlay 音乐"),
         "Playing from {peer}" => Some("正在播放 {peer} 的声音"),
         "Playing in order" => Some("正在顺序播放"),
         "Playing next" => Some("下一首播放"),
@@ -1036,6 +1043,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Ready" => Some("就绪"),
         "Receiver" => Some("接收"),
         "Receiver mode" => Some("接收模式"),
+        "Receiver not ready" => Some("接收器尚未就绪"),
         "Recent" => Some("最近"),
         "Reconnect from your phone to apply." => Some("请在手机上重新连接以应用设置。"),
         "Reconnecting headphones to restore volume" => Some("正在重新连接耳机以恢复音量"),
@@ -1073,6 +1081,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Resume" => Some("继续"),
         "Ribbon" => Some("飘带"),
         "Richer SBC · glitches? use SBC" => Some("更好的 SBC · 不行就选 SBC"),
+        "Right adds" => Some("右滑添加"),
+        "Right adds to Up Next, left plays it next. Swapped turns them round" => Some("右滑加入队尾，左滑设为下一首。可选择左右对调"),
         "Router's WPS button" => Some("路由器的 WPS 按钮"),
         "SABI POSITION" => Some("SABI 起点"),
         "SAFE LEVEL" => Some("安全音量"),
@@ -1289,11 +1299,14 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Surface Noise" => Some("表面噪声"),
         "Surround · DC phase · vinyl · advanced" => Some("环绕声 · 直流相位 · 黑胶 · 高级设置"),
         "Surround, DC Phase, Vinyl, Tone, DAC EQ" => Some("环绕声、直流相位、黑胶、音调、DAC 均衡器"),
+        "Swapped" => Some("左右对调"),
         "Swipe" => Some("滑动"),
+        "Swipe a row" => Some("左右滑动列表项"),
         "Swipe down from screen top" => Some("从屏幕顶部向下滑动"),
         "Swipe down from the top of the screen" => Some("从屏幕顶部向下滑动"),
         "Swipe down on Now Playing" => Some("在正在播放界面下滑"),
         "Swipe in from the left edge" => Some("从左边缘向内滑动"),
+        "Swipe its row left for Up Next, right to play it next" => Some("左滑加入队尾，右滑设为下一首"),
         "Swipe its row right for Up Next, left to play it next" => Some("向右滑动这一行加入待播队列，向左滑动则下一首播放"),
         "Swipe up from the bottom edge" => Some("从底部边缘向上滑动"),
         "Swipe up on Now Playing" => Some("在正在播放界面上滑"),
@@ -1503,6 +1516,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "WEP networks are not supported" => Some("不支持 WEP 无线网"),
         "Waiting for a device." => Some("正在等待设备。"),
         "Waiting for a phone" => Some("正在等待手机"),
+        "Waiting for the audio output" => Some("正在等待音频输出"),
         "Waiting for the clock" => Some("等待时钟"),
         "Waiting for the computer" => Some("正在等待电脑"),
         "Wakes the player and plays at a time of day" => Some("在设定时间启动播放器并播放"),
@@ -1519,6 +1533,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Wi-Fi" => Some("Wi-Fi"),
         "Wi-Fi is off. It uses battery only while it is on." => Some("Wi-Fi 已关闭。仅在开启时耗电。"),
         "Wi-Fi options" => Some("Wi-Fi 选项"),
+        "Wi-Fi stays on while AirPlay is enabled." => Some("开启 AirPlay 后，无线网络将保持连接。"),
         "Wind" => Some("风声"),
         "Wired headphones only. A boost lowers everything else." => Some("仅限有线耳机。提升频段会降低其他频段。"),
         "Wired output only — Bluetooth is not affected" => Some("仅影响有线输出，蓝牙不受影响"),
@@ -1636,9 +1651,13 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{} album" => Some("{} 张专辑"),
         "{} albums" => Some("{} 张专辑"),
         "{} albums · {} tracks" => Some("{} 张专辑 · {} 首曲目"),
+        "{} artist" => Some("{} 位歌手"),
+        "{} artists" => Some("{} 位歌手"),
         "{} deleted" => Some("已删除 {}"),
         "{} matching" => Some("{} 首匹配"),
         "{} on {}" => Some("{} 已应用到 {}"),
+        "{} playlist" => Some("{} 个播放列表"),
+        "{} playlists" => Some("{} 个播放列表"),
         "{} track" => Some("{} 首曲目"),
         "{} tracks" => Some("{} 首曲目"),
         "{} tracks · random order" => Some("{} 首曲目 · 随机顺序"),
@@ -2694,6 +2713,18 @@ macro_rules! ui_format {
             _ => format!("{} albums · {} tracks" $(, $($args)*)?),
         }
     };
+    ("{} artist" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{} 位歌手" $(, $($args)*)?),
+            _ => format!("{} artist" $(, $($args)*)?),
+        }
+    };
+    ("{} artists" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{} 位歌手" $(, $($args)*)?),
+            _ => format!("{} artists" $(, $($args)*)?),
+        }
+    };
     ("{} deleted" $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("已删除 {}" $(, $($args)*)?),
@@ -2710,6 +2741,18 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{} 已应用到 {}" $(, $($args)*)?),
             _ => format!("{} on {}" $(, $($args)*)?),
+        }
+    };
+    ("{} playlist" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{} 个播放列表" $(, $($args)*)?),
+            _ => format!("{} playlist" $(, $($args)*)?),
+        }
+    };
+    ("{} playlists" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{} 个播放列表" $(, $($args)*)?),
+            _ => format!("{} playlists" $(, $($args)*)?),
         }
     };
     ("{} track" $(, $($args:tt)*)?) => {

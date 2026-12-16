@@ -296,11 +296,11 @@ the player pictures; Cinder's orange for the main action only; red and green for
   frame themes went from −13…+21 % to −7…+3 %. `--check-theme` compares medians of seven rounds, so the
   verdict no longer changes from run to run.
 - **Fonts free.** A theme font is read in place a glyph at a time and its glyphs are dropped when the theme
-  changes (66.2 re-run due).
+  changes (retested in 67.2 on 12-15).
 - **The editor:** click a part, Delete it or Add it back, drag it anywhere, arrow keys 2 px; yellow
   outlines for warnings, red for a refusal; "Make the title narrower".
 - **12 shared themes** in cinder-themes, each made to use the new keys: bare, big-buttons, dusk, magazine,
-  neon, pixel, poster, receipt, sidebar, stickers, two-tone, vinyl. Not yet on a player (DEVICE_CHECKLIST 67).
+  neon, pixel, poster, receipt, sidebar, stickers, two-tone, vinyl. All tried on a player at Huge by day (67.1).
 
 **Order (11 days):**
 1. The site's skeleton (with the service worker) and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
@@ -377,7 +377,8 @@ below. Two checks exposed gaps that the ordinary test runs missed.
   playback taps, USB now defaults to Ask and a disconnected Bluetooth row still requested another
   disconnect. Session 1 separated first start from resume, exercised all three cable choices and
   fixed the stale row. [Harness instructions](../cinder-home/harness/README.md#the-real-ui).
-  **Now 5/5 and 8/8** with no skips. A simulator cannot confirm actual radio or drive behaviour.
+  Including Next before Play, **6/6 and 9/9** passed with no skips. A simulator cannot confirm
+  actual radio or drive behaviour.
 - `bash tools/check_contracts.sh` found different default faint colours in Cinder and Flint
   (`murk.palette` day contrast 4.66 vs 2.86). **Fixed 12-15:** Flint and the themes template now
   use Cinder's colours; the check reports the contracts identical.
@@ -386,12 +387,27 @@ below. Two checks exposed gaps that the ordinary test runs missed.
 
 | Session | Work and exit test |
 |---|---|
-| 1 · Simulator | **Done 12-15.** Keep a first start, the five common scenarios and both additional USB paths green. |
+| 1 · Simulator | **Done 12-15.** Keep a first start, the six common scenarios and both additional USB paths green. |
 | 2 · Persistence | **Built 12-15; a restart checked on the player (DEVICE_CHECKLIST 68.1).** Settings read `/contents/cinder_settings.conf` and fall back to the `/data/cinder` mirror (shared in `cinder-core`); v0.5's choices stay in `cinder_v5.conf`. Queue, position and Shelf are written atomically off the UI thread, and a file is marked saved only when its write succeeded. Left: upgrade and rollback on a player. |
 | 3 · Playback | **Built 12-15, checked on the player (68.2–68.4):** a pause just after a skip shows the new song's time, rapid skips land right, Next before the first Play starts the next song, and a tapped lyric seeks to its line. Left: rapid skips, sleep and USB on the dev player worker, then 65.23 for an evening before changing its default. |
 | 4 · Hardware | Recheck receiver recovery (#64, §§63–64 and 65.21), Bluetooth reconnect, cast stopping remotely, and USB §§57, 59.4. Record actual results in the [device checklist](DEVICE_CHECKLIST.md). |
-| 5 · Themes | Palettes agree (12-15). Magazine's night title and Sidebar's cover were fixed 12-15. Left: Bare and Poster heart placement, Sidebar long albums, Terminal Huge, Receipt, and all 12 lock screens (§§60, 66–67). Sidebar's single remaining-time readout is intentional. |
+| 5 · Themes | Palettes agree (12-15). Magazine's night title and Sidebar's cover were fixed 12-15. The gallery now uses each theme’s starting cover, toolbar and count. Theme trials switch toolbars immediately (host checked 12-15). Left on the player are Bare and Poster hearts, Sidebar long albums, Terminal Huge, Receipt and the 12 lock screens (67.1, 67.9–67.10). Sidebar's single remaining-time readout is intentional. |
 | 6 · Automation | **Done 12-15.** A generated three-song library (SD and internal) runs the mapped scenarios on both versions in CI, which fails on a skipped or missing case. |
+
+**12-15 host follow-up.** Restoring over a loaded queue now refreshes the song and clock before
+Play. Settings ▸ Library has Swipe a row and Moving bars (six frames per second by default).
+Night queue rows support left swipe and Undo. Music pins open the item sheet on hold. Toasts
+sit above the bar. [68.6](DEVICE_CHECKLIST.md) passed after the paused service's old time was also
+excluded from the UI. Finish the open checks in §69. On the same album row, short samples used
+12.3% of one core with motion and 3.4% off. Check frame timing and battery separately.
+
+**12-16 overnight.** Two jack underruns coincided with idle Wi-Fi shutdown. Compare normal
+shutdown, Wi-Fi already off and the dev-only deferral in [§70](DEVICE_CHECKLIST.md) before
+changing automatic sleep. Separately, repeat 65.23 with and without the visualiser. One Next
+press coincided with a 621 ms loop, including 573 ms around the visualiser check. The v0.5
+dev shell now defers analyzer changes while the player worker is busy with the screen on.
+It checks again when the worker finishes and logs the duration of slow transitions. Verify
+on the player before changing the worker default.
 
 ### B. Finish the existing screens · 9–14 days
 
@@ -466,13 +482,13 @@ Counted at the 12-15 audit, including 18 Preview calls, `cinder-app5` still stub
 |---|---|
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
 | Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
-| Now Playing | AirPlay and DLNA details, which come with their screens (`live.rs`). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | phone remote, AirPlay, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99). Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Now Playing | DLNA details, which come with its screen (`live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
+| Wi-Fi | phone remote, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99); the AirPlay switch and its status 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | playlist covers and glue, hold, live swipe drawing, likes import, CUE tracks, audiobook Speed (needs a player test), legacy SensMe, Preview, Play for…, journal and moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
-| Gestures | hold the Shuffle chip, and check the optional back arrow. Tap a timed lyric to seek was built 12-15 |
+| Library | glue, a picture as a playlist cover, likes import, CUE tracks, audiobook Speed (needs a player test), legacy SensMe, Preview, Play for…, journal and moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Gestures | Check the optional back arrow and test the new gestures on the player (DEVICE_CHECKLIST 69). Holds on whole items, Shelf music pins, Shuffle and a page's "+", night row removal, the live row slide, swipe choices and the A–Z letter popup were built 12-15. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
 Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
@@ -499,7 +515,9 @@ Each phase ends with `tools/ci_checks.sh` green and v0.4's behaviour unchanged.
 480 × 800 is small, so an empty band is content lost. The rules, on the canvas row "Use the whole
 screen" and in the code:
 - A page's title shares the status bar's row (60 px at Big). A second row exists only for controls.
-- The return bar is 72 px and shows the artist; the whole bar still opens Now Playing.
+- The return bar is 72 px and shows the artist. Settings pages use that space for their rows (12-16).
+- **Library header (12-16, owner pick):** two rows of chips: Sort, Filter, layout and Search share the top row,
+  a full-width Shuffle with the view's count spans the one under it (`lib5.rs`; Big 148 px, Huge 164 px).
 - **Added 12-13 (owner, canvas):** the Library's chips and the return bar leave as a list scrolls down
   and come back as it scrolls up; the A–Z rail shows only around a scroll (1.5 s, fading in and out), over the rows
   (`hide5.rs`). They slide with the finger, settle to the nearer side, and are always there at the
@@ -511,7 +529,9 @@ screen" and in the code:
   time left, so the format badge always fits. In the Quick panel a name opens its page and the switch
   switches (`set5::Kind::Door`).
 - Options in a row stretch to the full width.
-- Album, artist and playlist buttons sit beside the cover; numbered songs take 64 px rows.
+- Detail actions fill a 72 px row below the cover (12-16). Play and Shuffle share the widest
+  spaces, with 88 px for the queue button. Album pages use the fading Library scroll bar when
+  their content overflows. Numbered songs take 64 px rows at Big. Player checks are in §71.
 - Six or more sliders in a row stand side by side (the equalizer).
 - A sheet is as tall as its rows.
 - A page shorter than the screen grows its rows, tiles and buttons to fill it (each kind has a limit).
@@ -598,12 +618,12 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Sort per tab | Sort sheet (per view, remembered) | same | done | keep |
 | Genre filter screen | Filter sheet ▸ Genre | same | done | merge |
 | Saved views (added, rating, played, format, sort) | Filter sheet, and smart playlists | same | done 12-06: smart playlists are saved views (P8) | merge |
-| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | partial (12-07): Playback ▸ Shuffle saves v0.4's `shuffle_by`; the hold on the chip is missing | keep |
+| Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | built 12-15. Holding the chip and Playback ▸ Shuffle share v0.4's `shuffle_by` | keep |
 | A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | done (12-06) | keep, grown (owner 12-01) |
-| Swipe a row to queue | same | same | partial: the row does not move with the finger | keep |
-| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; at Huge the buttons run under the cover | done (12-06) | keep |
+| Swipe a row to queue | Settings ▸ Library ▸ Swipe a row | Right adds, Swapped or Off | built 12-15. List rows slide and Undo restores the queue. Grid and playlist editor gestures still lack a live slide | keep |
+| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; buttons under the cover at both sizes, fading album scroll bar | built (updated 12-16) | keep |
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
-| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists done 12-06 (P8); covers and glue left | keep |
+| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists (P8), Cover and Add songs built. Pictures from the drive and glue left | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
@@ -677,7 +697,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | P1 | The page bar names the page (Album, Artist, Playlist, Smart playlist); two data lines under the name | done (12-06): album "year · songs · min" + "FLAC 16/44 · genre", artist "genre · years" + "albums · songs", playlist "songs · min" + "Updated …"; the title uses live's size and shrinks when long |
 | P2 | STATS at the foot of album, artist and playlist pages: songs, length, plays and one of the page's own | done (12-06); dates are relative, as live (owner 12-06) |
 | P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | done (12-06), with size, format and bit depth, Hi-Res, ReplayGain, playlist Updated, artist years and first added (owner 12-06). The page header scrolls away with the list, where live pins it (owner 12-06) |
-| P4 | At Huge the page buttons run full width under the cover, on every page | done (12-06); the buttons share the width as live does, with "+" (add to Up Next) after Play and Shuffle |
+| P4 | At Big and Huge the page buttons run full width under the cover | built (updated 12-16). Play and Shuffle take equal shares with a wider + for Add to Up Next |
 | P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | done (12-06) |
 | P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | built 12-09: the switch, Places and the Folders view in Show |
 | P7 | "More <genre>" after an album's songs | done (12-06) |

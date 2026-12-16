@@ -52,7 +52,35 @@ fn light(tokens: &cinder_ui::theme::Tokens) -> bool {
 
 fn shot(f: &FontSet, d: &DataLook, tokens: &cinder_ui::theme::Tokens, s: Shot, path: &Path) {
     std::fs::create_dir_all(path.parent().unwrap()).expect("create shots folder");
-    write_png_best(&preview::draw(f, d, tokens, s), &path.to_string_lossy());
+    write_png_best(&preview::gallery(f, d, tokens, s), &path.to_string_lossy());
+}
+
+#[test]
+fn gallery_follows_the_theme_cover_while_the_editor_keeps_its_column() {
+    let _turn = crate::tests::render_turn();
+    let f = FontSet::load();
+    let shot = Shot {
+        screen: 0,
+        huge: false,
+        night: false,
+        sample: 0,
+    };
+    // A heart only in the cropped column, like Poster.
+    let d = DataLook::parse("test", "format = 2\nname = Test\nnp.cover = crop\nlayout.big.like = none\nlayout.crop.like = 396,420\n").unwrap();
+    let t = cinder_ui::theme::CINDER;
+    let cropped = preview::gallery(&f, &d, &t, shot);
+    let whole = preview::draw(&f, &d, &t, shot);
+    assert_ne!(pixel_hash(&whole), pixel_hash(&cropped));
+    let mut normal = d.clone();
+    normal.np[0] = false;
+    assert_eq!(
+        pixel_hash(&whole),
+        pixel_hash(&preview::gallery(&f, &normal, &t, shot))
+    );
+    assert_eq!(
+        pixel_hash(&whole),
+        pixel_hash(&preview::draw(&f, &normal, &t, shot))
+    );
 }
 
 /// Returns the exit code.

@@ -109,9 +109,13 @@ impl Queue {
         }
     }
 
-    /// A pause just after a skip can freeze the old callback for the entire pause.
-    /// Accept the first changed sample, even for two songs of identical duration.
-    pub fn current_sample(&mut self, cur: i32, total: i32) -> bool {
+    /// Until Play hands the restored list to the service, its paused clock belongs
+    /// to the previous list. A pause just after a skip can freeze the old callback
+    /// too. In that case accept the first changed sample, even for equal durations.
+    fn current_sample(&mut self, cur: i32, total: i32, playing: bool) -> bool {
+        if self.resume && !playing {
+            return false;
+        }
         if self.waiting_for_time && self.last_sample == Some((cur, total)) {
             return false;
         }
@@ -703,20 +707,26 @@ impl Queue {
     }
 
     /// The shell's once-a-second report: the moment an owed edit, or a repeat-album lap, goes out.
-    pub fn position(&mut self, cur: i32, total: i32, playing: bool, files: &Files, album: &[i64]) {
-        // A list that came back and has not been handed over: a paused service is still on
-        // another song, and its place is not this one's (12-01: 2:26 over a saved 1:38).
-        if self.resume && !playing {
-            return;
+    /// A rejected clock must also stay out of Now Playing and audiobook bookmarks.
+    pub fn position(
+        &mut self,
+        cur: i32,
+        total: i32,
+        playing: bool,
+        files: &Files,
+        album: &[i64],
+    ) -> bool {
+        if !self.current_sample(cur, total, playing) {
+            return false;
         }
         (self.pos_ms, self.dur_ms, self.playing) = (cur, total, playing);
         let near_end = total > 0 && total - cur <= LEAD_MS;
         if !playing || cur <= 0 {
-            return;
+            return true;
         }
         if self.owed && (!self.refused || near_end) && self.now().is_some() {
             self.stage(self.idx, files);
-            return;
+            return true;
         }
         if self.repeat == REPEAT_ALBUM && !self.lap && near_end {
             let (a, b) = self.album_run(album);
@@ -734,6 +744,7 @@ impl Queue {
                 self.flush = true;
             }
         }
+        true
     }
 
     /// The rows either side of the playing one whose song is in `album` (the playing song's).

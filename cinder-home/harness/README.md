@@ -107,12 +107,13 @@ Only the temporary copy gets the test settings. Keep captures and traces private
 | Scenario | Expected result |
 |---|---|
 | `real-resume-play` | One press starts the restored queue in order at the chosen index |
+| `real-resume-skip` | Next before the first Play starts the following song in the restored queue |
 | `real-msc-play` | Automatic USB storage starts once and playback works after unplugging |
 | `real-bt-tap` | The same paired row disconnects once and reconnects once |
 | `real-usb-ask` (v0.5) | Storage waits for the choice, then playback works after unplugging |
 | `real-usb-charge` (v0.5) | The drives stay mounted and Play works with the cable connected |
 
-With a map expect five passes on v0.4 and eight on v0.5, with zero skips. Without one the runner
+With the fixture or a complete map expect six passes on v0.4 and nine on v0.5, with zero skips. Without one the runner
 reports the missing cases as skipped. The individual binary returns 77 for a skipped case.
 Pass a scenario name to either command to run just that case. Set `CINDER_HARNESS_TRACE=1`
 for the trace on failure.

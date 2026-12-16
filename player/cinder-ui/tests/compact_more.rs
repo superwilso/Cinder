@@ -14,7 +14,7 @@ fn compact_rows_put_the_dots_where_the_theme_says_or_nowhere() {
         layout: Layout::Compact,
         ..State::default()
     };
-    let y = 160; // the first row, under the header and chips
+    let y = 230; // the first row, under the header (60) and both rows of chips (148)
     let hit = |x| lib5::hit(&f, &t, Size::Big, &st, 5, x, y);
     let with = |more: &str| {
         let mut d = DataLook::default();

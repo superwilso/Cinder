@@ -7,7 +7,7 @@
 
 use crate::backend::Snapshot;
 use cinder_ui::i18n::text;
-use cinder_ui::live::{lines, Inputs, FM, RADIO, RECEIVER, USB_DAC};
+use cinder_ui::live::{lines, Inputs, AIRPLAY, FM, RADIO, RECEIVER, USB_DAC};
 use std::sync::Arc;
 
 /// The source making the sound (0 = the library), and whether it plays.
@@ -29,8 +29,9 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
             false => s.clone(),
         };
     }
-    // ponytail: AirPlay and Play to this player show only their own names until their screens are
-    // built; each then fills in its part here.
+    let sender = (kind == AIRPLAY)
+        .then(crate::airplay::names)
+        .unwrap_or_default();
     let (station, radio_title) = crate::radio::now();
     let (mut title, mut artist) = lines(
         kind,
@@ -38,7 +39,7 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
             station: station.as_deref(),
             radio_title: &radio_title,
             dlna_title: "",
-            airplay: &Default::default(),
+            airplay: &sender,
             fm_khz: crate::fm::khz(),
             rx_peer: "",
             rx_codec: 0,
@@ -79,7 +80,7 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
         RADIO => "NET".into(),
         _ => String::new(),
     };
-    Arc::new(Snapshot {
+    let mut shown = Snapshot {
         title,
         artist,
         badge,
@@ -97,12 +98,17 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
         pos_at: None,
         lyrics: None,
         ..(**s).clone()
-    })
+    };
+    if kind == AIRPLAY {
+        crate::airplay::fill(&mut shown);
+    }
+    Arc::new(shown)
 }
 
 /// What is making the sound, once a second from the shell; `playing` is 0 while it is paused.
 #[no_mangle]
 pub extern "C" fn cinder_set_live_source(kind: libc::c_int, playing: libc::c_int) {
+    crate::airplay::play(kind == i32::from(AIRPLAY) && playing != 0);
     crate::with_ui(|u| {
         u.set_live((kind.clamp(0, 255) as u8, playing != 0));
         0

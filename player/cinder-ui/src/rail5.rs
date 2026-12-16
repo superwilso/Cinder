@@ -68,6 +68,16 @@ pub fn area(size: Size) -> (i32, i32, i32, i32) {
     (W as i32 - HIT_W, top, HIT_W, g.foot() - top)
 }
 
+/// Detail rows have different heights. Use pixels for both the visible and full
+/// lengths so the same bar reaches the very last pixel after the tracks and stats.
+pub fn for_page(size: Size, max_scroll: i32) -> Rail {
+    if max_scroll <= 0 || edge() == Edge::Off {
+        return Rail::None;
+    }
+    let view = crate::lib5::ret_top(size) - crate::page5::top(size);
+    rail_from(None, (view + max_scroll) as usize, view as usize, 1)
+}
+
 /// Pure core. `buckets` = each row's letter in display order, None when the sort is not
 /// alphabetical.
 pub fn rail_from(buckets: Option<Vec<u8>>, rows: usize, page: usize, row_h: i32) -> Rail {
@@ -225,8 +235,43 @@ pub fn scroll_for(rail: &Rail, st: &State, rows: usize, size: Size, y: i32) -> O
     Some(px.min(crate::lib5::max_scroll(size, st, rows)))
 }
 
-pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scroll_px: i32) {
-    let (_, ay, _, ah) = area(size);
+/// The column a page's scroll bar runs down: under the page's own header, to the return bar.
+pub fn page_area(size: Size) -> (i32, i32, i32, i32) {
+    let top = crate::page5::top(size);
+    (
+        W as i32 - HIT_W,
+        top,
+        HIT_W,
+        crate::lib5::ret_top(size) - top,
+    )
+}
+
+/// Both the Library and album use the same brief fade over the ends of the rows. `at` is the
+/// column: [`area`] for the Library, [`page_area`] for a page.
+pub fn draw_faded(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    rail: &Rail,
+    at: (i32, i32, i32, i32),
+    scroll_px: i32,
+    opacity: u8,
+) {
+    if opacity != 0 && *rail != Rail::None {
+        let (x, y, w, h) = at;
+        c.faded(x, y, w, h, opacity, |c| draw(c, t, f, rail, at, scroll_px));
+    }
+}
+
+pub fn draw(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    rail: &Rail,
+    at: (i32, i32, i32, i32),
+    scroll_px: i32,
+) {
+    let (_, ay, _, ah) = at;
     match rail {
         Rail::None => {}
         Rail::Letters { first } => {
@@ -247,7 +292,9 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, rail: &Rail, size: Size, scr
             let (total, view) = (*rows as i32 * row_h, *page as i32 * row_h);
             let th = (ah * view / total).max(32).min(ah);
             let span = (total - view).max(1);
-            let ty = ay + (ah - th) * scroll_px.clamp(0, span) / span;
+            let ty = ay
+                + (i64::from(ah - th) * i64::from(scroll_px.clamp(0, span)) / i64::from(span))
+                    as i32;
             fill_rect(c, W as i32 - SIDE / 2 - 3, ay, 3, ah, t.line);
             fill_rect(c, W as i32 - SIDE / 2 - 3, ty, 3, th, t.dim);
         }
@@ -308,7 +355,6 @@ mod tests {
             thumbs: &thumbs,
             liked: &none,
             playlists: &l.playlists,
-            search: true,
             grid: &thumbs,
         };
         let mut st = State::default();
@@ -341,7 +387,6 @@ mod tests {
             thumbs: &thumbs,
             liked: &none,
             playlists: &l.playlists,
-            search: true,
             grid: &thumbs,
         };
         for v in View::ALL {

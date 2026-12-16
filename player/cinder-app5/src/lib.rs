@@ -10,6 +10,7 @@
 //! (`cinder-home/harness/gen_stubs.py --no-ffi=`).
 
 mod adjust;
+mod airplay;
 mod backend;
 mod books;
 mod bt;
@@ -260,10 +261,14 @@ pub extern "C" fn cinder_set_play_position(
     let s = backend().snapshot();
     {
         let mut q = queue();
-        if !q.current_sample(cur_ms, total_ms) {
-            // The old song's time, frozen by a pause just after a skip. Don't copy it into the
-            // new song's resume point, a book bookmark or the repeat-album end check. A total of
-            // 0 leaves the place alone (`Snapshot::place`): only the play state changes.
+        // The playing song's album: only repeat-album asks.
+        let album = match q.now().and_then(|id| s.song(id)) {
+            Some(r) if q.repeat == queue::REPEAT_ALBUM => album_of(&s.library, r),
+            _ => Vec::new(),
+        };
+        if !q.position(cur_ms, total_ms, playing != 0, &s.files, &album) {
+            // A total of 0 leaves the restored or skipped-to song's place alone
+            // (`Snapshot::place`). Only the play state changes.
             drop(q);
             backend().send(Cmd::Position {
                 cur_ms: 0,
@@ -273,12 +278,6 @@ pub extern "C" fn cinder_set_play_position(
             resume_save(playing == 0);
             return 0;
         }
-        // The playing song's album: only repeat-album asks.
-        let album = match q.now().and_then(|id| s.song(id)) {
-            Some(r) if q.repeat == queue::REPEAT_ALBUM => album_of(&s.library, r),
-            _ => Vec::new(),
-        };
-        q.position(cur_ms, total_ms, playing != 0, &s.files, &album);
     }
     resume_save(playing == 0);
     // An audiobook chapter keeps the listener's place (a pause writes it at once).
@@ -969,8 +968,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn paused_service_cannot_replace_the_restored_clock() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::mem::take(&mut *queue());
+        cinder_set_play_position(3_000, 291_000, 1);
+        wait_for(|s| s.playing && s.pos_ms == 3_000);
+        queue().restore(resume::parse("ctx=1", "track=1\npos=3000"));
+        // On the player the previous service track kept reporting 0:26 every second.
+        cinder_set_play_position(26_370, 339_600, 0);
+        let s = wait_for(|s| !s.playing);
+        *queue() = old;
+        assert_eq!((s.pos_ms, s.total_ms), (3_000, 291_000));
+    }
+
+    #[test]
     fn pausing_just_after_a_skip_never_replays_the_previous_time() {
         let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        // A cast test can leave its own list waiting for the first Play. This player
+        // already owns its list and must accept the new track's first paused sample.
+        *queue() = Default::default();
         unsafe { cinder_set_now_playing_uri(c"/music/first.flac".as_ptr(), 0.0, 1, 78) };
         cinder_set_play_position(32_000, 185_000, 1);
         wait_for(|s| s.elapsed == "0:32");
@@ -1013,6 +1029,11 @@ pub(crate) mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || tx.send(unsafe { cinder_resume_load(q.as_ptr(), r.as_ptr()) }));
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(1));
+        // The load only queues Resume. Let it finish before another test uses this player.
+        let mark = u8::from(latest().battery == 0);
+        cinder_set_battery(i32::from(mark));
+        wait_for(|s| s.battery == mark);
+        *queue() = Default::default();
         *KEEP.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(dir);
     }

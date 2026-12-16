@@ -223,6 +223,13 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// A newly selected file can have no known length. Clear the previous clock even then.
+    fn clear_time(&mut self) {
+        (self.total_ms, self.pos_ms, self.pos_at, self.progress) = (0, 0, None, 0.0);
+        self.elapsed.clear();
+        self.remaining.clear();
+    }
+
     /// Put the bar and the times at `cur` of `total` ms.
     fn place(&mut self, cur: i32, total: i32) {
         use cinder_core::library::fmt_time;
@@ -495,9 +502,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if uri != s.uri {
                 s.uri = uri;
                 // The old song's times until the first report of the new one would be a lie.
-                (s.total_ms, s.pos_ms, s.pos_at) = (0, 0, None);
-                s.elapsed.clear();
-                s.remaining.clear();
+                s.clear_time();
                 own.named(s);
                 s.place_from_library(0);
                 own.listen_to(s);
@@ -581,12 +586,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 .get(saved.idx)
                 .and_then(|id| s.files.path.get(id))
             {
-                if s.uri.is_empty() {
-                    s.uri = path.clone();
-                    own.named(s);
-                    s.place_from_library(saved.pos_ms);
-                    s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
-                }
+                // A live restore replaces a loaded queue too, even on the same song at a
+                // different position. The first Play can report this very URI again.
+                s.uri = path.clone();
+                s.playing = false;
+                s.clear_time();
+                own.named(s);
+                s.place_from_library(saved.pos_ms);
+                own.listen_to(s);
+                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             own.queue.lock().unwrap().restore(saved);
         }
@@ -723,4 +731,39 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         Cmd::Sleep(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
     }
     true
+}
+
+#[test]
+fn restoring_over_a_loaded_song_names_the_saved_track_before_play() {
+    let _turn = crate::settings::fresh();
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot {
+        library: Arc::new(cinder_ui::Library::sample()),
+        ..Snapshot::default()
+    };
+    let row = &s.library.songs[0];
+    let (id, title) = (row.object_id, row.title.clone());
+    let path = "/music/restored.flac".to_string();
+    s.files = Arc::new(Files {
+        id: [(path.clone(), id)].into(),
+        path: [(id, path.clone())].into(),
+        song: rows_of(&s.library),
+        ..Default::default()
+    });
+    s.uri = "/music/old.flac".into();
+    s.place(45_000, 120_000);
+    let restore = |ms| Cmd::Resume(format!("ctx={id}"), crate::resume::encode_pos(id, ms));
+    assert!(apply(&mut s, &mut own, restore(9_000)));
+    assert_eq!(s.uri, path);
+    assert_eq!(s.title, title);
+    assert_eq!(s.now_id, own.queue.lock().unwrap().now());
+    assert_eq!(s.elapsed, "0:09");
+    assert!(!s.playing);
+    assert!(apply(&mut s, &mut own, restore(3_000)));
+    assert_eq!(s.elapsed, "0:03");
+    // A rescan can leave a valid file without a duration.
+    Arc::make_mut(&mut s.library).songs[0].dur.clear();
+    apply(&mut s, &mut own, restore(0));
+    assert!(s.elapsed.is_empty() && s.remaining.is_empty());
+    assert_eq!((s.pos_ms, s.total_ms), (0, 0));
 }

@@ -264,6 +264,8 @@ struct Laid1 {
 }
 
 pub struct Laid {
+    /// Settings occupies the whole body. Source, Sound and playlist pages retain transport.
+    transport: bool,
     rows: Vec<Laid1>,
     pub h: i32,
 }
@@ -275,7 +277,23 @@ impl Laid {
     }
 
     pub fn max_scroll(&self, size: Size) -> i32 {
-        (self.h - (lib5::ret_top(size) - top(size))).max(0)
+        (self.h - body_height(size, self.transport)).max(0)
+    }
+
+    fn top(&self, size: Size) -> i32 {
+        if self.transport {
+            top(size)
+        } else {
+            lib5::page_top(size)
+        }
+    }
+
+    fn foot(&self, size: Size) -> i32 {
+        if self.transport {
+            lib5::geo(size).foot_now()
+        } else {
+            H as i32
+        }
     }
 }
 
@@ -352,7 +370,24 @@ pub fn lay_tight(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
     l
 }
 
+fn body_height(size: Size, transport: bool) -> i32 {
+    if transport {
+        lib5::ret_top(size) - top(size)
+    } else {
+        H as i32 - lib5::page_top(size)
+    }
+}
+
 pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
+    layout(f, t, size, rows, true)
+}
+
+/// A Settings page has no playing bar, even in themes that put it under the header.
+pub fn settings(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
+    layout(f, t, size, rows, false)
+}
+
+fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> Laid {
     let s = style(size);
     let wide = (W as i32 - 2 * SIDE) as f32;
     let sh = (s.sub * 1.3) as i32;
@@ -364,7 +399,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         // Five sliders or more in a row are bands: side by side, all in view.
         let n = rows[i..].iter().take_while(|r| slides(r)).count();
         if n >= BANDS {
-            let h = (lib5::ret_top(size) - top(size) - y - 16).max(340);
+            let h = (body_height(size, transport) - y - 16).max(340);
             let w = (W as i32 - 2 * BAND_X) / n as i32;
             for k in 0..n as i32 {
                 out.push(Laid1 {
@@ -597,9 +632,10 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
         });
         y += h;
     }
-    let room = lib5::ret_top(size) - top(size) - 16;
+    let room = body_height(size, transport) - 16;
     grow(&mut out, &mut y, room);
     Laid {
+        transport,
         rows: out,
         h: y + 16,
     }
@@ -654,16 +690,16 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
 }
 
 pub fn hit(size: Size, rows: &[Row], l: &Laid, scroll: i32, x: i32, y: i32) -> Option<SetHit> {
-    if lib5::on_bar(size, top(size), y) {
+    if l.transport && lib5::on_bar(size, top(size), y) {
         return Some(match lib5::return_hit(size, x) {
             LibHit::PlayPause => SetHit::PlayPause,
             _ => SetHit::Return,
         });
     }
-    if y < top(size) {
+    if y < l.top(size) {
         return (y >= lib5::geo(size).top && x < lib5::BACK_W * 2).then_some(SetHit::Back);
     }
-    rows_hit(rows, l, x, y - top(size) + scroll)
+    rows_hit(rows, l, x, y - l.top(size) + scroll)
 }
 
 /// Is `x` on a card's button, for the cards whose button and words do different things?
@@ -680,10 +716,10 @@ pub fn slider_at(
     scroll: i32,
     (x, y): (i32, i32),
 ) -> Option<usize> {
-    if y < top(size) || y >= lib5::geo(size).foot_now() {
+    if y < l.top(size) || y >= l.foot(size) {
         return None;
     }
-    let cy = y - top(size) + scroll;
+    let cy = y - l.top(size) + scroll;
     rows.iter().zip(&l.rows).position(|(r, at)| {
         if let Some((cx, w)) = at.col {
             return (cx..cx + w).contains(&x) && (at.y..at.y + at.h).contains(&cy);
@@ -706,7 +742,7 @@ pub fn slider_value(
     let at = &l.rows[i];
     let part = if at.col.is_some() {
         let (ty, th) = band_track(at.h);
-        let down = y - top(size) + scroll - at.y - ty;
+        let down = y - l.top(size) + scroll - at.y - ty;
         1.0 - down.clamp(0, th) as f32 / th as f32
     } else {
         let w = W as i32 - 2 * SIDE;
@@ -764,9 +800,11 @@ pub fn render(
 ) {
     let g = lib5::geo(size);
     crate::look::clear_page(c, t, g.top, H as i32 - g.top);
-    draw_rows(c, t, f, size, rows, l, scroll, (top(size), g.foot_now()));
+    draw_rows(c, t, f, size, rows, l, scroll, (l.top(size), l.foot(size)));
     lib5::header(c, t, f, size, title);
-    crate::parts5::return_bar(c, t, f, thumbs, size, top(size), now);
+    if l.transport {
+        crate::parts5::return_bar(c, t, f, thumbs, size, top(size), now);
+    }
 }
 
 /// The rows in the window `(tp, rt)`.
@@ -1159,6 +1197,32 @@ mod tests {
             for w in l.rows.windows(2) {
                 assert_eq!(w[0].y + w[0].h, w[1].y, "no gap, no overlap");
             }
+        }
+    }
+
+    #[test]
+    fn settings_reclaim_the_playing_bars_space_and_touches() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let rows = (0..15)
+            .map(|i| Row {
+                label: i.to_string(),
+                sub: String::new(),
+                kind: Kind::Toggle(false),
+            })
+            .collect::<Vec<_>>();
+        for size in [Size::Big, Size::Huge] {
+            let full = settings(&f, &t, size, &rows);
+            let other = lay(&f, &t, size, &rows);
+            let end = full.max_scroll(size);
+            assert_eq!(other.max_scroll(size) - end, lib5::ret_h(size));
+            for x in [60, 450] {
+                assert_eq!(
+                    hit(size, &rows, &full, end, x, H as i32 - 24),
+                    Some(SetHit::Row(14))
+                );
+            }
+            assert_eq!(hit(size, &rows, &full, end, 450, H as i32 - 1), None);
         }
     }
 

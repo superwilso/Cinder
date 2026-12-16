@@ -19,12 +19,14 @@ impl Ui {
         self.size = prefs::size();
         self.load_layouts();
         cinder_ui::rail5::set_edge(prefs::edge());
-        self.tools = prefs::tools();
+        self.moving_bars = settings::flag("v5_bars", true);
         self.q().no_park = !settings::flag("v5_park", true);
         self.q().by = ShuffleBy::from_token(&settings::get("shuffle_by").unwrap_or_default());
         self.night = settings::night();
         self.restyle();
-        // After restyle: the cover is the theme in force's (Adjust).
+        // Both defaults come from the active theme. A trial and Go back must take effect
+        // on the first frame, even if no further settings change follows.
+        self.tools = prefs::tools();
         self.np_cover = prefs::cover();
         // Once the theme in force has loaded: the switches set before Adjust carry to it.
         let look = prefs::chosen(&self.snap).look;
@@ -86,12 +88,12 @@ impl Ui {
 
     pub(super) fn set_max(&self, g: Group) -> i32 {
         let (rows, _) = self.set_rows(g);
-        set5::lay(&self.fonts, &self.theme, self.size, &rows).max_scroll(self.size)
+        set5::settings(&self.fonts, &self.theme, self.size, &rows).max_scroll(self.size)
     }
 
     pub(super) fn set_hit(&self, g: Group, x: i32, y: i32) -> Option<SetHit> {
         let (rows, _) = self.set_rows(g);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = set5::settings(&self.fonts, &self.theme, self.size, &rows);
         set5::hit(self.size, &rows, &l, self.page_scroll, x, y)
     }
 

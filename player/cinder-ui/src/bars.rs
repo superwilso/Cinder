@@ -11,7 +11,7 @@ use crate::widgets::fill_rect;
 use std::cell::Cell;
 
 /// Frames a second the bars move at.
-pub const FPS: u32 = 12;
+pub const FPS: u32 = 6;
 /// One half cycle, and the lead of each bar over the one before.
 const HALF_MS: u32 = 900;
 const LEAD_MS: u32 = 300;
@@ -40,7 +40,8 @@ pub fn clear_seen() {
 /// The bars' heights, per cent of the box, at frame `step`.
 fn heights(step: Option<u32>) -> [i32; 3] {
     let Some(step) = step else { return STILL };
-    let ms = step * 1000 / FPS;
+    // Keep the phase after days of uptime without overflowing the millisecond conversion.
+    let ms = (step as u64 * 1000 / FPS as u64 % (2 * HALF_MS) as u64) as u32;
     let mut out = [0; 3];
     for (i, h) in out.iter_mut().enumerate() {
         // A negative delay: bar `i` is already `i` leads into its cycle.
@@ -86,10 +87,10 @@ mod tests {
         let h = heights(Some(0));
         assert_eq!(h[0], 25);
         assert!(h[1] > h[0] && h[2] > h[1]);
-        // The same frame is the same pose, and 1.8 s later (a whole cycle, 54 frames at 30).
-        assert_eq!(heights(Some(5)), heights(Some(5)));
-        // Half a cycle on (0.9 s, frame 10.8) bar 0 is near its top.
-        assert!(heights(Some(11))[0] > 95);
+        // Five 1.8 s cycles take nine seconds. The nearest frame to 0.9 s is near the peak.
+        assert_eq!(heights(Some(5)), heights(Some(5 + 9 * FPS)));
+        assert!(heights(Some((HALF_MS * FPS + 500) / 1000))[0] > 95);
+        assert_eq!(heights(Some(u32::MAX)), heights(Some(u32::MAX % (9 * FPS))));
     }
 
     #[test]

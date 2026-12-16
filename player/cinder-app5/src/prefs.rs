@@ -293,6 +293,25 @@ fn lines(g: Group) -> &'static [Line] {
         ],
         Group::Library => &[
             (
+                "Swipe a row",
+                "Right adds to Up Next, left plays it next. Swapped turns them round",
+                Choice(
+                    "v5_row_swipe",
+                    &[
+                        ("right", "Right adds"),
+                        ("swapped", "Swapped"),
+                        ("off", "Off"),
+                    ],
+                    0,
+                    0,
+                ),
+            ),
+            (
+                "Moving bars",
+                "Animate the playing song’s bars",
+                Flag("v5_bars", true, 0),
+            ),
+            (
                 "Folders",
                 "Browse the music folders as a Library view",
                 Flag("v5_folders", true, 0),
@@ -761,6 +780,16 @@ pub fn size() -> cinder_ui::np5::Size {
     }
 }
 
+/// Library and page rows share directions. Off disables row swipes in the queue too.
+pub fn row_swipe() -> Option<cinder_ui::swipe5::Kind> {
+    use cinder_ui::swipe5::Kind;
+    match settings::get("v5_row_swipe").as_deref() {
+        Some("off") => None,
+        Some("swapped") => Some(Kind::Swapped),
+        _ => Some(Kind::Add),
+    }
+}
+
 /// The Library's right edge: letters where the sort is by name (else a bar), a bar, or nothing.
 pub fn edge() -> cinder_ui::rail5::Edge {
     use cinder_ui::rail5::Edge;
@@ -1030,6 +1059,13 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
             (Version, _) => sub = crate::device::build_line(),
+            (Tip, _) if *label == "Queue a song" => match row_swipe() {
+                Some(cinder_ui::swipe5::Kind::Swapped) => {
+                    sub = text("Swipe its row left for Up Next, right to play it next").into();
+                }
+                None => sub = text("Hold a song and choose Add to Up Next or Play next").into(),
+                _ => {}
+            },
             (NetClock, _) => sub = crate::clock::net_sub(),
             (Flag("bt_on", ..), _) => sub = crate::bt::tile_sub(),
             (WifiSwitch, _) => sub = crate::wifi::tile_sub(),
@@ -1418,6 +1454,8 @@ mod tests {
             "dsd_native",
             "ignore_the",
             "v5_folders",
+            "v5_row_swipe",
+            "v5_bars",
             "v5_quick",
             "hold_buttons",
             "shuffle_by",

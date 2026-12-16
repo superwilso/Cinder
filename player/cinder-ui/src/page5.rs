@@ -13,7 +13,10 @@ use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, fit, right, sty};
 
 const SEC_H: i32 = 48;
-const CHIP_H: i32 = 56;
+// A thumb-sized row under the artwork. Reserve a little more than a square for +.
+const CHIP_H: i32 = 72;
+const QUEUE_W: i32 = CHIP_H + 16;
+const CHIP_GAP: i32 = 8;
 /// The "…" at a song row's right end.
 pub const MORE_W: i32 = crate::rows5::MORE_W;
 const STAR: i32 = 44;
@@ -69,8 +72,8 @@ pub struct Page<'a> {
     pub sub: &'a str,
     /// Up to two mono lines of data under `sub`.
     pub facts: &'a [String],
-    /// The buttons go full width under the cover, as at Huge size on every page.
-    pub under: bool,
+    /// Album scroll indicator opacity, driven by the same fade as the Library.
+    pub rail: u8,
     /// `sub` opens something.
     pub links: bool,
     /// An info screen: the data lines sit at the foot of the cover's box, not under the name.
@@ -171,47 +174,28 @@ const FIELD_X: i32 = SIDE + 126;
 /// Half the width, for two short facts side by side.
 const HALF: i32 = (W as i32 - 2 * SIDE - 32) / 2;
 
-/// A row of buttons laid out as the live player's flex row (`avail` is net of the gaps): (basis, grows, shrinks, min width).
-/// Slack goes equally to the growers, a shortfall to the shrinkers by basis; a button that would
-/// pass its minimum is frozen at it and the rest share again.
-fn flex(it: &[(i32, bool, bool, i32)], avail: i32) -> Vec<i32> {
-    let mut w: Vec<f32> = it.iter().map(|o| o.0 as f32).collect();
-    let mut done = vec![false; it.len()];
-    loop {
-        let free = avail as f32 - w.iter().sum::<f32>();
-        let on = |i: usize| !done[i] && if free >= 0.0 { it[i].1 } else { it[i].2 };
-        let wt = |i: usize| if free >= 0.0 { 1.0 } else { it[i].0 as f32 };
-        let tot: f32 = (0..it.len()).filter(|&i| on(i)).map(wt).sum();
-        if tot <= 0.0 {
-            break;
-        }
-        let to: Vec<f32> = (0..it.len())
-            .map(|i| {
-                if on(i) {
-                    w[i] + free * wt(i) / tot
-                } else {
-                    w[i]
-                }
-            })
-            .collect();
-        let low: Vec<usize> = (0..it.len())
-            .filter(|&i| on(i) && to[i] < it[i].3 as f32)
-            .collect();
-        if low.is_empty() {
-            w = to;
-            break;
-        }
-        for i in low {
-            (w[i], done[i]) = (it[i].3 as f32, true);
-        }
-    }
-    // Whole pixels; the last takes what does not divide.
-    let mut out: Vec<i32> = w.iter().map(|&v| v.floor() as i32).collect();
-    let short = avail - out.iter().sum::<i32>();
-    if let (Some(l), true) = (out.last_mut(), short > 0) {
-        *l += short;
-    }
-    out
+/// Primary buttons split the space left after the queue button and, for a playlist,
+/// its editor. Equal shares on a page without a queue button (books, song info).
+fn buttons(chips: &[Chip], y: i32) -> Vec<(i32, i32, i32)> {
+    let n = chips.len() as i32;
+    let available = W as i32 - 2 * SIDE - CHIP_GAP * (n - 1);
+    let paired = (3..=4).contains(&n) && chips[2].plus;
+    let mut x = SIDE;
+    chips
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let w = match (i, paired) {
+                _ if i + 1 == chips.len() => W as i32 - SIDE - x,
+                (0 | 1, true) => (available - QUEUE_W * (n - 2)) / 2,
+                (_, true) => QUEUE_W,
+                _ => available / n,
+            };
+            let at = (x, y, w);
+            x += w + CHIP_GAP;
+            at
+        })
+        .collect()
 }
 
 /// The width at a bookmark's end that is its ×.
@@ -271,41 +255,15 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     } else {
         sub_end + [0, 28, 44][n as usize]
     };
-    let word = chip_st(g, t.ink);
     let end = W as i32 - SIDE;
-    // The buttons sit beside the cover on a Big page, squeezed to fit, as on the live player's;
-    // else in one full-width row under it.
-    let beside = p.stars.is_none() && !p.under && p.size == Size::Big;
     let stars_y = text_h.max(hero - STAR);
-    let facts_h = text_h - sub_end;
-    let (x0, y) = match (beside, p.stars) {
-        (true, _) => (tx, (text_h + 8).max(hero + facts_h - CHIP_H)),
-        (_, Some(_)) => (SIDE, (stars_y + STAR).max(hero) + 12),
-        _ => (SIDE, hero.max(text_h) + 12),
+    let above = if p.stars.is_some() {
+        stars_y + STAR
+    } else {
+        text_h
     };
-    // Three word buttons (an Edit or Rules beside Play and Shuffle) keep their own widths and
-    // the "+" a square; otherwise every button shares the row equally.
-    let own = beside && p.chips.iter().filter(|c| !c.plus).count() >= 3;
-    let it: Vec<_> = p
-        .chips
-        .iter()
-        .map(|c| match (c.plus, own) {
-            (true, true) => (CHIP_H, false, false, CHIP_H),
-            (true, false) => (2, true, true, CHIP_H),
-            (_, true) => (
-                18 + text::measure(f, &c.word, &word).ceil() as i32,
-                true,
-                true,
-                0,
-            ),
-            _ => (18, true, true, 0),
-        })
-        .collect();
-    let (mut x, mut chips) = (x0, Vec::new());
-    for w in flex(&it, end - x0 - 8 * (it.len() as i32 - 1).max(0)) {
-        chips.push((x, y, w));
-        x += w + 8;
-    }
+    let chips = buttons(p.chips, hero.max(above) + 12);
+
     let foot = chips.last().map_or(0, |c| c.1 + CHIP_H);
     let mut y = foot.max(hero).max(text_h) + 12;
     let fst = field_st(t, g);
@@ -528,7 +486,7 @@ pub fn render<'a>(
         let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
         let ink = crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
         if chip.plus {
-            crate::icons::plus(c, (x + w / 2) as f32, (y + CHIP_H / 2) as f32, 26.0, t.ink);
+            crate::icons::plus(c, (x + w / 2) as f32, (y + CHIP_H / 2) as f32, 32.0, t.ink);
             continue;
         }
         // A word wider than its button is set smaller, never cut: no label may truncate.
@@ -550,6 +508,18 @@ pub fn render<'a>(
     // What scrolled up past the body's top edge is cut off: the gap under the header is bare.
     crate::look::clear_page(c, t, g.top, tp - g.top);
     lib5::header(c, t, f, p.size, p.head);
+    if p.rail > 0 {
+        let rail = crate::rail5::for_page(p.size, l.max_scroll(p.size));
+        crate::rail5::draw_faded(
+            c,
+            t,
+            f,
+            &rail,
+            crate::rail5::page_area(p.size),
+            p.scroll,
+            p.rail,
+        );
+    }
     crate::parts5::return_bar(c, t, f, thumbs, p.size, tp, now);
 }
 
@@ -748,7 +718,7 @@ mod tests {
                 title: "A title that takes two lines at this width",
                 sub: "Artist",
                 facts: &[],
-                under: false,
+                rail: 0,
                 links: true,
                 bottom: false,
                 round: false,
@@ -785,10 +755,10 @@ mod tests {
         }
     }
 
-    /// Play, Shuffle, "+" and Edit stay in one row at both sizes (beside the cover at Big, under it
-    /// at Huge, the live player's flex rule) and a tap on each one's centre lands on it.
+    /// Both sizes put the actions below the cover, including playlists with Edit.
+
     #[test]
-    fn chip_row_is_one_flex_row() {
+    fn chip_row_fills_the_width_under_the_cover() {
         let _scale = crate::text::scale_guard();
         let (f, t) = (FontSet::load(), Theme::day());
         let chip = |w: &str, plus| Chip {
@@ -810,7 +780,7 @@ mod tests {
                     title: "Walk home",
                     sub: "",
                     facts: &[],
-                    under: false,
+                    rail: 0,
                     links: false,
                     bottom: false,
                     round: false,
@@ -828,7 +798,10 @@ mod tests {
                 let right = l.chips.last().map(|c| c.0 + c.2);
                 assert!(l.chips.iter().all(|c| c.1 == y0), "one row");
                 assert_eq!(right, Some(W as i32 - SIDE), "fills the row");
-                assert_eq!(x0 == SIDE, size == Size::Huge, "beside at Big only");
+                assert_eq!(x0, SIDE);
+                assert!(y0 >= hero(size));
+                assert_eq!(l.chips[0].2, l.chips[1].2);
+                assert!(l.chips[0].2 > l.chips[2].2 && l.chips[2].2 > CHIP_H);
                 for (i, &(x, y, w)) in l.chips.iter().enumerate() {
                     let at = hit(&p, &l, x + w / 2, top(size) + y + CHIP_H / 2);
                     assert_eq!(at, Some(PageHit::Chip(i)));
@@ -853,7 +826,7 @@ mod tests {
                     title: "T",
                     sub: "",
                     facts: &[],
-                    under: false,
+                    rail: 0,
                     links: false,
                     bottom: false,
                     round: false,
@@ -884,7 +857,7 @@ mod tests {
                 title: "T",
                 sub: "",
                 facts: &[],
-                under: false,
+                rail: 0,
                 links: false,
                 bottom: false,
                 round: false,

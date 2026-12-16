@@ -190,14 +190,14 @@ const TOAST: Duration = Duration::from_millis(1800);
 const TOAST_UNDO: Duration = Duration::from_millis(4000);
 
 /// The toast's foot: where a bottom bar would start.
-fn toast_bot(screen: &Screen, size: cinder_ui::np5::Size, trial: bool) -> i32 {
+fn toast_bot(screen: &Screen, v: np5::Shown, trial: bool) -> i32 {
     let bot = match screen {
-        // No bar here: the toast keeps to where a bottom bar would start.
-        Screen::NowPlaying => cinder_ui::canvas::H as i32 - lib5::ret_h(size) + 8,
-        _ => lib5::ret_top(size),
+        Screen::NowPlaying => np5::toolbar_top(v),
+        Screen::Settings(_) => cinder_ui::canvas::H as i32,
+        _ => lib5::ret_top(v.size),
     };
     match trial {
-        true => bot.min(cinder_ui::theme5::trial_top(size)),
+        true => bot.min(cinder_ui::theme5::trial_top(v.size)),
         false => bot,
     }
 }
@@ -220,6 +220,7 @@ pub struct Ui {
     pulse: Option<bool>,
     /// The playing bars' frame, None while they stand still.
     bars: Option<u32>,
+    moving_bars: bool,
     /// The busy ring as drawn (`ring`).
     ring: Option<u64>,
     pub size: Size,
@@ -357,6 +358,7 @@ impl Ui {
             slides_at: None,
             pulse: None,
             bars: None,
+            moving_bars: true,
             ring: None,
             size: Size::default(),
             np_cover: Default::default(),
@@ -481,7 +483,12 @@ impl Ui {
         let song = self.page.songs.first().filter(|_| page).copied();
         self.want(Slot::Page, song, page5::hero(self.size));
         if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
-            let img = crate::servers::cover(&s.art, edge).unwrap_or_else(|| {
+            let img = if self.live.0 == cinder_ui::live::AIRPLAY {
+                crate::airplay::cover(&s.art, edge)
+            } else {
+                crate::servers::cover(&s.art, edge)
+            }
+            .unwrap_or_else(|| {
                 cinder_ui::art::gradient_image(&self.theme, edge, edge, &s.art, 1.0)
             });
             self.cover = Some((s.art.clone(), edge, img));
@@ -522,13 +529,18 @@ impl Ui {
         let album = (np5::shows_album() && now_album != 0)
             .then(|| crate::pages::find_album(s, now_album, "").map(|a| a.name.as_str()))
             .flatten();
-        let theirs = (np5::shows_album() && crate::servers::on())
-            .then(crate::servers::album)
-            .unwrap_or_default();
+        let theirs = match self.live.0 {
+            cinder_ui::live::AIRPLAY if np5::shows_album() => crate::airplay::names().album,
+            0 if np5::shows_album() && crate::servers::on() => crate::servers::album(),
+            _ => String::new(),
+        };
         np.album = album.unwrap_or(&theirs);
-        // Ids under zero are no album's: a server's cover, for the return bar and the lock screen.
+        // Ids under zero are no album's: a sent cover for the return bar and lock screen.
         let sent = (self.cover.as_ref())
-            .filter(|c| crate::servers::has_cover(&c.0))
+            .filter(|c| {
+                crate::servers::has_cover(&c.0)
+                    || (self.live.0 == cinder_ui::live::AIRPLAY && c.0.starts_with("airplay "))
+            })
             .map(|c| (crate::servers::cover_id(&c.0), &c.2));
         // Only a theme with a clock band shows today (Clock).
         let date = np5::shows_date().then(today).unwrap_or_default();
@@ -601,12 +613,12 @@ impl Ui {
             let date = today();
             cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &date, &song);
         } else if self.screen == Screen::Library {
+            self.lib.search = self.search_on;
             let src = lib5::Src {
                 lib: &s.library,
                 thumbs: &s.thumbs,
                 liked: &s.liked,
                 playlists: &s.playlists,
-                search: self.search_on,
                 grid: &s.grid,
             };
             let rows = self.order.update(&src, &self.lib);
@@ -630,6 +642,9 @@ impl Ui {
             let l = page5::lay(f, t, &p);
             self.hide
                 .fit(self.page_scroll, l.max_scroll(self.size), self.size);
+            if matches!(self.screen, Screen::Page(Kind::Album(..))) {
+                p.rail = self.hide.shade();
+            }
             page5::render(c, t, f, &s.thumbs, &|id| s.song(id), &p, &l, &now);
         } else if let Screen::EditList(id) = self.screen {
             let ids = list_ids(s, id);
@@ -708,7 +723,7 @@ impl Ui {
             cinder_ui::set5::render(c, t, f, &s.thumbs, z, title, &rows, &l, at, &now);
         } else if let Screen::Settings(g) = self.screen {
             let (rows, _) = crate::prefs::rows(g, s, self.sure.and(self.asking));
-            let l = cinder_ui::set5::lay(f, t, self.size, &rows);
+            let l = cinder_ui::set5::settings(f, t, self.size, &rows);
             let max = l.max_scroll(self.size);
             self.page_scroll = self.page_scroll.clamp(0, max);
             self.hide.fit(self.page_scroll, max, self.size);
@@ -1023,14 +1038,9 @@ impl Ui {
                 cinder_ui::overlay::volume5(c, t, f, level, crate::volume::trim_shown())
             }
         }
-        let carded = self.fx.draw_note(
-            c,
-            t,
-            f,
-            toast_bot(&self.screen, self.size, self.trial.is_some()),
-        );
+        let bot = toast_bot(&self.screen, v, self.trial.is_some());
+        let carded = self.fx.draw_note(c, t, f, bot);
         if let Some((words, _)) = self.toast.as_ref().filter(|_| !carded) {
-            let bot = toast_bot(&self.screen, self.size, self.trial.is_some());
             if self.toast_undo {
                 sheet5::toast_with(c, t, f, bot, words, cinder_ui::i18n::text("Undo"));
             } else {
@@ -1153,7 +1163,7 @@ impl Ui {
 
     /// The toast's foot: where a bottom bar would start.
     fn toast_bot(&self) -> i32 {
-        toast_bot(&self.screen, self.size, self.trial.is_some())
+        toast_bot(&self.screen, self.np(), self.trial.is_some())
     }
 
     fn go(&mut self, to: Screen) {
@@ -1194,17 +1204,30 @@ impl Ui {
         (self.fling_v, self.up_drag, self.sure, self.del) = (0.0, None, None, None);
     }
 
-    /// The Library's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
+    /// The Library's or album's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
     /// on it decides only when `x` is given. A `tap` is the letters' alone: the thin bar leaves the
     /// rows' "•••" in sight, so a tap there is theirs.
     fn rail_to(&mut self, x: Option<i32>, y: i32, tap: bool) -> bool {
+        if matches!(self.screen, Screen::Page(Kind::Album(..))) {
+            use cinder_ui::rail5;
+            let rail = rail5::for_page(self.size, self.page_max());
+            if tap || x.is_some_and(|x| !rail5::in_rail(&rail, x, y, self.size)) {
+                return false;
+            }
+            let Some(px) = rail5::hit(&rail, rail5::area(self.size), 0, y) else {
+                return false;
+            };
+            (self.page_scroll, self.fling_v, self.dirty) = (px as i32, 0.0, true);
+            self.hide.rail_used();
+            return true;
+        }
         let s = self.snap.clone();
+        self.lib.search = self.search_on;
         let src = lib5::Src {
             lib: &s.library,
             thumbs: &s.thumbs,
             liked: &s.liked,
             playlists: &s.playlists,
-            search: self.search_on,
             grid: &s.grid,
         };
         let rows = self.order.update(&src, &self.lib);
@@ -1234,7 +1257,9 @@ impl Ui {
 
     /// A touch that starts on the rail: it owns the drag (the shell's scrollbar gesture).
     pub fn sbar_begin(&mut self, x: i32, y: i32) -> bool {
-        let here = self.screen == Screen::Library && self.sheet.is_none() && !self.locked;
+        let here = matches!(self.screen, Screen::Library | Screen::Page(Kind::Album(..)))
+            && self.sheet.is_none()
+            && !self.locked;
         let on = here && self.hide.rail() && self.rail_to(Some(x), y, false);
         self.sbar = on.then_some(y);
         on
@@ -1389,6 +1414,11 @@ impl Ui {
             + crate::radio::rev()
             + crate::speakers::rev()
             + crate::servers::rev(self.screen == Screen::NowPlaying)
+            + if self.live.0 == cinder_ui::live::AIRPLAY {
+                crate::airplay::second()
+            } else {
+                0
+            }
             + secs.unwrap_or(0)
     }
 
@@ -2037,9 +2067,8 @@ impl Ui {
             return ACT_NONE;
         }
         let line = crate::adjust::sung(&self.snap).is_some();
-        let night_next = np5::next_rect(self.np(), line).filter(|_| {
-            crate::adjust::on(crate::adjust::Key::NightNext) && !self.q().next().is_empty()
-        });
+        let night_next = np5::next_rect(self.np(), line)
+            .filter(|_| !self.viz_shown() && on(Key::NightNext) && !self.q().next().is_empty());
         if let Some((rx, ry, rw, rh)) = night_next {
             if (rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y) {
                 self.go(Screen::UpNext);
@@ -2085,6 +2114,9 @@ impl Ui {
             // A live source has no song sheet: the title opens its own screen.
             Some(Hit::Info) if self.live.0 == cinder_ui::live::FM => self.open_fm(),
             Some(Hit::Info) if self.live.0 == cinder_ui::live::USB_DAC => self.open_usbdac(),
+            Some(Hit::Info) if self.live.0 == cinder_ui::live::AIRPLAY => {
+                self.open_wifi(crate::wifi::Page::AirPlay)
+            }
             Some(Hit::Info) if self.live.0 == cinder_ui::live::RADIO => {
                 self.open_wifi(crate::wifi::Page::Radio)
             }
@@ -2397,8 +2429,7 @@ impl Ui {
         ACT_NONE
     }
 
-    /// A horizontal swipe: on Now Playing it skips; on a Library row, right adds it to the end of
-    /// Up Next and left makes it play next; on an Up Next row it takes the song out.
+    /// Swapped affects additions only. Off leaves all queue rows still, including at night.
     pub fn swipe(&mut self, dir: i32, x: i32, y: i32) -> i32 {
         if self.sheet.is_some() || self.locked {
             return ACT_NONE;
@@ -2406,21 +2437,32 @@ impl Ui {
         if self.screen == Screen::NowPlaying && self.viz_swipe(dir, x, y) {
             return ACT_NONE;
         }
+        let swipe = crate::prefs::row_swipe();
         match self.screen {
-            Screen::NowPlaying => return self.skip(-dir),
+            Screen::NowPlaying => {
+                if let Some((k, _, _)) = self.night_row(y) {
+                    if dir < 0 && swipe.is_some() {
+                        self.up_swiped(k, false);
+                    }
+                    return ACT_NONE;
+                }
+                return self.skip(-dir);
+            }
             Screen::Library => {
+                let Some(kind) = swipe else { return ACT_NONE };
                 let n = self.order.rows.len();
                 let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
                 if let Some(LibHit::Row(k) | LibHit::More(k)) = hit {
                     // A subfolder row does not swipe: it has no songs.
                     let ids = self.lib_swipe_ids(k);
-                    self.queued(&ids, dir < 0, None);
+                    self.queued(&ids, kind.plays_next(dir > 0), None);
                 }
             }
             Screen::Page(_) => {
+                let Some(kind) = swipe else { return ACT_NONE };
                 if let Some(PageHit::Item(i) | PageHit::More(i)) = self.page_hit(x, y) {
                     let ids = self.page_swipe_ids(i);
-                    self.queued(&ids, dir < 0, None);
+                    self.queued(&ids, kind.plays_next(dir > 0), None);
                 }
             }
             Screen::Search
@@ -2435,6 +2477,7 @@ impl Ui {
             | Screen::UsbDac
             | Screen::Books
             | Screen::Lyrics => {}
+            Screen::EditList(_) | Screen::UpNext if swipe.is_none() => {}
             Screen::EditList(id) => {
                 if let Some(UpHit::Row(k) | UpHit::Remove(k) | UpHit::Grip(k)) = self.up_hit(x, y) {
                     self.take_out(id, k);
@@ -2626,10 +2669,8 @@ fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
         title: &b.title,
         sub: &b.sub,
         facts: &b.facts,
-        under: matches!(
-            b.kind(),
-            Some(Kind::AlbumInfo(..) | Kind::ArtistInfo(_) | Kind::PlaylistInfo(_))
-        ),
+        rail: 0,
+
         links: matches!(
             b.kind(),
             Some(Kind::Album(..) | Kind::Info(_) | Kind::AlbumInfo(..))

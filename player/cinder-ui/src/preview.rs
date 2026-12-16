@@ -185,7 +185,7 @@ impl AlbumData {
             title,
             sub,
             facts: &self.facts,
-            under: false,
+            rail: 0,
             links: true,
             bottom: false,
             round: false,
@@ -276,8 +276,29 @@ pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
     ]
 }
 
-/// The theme `d` with colours `tokens`, as the shot asks. The active look becomes `d`.
+/// The editor and the layout tests ask for an explicit column. Its parts use the same
+/// Big or Huge coordinates even when a theme starts with Crop on the player.
 pub fn draw(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
+    draw_column(f, d, tokens, shot, np5::Cover::BySize)
+}
+
+/// A gallery visitor sees the cover the theme starts with on the player.
+pub fn gallery(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
+    let cover = if d.np[0] {
+        np5::Cover::Crop
+    } else {
+        np5::Cover::Whole
+    };
+    draw_column(f, d, tokens, shot, cover)
+}
+
+fn draw_column(
+    f: &FontSet,
+    d: &DataLook,
+    tokens: &Tokens,
+    shot: Shot,
+    cover: np5::Cover,
+) -> Canvas {
     crate::look::set_active_if_new(d);
     crate::chrome::set_bare_bar(!lib5::top_bar());
     let size = if shot.huge { Size::Huge } else { Size::Big };
@@ -291,14 +312,26 @@ pub fn draw(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
     let small = shot.night && !d.np[5] && !np5::small_cover(&d.sizes);
     let v = np5::Shown {
         small,
-        ..np5::shown(size, np5::Cover::BySize)
+        ..np5::shown(size, cover)
     };
     match shot.screen {
         0 | 3 => {
-            np5::render(&mut c, &t, f, &np, v, &np5::Tool::DEFAULT);
+            let tools = np5::tools_of(&d.sizes);
+            np5::render(
+                &mut c,
+                &t,
+                f,
+                &np,
+                v,
+                tools.as_deref().unwrap_or(&np5::Tool::DEFAULT),
+            );
             // A cover under the status bar (Big Art) gets the bar again on top.
             if np5::cover_under_bar(v) {
                 bar(&mut c, f, &t, &np);
+            }
+            // The sample queue used in Adjust and the host's Now Playing extras.
+            if d.np[1] {
+                np5::render_count(&mut c, &t, f, v, np.elapsed, (3, 12));
             }
             if shot.screen == 3 {
                 crate::scale::set_big_bar(false);
@@ -384,12 +417,12 @@ fn songs(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, shot: Shot, si
     lib.prepare_order();
     let mut st = State::default();
     st.set_view(View::Songs);
+    st.search = true;
     let src = lib5::Src {
         lib: &lib,
         thumbs: &Default::default(),
         liked: &Default::default(),
         playlists: &lib.playlists,
-        search: true,
         grid: &Default::default(),
     };
     let rows = Order::default().update(&src, &st).to_vec();
