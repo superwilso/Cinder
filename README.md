@@ -25,7 +25,7 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
   Vinyl Processor, Clear Bass, the 10-band EQ and tone control, an EQ in the DAC chip itself, named presets (system, album or song) and your own volume curve
 - **Better battery:** With the screen off, Cinder powers the display hardware down and lets the chip
   reach its deepest idle state.
-- **Extras:** Scrobbler, lyrics, SensMe™ (will soon be superseded by a more modern genre classifier, I'm undecided so recommendations are as always welcome), colour palettes ([share and download them](https://github.com/superwilso/cinder-themes)) and full customisable ui designing system coming soon
+- **Extras:** Scrobbler, lyrics, SensMe™ (will soon be superseded by a more modern genre classifier, I'm undecided so recommendations are as always welcome), colour palettes ([share and download them](https://superwilso.github.io/cinder-themes/)) and full customisable ui designing system coming soon
 - **Your layout:** Open on the Library, Now Playing, the Menu or wherever you left off. Six Now
   Playing styles: Cinder, Nocturne, Terminal, Clock, Cassette (with your own tapes) and Winamp
   (with classic `.wsz` skins). Big view for larger text and buttons, your own font, and an optional
