@@ -20,6 +20,8 @@ pub const ACT_OFF: i32 = 63;
 pub const ACT_SCAN: i32 = 64;
 pub const ACT_JOIN: i32 = 65;
 pub const ACT_FORGET: i32 = 67;
+const ACT_SEND_PLAYS: i32 = 68; // CINDER_ACT_WIFI_LISTENBRAINZ, covers both services
+const SEND_PLAYS: &str = cinder_ui::opt::Opt::WifiLb.key();
 
 /// v0.4's key: the switch on the Options page.
 const AUTOSTART: &str = "wifi_autostart";
@@ -52,6 +54,7 @@ struct Live {
     target: Option<bool>,
     /// The busy status is a join, not the radio coming up.
     joining: bool,
+    plays_note: String,
 }
 
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
@@ -164,6 +167,7 @@ pub enum Do {
     Forget(usize),
     AddByName,
     Autostart,
+    SendPlays,
     AirPlay,
     Phone,
     PhoneCode,
@@ -261,6 +265,13 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 });
                 put("", "", Kind::Tiles(tiles.into(), None), Do::Tile);
             } else {
+                // Let the listener opt out before a saved network connects and sends plays.
+                put(
+                    text("Options"),
+                    text("Send plays"),
+                    Kind::Nav(String::new()),
+                    Do::Open(Page::Options),
+                );
                 let note = text("Wi-Fi is off. It uses battery only while it is on.");
                 put(note, "", Kind::Note, Do::Nothing);
             }
@@ -330,6 +341,17 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             let sub = text("Turns Wi-Fi on and joins when the player starts");
             let kind = Kind::Toggle(settings::flag(AUTOSTART, false));
             put(text("Join at start"), sub, kind, Do::Autostart);
+            let enabled = cinder_wifi_lb() != 0;
+            put(
+                text("Send plays"),
+                if enabled && !s.plays_note.is_empty() {
+                    &s.plays_note
+                } else {
+                    text("ListenBrainz or Last.fm")
+                },
+                Kind::Toggle(enabled),
+                Do::SendPlays,
+            );
         }
         Page::Phone
         | Page::Radio
@@ -471,6 +493,19 @@ pub fn choose(d: Do) -> Out {
                 ..out(crate::airplay::SWITCH)
             }
         }
+        Do::SendPlays => {
+            let enable = cinder_wifi_lb() == 0;
+            let save = settings::set(SEND_PLAYS, if enable { "1" } else { "0" });
+            change(|s| s.plays_note.clear());
+            Out {
+                save,
+                ..out(if enable && connected() {
+                    ACT_SEND_PLAYS
+                } else {
+                    0
+                })
+            }
+        }
         Do::Autostart => {
             let now = !settings::flag(AUTOSTART, false);
             Out {
@@ -543,6 +578,45 @@ pub unsafe extern "C" fn cinder_set_wifi_status(text: *const c_char, note: *cons
     });
 }
 
+/// Same opt-in switch as v0.4. Logging locally is independent of sending.
+#[no_mangle]
+pub extern "C" fn cinder_wifi_lb() -> libc::c_int {
+    (settings::get(SEND_PLAYS).as_deref() == Some("1")) as _
+}
+
+/// The Updates page already receives its result directly in updates.rs. Never let
+/// a late notification put an old account error back on a disabled switch.
+///
+/// # Safety
+/// Both arguments are null or NUL-terminated strings.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_set_wifi_notes(lb: *const c_char, _update: *const c_char) {
+    if !lb.is_null() && cinder_wifi_lb() != 0 {
+        change(|s| s.plays_note = words(lb));
+    }
+}
+
+/// Blocking. Only called from the Wi-Fi worker. Recheck the switch in case the
+/// listener turned it off while the worker was joining the network.
+///
+/// # Safety
+/// The log path is a NUL-terminated string. The output is null or valid for cap bytes.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_lb_submit(
+    log: *const c_char,
+    offset_s: i64,
+    note: *mut c_char,
+    cap: libc::c_int,
+) -> libc::c_int {
+    let (sent, message) = if cinder_wifi_lb() != 0 && !log.is_null() {
+        cinder_core::listen_sync::submit(&words(log), offset_s)
+    } else {
+        (0, String::new())
+    };
+    crate::updates::put_note(&message, note, cap);
+    sent
+}
+
 /// Settings ▸ Clock and alarm ▸ Set from the internet (1/0): run `cinder-wifi timesync` after a join.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_clock() -> libc::c_int {
@@ -596,6 +670,25 @@ mod tests {
         cinder_set_wifi_status(t.as_ptr(), c"".as_ptr());
     }
 
+    #[test]
+    fn send_plays_is_opt_in_even_for_a_worker_already_queued() {
+        let _turn = settings::fresh();
+        assert_eq!(cinder_wifi_lb(), 0);
+        let _ = settings::set("wifi_lb", "2");
+        assert_eq!(cinder_wifi_lb(), 0, "invalid preferences cannot opt in");
+        let _ = settings::set("wifi_lb", "1");
+        assert_eq!(cinder_wifi_lb(), 1, "respect an existing v0.4 preference");
+        let _ = settings::set("wifi_lb", "0");
+        let mut note = [1; 4];
+        unsafe {
+            assert_eq!(
+                cinder_lb_submit(c"unused".as_ptr(), 3600, note.as_mut_ptr(), 4),
+                0
+            );
+            assert_eq!(note, [0, 1, 1, 1]);
+        }
+    }
+
     /// Text copied from v0.4's tests (`cinder-ui/src/nav/r4_tests.rs`): the helper's own formats.
     #[test]
     fn the_switch_the_card_and_the_join_follow_the_shell() {
@@ -603,7 +696,9 @@ mod tests {
         reset();
         cinder_set_wifi_installed(1);
         unsafe { status(c"state=off\n") };
-        assert_eq!(rows(Page::Main, None).0.len(), 2, "the switch and the note");
+        assert!(rows(Page::Main, None).1.contains(&Do::Open(Page::Options)));
+        assert_eq!(opened(Page::Options), 0);
+        assert!(!on(), "opening options must leave the radio off");
         assert_eq!(choose(Do::Switch).act, ACT_ON);
         assert_eq!(choose(Do::Switch).act, 0, "busy until the shell answers");
         assert!(on());

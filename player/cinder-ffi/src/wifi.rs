@@ -398,41 +398,9 @@ pub unsafe extern "C" fn cinder_lb_submit(
     note: *mut c_char,
     cap: libc::c_int,
 ) -> libc::c_int {
-    let log = cstr(log);
-    let have = |p: &str| std::path::Path::new(p).exists();
-    // Each service whose file is on the drive; the first error is the one the row shows.
-    let mut runs = Vec::new();
-    if have(net::LB_TOKEN) {
-        runs.push(net::lb_submit(&log, offset_s, cinder_ui::cinder_version!()));
-    }
-    if have(net::LF_CREDS) {
-        runs.push(net::lf_submit(&log, offset_s));
-    }
-    let result = if runs.is_empty() {
-        Err(cinder_ui::i18n::text("No ListenBrainz token or Last.fm session").to_string())
-    } else {
-        runs.into_iter()
-            .try_fold(0, |most, r| r.map(|n| most.max(n)))
-    };
-    match result {
-        Ok(0) => {
-            put_note("", note, cap);
-            0
-        }
-        Ok(n) => {
-            let t = if n == 1 {
-                cinder_ui::i18n::text("Sent 1 song").to_string()
-            } else {
-                cinder_ui::ui_format!("Sent {} songs", n)
-            };
-            put_note(&t, note, cap);
-            n.min(i32::MAX as usize) as libc::c_int
-        }
-        Err(e) => {
-            put_note(&e, note, cap);
-            -1
-        }
-    }
+    let (sent, message) = cinder_core::listen_sync::submit(&cstr(log), offset_s);
+    put_note(&message, note, cap);
+    sent
 }
 
 /// Ask GitHub whether a newer Cinder is out (net.rs). BLOCKING, like cinder_lb_submit. 1 = newer

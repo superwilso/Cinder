@@ -1394,14 +1394,21 @@ fn an_album_rail_drags_to_both_ends_only_after_scrolling() {
         u.size = size;
         u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
         draw(&mut u, &s);
-        let (x, y, _, h) = cinder_ui::rail5::area(size);
+        let (x, y, _, h) = cinder_ui::rail5::page_area(size);
         u.page.items = (1..=80).map(|i| Item::Song(i, Some(i as u32))).collect();
         let max = u.page_max();
         assert!(max > h);
         assert!(!u.sbar_begin(x + 10, y + 10));
         u.drag(100);
         assert!(!u.sbar_begin(x - 1, y + 10));
-        assert!(u.sbar_begin(x + 10, y + 10));
+        assert!(!u.sbar_begin(x + 10, y - 1), "leave the header alone");
+        assert!(
+            u.sbar_begin(x + 10, y),
+            "the first pixel of the visible album rail"
+        );
+        assert_eq!(u.page_scroll, 0);
+        u.sbar_track(h / 2);
+        assert!((u.page_scroll * 2 - max).abs() <= max / (h - 1) + 2);
         u.sbar_track(h);
         assert_eq!(u.page_scroll, max);
         u.sbar_track(-h);
@@ -1919,8 +1926,11 @@ fn wifi_pages_switch_join_and_forget() {
     assert_eq!(u.screen, Screen::Wifi(crate::wifi::Page::Main));
     draw(&mut u, &s);
     // Off: the switch row is the first row; a tap on it asks for ON.
-    let (rows, _) = u.wifi_rows(crate::wifi::Page::Main);
-    assert_eq!(rows.len(), 2);
+    let (rows, actions) = u.wifi_rows(crate::wifi::Page::Main);
+    assert_eq!(rows[0].kind, cinder_ui::set5::Kind::Toggle(false));
+    assert_eq!(actions[0], crate::wifi::Do::Switch);
+    assert!(actions.contains(&crate::wifi::Do::Open(crate::wifi::Page::Options)));
+    assert!(!actions.contains(&crate::wifi::Do::Tile));
     let y = cinder_ui::set5::top(u.size) + 20;
     assert_eq!(u.tap(240, y), crate::wifi::ACT_ON);
     unsafe {

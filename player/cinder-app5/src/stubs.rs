@@ -121,22 +121,6 @@ pub unsafe extern "C" fn cinder_mem_report(
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_wifi_lb() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_wifi_notes(_a0: *const libc::c_char, _a1: *const libc::c_char) {
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_lb_submit(
-    _a0: *const libc::c_char,
-    _a1: libc::c_longlong,
-    _a2: *mut libc::c_char,
-    _a3: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_remote_take_action() -> libc::c_int {
     0
 }

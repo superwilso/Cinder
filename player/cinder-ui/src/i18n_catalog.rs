@@ -657,6 +657,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Link state unavailable on this firmware" => Some("此固件无法读取连接状态"),
         "Linking to device…" => Some("正在连接设备…"),
         "List view" => Some("列表视图"),
+        "ListenBrainz or Last.fm" => Some("ListenBrainz 或 Last.fm"),
         "Lists show a Now Playing strip at the bottom:" => Some("列表底部会显示正在播放栏："),
         "Live now · effects on PC audio unverified" => Some("当前使用 · 电脑音频的音效尚未验证"),
         "Live now · the 3.5 mm output" => Some("当前使用 · 3.5 mm 输出"),
@@ -769,6 +770,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Night" => Some("夜间"),
         "No" => Some("否"),
         "No Hi-Res music" => Some("没有 Hi-Res 音乐"),
+        "No ListenBrainz token or Last.fm session" => Some("未连接 ListenBrainz 或 Last.fm"),
         "No aerial. Plug in wired headphones: their cable is the FM aerial." => Some("没有天线。请插入有线耳机：耳机线就是 FM 天线。"),
         "No analysed tracks" => Some("没有已分析的曲目"),
         "No audio signal" => Some("无音频信号"),
@@ -1202,8 +1204,11 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Searching…" => Some("正在搜索…"),
         "Seek ▶" => Some("搜台 ▶"),
         "Segments" => Some("分段"),
+        "Send plays" => Some("发送播放记录"),
         "Sends key presses · on if volume won't change" => Some("发送按键指令；音量不变时可开启"),
         "SensMe channels come from an analysis tag inside" => Some("SensMe 频道需要文件内的分析标签。"),
+        "Sent 1 song" => Some("已发送 1 首歌曲"),
+        "Sent {} songs" => Some("已发送 {} 首歌曲"),
         "September" => Some("九月"),
         "Servers" => Some("服务器"),
         "Set by the palette" => Some("由配色方案决定"),
@@ -2229,6 +2234,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("将 {} 的当前声音以名称保存" $(, $($args)*)?),
             _ => format!("Saves how {} sounds now, under a name" $(, $($args)*)?),
+        }
+    };
+    ("Sent {} songs" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("已发送 {} 首歌曲" $(, $($args)*)?),
+            _ => format!("Sent {} songs" $(, $($args)*)?),
         }
     };
     ("Shuffle {g}" $(, $($args:tt)*)?) => {

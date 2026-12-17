@@ -3,7 +3,7 @@
 //! (same folding as the sort), empty letters are dimmed not hidden, `#` is its own bucket.
 //!
 //! ui.rs: `let rail = rail5::for_list(..)` (keep it while rows/sort are unchanged), then on a touch
-//! or drag with `rail5::in_rail(rail, x, y, size)` true, `rail5::hit(rail, rail5::area(size), x, y)`
+//! or drag with `rail5::in_rail(rail, x, y, rail5::area(size))` true, `rail5::hit(rail, rail5::area(size), x, y)`
 //! gives a row index: set `scroll_px = row * row_h` clamped to `lib5::max_scroll`.
 //! It shows only around a scroll (`hide5`), over the rows' right end: they keep the whole width.
 
@@ -183,8 +183,9 @@ fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
 }
 
 /// Is (x, y) in the rail's hit column (and is there a rail)?
-pub fn in_rail(rail: &Rail, x: i32, y: i32, size: Size) -> bool {
-    let (ax, ay, aw, ah) = area(size);
+/// Pass the same bounds used for drawing. Album pages have no library chips.
+pub fn in_rail(rail: &Rail, x: i32, y: i32, bounds: (i32, i32, i32, i32)) -> bool {
+    let (ax, ay, aw, ah) = bounds;
     *rail != Rail::None && x >= ax && x < ax + aw && y >= ay && y < ay + ah
 }
 

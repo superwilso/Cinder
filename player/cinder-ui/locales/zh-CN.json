@@ -1630,5 +1630,10 @@
   "Play or pause": "播放或暂停",
   "Volume up": "提高音量",
   "Volume down": "降低音量",
-  "Disconnected · retrying…": "已断开 · 正在重试…"
+  "Disconnected · retrying…": "已断开 · 正在重试…",
+  "Send plays": "发送播放记录",
+  "ListenBrainz or Last.fm": "ListenBrainz 或 Last.fm",
+  "No ListenBrainz token or Last.fm session": "未连接 ListenBrainz 或 Last.fm",
+  "Sent 1 song": "已发送 1 首歌曲",
+  "Sent {} songs": "已发送 {} 首歌曲"
 }

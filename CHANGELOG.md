@@ -18,6 +18,14 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Send plays** under Places ▸ Wi-Fi ▸ Options sends new listens to ListenBrainz and Last.fm
+  using accounts already set up on the player. It keeps the v0.4 preference and defaults off
+  on a new setup. Options is available with Wi-Fi off so you can choose before connecting.
+  Switching it off leaves the local log intact. *Layout checked at Big and Huge. Live delivery unverified.*
+
+- **Album scrolling** now takes drags over the full height of the visible scroll bar, including
+  the strip near the top that used to scroll the songs in the opposite direction.
+
 - **Phone remote** under Places ▸ Wi-Fi ▸ Phone lets a paired browser see the playing song,
   pause or resume, skip and adjust volume on the same Wi-Fi network. New code changes the
   pairing code. Forget phones clears remembered browsers after confirmation. Library browsing,

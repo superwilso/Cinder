@@ -91,6 +91,59 @@ mod tests {
     use std::{ptr::null, sync::Arc};
 
     #[test]
+    fn send_plays_uses_the_same_switch_offline_and_after_joining() {
+        let _turn = crate::settings::fresh();
+        wifi::reset();
+        wifi::cinder_set_wifi_installed(1);
+        for size in [Size::Big, Size::Huge] {
+            let mut u = Ui::new(None, Default::default());
+            u.prefs_rev = None;
+            u.size = size;
+            unsafe { wifi::cinder_set_wifi_status(c"state=off\n".as_ptr(), null()) }
+            u.open_wifi(Page::Main);
+            let song = Arc::new(Snapshot::default());
+            u.draw(&song);
+            let (menu, actions) = u.wifi_rows(Page::Main);
+            let layout = set5::lay(&u.fonts, &u.theme, size, &menu);
+            let options = (0..800).find(|&y| {
+                matches!(set5::hit(size,&menu,&layout,0,240,y),Some(SetHit::Row(i)) if actions[i]==wifi::Do::Open(Page::Options))
+            }).expect("Options available before joining");
+            assert_eq!(u.tap(240, options + 10), ACT_NONE);
+            assert_eq!(u.screen, Screen::Wifi(Page::Options));
+            assert!(!wifi::on());
+            u.draw(&song);
+            let (rows, acts) = u.wifi_rows(Page::Options);
+            let row = acts.iter().position(|d| *d == wifi::Do::SendPlays).unwrap();
+            assert_eq!(rows[row].kind, set5::Kind::Toggle(false));
+            let layout = set5::lay(&u.fonts, &u.theme, size, &rows);
+            let y = (0..800).find(|&y| {
+                matches!(set5::hit(size,&rows,&layout,0,240,y),Some(SetHit::Row(index)) if index==row)
+            }).expect("Send plays visible") + 10;
+            assert_eq!(u.tap(240, y), ACT_NONE);
+            assert_eq!(wifi::cinder_wifi_lb(), 1);
+            unsafe {
+                wifi::cinder_set_wifi_status(c"state=connected\nssid=6162\n".as_ptr(), null())
+            }
+            assert_eq!(u.tap(240, y), ACT_NONE);
+            assert_eq!(crate::settings::get("wifi_lb").as_deref(), Some("0"));
+            assert_eq!(u.tap(240, y), 68, "send after enabling while connected");
+            unsafe {
+                wifi::cinder_set_wifi_notes(c"Sent 2 songs".as_ptr(), null());
+                wifi::cinder_set_wifi_notes(null(), c"Update available".as_ptr());
+            }
+            u.draw(&song);
+            let status = u.wifi_rows(Page::Options).0;
+            assert_eq!(status[row].kind, set5::Kind::Toggle(true));
+            assert_eq!(status[row].sub, "Sent 2 songs");
+            assert_eq!(u.tap(240, y), ACT_NONE);
+            unsafe { wifi::cinder_set_wifi_notes(c"late".as_ptr(), null()) }
+            assert_eq!(u.wifi_rows(Page::Options).0[row].sub, rows[row].sub);
+            assert_eq!(wifi::cinder_wifi_lb(), 0);
+        }
+        wifi::reset();
+    }
+
+    #[test]
     fn airplay_leaves_library_controls_and_cover_preference_alone() {
         let _turn = crate::settings::fresh();
         let song = Arc::new(Snapshot {

@@ -253,7 +253,7 @@ pub fn press() -> Press {
     Press::Act(ACT_INSTALL)
 }
 
-unsafe fn put_note(t: &str, out: *mut c_char, cap: libc::c_int) {
+pub(crate) unsafe fn put_note(t: &str, out: *mut c_char, cap: libc::c_int) {
     if out.is_null() || cap <= 0 {
         return;
     }

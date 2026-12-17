@@ -1213,10 +1213,11 @@ impl Ui {
         if matches!(self.screen, Screen::Page(Kind::Album(..))) {
             use cinder_ui::rail5;
             let rail = rail5::for_page(self.size, self.page_max());
-            if tap || x.is_some_and(|x| !rail5::in_rail(&rail, x, y, self.size)) {
+            let bounds = rail5::page_area(self.size);
+            if tap || x.is_some_and(|x| !rail5::in_rail(&rail, x, y, bounds)) {
                 return false;
             }
-            let Some(px) = rail5::hit(&rail, rail5::area(self.size), 0, y) else {
+            let Some(px) = rail5::hit(&rail, bounds, 0, y) else {
                 return false;
             };
             (self.page_scroll, self.fling_v, self.dirty) = (px as i32, 0.0, true);
@@ -1234,7 +1235,9 @@ impl Ui {
         };
         let rows = self.order.update(&src, &self.lib);
         let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
-        if x.is_some_and(|x| !cinder_ui::rail5::in_rail(&rail, x, y, self.size)) {
+        if x.is_some_and(|x| {
+            !cinder_ui::rail5::in_rail(&rail, x, y, cinder_ui::rail5::area(self.size))
+        }) {
             return false;
         }
         if tap && matches!(rail, cinder_ui::rail5::Rail::Bar { .. }) {

@@ -14,6 +14,7 @@ pub mod flac;
 pub mod http_head;
 pub mod library;
 pub mod likes;
+pub mod listen_sync;
 pub mod lyrics;
 pub mod mdns;
 pub mod media;

@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-16)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
+> **State (2026-12-17)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
 
 **Where it stands**
 
@@ -409,6 +409,10 @@ dev shell now defers analyzer changes while the player worker is busy with the s
 It checks again when the worker finishes and logs the duration of slow transitions. Verify
 on the player before changing the worker default.
 
+**12-17 repeat.** Four further wired windows on USB power logged no underrun, including
+two normal Wi-Fi shutdowns. Deferral released on pause. Keep the existing policy until
+the longer comparison and battery checks in §70 are complete.
+
 ### B. Finish the existing screens · 9–14 days
 
 **Session 7, 12-16.** The AirPlay switch, status, sender metadata, artwork, clock and title
@@ -429,7 +433,15 @@ Include Share the drive (WebDAV for internal storage and the card) and Play to t
 v0.5 reports casting and Phone remote in `cinder_wifi_serving`. Check idle timers while serving
 and after a disconnect. Verify that network transfers and USB storage cannot write together.
 Uploads and deletions share the shell’s rescan notification. Test both together. Follow with
-art, lyrics, scrobbling and source details.
+art, lyrics and source details.
+
+**Send plays, built 12-17.** Places ▸ Wi-Fi ▸ Options uses the existing `wifi_lb` switch.
+It defaults off and honours a saved v0.4 choice. Options opens even with Wi-Fi off so
+the listener can opt out before joining. While connected, switching it on asks the
+Wi-Fi worker to send immediately. Joining and the 15-minute poll also check for new plays.
+ListenBrainz and Last.fm use their existing account files and independent progress marks.
+Local logging continues with the switch off. Test real account delivery in 71.7. Linking
+an account from the v0.5 phone page remains open.
 
 Finish the library interactions, Preview and the remaining Sound, Look and System rows
 [listed below](#what-is-left). Compare every installed option with the feature map. Exercise the
@@ -574,8 +586,8 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-On 12-16, `cinder-app5` still has **35** stubbed shell calls, down from 41 before AirPlay
-and 128 on 12-02. Of those 35, 18 are `cinder_zappin_*` calls for Preview. The install flag
+On 12-17, `cinder-app5` still has **32** stubbed shell calls, down from 41 before AirPlay
+and 128 on 12-02. Of those 32, 18 are `cinder_zappin_*` calls for Preview. The install flag
 `cinder_set_preview_enabled` is separate. Use `python3 tools/gen_app5_stubs.py --check` to
 verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
 checks separately from shell calls.
@@ -585,7 +597,7 @@ checks separately from shell calls.
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
 | Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
 | Now Playing | DLNA details, which come with its screen (`live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | phone library, queue, likes, uploads and accounts, Share the drive, Play to this player, scrobble upload, fetching art and lyrics. Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Wi-Fi | phone library, queue, likes, uploads and accounts, Share the drive, Play to this player, fetching art and lyrics. Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
@@ -757,7 +769,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
 | Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers, Share the drive, Play to this player | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-16). Networks, internet radio, speakers, media servers and AirPlay built. Phone remote pairing and transport built. Library actions, Share the drive and Play to this player open | keep, grown (owner 12-01) |
-| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock and Updates built. Art, lyrics and scrobbles left | keep |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock, Updates and Send plays built. Art and lyrics left | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
