@@ -1,4 +1,5 @@
-//! Wi-Fi ▸ Phone remote. v0.5 serves playback controls only. v0.4 serves the full page,
+//! Wi-Fi ▸ Phone remote. v0.5 serves playback, library, queue and likes.
+//! v0.4 serves the full page,
 //! a page on the home network (`http://<player>:8080`) that does
 //! most of what Flint does, from a phone: the song playing with its cover, the transport, the
 //! library (search, albums, artists, playlists) to play now, play next or add to Up Next, Up Next
@@ -19,7 +20,7 @@
 //! idle connection or a song being sent holds nobody else up. v0.4 reads take the renderer's
 //! lock briefly through a callback and build JSON from the library the player already holds. WRITES
 //! never touch the navigator from this thread: buttons ([`take_button`]) and everything else
-//! ([`take_cmd`]) are queued, and the shell's frame loop carries them out through the same paths a
+//! ([`take_cmd`] or [`take_library_action`]) are queued, and the shell's frame loop carries them out through the same paths a
 //! tap takes. Uploads finished are counted for a rescan ([`take_uploaded`]).
 
 use crate::http_head::{random, read_head, Request};
@@ -72,6 +73,7 @@ struct Shared {
     code: String,
     buttons: VecDeque<i32>,
     cmds: VecDeque<Cmd>,
+    library: VecDeque<LibraryAction>,
     uploaded: u32,
     fails: u32,
     locked_until: Option<Instant>,
@@ -172,10 +174,25 @@ pub fn phone_count() -> usize {
 
 // ── The server ───────────────────────────────────────────────────────────────────────────────────
 
-/// Only the full app supplies library, uploads and account actions.
+/// A library action can wait across a rescan or a song change. The application
+/// checks the same revision again when the shell consumes it.
+pub struct LibraryAction {
+    pub revision: String,
+    pub target: Option<String>,
+    pub cmd: Cmd,
+}
+
+#[derive(Clone, Copy)]
+pub struct LibraryApi {
+    pub read: fn(&str, &str) -> Option<String>,
+    pub prepare: fn(&str, &str) -> Option<LibraryAction>,
+}
+
+/// Only Full may upload files or link accounts.
 #[derive(Clone, Copy)]
 pub enum Api {
     Full(fn(&str, &str) -> Option<String>),
+    Library(std::net::Ipv4Addr, LibraryApi),
     Transport(std::net::Ipv4Addr, fn() -> String),
 }
 
@@ -205,7 +222,7 @@ pub fn start_with(
     }
     let bind = match api {
         Api::Full(_) => std::net::Ipv4Addr::UNSPECIFIED,
-        Api::Transport(ip, _) => ip,
+        Api::Transport(ip, _) | Api::Library(ip, _) => ip,
     };
     let mut listener = None;
     for port in 8080..8090u16 {
@@ -293,6 +310,7 @@ pub fn stop() {
     s.code.clear();
     s.buttons.clear();
     s.cmds.clear();
+    s.library.clear();
     s.lastfm = None;
 }
 
@@ -321,6 +339,16 @@ pub fn take_button() -> Option<i32> {
 /// The next thing the page asked for, for the render thread.
 pub fn take_cmd() -> Option<Cmd> {
     state().lock().unwrap().cmds.pop_front()
+}
+
+/// Identifies a listener lifetime. A phone reconnecting with a saved page
+/// must refresh its library before acting on a new connection.
+pub fn generation() -> usize {
+    GENERATION.load(Ordering::SeqCst)
+}
+
+pub fn take_library_action() -> Option<LibraryAction> {
+    state().lock().unwrap().library.pop_front()
 }
 
 fn push_cmd(c: Cmd) -> bool {
@@ -465,9 +493,12 @@ pub fn cover_of(keys: &HashMap<i64, u64>, album_id: i64) -> String {
         .unwrap_or_default()
 }
 
-fn song_json(s: &SongRow) -> String {
+/// Decimal strings preserve 64-bit song keys on a JavaScript client. Retain
+/// the numeric id field for existing remotes.
+pub fn song_json(s: &SongRow) -> String {
     format!(
-        "{{\"id\":{},\"t\":{},\"a\":{},\"d\":{}}}",
+        "{{\"id\":{},\"key\":\"{}\",\"t\":{},\"a\":{},\"d\":{}}}",
+        s.object_id,
         s.object_id,
         json_str(&s.title),
         json_str(&s.artist),
@@ -664,6 +695,7 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
     }
     if req.method == "GET" {
         return match api {
+            Api::Library(_, api) => get(&mut c, &path, &query, api.read),
             Api::Full(read) => get(&mut c, &path, &query, read),
             Api::Transport(_, now) if path == "/api/now" => json(&mut c, &now()),
             Api::Transport(..) => refuse(&mut c, "404 Not Found", "Not found"),
@@ -693,6 +725,27 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
                 None => refuse(&mut c, "404 Not Found", "no such button"),
             };
         }
+    }
+    if let Api::Library(_, api) = api {
+        if req.method != "POST"
+            || !matches!(
+                path.as_str(),
+                "/api/play" | "/api/queue" | "/api/jump" | "/api/like"
+            )
+        {
+            return refuse(&mut c, "404 Not Found", "Not found");
+        }
+        let Some(action) = (api.prepare)(&path, &query) else {
+            return refuse(&mut c, "409 Conflict", "Refresh the player state");
+        };
+        let mut s = state().lock().unwrap();
+        if !current(generation) || s.library.len() >= 16 {
+            drop(s);
+            return refuse(&mut c, "503 Service Unavailable", "Busy");
+        }
+        s.library.push_back(action);
+        drop(s);
+        return done(&mut c);
     }
     if matches!(api, Api::Transport(..)) {
         return refuse(&mut c, "404 Not Found", "Not found");

@@ -1,7 +1,8 @@
-//! Phone remote, transport only. The shell pumps keys even with the display asleep.
+//! Paired phone remote. The shell pumps keys even with the display asleep.
 //! Socket work and phone storage stay on the backend. The renderer reads a short status.
 use crate::{backend::Cmd, settings, wifi};
-use cinder_core::{net::json_str, remote};
+use cinder_core::remote;
+mod library;
 use cinder_ui::{
     i18n::text,
     opt::Opt,
@@ -33,8 +34,39 @@ pub fn enabled() -> bool {
 }
 
 fn page() -> std::borrow::Cow<'static, str> {
-    let mut html = PAGE.to_string();
+    localized_page(crate::prefs::language()).into()
+}
+
+fn localized_page(language: cinder_ui::i18n::Language) -> String {
+    // HTTP workers run outside the renderer's thread-local language context.
+    let _guard = cinder_ui::i18n::enter(language);
+    let mut html = PAGE.replace("{{lang}}", language.tag());
     for (key, label) in [
+        ("{{playing}}", text("Now Playing")),
+        ("{{library}}", text("Library")),
+        ("{{queue}}", text("Up Next")),
+        ("{{search}}", text("Search")),
+        ("{{artists}}", text("Artists")),
+        ("{{albums}}", text("Albums")),
+        ("{{songs}}", text("Songs")),
+        ("{{playnow}}", text("Play now")),
+        ("{{playnext}}", text("Play next")),
+        ("{{add}}", text("Add to Up Next")),
+        ("{{like}}", text("Like")),
+        ("{{unlike}}", text("Unlike")),
+        ("{{back}}", text("Back")),
+        ("{{more}}", text("More")),
+        ("{{none}}", text("No results")),
+        ("{{cancel}}", text("Cancel")),
+        ("{{loading}}", text("Loading…")),
+        ("{{changed}}", text("The player changed. Choose again.")),
+        (
+            "{{readonly}}",
+            text("Library controls are unavailable during loading or external playback."),
+        ),
+        ("{{queued}}", text("Added to Up Next")),
+        ("{{nextok}}", text("Playing next")),
+        ("{{emptyqueue}}", text("Up Next is empty")),
         ("{{remote}}", text("Phone remote")),
         ("{{volume}}", text("Volume")),
         ("{{prev}}", text("Previous track")),
@@ -47,28 +79,12 @@ fn page() -> std::borrow::Cow<'static, str> {
     ] {
         html = html.replace(key, &cinder_core::cast::escape(label));
     }
-    html.into()
-}
-
-fn now() -> String {
-    let source = crate::ui()
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map_or((0, false), crate::Ui::live);
-    let s = crate::live::view(&crate::backend().snapshot(), source);
-    format!(
-        "{{\"title\":{},\"artist\":{},\"playing\":{},\"pos\":{},\"dur\":{}}}",
-        json_str(&s.title),
-        json_str(&s.artist),
-        s.playing,
-        s.pos_ms.max(0),
-        s.total_ms.max(0)
-    )
+    html
 }
 
 pub fn run(action: Action) {
     if action == Action::Forget {
+        remote::stop();
         remote::forget_phones();
     }
     let mut status = STATUS.lock().unwrap().clone().unwrap_or_default();
@@ -80,7 +96,8 @@ pub fn run(action: Action) {
     if let Some(ip) = ip {
         if !remote::running() {
             let started = remote::new_code().and_then(|code| {
-                let port = remote::start_with(&code, page, remote::Api::Transport(ip, now)).ok()?;
+                let port =
+                    remote::start_with(&code, page, remote::Api::Library(ip, library::API)).ok()?;
                 Some((code, port))
             });
             status.failed = started.is_none();
@@ -140,6 +157,21 @@ pub extern "C" fn cinder_remote_take_button() -> libc::c_int {
         wifi::touch();
     }
     remote::take_button().unwrap_or(0)
+}
+
+/// Called after the transport keys even while the panel is asleep.
+#[no_mangle]
+pub extern "C" fn cinder_remote_take_action() -> libc::c_int {
+    if !remote::running() {
+        return 0;
+    }
+    let Some(action) = remote::take_library_action() else {
+        return 0;
+    };
+    if !enabled() || wifi::phone_ip().is_none() {
+        return 0;
+    }
+    crate::with_ui(|u| library::apply(u, &crate::backend().snapshot(), action))
 }
 
 pub fn rows(asking: bool) -> (Vec<Row>, Vec<wifi::Do>) {
@@ -258,6 +290,13 @@ mod tests {
     }
 
     #[test]
+    fn worker_renders_the_selected_language() {
+        let html = localized_page(cinder_ui::i18n::Language::from_token("zh-CN"));
+        assert!(html.contains("lang=\"zh-CN\"") && html.contains("添加红心"));
+        assert!(!html.contains("{{"));
+    }
+
+    #[test]
     fn offline_pair_controls_reconnect_and_forget() {
         let _turn = settings::fresh();
         let dir = std::env::temp_dir().join(format!("cinder-app5-phone-{}", std::process::id()));
@@ -308,11 +347,18 @@ mod tests {
                 "{method} {path} HTTP/1.1\r\nCookie: {cookie}\r\nX-Cinder: 1\r\n\r\n"
             ))
         };
+        assert!(ask("GET /api/songs HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 403"));
+        assert!(ask(&format!(
+            "POST /api/play?id=1 HTTP/1.1\r\nCookie: {cookie}\r\n\r\n"
+        ))
+        .starts_with("HTTP/1.1 403"));
         let html = request("GET", "/");
         assert!(html.contains("id=\"play\"") && !html.contains("{{"));
         assert!(request("GET", "/api/now").contains("\"playing\":"));
-        assert!(request("GET", "/api/albums").starts_with("HTTP/1.1 404"));
-        assert!(request("POST", "/api/like").starts_with("HTTP/1.1 404"));
+        assert!(request("GET", "/api/albums").starts_with("HTTP/1.1 200"));
+        assert!(request("GET", "/api/accounts").starts_with("HTTP/1.1 404"));
+        assert!(request("POST", "/api/lastfm/start").starts_with("HTTP/1.1 404"));
+        assert!(request("POST", "/api/like").starts_with("HTTP/1.1 409"));
         assert!(request("PUT", "/api/upload/test.flac").starts_with("HTTP/1.1 404"));
         assert_eq!(remote::phone_count(), 1);
         wifi::choose(wifi::Do::PhoneCode);

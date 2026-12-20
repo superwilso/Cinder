@@ -199,6 +199,9 @@ pub struct Snapshot {
     pub clock: String,
     pub battery: u8,
     pub library: Arc<cinder_ui::Library>,
+    /// Phone library indices are valid only until the next successful scan.
+    pub library_rev: u64,
+    pub album_art: Arc<HashMap<i64, u64>>,
     pub files: Arc<Files>,
     pub lib: LoadState,
     pub liked: Arc<BTreeSet<i64>>,
@@ -667,8 +670,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::Thumbs(some) => Arc::make_mut(&mut s.thumbs).extend(some),
         Cmd::GridKeys(k) => {
+            s.album_art = Arc::new(k.iter().map(|(&id, &(_, key))| (id, key)).collect());
             own.grid_keys = k;
-            return false;
         }
         Cmd::GridWant(albums, edge) => {
             if (albums == own.grid_want && edge == s.grid_edge) || own.path.is_empty() {
@@ -718,6 +721,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         Cmd::LibLoading => s.lib = LoadState::Loading,
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
         Cmd::Library(Ok(b)) => {
+            s.library_rev += 1;
+            s.album_art = Default::default();
             s.library = b.library;
             s.files = b.files;
             s.liked = Arc::new(b.liked);

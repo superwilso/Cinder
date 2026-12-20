@@ -62,6 +62,10 @@ the gallery and report clipped labels with the theme, size and screen. Useful de
 includes a small, labelled test collection for comparing mood channels. Keep personal listening
 data and player captures private.
 
+**Paired phone controls.** On a v0.5 development build, try browsing the library
+with the Walkman screen asleep. Check Up Next after a rescan and after reconnecting
+([§71.6a](DEVICE_CHECKLIST.md)). Leave pairing codes and addresses out of reports.
+
 **Testers with a Mac.** The installer has a macOS build (Apple silicon and Intel, one binary). It
 is experimental until someone installs, updates and removes Cinder with it on a real Mac, on stock
 firmware and on Walkman One. What matters most now is an **update**, with and without a microSD card

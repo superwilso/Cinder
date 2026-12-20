@@ -430,14 +430,26 @@ return are built. Check them with an iPhone ([71.5](DEVICE_CHECKLIST.md)). While
 verify that playback controls leave the paused local queue and position intact. Finish checking
 USB-DAC, internet radio and server folder returns (65.22). FM and receiver returns passed.
 
-**Phone remote, first part built 12-16 (session 7).** Places ▸ Wi-Fi ▸ Phone reuses the
+**Phone remote, expanded 12-20 (session 7).** Places ▸ Wi-Fi ▸ Phone reuses the
 existing switch and paired browsers. The server and button queue are now in `cinder-core`.
 v0.4 supplies its full page. v0.5 supplies a playback page with title, artist, time, previous,
 play/pause, next and volume. Its listener binds to the connected Wi-Fi address. The backend
 opens and stops it, changes codes and forgets phones. Button presses take the shell's
 normal input path. Test the real device and browser against [71.6](DEVICE_CHECKLIST.md).
 
-Next bring across library browsing, queue actions and likes, then uploads and account linking.
+A paired v0.5 browser shows cached art and can like the current song. Browse artists,
+albums and songs or search by name. Songs load 100 at a time. Pick one to play now,
+play next or add to the end. Up Next shows up to three previous entries, the current
+song and 199 more. Tap a song to jump to its existing queue position.
+
+The HTTP worker reads snapshots. Each edit is checked on arrival and again when the
+shell takes it through the normal queue or Like path. A new listener or library
+invalidates old selections. Likes and jumps also require a matching queue and playing
+song. Library edits are unavailable during external playback, including AirPlay.
+The shared listener keeps uploads and account linking exclusive to v0.4 for now.
+Loopback browser tests passed. Check [71.6a](DEVICE_CHECKLIST.md) on hardware next.
+
+Next bring across uploads and account linking.
 Include Share the drive (WebDAV for internal storage and the card) and Play to this player
 (inbound UPnP/DLNA) in the Wi-Fi options review. v0.4 offers both.
 v0.5 reports casting and Phone remote in `cinder_wifi_serving`. Check idle timers while serving
@@ -564,10 +576,17 @@ MP3 files, caches one full vector per audio key and revision and publishes the i
 atomically. The encoder and presets stay separate. On a 384-recording sample, a
 fresh encode reproduced the 288 earlier rows byte for byte. The compact index kept
 60/60 top-ten mood picks and 1,828/1,920 top-five neighbours compared with full
-precision. The next listening test compares mood ranks 6–10 with middle picks,
-and similar-song ranks 1–3 with 4–10 for six new seeds. Await listening results.
-A converted file has its own key. The source-to-player mapping, GUI, distribution
-decision and on-player use are still open.
+precision. The follow-up compared mood ranks 6–10 with middle picks and similar-song
+ranks 1–3 with 4–10. Keep six overlapping presets. Try five suggestions immediately
+visible and five more by scrolling from Song info ▸ Similar Songs. The desktop concept
+uses this arrangement. Test Melancholy again with new examples, repeated artists
+and more libraries before considering any change to ranking. No score cutoff.
+
+Flint's read-only mapping experiment joins the validated index to freshly scanned
+volume and path pairs by audio key. It handles moves, duplicate imports and deletion.
+A conversion needs an explicit verified source and output key pair unless the output
+already has its own analysis. Ambiguous matches are skipped. Sync persistence, the
+Flint GUI, model distribution and on-player use remain open.
 
 **Experimental index.** From `player/`, run
 `cargo run -p cinder-core --example mood_review -- FILE` on a small sample to print all six
@@ -584,8 +603,8 @@ quadratically. The apps do not load this file yet.
   This uses 156 bytes per row, about 762 KiB for 5,000 songs including the header.
 - The reader rejects unknown revisions, bad checksums, invalid ranges and duplicate keys.
   Filter absent recordings before ranking. Break ties by key. Similar songs use cosine
-  on the signed bytes and exclude the seed. Before device integration, test mapping source
-  keys to transferred tracks after conversion, duplicate imports, rescans and deletion.
+  on the signed bytes and exclude the seed. Before device integration, test interrupted transfers,
+  card changes and rebuilt player databases against a persisted mapping.
 
 ### D. Screen and player checks, then E. switch-over · 5–8 days
 
@@ -612,8 +631,8 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-On 12-17, `cinder-app5` still has **32** stubbed shell calls, down from 41 before AirPlay
-and 128 on 12-02. Of those 32, 18 are `cinder_zappin_*` calls for Preview. The install flag
+On 12-20, `cinder-app5` still has **31** stubbed shell calls, down from 41 before AirPlay
+and 128 on 12-02. Of those 31, 18 are `cinder_zappin_*` calls for Preview. The install flag
 `cinder_set_preview_enabled` is separate. Use `python3 tools/gen_app5_stubs.py --check` to
 verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
 checks separately from shell calls.
@@ -623,7 +642,7 @@ checks separately from shell calls.
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
 | Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
 | Now Playing | DLNA details, which come with its screen (`live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | phone library, queue, likes, uploads and accounts, Share the drive, Play to this player, fetching art and lyrics. Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Wi-Fi | uploads and accounts, Share the drive, Play to this player, fetching art and lyrics. Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
@@ -794,7 +813,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | BT Receiver | Bluetooth ▸ Receiver | the pairing code on the page; it stays on when the page is left, until its switch or other music ends it | done (12-14), untested with a phone | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
-| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers, Share the drive, Play to this player | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-16). Networks, internet radio, speakers, media servers and AirPlay built. Phone remote pairing and transport built. Library actions, Share the drive and Play to this player open | keep, grown (owner 12-01) |
+| Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers, Share the drive, Play to this player | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-20). Networks, internet radio, speakers, media servers and AirPlay built. Phone pairing, transport, library, queue and likes built. Uploads, account linking, Share the drive and Play to this player open | keep, grown (owner 12-01) |
 | Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock, Updates and Send plays built. Art and lyrics left | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
@@ -850,7 +869,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | playlist file support exists. Scope and editing left |
 | L2 | Play for… from Places or a collection, proposed | planned after L1 |
 | L3 | Listening journal, proposed | planned, opt-in |
-| L4 | Moods and similar songs, selected | Flint CLI prototype and three suggestions with More in the PC preview, 12-20. Device integration pending |
+| L4 | Moods and similar songs, selected | Flint CLI, transfer experiment and PC concept with five suggestions and five more on scroll, 12-20. Device integration pending |
 
 ## Checks
 - **Moving code:**

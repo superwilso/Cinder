@@ -1069,23 +1069,47 @@ impl Ui {
         self.cmds.extend(save.map(Cmd::Save));
     }
 
-    fn q(&self) -> MutexGuard<'_, Queue> {
+    pub(crate) fn q(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap()
     }
 
     /// Hand the shell these songs (object ids) to play from `start`. The shell drops the ones
     /// PlayerService cannot decode (`cinder_uri_undecodable`).
     fn play(&mut self, ids: &[i64], start: usize) -> i32 {
-        let place = self.source();
+        self.play_at(self.source(), ids, start, &self.snap.clone())
+    }
+
+    // A phone selection has no relationship to the page open on the player.
+    // Use the current backend snapshot even when the panel is asleep.
+    pub(crate) fn phone_action(&mut self, s: &Snapshot, action: cinder_core::remote::Cmd) -> i32 {
+        use cinder_core::remote::Cmd as Remote;
+        self.dirty = true;
+        match action {
+            Remote::Play(ids, start) => return self.play_at(None, &ids, start, s),
+            Remote::Queue(ids, next) => self.queued(&ids, next, None),
+            Remote::Jump(i) if self.q().jump(i, &s.files) => return ACT_PLAY_INDEX,
+            Remote::Like => self.cmds.extend(s.now_id.map(Cmd::Like)),
+            _ => {}
+        }
+        ACT_NONE
+    }
+
+    fn play_at(
+        &mut self,
+        place: Option<crate::shelf::Place>,
+        ids: &[i64],
+        start: usize,
+        s: &Snapshot,
+    ) -> i32 {
         let (ok, aside, kept) = {
             let mut q = self.q();
-            let (ok, aside) = q.play_from(place, ids, start, &self.snap.files);
+            let (ok, aside) = q.play_from(place, ids, start, &s.files);
             let kept = q.take_kept();
             // A live source has the output, so the paused song is started again, at its place.
             let restart = ok && kept && self.live.0 != 0;
             if restart {
                 let (at, ms) = (q.idx, q.position_ms());
-                q.jump(at, &self.snap.files);
+                q.jump(at, &s.files);
                 q.start_at(ms);
             }
             (ok, aside, kept && !restart)
@@ -1099,7 +1123,7 @@ impl Ui {
         }
         match (ok, kept) {
             // The playing song, tapped: it plays on (a paused one plays), the list is edited in.
-            (true, true) if self.snap.playing => ACT_NONE,
+            (true, true) if s.playing => ACT_NONE,
             (true, true) => ACT_PLAYPAUSE,
             (true, false) => ACT_PLAY_INDEX,
             (false, _) => ACT_NONE,

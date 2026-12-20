@@ -121,10 +121,6 @@ pub unsafe extern "C" fn cinder_mem_report(
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_remote_take_action() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
     -1
 }

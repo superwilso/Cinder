@@ -35,8 +35,11 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 - **Phone remote** under Places ▸ Wi-Fi ▸ Phone lets a paired browser see the playing song,
   pause or resume, skip and adjust volume on the same Wi-Fi network. New code changes the
-  pairing code. Forget phones clears remembered browsers after confirmation. Library browsing,
-  uploads and accounts are still to come. *Device-unverified.*
+  pairing code. Forget phones clears remembered browsers after confirmation. A paired phone
+  can now show cached covers, like the current song, search the library, browse artists,
+  albums and songs, play a song now or next, add it to the end and jump in Up Next.
+  Library actions pause during external playback. Uploads and account linking remain open.
+  *Host-tested, device-unverified.*
 
 - **AirPlay** has its switch and status under Wi-Fi, and Now Playing shows the sender's song,
   artist, cover and clock while it plays. Shuffle, Repeat and Like leave the local queue and
