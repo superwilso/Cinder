@@ -127,12 +127,18 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
     use super::none;
     use super::{cover_rect_of, has_heart, heart_rect, rail_x, row, title_block_h, title_x};
     use super::{CODEC_H, CODEC_W};
-    let part = |slot, rect, value| Spot { slot, rect, value };
+    let part = |slot, rect, value| Spot {
+        slot,
+        rect,
+        value,
+        ..Default::default()
+    };
     // A deleted part is listed too, so an editor can offer it back.
     let gone = |slot| Spot {
         slot,
         rect: (0, 0, 0, 0),
         value: "none".into(),
+        ..Default::default()
     };
     let at = |(x, y, w, h): Rect| format!("{x},{y} {w}x{h}");
     let mut out = Vec::new();

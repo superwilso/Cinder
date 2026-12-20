@@ -62,7 +62,7 @@ use crate::theme::{Theme, Tokens};
 use crate::widgets::{fill_rect, fit, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
-pub(crate) mod files;
+pub mod files;
 pub(crate) mod parts;
 
 /// The folder themes are read from, next to the settings file.
@@ -1006,8 +1006,12 @@ fn guard(path: &std::path::Path, max: u64) -> Result<(), String> {
     if m.file_type().is_symlink() {
         return Err("it is a link".into());
     }
-    if m.len() > max {
-        return Err(format!("{} bytes, far larger than it should be", m.len()));
+    size_ok(m.len(), max)
+}
+
+fn size_ok(len: u64, max: u64) -> Result<(), String> {
+    if len > max {
+        return Err(format!("{len} bytes, far larger than it should be"));
     }
     Ok(())
 }

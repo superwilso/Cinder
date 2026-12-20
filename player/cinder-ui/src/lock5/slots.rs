@@ -155,6 +155,7 @@ pub(crate) fn lines(sl: &Slots, title_px: f32, sub_px: f32) -> Vec<Spot> {
                 slot,
                 rect: p.rect(),
                 value: line,
+                ..Default::default()
             }
         })
     };
@@ -168,18 +169,21 @@ pub(crate) fn lines(sl: &Slots, title_px: f32, sub_px: f32) -> Vec<Spot> {
             slot: "cover",
             rect: (x, y, w, h),
             value: format!("{size} @ {x},{y}"),
+            ..Default::default()
         }
     });
     let hint = Spot {
         slot: "hint",
         rect: (l.hint.0 - 216, l.hint.1 - 13, 432, 17),
         value: format!("{},{}", l.hint.0, l.hint.1),
+        ..Default::default()
     };
     // A part the theme deleted is listed too (`none`), so an editor can offer it back.
     let gone = |slot| Spot {
         slot,
         rect: (0, 0, 0, 0),
         value: "none".into(),
+        ..Default::default()
     };
     [
         text("time", l.time).unwrap_or_else(|| gone("time")),

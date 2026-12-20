@@ -276,6 +276,15 @@ impl Laid {
         self.rows.get(i).map(|r| (r.y, r.h))
     }
 
+    /// Row `i`'s options' boxes (x, y down the rows, w, h), before scrolling.
+    pub(crate) fn opt_rects(&self, i: usize) -> Vec<crate::slots::Rect> {
+        let Some(r) = self.rows.get(i) else {
+            return Vec::new();
+        };
+        let o = r.opts.iter();
+        o.map(|&(x, y, w)| (x, r.y + y, w, r.opt_h)).collect()
+    }
+
     pub fn max_scroll(&self, size: Size) -> i32 {
         (self.h - body_height(size, self.transport)).max(0)
     }

@@ -13,6 +13,7 @@ use super::DataLook;
 use crate::canvas::{Canvas, H, W};
 use crate::palette::{self, Palette};
 use crate::theme::{Accent, Theme, Tokens};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -203,7 +204,6 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
         return Vec::new();
     }
     let names = d.files.names.clone();
-    let mut errs = Vec::new();
     let folder: u64 = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -211,6 +211,51 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
         .filter_map(|e| e.metadata().ok())
         .map(|m| m.len())
         .sum();
+    let mut errs = load(d, folder, &|i, max| read(dir, &names, i, max), decode);
+    errs.extend(settle(d, palettes));
+    errs
+}
+
+/// The files `d` names, out of `held` (name → bytes) instead of a folder: what the editor has been
+/// given so far. The problems, and the names `held` lacks: those are left out of the drawing.
+/// [`settle`] comes after, as `attach` does it.
+pub fn attach_held(
+    d: &mut DataLook,
+    held: &BTreeMap<String, Vec<u8>>,
+    decode: Decode,
+) -> (Vec<String>, Vec<String>) {
+    let names = d.files.names.clone();
+    let mut missing: Vec<String> = Vec::new();
+    for n in d.files.names.iter_mut() {
+        if let Some(name) = n.take_if(|n| !held.contains_key(n.as_str())) {
+            if !missing.contains(&name) {
+                missing.push(name);
+            }
+        }
+    }
+    let used: std::collections::BTreeSet<&String> = d.files.names.iter().flatten().collect();
+    let folder = used.iter().map(|n| held[*n].len() as u64).sum();
+    let take = |i: usize, max: u64| {
+        let name = names[i].as_deref().unwrap_or_default();
+        let b = &held[name];
+        super::size_ok(b.len() as u64, max).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))?;
+        Ok(b.clone())
+    };
+    let errs = load(d, folder, &take, decode);
+    d.files.names = names;
+    (errs, missing)
+}
+
+/// Read and check the files `d` names: `take(i, max)` gives file `i`, `folder` is what they all
+/// weigh.
+fn load(
+    d: &mut DataLook,
+    folder: u64,
+    take: &dyn Fn(usize, u64) -> Result<Vec<u8>, String>,
+    decode: Decode,
+) -> Vec<String> {
+    let names = d.files.names.clone();
+    let mut errs = Vec::new();
     if folder > MAX_FOLDER {
         errs.push(format!(
             "the folder holds {folder} bytes, at most {MAX_FOLDER} (2 MB): make the pictures smaller"
@@ -218,9 +263,7 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
     }
     let named = |i: usize| names[i].is_some();
     let pic = |i: usize, errs: &mut Vec<String>| -> Option<(usize, usize, Vec<u8>)> {
-        let bytes = read(dir, &names, i, MAX_PICTURE)
-            .map_err(|e| errs.push(e))
-            .ok()?;
+        let bytes = take(i, MAX_PICTURE).map_err(|e| errs.push(e)).ok()?;
         let name = names[i].as_deref().unwrap_or_default();
         decode(&bytes)
             .map_err(|e| errs.push(format!("`{}`: {name}: {e}", KEYS[i])))
@@ -275,24 +318,9 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
     if named(2) {
         d.files.frame = pic(2, &mut errs).map(argb);
     }
-    for i in 0..4 {
+    for (i, slot) in d.files.stickers.iter_mut().enumerate() {
         if named(STICKER + i) {
-            let at = d.files.sticker_at[i];
-            d.files.stickers[i] = pic(STICKER + i, &mut errs).map(argb).filter(|f| {
-                let off = at.0 + f.w as i32 > W as i32 || at.1 + f.h as i32 > H as i32;
-                if off {
-                    errs.push(format!(
-                        "`{}`: {} is {} x {} and at {},{} it runs off the screen",
-                        KEYS[STICKER + i],
-                        names[STICKER + i].as_deref().unwrap_or_default(),
-                        f.w,
-                        f.h,
-                        at.0,
-                        at.1
-                    ));
-                }
-                !off
-            });
+            *slot = pic(STICKER + i, &mut errs).map(argb);
         }
     }
     for (i, slot) in d.files.icons.iter_mut().enumerate() {
@@ -301,7 +329,7 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
         }
     }
     if named(3) {
-        match read(dir, &names, 3, MAX_FONT) {
+        match take(3, MAX_FONT) {
             Err(e) => errs.push(e),
             Ok(b) => match crate::text::parse_font(b) {
                 Some(f) => d.files.font = Some(FontRef(Arc::new(f))),
@@ -310,6 +338,29 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
                     names[3].as_deref().unwrap_or_default()
                 )),
             },
+        }
+    }
+    errs
+}
+
+/// The checks that hang on the rest of the theme, once its files are in: a sticker that runs off the
+/// panel (it is let go) and text a background hides.
+pub fn settle(d: &mut DataLook, palettes: &[Palette]) -> Vec<String> {
+    let mut errs = Vec::new();
+    for i in 0..4 {
+        let at = d.files.sticker_at[i];
+        let name = d.files.names[STICKER + i].as_deref().unwrap_or_default();
+        if let Some(f) = d.files.stickers[i]
+            .take_if(|f| at.0 + f.w as i32 > W as i32 || at.1 + f.h as i32 > H as i32)
+        {
+            errs.push(format!(
+                "`{}`: {name} is {} x {} and at {},{} it runs off the screen",
+                KEYS[STICKER + i],
+                f.w,
+                f.h,
+                at.0,
+                at.1
+            ));
         }
     }
     let tokens = d.own_tokens(palettes).0;

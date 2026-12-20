@@ -62,7 +62,7 @@ pub fn read(contents: &Path) -> Looks {
     let (ok, refused) = look::read_folder(
         &contents.join(look::DIR_NAME),
         &l.palettes,
-        cinder_core::art_load::decode_png_rgba,
+        cinder_core::png_rgba::decode_png_rgba,
     );
     l.themes.extend(ok);
     l.refused = refused;

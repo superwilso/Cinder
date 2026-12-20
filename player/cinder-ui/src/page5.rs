@@ -352,6 +352,14 @@ fn grow(p: &Page, g: &lib5::Geo, items: &mut [(i32, i32, i32, i32)], spare: i32)
 }
 
 impl Laid {
+    /// The chips' and the items' boxes on screen, the page unscrolled.
+    pub(crate) fn rects(&self, size: Size) -> (Vec<crate::slots::Rect>, Vec<crate::slots::Rect>) {
+        let tp = top(size);
+        let chips = self.chips.iter().map(|&(x, y, w)| (x, tp + y, w, CHIP_H));
+        let items = self.items.iter().map(|&(x, y, w, h)| (x, tp + y, w, h));
+        (chips.collect(), items.collect())
+    }
+
     /// The screen band (y, h) of item `i`, which a swipe moves.
     pub fn item_band(&self, size: Size, scroll: i32, i: usize) -> Option<(i32, i32)> {
         let &(_, y, _, h) = self.items.get(i)?;

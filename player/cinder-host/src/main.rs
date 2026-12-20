@@ -4736,7 +4736,7 @@ fn main() {
             });
             let loaded = cinder_ui::look::DataLook::parse(id, &body).and_then(|mut d| {
                 let palettes = cinder_ui::palette::builtins();
-                let decode = cinder_core::art_load::decode_png_rgba;
+                let decode = cinder_core::png_rgba::decode_png_rgba;
                 match cinder_ui::look::attach_files(&mut d, dir, decode, &palettes) {
                     e if e.is_empty() => Ok(d),
                     e => Err(e),
@@ -4935,7 +4935,7 @@ mod tests {
             picture.sticker.1 = s.png @ 20,100\npicture.icon.play = p.png\npicture.icon.pause = p.png\n\
             layout.big.transport = column 400,200\n";
         std::fs::write(one.join("theme.conf"), conf).unwrap();
-        let decode = cinder_core::art_load::decode_png_rgba;
+        let decode = cinder_core::png_rgba::decode_png_rgba;
         let (ok, bad) = cinder_ui::look::read_folder(&themes, &[], decode);
         assert!(bad.is_empty(), "{bad:?}");
         let d = &ok[0];

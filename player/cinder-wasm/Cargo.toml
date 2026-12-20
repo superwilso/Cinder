@@ -11,3 +11,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 cinder-ui = { path = "../cinder-ui", features = ["theme-fonts"] }
+# A theme's pictures, read by the same file the player reads them with (cinder-core/src/png_rgba.rs).
+png = "0.18"

@@ -499,6 +499,8 @@ int cinder_dev_fm(int on);
 /* 1 once after a scan changed the index (own_index on): reload the library. */
 int cinder_index_take_changed(void);
 int  cinder_set_play_position(int cur_ms, int total_ms, int playing);
+/* Play (1) or pause (0) was just decided: the button changes now, not at the next position report. */
+void cinder_set_playing(int playing);
 
 /* Enable the built-in scrobbler: appends an Audioscrobbler/1.1 `.scrobbler.log` at `path`
  * (e.g. the storage root). `client` is the #CLIENT id. Call after cinder_db_open.

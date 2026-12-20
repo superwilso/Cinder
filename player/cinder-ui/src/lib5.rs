@@ -533,7 +533,7 @@ pub fn top_bar() -> bool {
 pub(crate) const SIDE: i32 = 24;
 
 impl Geo {
-    fn chips_top(&self) -> i32 {
+    pub(crate) fn chips_top(&self) -> i32 {
         self.top + self.head_h
     }
     /// Where the list starts: under the chips, and under the return bar when that sits there.
@@ -625,7 +625,7 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
 
 /// The top row of chips: Sort, Filter, the layout square and Search (when installed) share the
 /// width equally, each (x, w, what it is). Render and hit both read it.
-fn top_cells(search: bool) -> Vec<(i32, i32, LibHit)> {
+pub(crate) fn top_cells(search: bool) -> Vec<(i32, i32, LibHit)> {
     let mut hits = vec![LibHit::Sort, LibHit::Filter, LibHit::Layout];
     if search {
         hits.push(LibHit::Search);
@@ -650,7 +650,7 @@ fn top_cells(search: bool) -> Vec<(i32, i32, LibHit)> {
 const CHIP_GAP: i32 = 8;
 
 /// The Shuffle chip's top: the row under the others, across the whole width.
-fn shuffle_y(g: &Geo) -> i32 {
+pub(crate) fn shuffle_y(g: &Geo) -> i32 {
     g.chips_top() + g.chip_h + CHIP_GAP
 }
 

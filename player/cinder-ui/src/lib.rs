@@ -96,6 +96,7 @@ pub mod slots;
 pub mod sound;
 pub mod soundscape;
 pub mod spectrum;
+pub mod spots5;
 pub mod storage;
 pub mod style;
 pub mod styles;

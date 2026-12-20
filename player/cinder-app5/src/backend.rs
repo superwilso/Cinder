@@ -35,6 +35,9 @@ pub enum Cmd {
         total_ms: i32,
         playing: bool,
     },
+    /// Play or pause was just decided (`cinder_set_playing`): the button does not wait for the next
+    /// position report.
+    Playing(bool),
     /// Playback was moved to this ms.
     Seek(i32),
     Clock(String),
@@ -479,6 +482,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.playing = playing;
             s.place(cur_ms, total_ms);
             return was != (s.playing, s.progress, s.elapsed.clone());
+        }
+        Cmd::Playing(playing) => {
+            let changed = playing != s.playing;
+            if changed && s.pos_at.is_some() {
+                // The time since the last report counts up to here, and from here.
+                (s.pos_ms, s.pos_at) = (s.now_ms() as i32, Some(std::time::Instant::now()));
+            }
+            s.playing = playing;
+            return changed;
         }
         Cmd::Seek(ms) => {
             s.place(ms, s.total_ms);

@@ -143,7 +143,7 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
     for (t, (_, body)) in all.iter_mut().zip(look::BUILTIN) {
         t.conf = body.to_string();
     }
-    let (ok, bad) = look::read_folder(themes, &plain, cinder_core::art_load::decode_png_rgba);
+    let (ok, bad) = look::read_folder(themes, &plain, cinder_core::png_rgba::decode_png_rgba);
     for r in bad {
         refused.push(format!("{}: {}", r.id, r.problems.join("; ")));
     }

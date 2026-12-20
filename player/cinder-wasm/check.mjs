@@ -1,15 +1,17 @@
-// Draws every built-in theme on every screen with the wasm module and compares it with the PNGs
+// Draws every theme on every screen with the wasm module (a shared one with its own files, from
+// THEMES) and compares it with the PNGs
 // `cinder-host --site` wrote (a channel may be one level off, see below). Prints the pictures that
 // differ; exits 1 if any do.
 //
 //   cargo build --profile wasm -p cinder-wasm --target wasm32-unknown-unknown
 //   cargo run --release -p cinder-host -- --site THEMES PALETTES OUT
-//   node cinder-wasm/check.mjs [OUT] [path/to/cinder_wasm.wasm]
+//   node cinder-wasm/check.mjs [OUT] [path/to/cinder_wasm.wasm] [THEMES]   (no THEMES: built-in ones only)
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 const out = process.argv[2] ?? 'site-out';
 const wasm = process.argv[3] ?? new URL('../target/wasm32-unknown-unknown/wasm/cinder_wasm.wasm', import.meta.url).pathname;
+const themes = process.argv[4];
 const W = 480, H = 800;
 
 // Just the PNGs cinder-host writes: 8-bit RGB, no interlace, any of the five filters.
@@ -38,12 +40,19 @@ function decode(file) {
 
 const x = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(wasm)), {}).exports;
 const site = JSON.parse(fs.readFileSync(`${out}/site.json`));
-let pictures = 0, differ = 0, ms = 0;
-for (const t of site.themes.filter(t => t.builtin)) {
-  const text = Buffer.from(t.conf), ptr = x.alloc(text.length);
-  new Uint8Array(x.memory.buffer, ptr, text.length).set(text);
+let pictures = 0, differ = 0, skipped = 0, ms = 0;
+const give = b => { const p = x.alloc(b.length); new Uint8Array(x.memory.buffer, p, b.length).set(b); return p; };
+for (const t of site.themes.filter(t => t.builtin || themes)) {
+  x.unfile(give(Buffer.alloc(0)), 0);
+  for (const f of t.builtin ? [] : t.files.filter(f => f !== 'theme.conf')) {
+    const name = Buffer.from(f), bytes = fs.readFileSync(`${themes}/${t.id}/${f}`);
+    x.file(give(name), name.length, give(bytes), bytes.length);
+  }
+  const text = Buffer.from(t.conf), ptr = give(text);
   site.screens.forEach((sc, screen) => {
     for (const [huge, size] of [[0, 'big'], [1, 'huge']]) for (const [night, mode] of [[0, 'day'], [1, 'night']]) {
+      // The gallery opens Now Playing on the theme's starting cover, the module on the layout being edited.
+      if (sc.id === 'np' && size === 'big' && /^np\.cover\s*=\s*crop/m.test(t.conf)) { skipped++; continue; }
       const t0 = performance.now();
       const o = x.draw(ptr, text.length, screen, huge, night, 0);
       ms += performance.now() - t0;
@@ -58,5 +67,5 @@ for (const t of site.themes.filter(t => t.builtin)) {
   });
   x.free(ptr, text.length);
 }
-console.log(`${pictures} pictures, ${differ} differing, draw ${(ms / pictures).toFixed(1)} ms each`);
+console.log(`${pictures} pictures, ${differ} differing, ${skipped} skipped (starts cropped), draw ${(ms / pictures).toFixed(1)} ms each`);
 process.exit(differ ? 1 : 0);

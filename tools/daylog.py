@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""daylog.py: what went wrong on the player today, after a day of normal use.
+
+    python3 tools/daylog.py DIR              copy the logs off the player into DIR (new), then report
+    python3 tools/daylog.py DIR --at 14:20   the log two minutes either side of that time
+    python3 tools/daylog.py DIR --no-pull    report on logs already copied
+    python3 tools/daylog.py --selftest
+
+The player keeps two logs, this start and the one before, so run it every evening. Read-only on the
+player. Times of day come from the log's `clock:` lines (cinder-home/src/wall_clock_log.h); a build
+without them shows the log's own seconds.
+"""
+import argparse, bisect, datetime, pathlib, re, subprocess, sys
+
+FILES = {"cinderhome.log.1": "/contents/cinderhome.log.1", "cinderhome.log": "/contents/cinderhome.log",
+         "cinder_mono.log": "/tmp/cinder_mono.log", "scrobbler.log": "/contents/.scrobbler.log"}
+LINE = re.compile(r"^\[[\w-]+\]\s+(\d+\.\d+) (.*)")
+STALL = re.compile(r"stall: loop pass (\d+) ms")
+FREEZE_MS = 200
+BOOT_S = 15          # bring-up is slow by design; its stalls are not a freeze anyone sees
+# What each heading looks for. Lines that only mention a word ("default", "timeout -> panel off") must not match.
+PROBLEMS = [
+    ("Crashes", re.compile(r"FATAL|fault thread|crash_streak|AUDIO STOPPED|soft restart")),
+    ("Sound errors", re.compile(r"frames failed: -|xrun|underrun", re.I)),
+    ("Bluetooth", re.compile(r"\bbt[\w-]*: .*(failed|threw|unavailable|gave nothing|refused|did NOT)|redial gave up")),
+    ("Wi-Fi", re.compile(r"wifi: .*(rc=-?[1-9]|failed|refused)")),
+    ("Sleep", re.compile(r"suspend: .*(write failed|refused)")),
+]
+
+
+class Log:
+    """One start of the app: its lines with their seconds, and the times of day it names."""
+
+    def __init__(self, text):
+        self.lines, at = [], 0.0
+        for raw in text.splitlines():
+            m = LINE.match(raw)
+            if m:
+                at = float(m[1])
+            self.lines.append((at, m[2] if m else raw))
+        self.clock = []
+        for s, t in self.lines:
+            if t.startswith("clock: "):
+                self.clock.append((s, datetime.datetime.strptime(t[7:26], "%Y-%m-%d %H:%M:%S")))
+
+    def when(self, s):
+        """The time of day at second `s`, or the second itself when the log never says."""
+        if not self.clock:
+            return f"{s:.0f} s"
+        i = max(0, bisect.bisect_right([c[0] for c in self.clock], s) - 1)
+        base, wall = self.clock[i]
+        return (wall + datetime.timedelta(seconds=s - base)).strftime("%H:%M:%S")
+
+    def freezes(self):
+        """(seconds, ms, what the app was told just before) of each long pass, worst first."""
+        out, last = [], ""
+        for s, t in self.lines:
+            m = STALL.search(t)
+            if m and int(m[1]) > FREEZE_MS and s > BOOT_S:
+                out.append((s, int(m[1]), last))
+            elif re.match(r"(carry_out|transport|touch|bt|wifi|screen|viz)\b.*:", t):
+                last = t
+        return sorted(out, key=lambda f: -f[1])
+
+    def problems(self):
+        return {name: [(s, t) for s, t in self.lines if pat.search(t)] for name, pat in PROBLEMS}
+
+
+def report(name, log):
+    end = log.lines[-1][0] if log.lines else 0
+    print(f"\n{name}: {log.when(0)} to {log.when(end)}, {end / 3600:.1f} h awake")
+    fr = log.freezes()
+    print(f"  Freezes over {FREEZE_MS} ms: {len(fr)}")
+    for s, ms, last in fr[:5]:
+        print(f"    {log.when(s)}  {ms} ms  after: {last[:90] or '-'}")
+    for what, hits in log.problems().items():
+        print(f"  {what}: {len(hits)}")
+        for s, t in hits[:5]:
+            print(f"    {log.when(s)}  {t[:120]}")
+
+
+def around(log, hhmm):
+    """The lines two minutes either side of a time of day; none when the log does not cover it."""
+    if not log.clock:
+        return []
+    h, m = map(int, hhmm.split(":"))
+    want = h * 60 + m
+    out = []
+    for s, t in log.lines:
+        c = log.when(s)
+        off = abs(int(c[:2]) * 60 + int(c[3:5]) - want)
+        if min(off, 1440 - off) <= 2:
+            out.append(f"{c}  {t}")
+    return out
+
+
+def pull(d):
+    d.mkdir(parents=True)   # an existing folder is an earlier day's: refuse rather than mix them
+    for name, path in FILES.items():
+        r = subprocess.run(["adb", "pull", path, str(d / name)], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            print(f"not copied: {path}", file=sys.stderr)
+
+
+def selftest():
+    # Lines as the player wrote them (12-16 to 12-20), with clock lines added.
+    t = Log("""[cinder-home]    3.156 stall: loop pass 309 ms
+[cinder-home]    4.617 volume: using built-in default (amixer card0 'master volume' 0..120)
+[cinder-home]   20.000 clock: 2026-12-20 14:00:00
+[cinder-home]   45.467 carry_out: next
+[cinder-audio] next took 95 ms
+[cinder-home]   45.900 stall: loop pass 458 ms
+[cinder-home]   46.000 stall: loop pass 62 ms
+[cinder-home]  100.978 screen: idle timeout -> panel off (touch or Power wakes it)
+[cinder-home]  101.000 mono-shim: 108.1 [348] jack: pcm 0xb6e0 write of 960 frames failed: -32
+[cinder-home]  110.000 clock: 2026-12-20 15:30:00
+[cinder-home]  111.000 wifi: act 63 -> rc=0
+[cinder-home]  112.000 wifi: act 64 -> rc=-110
+[cinder-home]  113.000 wifi: listenbrainz -> 27 Sent 27 songs""")
+    assert [(f[1], f[2]) for f in t.freezes()] == [(458, "carry_out: next")], t.freezes()
+    p = {k: len(v) for k, v in t.problems().items()}
+    assert p == {"Crashes": 0, "Sound errors": 1, "Bluetooth": 0, "Wi-Fi": 1, "Sleep": 0}, p
+    assert t.when(45.9) == "14:00:25" and t.when(111) == "15:30:01"     # it slept in between
+    assert len(around(t, "15:31")) == 4 and not around(t, "18:00")
+    assert Log("[cinder-home] 5.0 main: start").when(5) == "5 s"
+    print("daylog: ok")
+
+
+def main():
+    ap = argparse.ArgumentParser(usage=__doc__)
+    ap.add_argument("dir", nargs="?", type=pathlib.Path)
+    ap.add_argument("--at")
+    ap.add_argument("--no-pull", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        return selftest()
+    if not a.dir:
+        ap.error("which folder?")
+    if a.at and not re.fullmatch(r"\d{1,2}:\d{2}", a.at):
+        ap.error("--at wants a time like 14:20")
+    if not (a.no_pull or a.at):
+        pull(a.dir)
+    for name in ("cinderhome.log.1", "cinderhome.log"):
+        f = a.dir / name
+        if not f.exists():
+            continue
+        log = Log(f.read_text(errors="replace"))
+        if a.at:
+            print("\n".join(around(log, a.at)) or f"{name}: nothing at {a.at}")
+        else:
+            report(name, log)
+
+
+if __name__ == "__main__":
+    main()

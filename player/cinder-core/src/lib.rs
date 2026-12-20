@@ -24,6 +24,7 @@ pub mod net;
 pub mod ovl;
 pub mod pcm_tap;
 pub mod playlists;
+pub mod png_rgba;
 pub mod present;
 pub mod remote;
 pub mod renderer;

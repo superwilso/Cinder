@@ -155,6 +155,7 @@ name = "cinder-wasm"
 version = "0.1.0"
 dependencies = [
  "cinder-ui",
+ "png",
 ]
 
 [[package]]

@@ -15,6 +15,7 @@ use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
 pub(crate) mod grid;
 pub mod viz;
 use crate::np5::Size;
+use crate::slots::Rect;
 use grid::GAP;
 pub use grid::{Grid, IconAt};
 
@@ -229,7 +230,7 @@ pub fn song_actions_hit(size: Size, n: usize, y: i32) -> SheetHit {
 
 const PL_TOP: i32 = 44;
 /// Where the scrolling part starts: under the title. It ends at the Close bar.
-const TILE_TOP: i32 = PL_TOP + 20 + 46;
+pub(crate) const TILE_TOP: i32 = PL_TOP + 20 + 46;
 /// A list row's least height.
 const LI_MIN: i32 = 56;
 
@@ -353,6 +354,22 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
         crate::parts5::row_rule(c, t, x, ly + l.lh - 1, g.list_w());
     }
     c.clear_clip();
+}
+
+/// Where Places' tiles and list rows are with no scroll, and a list row's height, for `total`
+/// places.
+pub(crate) fn places_rects(size: Size, total: usize) -> (Vec<Rect>, Vec<Rect>, i32) {
+    let l = lay(grid::grid(size), total);
+    let g = l.g;
+    let tiles = (0..l.tiles).map(|i| {
+        let (x, y) = tile_at(&l, i);
+        (x, y, g.tile_w(), g.tile_h)
+    });
+    let list = (0..total - l.tiles).map(|j| {
+        let (x, y) = li_at(&l, j);
+        (x, y, g.list_w(), l.lh)
+    });
+    (tiles.collect(), list.collect(), l.lh)
 }
 
 fn tile_at(l: &Lay, i: usize) -> (i32, i32) {

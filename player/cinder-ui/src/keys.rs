@@ -449,6 +449,11 @@ pub fn json() -> String {
             if k.none {
                 s.push_str(",\"none\":true");
             }
+            if k.key.starts_with("picture.") {
+                s.push_str(",\"file\":\"png\"");
+            } else if k.key == "type.font.file" {
+                s.push_str(",\"file\":\"font\"");
+            }
             s + "}"
         })
         .collect();

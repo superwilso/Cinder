@@ -65,6 +65,19 @@ pub extern "C" fn cinder_set_play_position(
     0
 }
 
+/// Play or pause, the moment the shell decides it. `cinder_set_play_position` confirms it, but waits
+/// while the player thread is busy: a pause right after a skip showed up to 3 s late (12-20).
+#[no_mangle]
+pub extern "C" fn cinder_set_playing(playing: libc::c_int) {
+    let mut guard = cell().lock().unwrap();
+    let Some(r) = guard.as_mut() else { return };
+    if casting(r) || r.live.is_some() || r.np.playing == (playing != 0) {
+        return;
+    }
+    r.np.playing = playing != 0;
+    r.dirty = true;
+}
+
 /// Set now-playing from the track URI PlayerService reports (PlayStatus.uri): resolves
 /// title/artist/codec/duration from the library DB and derives elapsed/remaining from
 /// `progress` (0..1). Returns 0 if the track resolved, -1 if not (falls back to the

@@ -59,6 +59,7 @@
 #include "eq_range.h"   // cinder_eq_clamp_gain — the trim below must obey the DSP's own range rule
 #include "cinder_tuner.h"
 #include "vol_ramp.h"
+#include "wall_clock_log.h"  // the time of day in the log, for tools/daylog.py (host-tested)
 #include "frame_budget.h"
 #include "bt_edge.h"
 #include "bt_poll.h"   // how often to ask the radio anything (host-tested)
@@ -1631,6 +1632,7 @@ static void set_transport(bool playing) {
     g_playing = playing;
     g_user_paused = !playing;
     g_transport_at = now_ms();
+    cinder_set_playing(playing ? 1 : 0);
     if (playing) {
         g_play_boost_until = now_ms() + kPlayBoostMs;
         if (cinder_get_bt_route() == 0) codec_wake_async();   // the jack: the codec is in the path
@@ -3650,6 +3652,7 @@ void* render_driver(void*) {
             g_hk_mark = hk_t0; g_hk_worst = 0; g_hk_worst_line = 0;
 #endif
             cinder_clock_tick();
+            if (const char* at = wall_clock_line(std::time(nullptr), house_now / 1000)) clog_(at);
             // A library that first opened after post_up (bring-up stalled past its grace) left its
             // covers waiting; one mutex and a None otherwise.
             HK_MARK();

@@ -247,6 +247,15 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     1
 }
 
+/// Play or pause, the moment the shell decides it. The position report below confirms it, but waits
+/// while the player thread is busy: a pause right after a skip showed up to 3 s late (12-20).
+#[no_mangle]
+pub extern "C" fn cinder_set_playing(playing: libc::c_int) {
+    if speakers::playing().is_none() {
+        backend().send(Cmd::Playing(playing != 0));
+    }
+}
+
 /// The shell's once-a-second position report; `playing` is what the service says, so it is how a
 /// pause reaches the button.
 #[no_mangle]
@@ -965,6 +974,22 @@ pub(crate) mod tests {
         cinder_set_battery(i32::from(latest().battery) ^ 1);
         wait_for(|s| s.version > v);
         assert_eq!(latest().version, v + 1, "the repeat published nothing");
+    }
+
+    #[test]
+    fn a_pause_shows_before_the_next_position_report() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        cinder_set_play_position(107_000, 272_000, 1);
+        wait_for(|s| s.playing && s.pos_ms == 107_000);
+        cinder_set_playing(0);
+        let s = wait_for(|s| !s.playing);
+        // It stops where the song had got to since the report, and stays there.
+        assert!((107_000..109_000).contains(&s.pos_ms), "{}", s.pos_ms);
+        assert_eq!(s.now_ms() as i32, s.pos_ms);
+        cinder_set_playing(1);
+        wait_for(|s| s.playing);
+        cinder_set_play_position(107_000, 272_000, 0);
+        wait_for(|s| !s.playing);
     }
 
     #[test]

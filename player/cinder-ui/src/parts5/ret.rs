@@ -20,7 +20,7 @@ use crate::canvas::W;
 use crate::icons;
 use crate::lib5::{cover, geo, Geo, Playing, Thumbs};
 use crate::np5::Size;
-use crate::slots::put;
+use crate::slots::{put, Rect};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, fit, sty};
@@ -224,6 +224,41 @@ pub(crate) fn lay(f: &Frame) -> Lay {
         cover: at[1],
         play: at[2],
         text,
+    }
+}
+
+/// Where the bar and its parts are on screen, for a screen whose list starts at `list`: what
+/// [`draw`] draws, from the same [`Frame`] and [`lay`]. `None` is a part the theme does not show.
+pub(crate) struct Boxes {
+    pub bar: Rect,
+    pub up: Option<Rect>,
+    pub cover: Option<Rect>,
+    /// The Play cell, which is the tap too.
+    pub play: Option<Rect>,
+    pub lines: Rect,
+    pub progress: Option<Rect>,
+}
+
+pub(crate) fn boxes(size: Size, list: i32) -> Boxes {
+    let fr = Frame::of(size);
+    let (g, l) = (&fr.g, lay(&fr));
+    let top = geo(size).bar_y(list) + geo(size).ret_h - fr.h;
+    let mid = top + fr.h / 2;
+    let chev = (g.ret_cover as f32 * 0.42) as i32;
+    let edge = match fr.s.progress {
+        Edge::Hidden => None,
+        Edge::Top => Some(top),
+        Edge::Bottom => Some(top + fr.h - 3),
+    };
+    Boxes {
+        bar: (0, top, W as i32, fr.h),
+        up: l.up.map(|x| (x, mid - chev / 2, chev, chev)),
+        cover: l
+            .cover
+            .map(|x| (x, mid - g.ret_cover / 2, g.ret_cover, g.ret_cover)),
+        play: l.play.map(|x| (x, top, fr.cell, fr.h)),
+        lines: (l.text.0, top, l.text.1 - l.text.0, fr.h),
+        progress: edge.map(|y| (0, y, W as i32, 3)),
     }
 }
 

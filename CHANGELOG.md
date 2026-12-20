@@ -18,6 +18,13 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **The Play button follows at once.** After a skip or a seek, Pause stopped the sound but the button
+  could show "playing" for another 1 to 3 seconds. It now changes with the press. The same shell code
+  serves v0.4. *Host-tested, device-unverified.*
+- **The theme editor reaches every screen.** Songs, Album, Places and Equalizer have parts to click as Now
+  Playing and the lock do: the return bar, the rows, the tiles and more, each with its choices. You can add your
+  own pictures and font, drag stickers, and download the whole folder as a zip. *Tested in a browser.*
+
 - **Send plays** under Places ▸ Wi-Fi ▸ Options sends new listens to ListenBrainz and Last.fm
   using accounts already set up on the player. It keeps the v0.4 preference and defaults off
   on a new setup. Options is available with Wi-Fi off so you can choose before connecting.

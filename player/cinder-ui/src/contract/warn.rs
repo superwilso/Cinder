@@ -297,44 +297,129 @@ pub fn verdict_json(
 
 /// Cinder's own line for the part at `key` (`layout.big.title`): what its layout uses at that
 /// size, or the keys list's example for a part Cinder does not place (the codec line, the clock).
+/// A style key (`chip`) has its key's own default.
 fn default_line(key: &str) -> String {
     let huge = key.contains(".huge.");
     let lock = key.contains(".lock.");
     let own = Sizes::default().parts(lock, huge);
+    let cinder = crate::look::DataLook::default();
     let line = own
-        .iter()
+        .into_iter()
+        .chain(
+            [1, 3]
+                .into_iter()
+                .flat_map(|screen| crate::spots5::parts(&cinder, screen, huge)),
+        )
         .find(|(k, _)| k == key)
-        .map(|(_, p)| p.value.clone());
+        .map(|(_, p)| p.value);
     line.filter(|v| v != "none").unwrap_or_else(|| {
         let at = |huge: bool| key.replacen(if huge { "huge" } else { "big" }, "big", 1);
         crate::keys::all()
             .into_iter()
             .find(|k| k.key == at(huge))
-            .and_then(|k| k.help)
-            .unwrap_or("")
-            .to_string()
+            .map(|k| match (k.help, k.default) {
+                (Some(help), _) => help.to_string(),
+                (_, crate::keys::Def::Text(t)) => t,
+                _ => String::new(),
+            })
+            .unwrap_or_default()
     })
 }
 
+/// A box as the editor reads it: `null` for a part that is deleted or has nothing to show.
+fn rect_json(r: crate::slots::Rect, shown: bool) -> String {
+    match r {
+        (x, y, w, h) if shown && w > 0 && h > 0 => format!("[{x},{y},{w},{h}]"),
+        _ => "null".to_string(),
+    }
+}
+
+fn field_json(f: &crate::slots::Field) -> String {
+    use crate::json::json_str;
+    use crate::slots::Field;
+    let words = |v: &[&str]| {
+        format!(
+            "[{}]",
+            v.iter().map(|w| json_str(w)).collect::<Vec<_>>().join(",")
+        )
+    };
+    match f {
+        Field::Choice {
+            id,
+            label,
+            options,
+            value,
+            alone,
+        } => {
+            let alone = match alone.is_empty() {
+                true => String::new(),
+                false => format!(",\"alone\":{}", words(alone)),
+            };
+            format!(
+                "{{\"id\":{},\"label\":{},\"kind\":\"choice\",\"options\":{},\"value\":{}{alone}}}",
+                json_str(id),
+                json_str(label),
+                words(options),
+                json_str(value)
+            )
+        }
+        Field::Whole {
+            id,
+            label,
+            lo,
+            hi,
+            value,
+        } => format!(
+            "{{\"id\":{},\"label\":{},\"kind\":\"whole\",\"lo\":{lo},\"hi\":{hi},\"value\":{value}}}",
+            json_str(id),
+            json_str(label)
+        ),
+        Field::List {
+            id,
+            label,
+            options,
+            lo,
+            hi,
+            value,
+        } => format!(
+            "{{\"id\":{},\"label\":{},\"kind\":\"list\",\"lo\":{lo},\"hi\":{hi},\"options\":{},\"value\":{}}}",
+            json_str(id),
+            json_str(label),
+            words(options),
+            words(value)
+        ),
+    }
+}
+
 /// The editor's list of parts: each with its slot, key and box (`null` for a deleted part, whose
-/// value is `none`), the line that puts it there, and `default`: the line Cinder's own layout
-/// uses, which Add back writes.
+/// value is `none`), the line that puts it there, `default`: the line Cinder's own layout uses,
+/// which Add back writes, and `edit` (how the editor changes it). A part with repeats has `also`;
+/// one edited in words has its `form` and `fields`.
 pub fn parts_json(all: &[(String, crate::slots::Spot)]) -> String {
     use crate::json::json_str;
     let one = |(key, part): &(String, crate::slots::Spot)| {
-        let rect = match part.value.as_str() {
-            "none" => "null".to_string(),
-            _ => {
-                let (x, y, w, h) = part.rect;
-                format!("[{x},{y},{w},{h}]")
-            }
+        let rect = rect_json(part.rect, part.value != "none");
+        let also: Vec<String> = part.also.iter().map(|r| rect_json(*r, true)).collect();
+        let also = match also.is_empty() {
+            true => String::new(),
+            false => format!(",\"also\":[{}]", also.join(",")),
+        };
+        let fields: Vec<String> = part.fields.iter().map(field_json).collect();
+        let form = match part.form.is_empty() {
+            true => String::new(),
+            false => format!(
+                ",\"form\":{},\"fields\":[{}]",
+                json_str(&part.form),
+                fields.join(",")
+            ),
         };
         format!(
-            "{{\"slot\":{},\"key\":{},\"rect\":{rect},\"value\":{},\"default\":{}}}",
+            "{{\"slot\":{},\"key\":{},\"rect\":{rect},\"value\":{},\"default\":{},\"edit\":\"{}\"{also}{form}}}",
             json_str(part.slot),
             json_str(key),
             json_str(&part.value),
-            json_str(&default_line(key))
+            json_str(&default_line(key)),
+            part.edit.word()
         )
     };
     format!("[{}]", all.iter().map(one).collect::<Vec<_>>().join(","))

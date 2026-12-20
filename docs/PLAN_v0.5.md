@@ -302,6 +302,16 @@ the player pictures; Cinder's orange for the main action only; red and green for
 - **12 shared themes** in cinder-themes, each made to use the new keys: bare, big-buttons, dusk, magazine,
   neon, pixel, poster, receipt, sidebar, stickers, two-tone, vinyl. All tried on a player at Huge by day (67.1).
 
+**Built 12-20 (editor v3):**
+- **Parts on all six screens.** `cinder-ui/src/spots5.rs` says where each part is, from the functions that draw and
+  take taps. `free` parts drag (Now Playing, the lock), `words` parts have choices (the return bar, rows, tiles),
+  `style` parts open their key's control. Rows and tiles do not drag: the player only has choices for them.
+- **A theme's own files in the editor.** The module takes pictures and fonts as bytes (`file`, `unfile`) and checks them with
+  the player's own rules (`look/files.rs`, `attach_held`); PNGs go through the player's decoder
+  (`cinder-core/src/png_rgba.rs`). The page keeps them in IndexedDB, and opens and downloads zips.
+- **Size:** 2.68 MB, 1.16 MB compressed (1.08 before it). `cinder-wasm/check.mjs` now compares the shared themes too,
+  with their files attached.
+
 **Order (11 days):**
 1. The site's skeleton (with the service worker) and the gallery from CI; the theme issue form; `accept.yml` for themes. 2 days.
 2. The editor, with the built-in fonts in its type control. 4 days, and 1 for the six fonts.

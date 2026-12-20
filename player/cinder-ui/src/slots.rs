@@ -6,12 +6,102 @@
 use crate::canvas::{H, W};
 use crate::sizes::Table;
 
-/// A part a `layout.` line places: its slot, the box it fills and the line that puts it there now.
+/// A box on the panel: x, y, width, height.
+pub type Rect = (i32, i32, i32, i32);
+
+/// How the editor changes a part (`docs`: FORMAT.md, v3): `Free` by dragging, `Words` through the
+/// controls of its `fields`, `Style` through the ordinary key's own control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Edit {
+    #[default]
+    Free,
+    Words,
+    Style,
+}
+
+impl Edit {
+    pub fn word(self) -> &'static str {
+        match self {
+            Edit::Free => "free",
+            Edit::Words => "words",
+            Edit::Style => "style",
+        }
+    }
+}
+
+/// One control of a `Words` part: a word out of `options`, a whole number `lo` to `hi`, or `lo` to
+/// `hi` of `options`, each once, in order. A choice whose value is in `alone` makes the whole line
+/// that word.
 #[derive(Clone, Debug, PartialEq)]
+pub enum Field {
+    Choice {
+        id: &'static str,
+        label: &'static str,
+        options: &'static [&'static str],
+        value: &'static str,
+        alone: &'static [&'static str],
+    },
+    Whole {
+        id: &'static str,
+        label: &'static str,
+        lo: i32,
+        hi: i32,
+        value: i32,
+    },
+    List {
+        id: &'static str,
+        label: &'static str,
+        options: &'static [&'static str],
+        lo: usize,
+        hi: usize,
+        value: Vec<&'static str>,
+    },
+}
+
+impl Field {
+    pub fn id(&self) -> &'static str {
+        match self {
+            Field::Choice { id, .. } | Field::Whole { id, .. } | Field::List { id, .. } => id,
+        }
+    }
+
+    /// The value as a line writes it.
+    pub fn text(&self) -> String {
+        match self {
+            Field::Choice { value, .. } => value.to_string(),
+            Field::Whole { value, .. } => value.to_string(),
+            Field::List { value, .. } => value.join(", "),
+        }
+    }
+}
+
+/// `form` with each `{id}` replaced by its field's value; or, when a choice stands at one of its
+/// `alone` words, that word and nothing else.
+pub fn fill(form: &str, fields: &[Field]) -> String {
+    for f in fields {
+        if let Field::Choice { value, alone, .. } = f {
+            if alone.contains(value) {
+                return value.to_string();
+            }
+        }
+    }
+    fields.iter().fold(form.to_string(), |line, f| {
+        line.replace(&format!("{{{}}}", f.id()), &f.text())
+    })
+}
+
+/// A part a `layout.` line places (or a style key): its slot, the box it fills and the line that
+/// puts it there now. A `Words` part also has the boxes of its repeats (`also`, the other rows),
+/// its line as a `form` and the controls (`fields`) that fill it.
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Spot {
     pub slot: &'static str,
-    pub rect: (i32, i32, i32, i32),
+    pub rect: Rect,
     pub value: String,
+    pub edit: Edit,
+    pub also: Vec<Rect>,
+    pub form: String,
+    pub fields: Vec<Field>,
 }
 
 /// `x,y` as two whole numbers.
