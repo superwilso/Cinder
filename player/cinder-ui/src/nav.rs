@@ -4158,7 +4158,12 @@ impl App {
         self.lib_idx
     }
 
+    /// Open `s` over the current screen. With audiobooks and no music, Library opens on its
+    /// Audiobooks side: the Music side would only say there is nothing (#72).
     fn push(&mut self, s: Screen) {
+        if s == Screen::Library && self.lib.only_books() {
+            return self.open_books();
+        }
         self.push_screen(s);
         self.note_browse();
     }
@@ -4592,6 +4597,8 @@ impl App {
         MenuSubtitles {
             library: if self.lib.is_empty() {
                 String::from(crate::i18n::text("Empty"))
+            } else if self.lib.only_books() {
+                crate::audiobooks::n_books(self.lib.books.len())
             } else {
                 crate::ui_format!(
                     "{} albums · {} tracks",
@@ -10798,7 +10805,10 @@ impl App {
         if self.rescanning {
             return crate::i18n::text("Rescanning…").to_string();
         }
-        let n = self.library().songs.len();
+        if self.lib.only_books() {
+            return crate::audiobooks::n_books(self.lib.books.len());
+        }
+        let n = self.lib.songs.len();
         if n == 0 {
             return crate::i18n::text("Empty").to_string();
         }

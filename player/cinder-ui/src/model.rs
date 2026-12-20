@@ -677,6 +677,12 @@ impl Library {
             && self.album_groups.is_empty()
             && self.artists.is_empty()
             && self.playlists.is_empty()
+            && self.books.is_empty()
+    }
+
+    /// Audiobooks and no music: a player whose songs are all on an SD card that is out (#72).
+    pub fn only_books(&self) -> bool {
+        self.songs.is_empty() && !self.books.is_empty()
     }
 
     /// The design demo data (mirrors `data::` constants) so host preview is unchanged.

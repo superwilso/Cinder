@@ -78,6 +78,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "1 SONG MATCHES" => Some("匹配 1 首歌曲"),
         "1 TRACK" => Some("1 首曲目"),
         "1 TRACK LEFT" => Some("剩余 1 首"),
+        "1 audiobook" => Some("1 本有声书"),
         "1 channel · {n} tracks" => Some("1 个频道 · {n} 首曲目"),
         "1 chapter" => Some("1 节"),
         "1 dB" => Some("1 dB"),
@@ -1366,6 +1367,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Tap" => Some("点按"),
         "Tap Done or Back to see the results" => Some("点按完成或返回以查看结果"),
         "Tap Done to save, or Back to cancel" => Some("点按完成以保存，返回以取消"),
+        "Tap Music above to see your audiobooks." => Some("点击上方的“音乐”查看有声书。"),
         "Tap a station to play it. Save keeps it in Internet radio." => Some("点按电台即可播放。保存后会留在网络电台中。"),
         "Tap above and start typing." => Some("点按上方开始输入。"),
         "Tap again to delete" => Some("再点一次以删除"),
@@ -1569,6 +1571,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "You have {cur}. About {n} MB over Wi-Fi" => Some("当前为 {cur}。通过 Wi-Fi 约 {n} MB"),
         "You're all set" => Some("设置完成"),
         "Your 10-band curve, fitted to the DAC's five bands" => Some("将十段均衡曲线拟合到 DAC 的五个频段"),
+        "Your audiobooks are in Places" => Some("有声书在“位置”中"),
         "Your equalizer and effects." => Some("使用自定义均衡器与音效。"),
         "Your music, clean and quiet." => Some("让音乐清晰、纯粹。"),
         "Your music, {n} songs" => Some("你的音乐，{n} 首歌曲"),
@@ -1624,6 +1627,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{n} SONGS MATCH" => Some("匹配 {n} 首歌曲"),
         "{n} TRACKS" => Some("{n} 首曲目"),
         "{n} TRACKS LEFT" => Some("剩余 {n} 首"),
+        "{n} audiobooks" => Some("{n} 本有声书"),
         "{n} chapters" => Some("{n} 节"),
         "{n} folders" => Some("{n} 个文件夹"),
         "{n} found" => Some("已找到 {n} 个"),
@@ -2462,6 +2466,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("剩余 {n} 首" $(, $($args)*)?),
             _ => format!("{n} TRACKS LEFT" $(, $($args)*)?),
+        }
+    };
+    ("{n} audiobooks" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{n} 本有声书" $(, $($args)*)?),
+            _ => format!("{n} audiobooks" $(, $($args)*)?),
         }
     };
     ("{n} chapters" $(, $($args:tt)*)?) => {

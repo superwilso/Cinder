@@ -4425,7 +4425,10 @@ fn the_now_playing_library_button_opens_the_last_browsed_side() {
         );
     };
     let mut a = unlocked();
-    a.set_library(books_lib(3));
+    a.set_library(Library {
+        books: books_lib(3).books,
+        ..Library::sample()
+    });
     tap_library_button(&mut a);
     assert_eq!(a.current(), Screen::Library, "music is the default");
     let (x0, x1) = crate::chrome::mode_zone();
@@ -4440,6 +4443,45 @@ fn the_now_playing_library_button_opens_the_last_browsed_side() {
     a.press(Button::Back);
     tap_library_button(&mut a);
     assert_eq!(a.current(), Screen::Library, "and back to music again");
+}
+
+/// #72: the SD card with all the music is out and only audiobooks are left. Nothing may call that
+/// empty, Library leads to the books, and "Last screen" does not wait for music.
+#[test]
+fn a_player_with_only_audiobooks_leads_to_them() {
+    let mut a = unlocked();
+    a.set_library(books_lib(2));
+    assert_eq!(a.menu_subtitles().library, "2 audiobooks");
+    assert_eq!(a.database_label(), "2 audiobooks");
+    a.push(Screen::Menu);
+    a.activate_menu(0);
+    assert_eq!(a.current(), Screen::Books);
+    // The Music side is still one tap away, and says where the books went.
+    let (x0, x1) = crate::chrome::mode_zone();
+    a.tap((x0 + x1) / 2, 62);
+    assert_eq!(a.current(), Screen::Library);
+    let (_, hint) = library::empty_note(Tab::Songs, &a.lib).unwrap();
+    assert!(hint.contains("audiobooks"), "{hint:?}");
+    a.press(Button::Back);
+    assert_eq!(a.current(), Screen::Menu);
+
+    let mut a = unlocked();
+    a.set_library(books_lib(2));
+    a.push_for_test(Screen::Books);
+    let pin = a.capture_pin();
+    let mut a = unlocked();
+    a.set_library(books_lib(2));
+    a.home_screen = HOME_LAST;
+    a.home_last = Some(pin);
+    a.apply_home();
+    assert_eq!(a.current(), Screen::Books);
+
+    // Nothing at all is still empty, and one book is not "1 audiobooks".
+    a.set_library(books_lib(0));
+    assert_eq!(a.menu_subtitles().library, "Empty");
+    assert_eq!(a.database_label(), "Empty");
+    a.set_library(books_lib(1));
+    assert_eq!(a.database_label(), "1 audiobook");
 }
 
 /// Without audiobooks there is no switch: those taps are the title's and must open nothing.

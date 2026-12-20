@@ -208,6 +208,14 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+- **Change the player's settings on a computer (#66).** The themes site has a
+  [Player settings](https://superwilso.github.io/cinder-themes/settings/) page: it opens the player's drive in
+  Chrome or Edge (other browsers: the settings files), shows every setting by name with its choices, and
+  writes only the lines you change. Nothing leaves the browser. v0.5 uses the new settings as soon as you
+  unplug, with the volume left alone; v0.4 needs a restart. *Host-tested.*
+- **Audiobooks without music can be reached (#72).** With only audiobooks on the player, the Menu said
+  Empty and the Library said there was no music. The Menu now counts the audiobooks, and the Library
+  opens them. *Host-tested.*
 - **Picking and skipping songs no longer freezes the screen, in development builds.** A skip held the screen
   for about a second and a pick for 0.8 s, all inside Sony's player. Those calls now have a thread of their
   own. An empty file `cinder_no_player_thread` on the drive turns that off from the next start. Release

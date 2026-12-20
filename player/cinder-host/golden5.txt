@@ -19,6 +19,7 @@ fe7195805bd7431a v5/cinder-lib-artists-grid1-big
 71a2f9f3f7761ecd v5/cinder-lib-songs-scrolling-big
 0b951d1428f2662e v5/cinder-lib-songs-fading-big
 210bbd1a2fa46cd1 v5/cinder-lib-songs-scrolled-big
+a789723f33ea4133 v5/cinder-lib-songs-books-big
 97d38791aa00f6e2 v5/cinder-up-history-big
 82c97f576f8a72da v5/cinder-up-list-big
 3a6c56815cd9d5c4 v5/cinder-up-drag-big
@@ -154,6 +155,7 @@ febb89e80e4df06d v5/cinder-lib-albums-grid2-huge
 cd5cd374f5dea6cf v5/cinder-lib-songs-scrolling-huge
 261ec2eb461aba10 v5/cinder-lib-songs-fading-huge
 b87261178610d33c v5/cinder-lib-songs-scrolled-huge
+439605d96ca7f6a2 v5/cinder-lib-songs-books-huge
 35dcd72480f2c327 v5/cinder-up-history-huge
 a692e55dd310495b v5/cinder-up-list-huge
 0416afdcbab8880b v5/cinder-up-drag-huge

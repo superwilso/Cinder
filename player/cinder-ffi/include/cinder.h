@@ -48,6 +48,11 @@ void cinder_render_shutdown(void);
  * Bluetooth RADIO state was restored — only then may the shell power the radio up to match it, as
  * the in-app default is ON and would otherwise force it on at every boot. 0 = no file. */
 int cinder_settings_load(const char *path);
+/* A computer gave the drive back (USB storage ended): read the settings files again and put the
+ * changes in force, all but the volume, what is playing and the Bluetooth switch. `acts` gets up to
+ * `n` CINDER_ACT_* to carry out for what changed; returns how many. v0.4 reads its file at a start
+ * only and answers 0. */
+int cinder_settings_reread(int *acts, int n);
 
 /* Resume across a reboot. `seq_path` holds the playback context + user queue (object ids, written
  * only when they change); `pos_path` holds the current track + position (30 bytes, written at most

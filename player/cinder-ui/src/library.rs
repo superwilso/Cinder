@@ -2269,6 +2269,10 @@ pub fn empty_note(tab: Tab, lib: &Library) -> Option<(String, String)> {
             crate::i18n::text("Use NEW PLAYLIST above, or drop .m3u8 files in /contents.")
                 .to_string(),
         ),
+        _ if lib.only_books() => (
+            crate::i18n::text("No music found.").to_string(),
+            crate::i18n::text("Tap Music above to see your audiobooks.").to_string(),
+        ),
         _ => (
             crate::i18n::text("No music found.").to_string(),
             crate::i18n::text("Connect the player to a PC and copy music to it.").to_string(),

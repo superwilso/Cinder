@@ -614,7 +614,7 @@ fn the_settings_write_is_atomic_and_leaves_nothing_behind() {
 // load/get/save path without racing other tests that use the global Render.
 /// Run one `_child` test of this module in a process of its own: the FFI keeps its Render (and
 /// the UI scale and fonts) in process globals, which other tests on other threads also set.
-fn run_child(name: &str, env: &str) {
+pub(crate) fn run_child(name: &str, env: &str) {
     let exe = std::env::current_exe().unwrap();
     let mut command = match std::env::var_os("CINDER_FFI_TEST_RUNNER").filter(|r| !r.is_empty()) {
         Some(runner) => {

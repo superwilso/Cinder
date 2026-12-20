@@ -1033,6 +1033,29 @@ fn render_all(out: &mut dyn FnMut(&str, &Canvas), opts: &Opts) {
                     0.39,
                 );
             }),
+            // Audiobooks and no music: the note says where they are.
+            ("library_books_only", &|c: &mut Canvas| {
+                let l = cinder_ui::model::Library {
+                    books: lib.books.clone(),
+                    ..Default::default()
+                };
+                library::render(
+                    c,
+                    &theme,
+                    &fonts,
+                    Tab::Songs,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    &l,
+                    None,
+                    false,
+                    0,
+                    false,
+                )
+            }),
             // Settings ▸ Folders tab on: FOLDERS at the end of the strip, which fits itself to the
             // width (Big view is the case that has to close the gaps).
             ("library_folders_tab", &|c: &mut Canvas| {

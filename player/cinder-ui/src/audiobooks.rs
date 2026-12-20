@@ -21,6 +21,14 @@ pub fn ROW_H() -> i32 {
     crate::scale::TRACK_ROW_H()
 }
 
+/// "3 audiobooks".
+pub fn n_books(n: usize) -> String {
+    match n {
+        1 => crate::i18n::text("1 audiobook").to_string(),
+        n => crate::ui_format!("{n} audiobooks", n = n),
+    }
+}
+
 /// An author's heading is slimmer than a book row.
 pub const HEAD_H: i32 = 34;
 /// A series' heading, under its author's, is slimmer still.

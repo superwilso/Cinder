@@ -1201,6 +1201,16 @@ pub fn render(
             }),
             &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.dim, 0.0),
         );
+        if lib.only_books() {
+            crate::widgets::center(
+                c,
+                f,
+                240.0,
+                (lt + 80) as f32 + (g.sub_px + 2.0) * 1.6,
+                crate::i18n::text("Your audiobooks are in Places"),
+                &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.ink, 0.0),
+            );
+        }
     }
 
     // The chips: Sort, Filter, layout and Search outlined, Shuffle filled under them.

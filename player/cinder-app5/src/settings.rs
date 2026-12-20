@@ -313,21 +313,60 @@ fn load(path: &str) {
 }
 
 fn load_with_mirror(path: &str, mirror: Option<&str>) {
-    let mut map: HashMap<String, String> = HashMap::new();
-    for (k, v) in parse(&read_settings(path, mirror).unwrap_or_default()) {
-        match map.get_mut(&k) {
-            Some(all) if k == ALBUM_SOUND => *all = format!("{all}\n{v}"),
-            _ => drop(map.insert(k, v)),
-        }
-    }
-    map.extend(parse(
+    let main = read_settings(path, mirror).unwrap_or_default();
+    let map = read_map(
+        &main,
         &std::fs::read_to_string(own(path)).unwrap_or_default(),
-    ));
+    );
     *STORE.lock().unwrap() = Some(Store {
         path: path.to_string(),
         map,
     });
     REV.fetch_add(1, Ordering::SeqCst);
+}
+
+/// The two files' lines in one map.
+fn read_map(main: &str, own: &str) -> HashMap<String, String> {
+    let mut map: HashMap<String, String> = HashMap::new();
+    for (k, v) in parse(main) {
+        match map.get_mut(&k) {
+            Some(all) if k == ALBUM_SOUND => *all = format!("{all}\n{v}"),
+            _ => drop(map.insert(k, v)),
+        }
+    }
+    map.extend(parse(own));
+    map
+}
+
+/// Take the files again after a computer had the drive, except the keys `live` says are the
+/// player's own right now. The answer is the keys that changed. A line that is gone keeps its value
+/// until the next start, and a file that cannot be read changes nothing.
+pub fn reread(live: impl Fn(&str) -> bool) -> Vec<String> {
+    let path = match STORE.lock().unwrap().as_ref() {
+        Some(s) if !s.path.is_empty() => s.path.clone(),
+        _ => return vec![],
+    };
+    // Not the mirror's copy: that is what the player already has. A good read refreshes it.
+    let main = match std::path::Path::new(&path).is_file() {
+        true => read_settings(&path, settings_mirror(&path)).unwrap_or_default(),
+        false => String::new(),
+    };
+    let own = std::fs::read_to_string(own(&path)).unwrap_or_default();
+    let mut s = STORE.lock().unwrap();
+    let Some(s) = s.as_mut() else {
+        return vec![];
+    };
+    let mut changed = Vec::new();
+    for (k, v) in read_map(&main, &own) {
+        if !live(&k) && s.map.get(&k) != Some(&v) {
+            s.map.insert(k.clone(), v);
+            changed.push(k);
+        }
+    }
+    if !changed.is_empty() {
+        REV.fetch_add(1, Ordering::SeqCst);
+    }
+    changed
 }
 
 macro_rules! getter {

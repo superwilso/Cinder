@@ -119,7 +119,7 @@ pub enum What {
 use What::*;
 
 const ACT_BATTERY_CARE: i32 = 13;
-const ACT_BRIGHTNESS: i32 = 20;
+pub const ACT_BRIGHTNESS: i32 = 20;
 const ACT_SCREEN_OFF: i32 = 21;
 const ACT_BOOT_STOCK: i32 = 22;
 const ACT_RESTART: i32 = 24;
@@ -144,7 +144,7 @@ pub const TOOLS: [Tool; 9] = [
 
 type Line = (&'static str, &'static str, What);
 
-fn lines(g: Group) -> &'static [Line] {
+pub(crate) fn lines(g: Group) -> &'static [Line] {
     match g {
         Group::All => &[
             ("Size", "Text, rows and buttons", Size),
@@ -1095,6 +1095,10 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
 fn welcome_hero(s: &Snapshot) -> Row {
     let n = s.library.songs.len();
     let (label, sub) = match n {
+        0 if s.library.only_books() => (
+            cinder_ui::audiobooks::n_books(s.library.books.len()),
+            "Your audiobooks are in Places",
+        ),
         0 => (
             text("No music yet").to_string(),
             "Copy music to the player or the SD card over USB",

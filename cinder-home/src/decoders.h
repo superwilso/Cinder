@@ -717,6 +717,22 @@ static void run_handed_over(const char* what, unsigned timeout, void (*fn)()) {
     worker::defer(false);
 }
 
+void carry_out(int act);
+
+// The computer may have changed the settings files (by hand, or with the settings page on the themes
+// site). v0.5 takes them again and names the actions its own rows would have asked for, each guarded
+// as it always is. After exit_usb_msc's guard, not inside it: the guards share one jump buffer.
+static void settings_after_usb() {
+    int acts[16];
+    const int n = cinder_settings_reread(acts, 16);
+    for (int i = 0; i < n; i++) {
+        char m[64];
+        std::snprintf(m, sizeof m, "usb-msc: settings changed on the computer, action %d", acts[i]);
+        clog_(m);
+        carry_out(acts[i]);
+    }
+}
+
 void carry_out(int act) {
     // Music, radio or a cast picked while receiving: the UI has turned the switch off, and Sony's
     // player is released until receiver mode is left, so that comes first.
@@ -1325,6 +1341,7 @@ void carry_out(int act) {
                 clog_("usb-msc: left by hand with the cable still in — auto-MSC is off until unplug");
             }
             run_guarded("carry_out: exit USB MSC", 10, exit_usb_msc);
+            if (contents_mounted()) settings_after_usb();
             break;
         default: break;
     }

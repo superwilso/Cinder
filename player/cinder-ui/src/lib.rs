@@ -84,6 +84,7 @@ pub mod search;
 pub mod sensme;
 pub mod set5;
 pub mod settings;
+pub mod settings_keys;
 pub mod setup;
 pub mod sheet5;
 pub mod shelf;

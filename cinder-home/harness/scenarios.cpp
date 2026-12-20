@@ -1620,6 +1620,8 @@ static void s_msc_cycle(void) {
     // to hand back, or it does nothing until a song is tapped (device, 2026-09-28).
     const int rearm = cinder_harness_count("cinder_resume_rearm");
     check_eq(rearm, 1, "the Up Next list is re-armed for the next play press after the session");
+    check_eq(cinder_harness_count("cinder_settings_reread"), 1,
+             "settings changed on the computer are taken once, after the session");
 
     // The wedged-session guard. The ladder writes the LUN backing file eight times per run, so the
     // count of those writes is the count of ladders — one a second would be ~60 over the session.

@@ -193,6 +193,10 @@ fn draw(want: impl Fn(&str) -> bool) {
                 use cinder_ui::lib5::{self, Order, State, View};
                 let mut lib = cinder_ui::model::Library::sample();
                 lib.prepare_order();
+                let books = cinder_ui::model::Library {
+                    books: lib.books.clone(),
+                    ..Default::default()
+                };
                 // Each view as it opens, then the other layouts (`-{word}`).
                 let extra = [
                     (View::Albums, "grid2"),
@@ -205,8 +209,11 @@ fn draw(want: impl Fn(&str) -> bool) {
                     (View::Songs, "fading"),
                     (View::Songs, "scrolled"),
                 ];
+                // Audiobooks and no music: once, in Cinder's own theme.
+                let only = (id == "cinder").then_some((View::Songs, "books"));
                 let views = View::ALL.map(|v| (v, "")).into_iter().chain(extra);
-                for (v, word) in views {
+                for (v, word) in views.chain(only) {
+                    let lib = if word == "books" { &books } else { &lib };
                     let mut st = State::default();
                     st.set_view(v);
                     st.set_layout_word(word);
@@ -216,7 +223,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                     }
                     st.search = true;
                     let src = lib5::Src {
-                        lib: &lib,
+                        lib,
                         thumbs: &Default::default(),
                         liked: &Default::default(),
                         playlists: &lib.playlists,
@@ -241,10 +248,11 @@ fn draw(want: impl Fn(&str) -> bool) {
                     let c = if (v, word) == (View::Songs, "") {
                         preview::draw(&f, &d, &tokens, shot(1))
                     } else {
-                        let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
+                        let at = rows.first().map_or(0, |r| *r);
+                        let first = lib.songs.get(at).or(lib.songs.last());
                         let now = lib5::Playing {
-                            id: Some(first.object_id),
-                            title: &first.title,
+                            id: first.map(|s| s.object_id),
+                            title: first.map_or(np.title, |s| &s.title),
                             artist: np.artist,
                             art: "kind",
                             album: 0,

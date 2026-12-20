@@ -28,7 +28,7 @@ impl Key {
     pub const ALL: [Key; 7] = [Cover, Count, Tint, Lyrics, Hud, NightCover, NightNext];
 
     /// Its row: label, the line under it, and the words of a two-way pick (None: a switch).
-    fn row(self) -> (&'static str, &'static str, Option<[&'static str; 2]>) {
+    pub(crate) fn row(self) -> (&'static str, &'static str, Option<[&'static str; 2]>) {
         match self {
             Cover => (
                 "Cover",

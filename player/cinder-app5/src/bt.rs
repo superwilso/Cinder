@@ -99,7 +99,7 @@ pub fn set_scanning(on: bool) {
     change(|s| s.scanning = on);
 }
 
-const ACT_CODEC: i32 = 17;
+pub const ACT_CODEC: i32 = 17;
 pub const ACT_TOGGLE: i32 = 26;
 const ACT_DISCONNECT: i32 = 27;
 const ACT_CONNECT: i32 = 28;
@@ -109,7 +109,7 @@ pub const ACT_SCAN: i32 = 31;
 const ACT_PAIR: i32 = 32;
 const ACT_YES: i32 = 33;
 const ACT_NO: i32 = 34;
-const ACT_ENHANCED: i32 = 35;
+pub const ACT_ENHANCED: i32 = 35;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {

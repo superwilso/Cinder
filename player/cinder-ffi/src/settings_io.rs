@@ -775,3 +775,10 @@ pub extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
     }
     loaded
 }
+
+/// v0.4 reads its file at a start only (and writes it whole on the next change): nothing to carry
+/// out. v0.5 does this one (`cinder-app5/src/reread.rs`).
+#[no_mangle]
+pub extern "C" fn cinder_settings_reread(_acts: *mut libc::c_int, _n: libc::c_int) -> libc::c_int {
+    0
+}

@@ -591,7 +591,13 @@ settings, playlists, Shelf, resume and library before and after. Keep the dev es
 RC testing. Once the gates pass, update the default build, installer, release script, changelog and
 help together. Keep v0.4 on fixes and v0.5 private until P7.
 
-After v0.5, consider off-player settings (#66), podcasts, Subsonic, deeper Bluetooth changes,
+**Settings from a computer (#66), built 12-20.** `cinder-ui/src/settings_keys.rs` is the one list of settings for both
+versions; `cinder-host --site` writes it as `settings.json` for the page on the themes site. Tests hold it to the
+player's own Settings pages (`settings_list.rs`) and to v0.4's file (`settings_example.rs`): a new setting goes in that
+list too. v0.5 takes the files again when USB storage ends (`reread.rs`), except the volume, shuffle, repeat, line out
+and the Bluetooth radio. Device rows 72.5 and 72.6.
+
+After v0.5, consider podcasts, Subsonic, deeper Bluetooth changes,
 additional player models and power work. Evaluate each against offline usefulness, memory, battery
 and recovery cost before scheduling it.
 

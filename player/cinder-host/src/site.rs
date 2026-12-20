@@ -1,6 +1,6 @@
 //! `--site THEMES PALETTES OUT`: what the themes website is built from (its contract is
 //! `site/FORMAT.md` in the cinder-themes repo): every theme drawn on the six screens, every palette
-//! on two, `site.json` and `keys.json`. Cinder's own themes and palettes come first; the shared
+//! on two, `site.json`, `keys.json` and `settings.json`. Cinder's own themes and palettes come first; the shared
 //! ones are read as the player reads them and checked against the hostile names.
 
 use super::*;
@@ -259,6 +259,8 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
     );
     std::fs::write(out.join("site.json"), site).expect("write site.json");
     std::fs::write(out.join("keys.json"), cinder_ui::keys::json()).expect("write keys.json");
+    std::fs::write(out.join("settings.json"), cinder_ui::settings_keys::json())
+        .expect("write settings.json");
     cinder_ui::look::set_active(DataLook::default());
     for r in &refused {
         println!("REFUSED  {r}");

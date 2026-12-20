@@ -44,6 +44,7 @@ bd491a7c3a544ef7 playlist_pick_day
 7d1af7ce2be02c53 track_pick_search_day
 23ce97a43f4b3c6c up_next_remove_day
 a316e2273776605a library_songs_day
+f2352b3a11bc203b library_books_only_day
 8cfaf6f0bf4b1c86 library_folders_tab_day
 501eadc3bcd9e215 library_songs_added_day
 74e44916631b54f3 library_songs_band_half_day
@@ -166,6 +167,7 @@ ffa3fd7086dcfed1 playlist_pick_night
 756ef4d5e6fe03f6 track_pick_search_night
 203cfbf190e2eb19 up_next_remove_night
 0a088ba319c3d474 library_songs_night
+9b7f67c4af4d371d library_books_only_night
 48b388ab3106b9b4 library_folders_tab_night
 8e2c6431011195e2 library_songs_added_night
 fe8c6f560156b6b0 library_songs_band_half_night

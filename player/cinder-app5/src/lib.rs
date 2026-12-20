@@ -31,10 +31,13 @@ mod presets;
 mod queue;
 mod radio;
 mod receiver;
+mod reread;
 mod resume;
 mod rg;
 mod servers;
 mod settings;
+#[cfg(test)]
+mod settings_list;
 mod shelf;
 mod sleep;
 mod smart;

@@ -42,8 +42,8 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
 
 ## Later
 
-- **Settings from a computer** (#66): a page beside v0.5's theme editor, opened by Flint or a browser. A value
-  Cinder cannot use is ignored and its default kept.
+- **Settings from a computer** (#66): the page is built (12-20, on the themes site). Left: a check on a player, and
+  opening it from Flint.
 - **Flint 0.3** ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
   copying, the palette preview; SensMe tags for M4A ([`PLAN_sensme_sync.md`](PLAN_sensme_sync.md)).
 - **The installer's window** (the same plan, Part D).
