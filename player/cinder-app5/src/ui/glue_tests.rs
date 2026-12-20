@@ -144,5 +144,60 @@ fn up_next_shows_the_bracket_and_the_last_song_has_no_offer() {
         u.offer.as_ref().and_then(|o| o.linked()),
         Some(&crate::glue::Scope::Everywhere)
     );
+    // A join of the album the list came from shows in Up Next, and is unlinked there too.
+    let album = crate::glue::Scope::Album("A".into());
+    crate::glue::link(
+        album.clone(),
+        &s.files.path[&ids[2]],
+        &s.files.path[&ids[3]],
+    )
+    .unwrap();
+    u.q().src = Some(crate::shelf::Place::Album(0, "A".into()));
+    u.draw(&s);
+    assert_eq!(u.joins.up, [true, true]);
+    u.open_actions(ids[2]);
+    assert_eq!(u.offer.as_ref().and_then(|o| o.linked()), Some(&album));
+    u.glue_row();
+    assert!(crate::glue::links().0.iter().all(|l| l.scope != album));
     crate::glue::reset();
+}
+
+/// From Up Next a playlist's own join is unlinked on the PLAYLIST's row, not the queue's.
+#[test]
+fn up_next_unlinks_a_playlist_join_on_the_playlist_row() {
+    let _turn = crate::settings::fresh();
+    crate::glue::reset();
+    let s = snapshot();
+    let songs = &s.library.songs;
+    let list = cinder_ui::model::PlaylistRow {
+        id: -5,
+        name: "Run".into(),
+        user: true,
+        track_list: songs[..4].to_vec(),
+        glued: vec![false, false, false, true],
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        playlists: Arc::new(vec![list]),
+        ..(*s).clone()
+    });
+    let ids: Vec<i64> = songs[..4].iter().map(|r| r.object_id).collect();
+    let mut u = ui_on_album(&s);
+    u.q().play(&ids[1..], 0, &s.files);
+    u.q().src = Some(crate::shelf::Place::Playlist(-5, "Run".into()));
+    u.screen = Screen::UpNext;
+    u.draw(&s);
+    u.open_actions(ids[2]);
+    assert_eq!(
+        u.offer.as_ref().and_then(|o| o.linked()),
+        Some(&crate::glue::Scope::Playlist(-5))
+    );
+    u.cmds.clear();
+    u.glue_row();
+    assert!(
+        u.cmds
+            .iter()
+            .any(|c| matches!(c, Cmd::List(crate::lists::Edit::Join(-5, 3, false)))),
+        "row 3 of the playlist, where the queue has it at 2"
+    );
 }

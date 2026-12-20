@@ -179,15 +179,15 @@ impl Ui {
             Screen::UpNext | Screen::NowPlaying => vec![Scope::Everywhere],
             _ => scopes_of(place.as_ref()),
         };
-        let linked = scopes
-            .iter()
-            .find(|sc| {
-                self.joins
-                    .links
-                    .iter()
-                    .any(|l| l.scope == **sc && l.from == id && l.to == next)
-            })
-            .cloned();
+        // Unlink looks in every scope that holds here, as the bracket does: from Up Next a new
+        // join is Everywhere, but an album or playlist join of the list it came from is shown, and
+        // must be undone, too (12-20: the bracket showed and the sheet offered another join).
+        let linked = scopes_of(place.as_ref()).into_iter().find(|sc| {
+            self.joins
+                .links
+                .iter()
+                .any(|l| l.scope == *sc && l.from == id && l.to == next)
+        });
         Some(Offer {
             id,
             next,
@@ -241,7 +241,16 @@ impl Ui {
     fn unjoin(&mut self, o: &Offer, scope: Scope) {
         match &scope {
             Scope::Playlist(pid) => {
-                self.cmds.push(Cmd::List(Edit::Join(*pid, o.at + 1, false)));
+                // From Up Next `o.at` is the queue's row: the flag is on the playlist's own row.
+                let ids = list_ids(&self.snap, *pid);
+                let pair =
+                    |i: &usize| ids.get(*i) == Some(&o.id) && ids.get(i + 1) == Some(&o.next);
+                let at = Some(o.at)
+                    .filter(pair)
+                    .or_else(|| (0..ids.len()).find(pair));
+                if let Some(at) = at {
+                    self.cmds.push(Cmd::List(Edit::Join(*pid, at + 1, false)));
+                }
             }
             _ => {
                 if let Some(path) = self.snap.files.path.get(&o.id) {

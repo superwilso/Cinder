@@ -232,8 +232,6 @@ fn every_shuffle_mode_keeps_runs() {
             q2.by = by;
             q2.set_links(links.clone());
             q2.sync_keys(&rows);
-            let f = crate::backend::Files::default();
-            let _ = f;
             q2.list = (1..=12).collect();
             q2.idx = 5;
             q2.toggle_shuffle();
@@ -242,5 +240,32 @@ fn every_shuffle_mode_keeps_runs() {
                 assert_eq!(q2.list[at + 2], 4, "{by:?} {:?}", q2.list);
             }
         }
+    }
+}
+
+/// Up Next's Mix keeps a run whole and in order, and a song kept with the playing one stays next.
+#[test]
+fn mix_keeps_runs() {
+    let link = |from, to| Link {
+        scope: Scope::Everywhere,
+        from,
+        to,
+    };
+    for _ in 0..30 {
+        let mut q = Queue::default();
+        q.set_links(vec![link(7, 8), link(8, 9), link(1, 2)]);
+        q.list = (1..=12).collect();
+        assert!(q.mix());
+        assert_eq!(
+            q.list[..2],
+            [1, 2],
+            "the playing song's partner stays next: {:?}",
+            q.list
+        );
+        let at = q.list.iter().position(|i| *i == 7).unwrap();
+        assert_eq!(q.list[at..at + 3], [7, 8, 9], "{:?}", q.list);
+        let mut sorted = q.list.clone();
+        sorted.sort();
+        assert_eq!(sorted, (1..=12).collect::<Vec<i64>>());
     }
 }

@@ -337,6 +337,18 @@ fn up_next_edits_the_list() {
     assert!(u.q().next().is_empty());
     draw(&mut u, &s);
     let (x, y) = find(&mut u, UpHit::Heard(0));
+    let now = u.q().now();
+    assert_eq!(
+        u.hold(x, y),
+        Some(ACT_NONE),
+        "a held played song opens its sheet"
+    );
+    assert_eq!(
+        (u.sheet.is_some(), u.q().now()),
+        (true, now),
+        "and plays nothing"
+    );
+    u.sheet = None;
     assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
     assert_eq!(u.q().now(), Some(ids[1]));
     draw(&mut u, &s);

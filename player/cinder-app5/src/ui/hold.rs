@@ -64,6 +64,19 @@ impl Ui {
                 },
                 _ => None,
             },
+            // Up Next's rows still to come are lifted to reorder (`lifted_in_place`); the playing
+            // and the played ones open the sheet. Declined, the lift was a tap and replayed the
+            // song (12-20).
+            Screen::UpNext => {
+                // The hit first: it reads the queue too, and the lock is not re-entrant.
+                let hit = self.up_hit(x, y)?;
+                let q = self.q();
+                match hit {
+                    UpHit::Now => q.now(),
+                    UpHit::Heard(k) => q.hist.len().checked_sub(k + 1).map(|i| q.hist[i]),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }

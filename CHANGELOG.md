@@ -20,7 +20,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 - **Keep with next in v0.5 (first piece).** Hold a song and choose *Keep with next* to make it play
   right after the song below it, in order, in every shuffle mode (Songs, Albums, Artists, Spread,
-  and the Shuffle buttons on pages). In an album or an artist's page you pick *This album* /
+  the Shuffle buttons on pages, and Up Next's *Mix*). In an album or an artist's page you pick *This album* /
   *This artist* or *Everywhere*; in a playlist, *This playlist* (its own `#CINDER-GLUE`, as v0.4)
   or *Everywhere*. A thin bracket marks kept songs in Up Next, album and playlist lists, and
   *Unlink* names where a song is kept. Joins are kept by file path in `glue5.conf`, so a rescan
@@ -39,8 +39,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   too, through the shared shell). *Host-tested, device-unverified.*
 - **No freeze when the headphone amp goes to standby.** Putting the DAC and amp to standby held the
   screen for about 0.3 s each time (after 30 s idle, or 3 s into Bluetooth playback with the screen
-  lit); it is now written off the screen's thread, as waking it already was. *Host-tested,
-  device-unverified.*
+  lit); it is now written off the screen's thread, as waking it already was, and a Play after
+  standby wakes it once, not twice. *Checked on the player on the jack; Bluetooth not yet.*
 - **The Play button follows at once.** After a skip or a seek, Pause stopped the sound but the button
   could show "playing" for another 1 to 3 seconds. It now changes with the press. The same shell code
   serves v0.4. *Host-tested, device-unverified.*

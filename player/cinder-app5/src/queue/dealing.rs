@@ -64,6 +64,31 @@ impl Queue {
         shuffle::Rng::new(self.random(usize::MAX >> 1) as u64)
     }
 
+    /// Mix what is still to come, leaving the playing song where it is. Two songs or more. Kept
+    /// songs stay together and in order (a plain mix split them, 12-20), and a song kept with the
+    /// playing one stays next.
+    pub fn mix(&mut self) -> bool {
+        if self.next().len() < 2 {
+            return false;
+        }
+        if self.unshuffled.is_none() {
+            self.unshuffled = Some(self.list.clone());
+        }
+        let pairs = self.joins_in(self.src.as_ref());
+        let mut base = self.idx + 1;
+        while base < self.list.len() && pairs.get(&self.list[base - 1]) == Some(&self.list[base]) {
+            base += 1;
+        }
+        let mut rest = self.list.split_off(base);
+        let by = std::mem::replace(&mut self.by, ShuffleBy::Songs);
+        let src = self.src.clone();
+        self.deal_ids(&mut rest, src.as_ref());
+        self.by = by;
+        self.list.extend(rest);
+        self.changed();
+        true
+    }
+
     /// `ids` dealt by [`Queue::by`], as v0.4's `queue_shuffle`: the playing song (`lead`) first
     /// with its own album or artist behind it, then the rest, then what has played (`heard`
     /// rows, `0..cur`), which a grouped deal still keeps whole.

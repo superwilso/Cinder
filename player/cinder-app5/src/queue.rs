@@ -472,23 +472,6 @@ impl Queue {
         self.rev += 1;
     }
 
-    /// Mix what is still to come, leaving the playing song where it is. Two songs or more.
-    pub fn mix(&mut self) -> bool {
-        if self.next().len() < 2 {
-            return false;
-        }
-        if self.unshuffled.is_none() {
-            self.unshuffled = Some(self.list.clone());
-        }
-        let base = self.idx + 1;
-        for i in (base + 1..self.list.len()).rev() {
-            let j = base + self.random(i - base + 1);
-            self.list.swap(i, j);
-        }
-        self.changed();
-        true
-    }
-
     fn random(&mut self, n: usize) -> usize {
         if self.seed == 0 {
             self.seed = std::time::SystemTime::now()

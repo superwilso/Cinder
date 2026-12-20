@@ -104,6 +104,8 @@ static void codec_idle_tick(const Audible& src) {
         // belt-and-braces for the paths that do not open the local PCM at all — and it
         // costs one ioctl on the transition out of idle, not per tick. A standby that
         // landed just as music began is undone here too, a second later at most.
-        if (we_slept && g_codec.start(0)) we_slept = false;
+        // A write already running is Play's wake (a standby only starts when !we_slept): it
+        // counts as ours, or this asked for a second wake the moment that one ended (12-20).
+        if (we_slept && (g_codec.busy() || g_codec.start(0))) we_slept = false;
     }
 }
