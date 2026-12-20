@@ -33,6 +33,7 @@ pub mod fm;
 pub mod fm5;
 pub mod folders;
 pub mod folders5;
+pub mod glue5;
 pub mod help;
 pub mod hide5;
 pub mod hostile;

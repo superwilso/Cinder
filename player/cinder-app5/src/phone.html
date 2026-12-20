@@ -48,7 +48,7 @@ small{display:flex;justify-content:space-between;font-variant-numeric:tabular-nu
 </style>
 <main>
 <header>Cinder <span id="status" role="status"></span></header>
-<nav aria-label="{{remote}}"><button data-view="now">{{playing}}</button><button data-view="library">{{library}}</button><button data-view="queue">{{queue}}</button></nav>
+<nav aria-label="{{remote}}"><button data-view="now">{{playing}}</button><button data-view="library">{{library}}</button><button data-view="queue">{{queue}}</button><button data-view="upload">{{addmusic}}</button></nav>
 <p id="notice" hidden>{{readonly}}</p>
 <section id="now">
 <div class="disc"><img id="cover" hidden alt=""></div>
@@ -73,11 +73,17 @@ small{display:flex;justify-content:space-between;font-variant-numeric:tabular-nu
 <div id="results"></div><button id="more" hidden>{{more}}</button>
 </section>
 <section id="queue" hidden><div id="rows"></div></section>
+<section id="upload" hidden>
+<p>{{pickfiles}}</p>
+<input id="files" type="file" multiple accept="audio/*,.flac,.dsf,.dff,.ape" aria-label="{{addmusic}}">
+<p id="sent" role="status"></p>
+</section>
 <dialog id="choose"><h2 id="song"></h2><p id="by"></p>
 <button id="chooseplay">{{playnow}}</button><button id="choosenext">{{playnext}}</button>
 <button id="chooseend">{{add}}</button><button id="cancel">{{cancel}}</button></dialog>
 <div hidden id="words" data-empty="{{empty}}" data-loading="{{loading}}" data-none="{{none}}" data-lost="{{lost}}"
- data-like="{{like}}" data-unlike="{{unlike}}" data-changed="{{changed}}" data-queued="{{queued}}" data-nextok="{{nextok}}" data-emptyqueue="{{emptyqueue}}"></div>
+ data-like="{{like}}" data-unlike="{{unlike}}" data-changed="{{changed}}" data-queued="{{queued}}" data-nextok="{{nextok}}" data-emptyqueue="{{emptyqueue}}"
+ data-sending="{{sending}}" data-sentok="{{sentok}}" data-notsent="{{notsent}}" data-usbheld="{{usbheld}}" data-catchup="{{catchup}}"></div>
 </main>
 <script>
 "use strict";
@@ -230,5 +236,23 @@ async function refresh(){
   ready()
  }catch{offline()}finally{refreshing=false}
 }
+// One song at a time, as the player writes one at a time. A refusal because the computer has the
+// drive (423) ends the batch: the next file would be refused too.
+el("files").onchange=async()=>{
+ const out=el("sent"),files=[...el("files").files],lines=[];
+ el("files").value="";
+ const say=extra=>out.textContent=lines.concat(extra||[]).join("\n");
+ for(const f of files){
+  say(words.sending+" "+f.name);
+  try{
+   const r=await fetch("/api/upload/"+encodeURIComponent(f.name),{method:"PUT",headers:{"X-Cinder":"1"},body:f});
+   if(r.status===403)location.reload();
+   if(r.status===423){lines.push(words.usbheld);break}
+   lines.push((r.ok?words.sentok:words.notsent)+": "+f.name)
+  }catch{lines.push(words.notsent+": "+f.name);break}
+ }
+ if(lines.some(l=>l.startsWith(words.sentok)))lines.push(words.catchup);
+ say()
+};
 document.addEventListener("visibilitychange",refresh);show("now");setInterval(refresh,2500);refresh()
 </script></html>

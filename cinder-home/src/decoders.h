@@ -907,7 +907,13 @@ void carry_out(int act) {
                     return;
                 }
                 if (cinder_prepare_previous_play()) {
-                    play_pending_sequence("previous from Cinder history", PendingSequenceMode::StartNew);
+                    // Paused stays paused, as Next does (it goes through the service's own
+                    // NextTrack). The song is handed over now, so a resume the start left armed
+                    // is spent: the first ▶ plays this one from 0:00.
+                    const bool paused = !g_playing;
+                    if (paused) cinder_resume_cancel();
+                    play_pending_sequence("previous from Cinder history",
+                                          paused ? PendingSequenceMode::LoadPaused : PendingSequenceMode::StartNew);
                     clog_("transport: prev -> Cinder playback history");
                     return;
                 }

@@ -446,10 +446,17 @@ The HTTP worker reads snapshots. Each edit is checked on arrival and again when 
 shell takes it through the normal queue or Like path. A new listener or library
 invalidates old selections. Likes and jumps also require a matching queue and playing
 song. Library edits are unavailable during external playback, including AirPlay.
-The shared listener keeps uploads and account linking exclusive to v0.4 for now.
+The shared listener's uploads now reach v0.5 (12-20, see below); account linking stays with v0.4 for now.
 Loopback browser tests passed. Check [71.6a](DEVICE_CHECKLIST.md) on hardware next.
 
-Next bring across uploads and account linking.
+**Phone uploads, built 12-20.** The phone page has an Add music tab. Uploads use the one shared
+path in `cinder-core` (`remote/upload.rs`): paired browsers only, music names only, one folder,
+2 GB, a part file renamed in only when whole. They count toward the shell's single rescan with
+Delete music. USB storage excludes them: the screen sets a flag as it opens, uploads are refused
+(423, shown on the page) and a running upload is stopped and its part file deleted before the
+shell unmounts. Stopping beats waiting because a slow phone would hold the computer, and a
+half-written file on a drive the computer reads cannot be taken back. Host tests cover both
+orders. Check [71.6b](DEVICE_CHECKLIST.md). Next bring across account linking.
 Include Share the drive (WebDAV for internal storage and the card) and Play to this player
 (inbound UPnP/DLNA) in the Wi-Fi options review. v0.4 offers both.
 v0.5 reports casting and Phone remote in `cinder_wifi_serving`. Check idle timers while serving
@@ -526,6 +533,9 @@ editor. Offer *This playlist* or *Everywhere* there, and the current album or ar
 Retain `#CINDER-GLUE` for playlist occurrences, including duplicates. Store broader links separately
 by stable identity. Reject cycles and conflicting neighbours. Feed resolved runs into `deal_glued`
 for every shuffle mode. Test reorder, deletion, relaunch, rescan and rollback.
+*First piece built 12-20:* hold-a-song sheet row with scope choice, `glue.rs` (joins by path in `glue5.conf`),
+runs fed to `deal_glued` in every mode, brackets in Up Next and on pages, tests for each case above.
+Left: the join tap and hint in the playlist editor, brackets in the Library song list and search.
 
 Open *Play for…* from Places or a collection (session 9). Pick 15, 30, 60 minutes or a custom
 duration and choose the current collection, library, forgotten or unplayed music, or a mood when
@@ -866,7 +876,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 
 | # | Live player | v0.5 built |
 |---|---|---|
-| L1 | Keep with next and brackets drawn. Add scope and unlink choices | playlist file support exists. Scope and editing left |
+| L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. Left: editor join tap, Library list brackets |
 | L2 | Play for… from Places or a collection, proposed | planned after L1 |
 | L3 | Listening journal, proposed | planned, opt-in |
 | L4 | Moods and similar songs, selected | Flint CLI, transfer experiment and PC concept with five suggestions and five more on scroll, 12-20. Device integration pending |

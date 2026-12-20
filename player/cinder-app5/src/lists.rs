@@ -17,6 +17,8 @@ pub enum Edit {
     Order(i64, Vec<i64>),
     /// Its cover: a song's file (and its album), or None for the automatic one.
     Cover(i64, Option<String>, i64),
+    /// Keep song `at` of the playlist with the one above it (true), or not (false): its own glue.
+    Join(i64, usize, bool),
 }
 
 /// Carry `e` out and put the new rows in the snapshot. The answer is what to tell the listener.
@@ -66,6 +68,31 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
                 eprintln!("cinder-app5: playlist cover: {e}");
                 text("Not saved: the storage is busy or full").to_string()
             });
+        }
+        Edit::Join(id, at, on) => {
+            let Some(list) = store.get(id) else {
+                return String::new();
+            };
+            let resolved: Vec<Option<i64>> =
+                list.entries.iter().map(|e| s.files.find(&e.uri)).collect();
+            // The songs as the screens count them: the entries the library could resolve.
+            let members: Vec<(usize, i64)> = resolved
+                .iter()
+                .enumerate()
+                .filter_map(|(k, r)| Some((k, (*r)?)))
+                .collect();
+            let order: Vec<i64> = members.iter().map(|m| m.1).collect();
+            let glued: Vec<bool> = members
+                .iter()
+                .enumerate()
+                .map(|(j, m)| match j == at {
+                    true => on && j > 0,
+                    false => list.entries[m.0].glued,
+                })
+                .collect();
+            store
+                .reorder(id, &resolved, &order, &glued)
+                .map(|_| String::new())
         }
         Edit::Order(id, order) => {
             let Some(list) = store.get(id) else {
@@ -222,6 +249,56 @@ mod tests {
         assert_eq!(files, 1);
         apply(&mut store, &mut s, Edit::Delete(id));
         assert!(s.playlists.is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A playlist's own join is its `#CINDER-GLUE` line, survives a reorder and a reread, and a
+    /// file of v0.5's other joins beside the playlists changes nothing for v0.4 reading them.
+    #[test]
+    fn a_playlist_join_is_its_own_glue_line() {
+        let dir = std::env::temp_dir().join(format!("app5-lists-glue-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut store = Store {
+            dir: dir.clone(),
+            lists: Vec::new(),
+        };
+        let lib = cinder_ui::Library::sample();
+        let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+        let path = |id: &i64| (*id, format!("/m/{id}.flac"));
+        let files = crate::backend::Files {
+            path: ids.iter().map(path).collect(),
+            id: ids.iter().map(path).map(|(i, p)| (p, i)).collect(),
+            song: crate::backend::rows_of(&lib),
+            ..Default::default()
+        };
+        let mut s = Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(files),
+            ..Default::default()
+        };
+        apply(&mut store, &mut s, Edit::New("Run".into(), ids[..4].into()));
+        let id = s.playlists[0].id;
+        apply(&mut store, &mut s, Edit::Join(id, 2, true));
+        assert_eq!(s.playlists[0].glued, [false, false, true, false]);
+        apply(&mut store, &mut s, Edit::Join(id, 0, true));
+        assert!(!s.playlists[0].glued[0], "nothing above the first song");
+        // Moving the joined song keeps its glue with it, as v0.4 does.
+        apply(
+            &mut store,
+            &mut s,
+            Edit::Order(id, vec![ids[0], ids[2], ids[1], ids[3]]),
+        );
+        let body = std::fs::read_to_string(dir.join("Run.m3u8")).unwrap();
+        assert_eq!(body.matches("#CINDER-GLUE").count(), 1, "{body}");
+        std::fs::write(dir.join("glue5.conf"), "e\t/m/1.flac\t/m/2.flac\n").unwrap();
+        let back = Store::open(&dir);
+        assert_eq!(back.lists.len(), 1, "the other file is not a playlist");
+        assert_eq!(back.lists[0].entries.iter().filter(|e| e.glued).count(), 1);
+        apply(&mut store, &mut s, Edit::Join(id, 1, false));
+        apply(&mut store, &mut s, Edit::Join(id, 2, false));
+        assert!(!std::fs::read_to_string(dir.join("Run.m3u8"))
+            .unwrap()
+            .contains("#CINDER-GLUE"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

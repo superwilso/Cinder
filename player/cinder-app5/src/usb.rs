@@ -17,6 +17,14 @@ const MODES: &[(&str, &str)] = &[
     ("charge", "Charge only"),
 ];
 
+/// The computer is about to have the drives, or has given them back. Phone uploads are refused
+/// while it has them, and one already running is stopped before the shell unmounts /contents.
+/// Every way in (the cable, the Storage row, the question) and out (Disconnect, Back, the cable
+/// pulled) goes through the screen, so this is the one place to say so.
+pub fn hold(on: bool) {
+    cinder_core::remote::usb_storage(on);
+}
+
 fn row(label: &str, sub: &str, kind: Kind) -> Row {
     Row {
         label: text(label).into(),

@@ -224,6 +224,9 @@ int main() {
     eq("and is not kept", g_nts == nullptr && g_seq == nullptr, 1);
     seq("no play after a reject", {"SetTrackSequence"});
     g_seq_rc = 0;
+    g_calls.clear();
+    eq("a paused load returns 0", cinder_audio_load_tracks(uris, 3, 1), 0);
+    seq("sequence and Pause, never Play", {"SetTrackSequence", "State1"});
 
     std::printf("transport\n");
     cinder_audio_prev_track();

@@ -23,6 +23,7 @@ use cinder_ui::type5::{self, Typed};
 use cinder_ui::up5::{self, UpHit};
 use cinder_ui::views::is_smart_id;
 use cinder_ui::{Canvas, FontSet};
+use song_ui::{act_icon, act_sub, act_word, acts, Act};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -33,6 +34,7 @@ mod cover_ui;
 mod delete_ui;
 mod fm_ui;
 mod folders_ui;
+mod glue_ui;
 mod hold;
 mod item_ui;
 mod layout_ui;
@@ -42,6 +44,7 @@ mod receiver_ui;
 mod rules_ui;
 mod servers_ui;
 mod shelf_ui;
+mod song_ui;
 mod sound_ui;
 mod theme_ui;
 mod typing;
@@ -113,6 +116,8 @@ pub enum Sheet {
     Item,
     /// A held Shuffle: what to deal by.
     ShuffleBy,
+    /// Keep with next: where the join holds.
+    Glue,
     /// The Cover chip of playlist `id`.
     Cover(i64),
     /// "Show on Now Playing": the cover or one of the 13 visualisers.
@@ -167,21 +172,6 @@ pub enum Naming {
     RadioAddress,
     /// What to look for on the media server.
     ServerQuery,
-}
-
-/// A row of the song sheet.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Act {
-    PlayNext,
-    AddUp,
-    Like,
-    Info,
-    Album,
-    Artist,
-    AddTo,
-    Sleep,
-    Lyrics,
-    Output,
 }
 
 /// How long a message stays over the return bar.
@@ -240,6 +230,9 @@ pub struct Ui {
     about: i64,
     /// The collection the item sheet is about.
     item: item_ui::Held,
+    joins: glue_ui::Joins,
+    /// What the held song can be kept with (`glue_ui`).
+    offer: Option<glue_ui::Offer>,
     page: Built,
     page_scroll: i32,
     /// The smart playlist's rules page.
@@ -370,6 +363,8 @@ impl Ui {
             rail_letter: None,
             about: 0,
             item: Default::default(),
+            joins: Default::default(),
+            offer: None,
             page: Built::default(),
             page_scroll: 0,
             rules: Default::default(),
@@ -460,6 +455,7 @@ impl Ui {
             self.laid = None;
         }
         self.q().sync_keys(&s.library.songs);
+        self.refresh_joins();
         self.settle_bt();
         if let Screen::Page(kind) = &self.screen {
             self.page.update(kind, s);
@@ -635,10 +631,12 @@ impl Ui {
         } else if self.screen == Screen::UpNext {
             let mut u = up_view(self.size, &q, self.up_scroll, self.up_drag, &self.left.1);
             u.sure = self.sure.is_some();
+            (u.joined, u.now_joined) = (&self.joins.up, self.joins.now);
             let row = |id: i64| s.song(id);
             up5::render(c, t, f, &s.thumbs, &row, &u, &now);
         } else if let Screen::Page(_) = self.screen {
             let mut p = page_view(self.size, &self.page, self.page_scroll);
+            p.joined = &self.joins.page;
             let real = s.covers[1].as_ref().filter(|c| Some(c.0) == self.asked[1]);
             p.cover = real.map(|c| &*c.1);
             let l = page5::lay(f, t, &p);
@@ -653,6 +651,7 @@ impl Ui {
             let name = list_name(s, id);
             let mut u = list_view(self.size, &ids, &name, self.up_scroll, self.up_drag);
             u.sure = self.sure.is_some();
+            u.joined = &self.joins.up;
             let row = |id: i64| s.song(id);
             up5::render(c, t, f, &s.thumbs, &row, &u, &now);
         } else if self.screen == Screen::Lyrics {
@@ -842,13 +841,16 @@ impl Ui {
                     Some(r) if s.now_id != Some(self.about) => ("SONG", r.title.as_str()),
                     _ => ("THIS SONG", np.title),
                 };
-                let acts = acts(s, self.about);
-                let subs: Vec<String> = acts.iter().map(|a| act_sub(s, self.about, *a)).collect();
+                let acts = glue_ui::with_glue(acts(s, self.about), self.offer.is_some());
+                let subs: Vec<String> = acts
+                    .iter()
+                    .map(|a| act_sub(s, self.about, *a, self.offer.as_ref()))
+                    .collect();
                 let rows: Vec<Row> = acts
                     .iter()
                     .zip(&subs)
                     .map(|(a, sub)| {
-                        Row::new(act_word(s, self.about, *a))
+                        Row::new(act_word(s, self.about, *a, self.offer.as_ref()))
                             .sub(sub)
                             .icon(Some(act_icon(*a)))
                     })
@@ -988,6 +990,10 @@ impl Ui {
                 Ui::draw_cover(c, t, f, (self.size, &self.snap, self.pick_scroll), id)
             }
             Some(Sheet::Item) => Ui::draw_item(c, t, f, self.size, &self.item),
+            Some(Sheet::Glue) => {
+                let title = s.song(self.about).map_or("", |r| r.title.as_str());
+                Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), title);
+            }
             Some(Sheet::ShuffleBy) => {
                 let by = self.queue.lock().unwrap().by;
                 Ui::draw_shuffle_by(c, t, f, self.size, by)
@@ -1511,7 +1517,7 @@ impl Ui {
                 .map(|t| t.object_id)
                 .collect(),
         };
-        self.q().deal_ids(&mut ids);
+        self.q().deal_ids(&mut ids, self.source().as_ref());
         ids
     }
 
@@ -1760,9 +1766,7 @@ impl Ui {
         }
         if let Some(sheet) = self.sheet {
             let hit = match sheet {
-                Sheet::Actions => {
-                    sheet5::song_actions_hit(self.size, acts(&self.snap, self.about).len(), y)
-                }
+                Sheet::Actions => sheet5::song_actions_hit(self.size, self.acts_now().len(), y),
                 Sheet::Places => sheet5::places_hit(
                     self.size,
                     tiles().len(),
@@ -1837,6 +1841,7 @@ impl Ui {
                     return ACT_NONE;
                 }
                 Sheet::Item => return self.tap_item(y),
+                Sheet::Glue => return self.tap_glue(y),
                 Sheet::ShuffleBy => return self.tap_shuffle_by(y),
                 Sheet::Viz => {
                     self.tap_viz_sheet(x, y);
@@ -1863,7 +1868,7 @@ impl Ui {
             match (sheet, hit) {
                 (Sheet::Views, SheetHit::Item(i)) => self.set_view(folders_ui::pickable()[i]),
                 (Sheet::Actions, SheetHit::Item(i)) => {
-                    let act = acts(&self.snap, self.about)[i];
+                    let act = self.acts_now()[i];
                     if act == Act::Output {
                         self.sheet = None;
                         return self.open_bt(crate::bt::Page::Main);
@@ -1946,7 +1951,7 @@ impl Ui {
             }
             // ponytail: the other items open screens v0.5 builds in P3-P5; until then they close.
             let sleep = matches!((sheet, hit), (Sheet::Actions, SheetHit::Item(i))
-                if acts(&self.snap, self.about).get(i) == Some(&Act::Sleep));
+                if self.acts_now().get(i) == Some(&Act::Sleep));
             if hit != SheetHit::Panel && !sleep && self.sheet == Some(sheet) {
                 self.sheet = None;
             }
@@ -2281,36 +2286,6 @@ impl Ui {
         ACT_NONE
     }
 
-    fn open_actions(&mut self, id: i64) {
-        self.about = id;
-        self.sheet = Some(Sheet::Actions);
-    }
-
-    /// A row of the song sheet.
-    fn act(&mut self, a: Act) {
-        let id = self.about;
-        let Some(r) = self.snap.song(id).cloned() else {
-            return;
-        };
-        match a {
-            Act::PlayNext | Act::AddUp => {
-                self.queued(&[id], a == Act::PlayNext, None);
-            }
-            Act::Like => self.cmds.push(Cmd::Like(id)),
-            Act::Info => self.go(Screen::Page(Kind::Info(id))),
-            Act::Album => self.go(Screen::Page(pages::album_of(&r))),
-            Act::Artist => self.go(Screen::Page(Kind::Artist(r.group_artist().into()))),
-            Act::Sleep => Sleep::get().step().set(),
-            Act::Lyrics => self.go(Screen::Lyrics),
-            // The caller opens its page: that one asks the shell for something.
-            Act::Output => {}
-            Act::AddTo => {
-                (self.adding, self.pick_scroll) = (vec![id], 0);
-                self.sheet = Some(Sheet::Pick);
-            }
-        }
-    }
-
     fn page_hit(&self, x: i32, y: i32) -> Option<PageHit> {
         let p = page_view(self.size, &self.page, self.page_scroll);
         let l = page5::lay(&self.fonts, &self.theme, &p);
@@ -2349,7 +2324,7 @@ impl Ui {
                 match act {
                     Some(Do::Play) => return self.play(&songs, 0),
                     Some(Do::Shuffle) => {
-                        self.q().deal_ids(&mut songs);
+                        self.q().deal_ids(&mut songs, self.source().as_ref());
                         return self.play(&songs, 0);
                     }
                     Some(Do::AddUp) => {
@@ -2619,6 +2594,8 @@ fn list_view<'a>(
         drag,
         sure: false,
         list: Some(name),
+        joined: &[],
+        now_joined: false,
     }
 }
 
@@ -2647,6 +2624,8 @@ fn up_view<'a>(
         drag,
         sure: false,
         list: None,
+        joined: &[],
+        now_joined: false,
     }
 }
 
@@ -2723,6 +2702,7 @@ fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
         stars: b.stars,
         chips: &b.chips,
         items: &b.items,
+        joined: &[],
         scroll,
     }
 }
@@ -2733,79 +2713,6 @@ fn sleep_words(s: Sleep) -> String {
         Sleep::Off => text("Sleep timer off").to_string(),
         Sleep::SongEnd => text("At the end of this song").to_string(),
         Sleep::At(_) => cinder_ui::ui_format!("{n} min left", n = s.minutes()),
-    }
-}
-
-/// The song sheet's rows for song `id` (0 or unknown: the playing file is not in the library).
-// ponytail: Output joins with their screens.
-fn acts(s: &Snapshot, id: i64) -> Vec<Act> {
-    if s.song(id).is_none() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    if s.now_id != Some(id) {
-        out.extend([Act::PlayNext, Act::AddUp]);
-    }
-    out.extend([Act::Like, Act::AddTo, Act::Info, Act::Album, Act::Artist]);
-    if s.now_id == Some(id) {
-        if s.lyrics.is_some() {
-            out.insert(0, Act::Lyrics);
-        }
-        out.extend([Act::Sleep, Act::Output]);
-    }
-    out
-}
-
-fn act_icon(a: Act) -> cinder_ui::kit::Icon {
-    use cinder_ui::icons as i;
-    match a {
-        Act::PlayNext => i::next,
-        Act::AddUp | Act::AddTo => i::queue,
-        Act::Like => i::heart,
-        Act::Info => i::note,
-        Act::Album => i::folder,
-        Act::Artist => i::help,
-        Act::Sleep => i::moon,
-        Act::Lyrics => i::list_view,
-        Act::Output => i::bt,
-    }
-}
-
-fn act_word(s: &Snapshot, id: i64, a: Act) -> &'static str {
-    cinder_ui::i18n::text(match a {
-        Act::PlayNext => "Play next",
-        Act::AddUp => "Add to Up Next",
-        Act::Like if s.liked.contains(&id) => "Unlike",
-        Act::Like => "Like",
-        Act::Info => "Song info and rating",
-        Act::Album => "Go to album",
-        Act::Artist => "Go to artist",
-        Act::AddTo => "Add to playlist",
-        Act::Sleep => "Sleep timer",
-        Act::Lyrics => "Lyrics",
-        Act::Output => "Output",
-    })
-}
-
-fn act_sub(s: &Snapshot, id: i64, a: Act) -> String {
-    let Some(r) = s.song(id) else {
-        return String::new();
-    };
-    match a {
-        Act::Album => {
-            pages::find_album(s, r.album_id, &r.art).map_or(String::new(), |a| a.name.clone())
-        }
-        Act::Artist => r.group_artist().to_string(),
-        Act::Output => match crate::bt::connected() {
-            n if n.is_empty() => cinder_ui::i18n::text("Headphone jack").to_string(),
-            n => n,
-        },
-        Act::Lyrics => s.lyrics.as_ref().map_or(String::new(), |l| l.summary()),
-        Act::Sleep => match Sleep::get() {
-            Sleep::Off => cinder_ui::i18n::text("Off. Tap to set").to_string(),
-            on => sleep_words(on),
-        },
-        _ => String::new(),
     }
 }
 
@@ -2944,5 +2851,7 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     }
 }
 
+#[cfg(test)]
+mod glue_tests;
 #[cfg(test)]
 mod tests;

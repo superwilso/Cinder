@@ -6,9 +6,10 @@
 //! `owed` until the shell takes it ([`Queue::take_flush`]): handed over within a second while the
 //! song plays (the shell edits Sony's list in place), or, when that is refused, at the song's end.
 // ponytail: not kept across a restart yet (v0.4's resume files are its own until the switch-over),
-// and a glued run (v0.4 playlists) is not kept whole by a grouped shuffle.
+// and `glue` below is only v0.4's string: v0.5's joins are `links`.
 
 use crate::backend::Files;
+use crate::glue;
 use crate::shelf::{Parked, Place, CARRY};
 use cinder_ui::shuffle::{self, Row as ShuffleRow, ShuffleBy};
 
@@ -95,6 +96,8 @@ pub struct Queue {
     /// What the Shuffle button mixes (`shuffle_by`), and the album/artist of each song it needs.
     pub by: ShuffleBy,
     keys: std::collections::HashMap<i64, ShuffleRow>,
+    /// Keep-with-next joins between songs in the library, every scope (`glue.rs`).
+    links: Vec<glue::Link<i64>>,
 }
 
 impl Queue {
@@ -486,129 +489,6 @@ impl Queue {
         true
     }
 
-    /// The Shuffle button: on deals every other song behind the playing one (what has played
-    /// last, so nothing is cut and nothing heard comes straight back); off puts the order back.
-    pub fn toggle_shuffle(&mut self) {
-        self.shuffle = !self.shuffle;
-        self.rev += 1;
-        if self.shuffle {
-            self.deal();
-            self.owed = !self.next().is_empty();
-        } else if let Some(order) = self.unshuffled.take() {
-            self.undeal(&order);
-            self.owed = true;
-        }
-    }
-
-    fn deal(&mut self) {
-        if self.list.len() < 3 {
-            return;
-        }
-        if self.unshuffled.is_none() {
-            self.unshuffled = Some(self.list.clone());
-        }
-        let cur = self.idx.min(self.list.len() - 1);
-        if self.by != ShuffleBy::Songs {
-            return self.deal_grouped(cur);
-        }
-        let mut heard = self.list[..cur].to_vec();
-        let mut rest = self.list[cur + 1..].to_vec();
-        self.fisher(&mut heard);
-        self.fisher(&mut rest);
-        self.list = std::iter::once(self.list[cur])
-            .chain(rest)
-            .chain(heard)
-            .collect();
-        self.idx = 0;
-    }
-
-    /// Learn each song's album and artist, so a shuffle by album or artist can group them.
-    pub fn sync_keys(&mut self, songs: &[cinder_ui::model::SongRow]) {
-        if self.by == ShuffleBy::Songs {
-            self.keys.clear();
-        } else if self.keys.len() != songs.len() {
-            self.keys = songs
-                .iter()
-                .map(|t| {
-                    let row = ShuffleRow {
-                        album: shuffle::album_key(t.album_id, t.object_id),
-                        artist: shuffle::artist_key(t.group_artist()),
-                        disc: t.disc,
-                        track: t.track,
-                    };
-                    (t.object_id, row)
-                })
-                .collect();
-        }
-    }
-
-    fn rng(&mut self) -> shuffle::Rng {
-        shuffle::Rng::new(self.random(usize::MAX >> 1) as u64)
-    }
-
-    /// `ids` dealt by [`Queue::by`], as v0.4's `queue_shuffle`: the playing song (`lead`) first
-    /// with its own album or artist behind it, then the rest, then what has played (`heard`
-    /// rows, `0..cur`), which a grouped deal still keeps whole.
-    fn dealt(&mut self, ids: &[i64], lead: Option<usize>, cur: usize) -> Vec<i64> {
-        let rows: Vec<ShuffleRow> = ids
-            .iter()
-            .map(|id| self.keys.get(id).copied().unwrap_or_default())
-            .collect();
-        let mut rng = self.rng();
-        let (order, by) = shuffle::deal(&rows, self.by, lead, &mut rng);
-        let own = lead.map(|l| match by {
-            ShuffleBy::Albums => rows[l].album,
-            _ => rows[l].artist,
-        });
-        let grouped = matches!(by, ShuffleBy::Albums | ShuffleBy::Artists);
-        let same = |i: usize| match (grouped, own, by) {
-            (true, Some(k), ShuffleBy::Albums) => rows[i].album == k,
-            (true, Some(k), _) => rows[i].artist == k,
-            _ => false,
-        };
-        let (mut head, heard): (Vec<usize>, Vec<usize>) = order
-            .into_iter()
-            .partition(|&i| Some(i) == lead || i >= cur || same(i));
-        head.extend(heard);
-        head.into_iter().map(|i| ids[i]).collect()
-    }
-
-    fn deal_grouped(&mut self, cur: usize) {
-        let ids = std::mem::take(&mut self.list);
-        self.list = self.dealt(&ids, Some(cur), cur);
-        self.idx = 0;
-    }
-
-    /// A list for the Shuffle buttons on pages: every song at random, or by [`Queue::by`].
-    pub fn deal_ids(&mut self, ids: &mut Vec<i64>) {
-        if self.by == ShuffleBy::Songs {
-            self.fisher(ids);
-        } else {
-            *ids = self.dealt(ids, None, 0);
-        }
-    }
-
-    /// Back to `order`, following the row that is playing. Ranks are per copy of a song.
-    fn undeal(&mut self, order: &[i64]) {
-        let mut slots: std::collections::HashMap<i64, std::collections::VecDeque<usize>> =
-            Default::default();
-        for (i, id) in order.iter().enumerate() {
-            slots.entry(*id).or_default().push_back(i);
-        }
-        let playing = self.idx;
-        let mut rows: Vec<(usize, usize, i64)> = std::mem::take(&mut self.list)
-            .into_iter()
-            .enumerate()
-            .map(|(i, id)| {
-                let r = slots.get_mut(&id).and_then(|q| q.pop_front());
-                (r.unwrap_or(order.len() + i), i, id)
-            })
-            .collect();
-        rows.sort_by_key(|r| r.0);
-        self.idx = rows.iter().position(|r| r.1 == playing).unwrap_or(0);
-        self.list = rows.into_iter().map(|r| r.2).collect();
-    }
-
     fn random(&mut self, n: usize) -> usize {
         if self.seed == 0 {
             self.seed = std::time::SystemTime::now()
@@ -884,6 +764,9 @@ impl Queue {
     }
 }
 
+mod dealing;
+mod paused;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1032,7 +915,7 @@ mod tests {
             }
             let mut ids: Vec<i64> = (1..=9).collect();
             ids.reverse();
-            q.deal_ids(&mut ids);
+            q.deal_ids(&mut ids, None);
             for album in ids.chunks(3) {
                 assert_eq!(album[1], album[0] + 1);
                 assert_eq!(album[2], album[0] + 2);

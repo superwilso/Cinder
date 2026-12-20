@@ -165,7 +165,7 @@ impl Ui {
                 self.queued(&ids, i == 0, label);
             }
             2 => {
-                self.q().deal_ids(&mut ids);
+                self.q().deal_ids(&mut ids, self.source().as_ref());
                 return self.play(&ids, 0);
             }
             3 => (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick)),

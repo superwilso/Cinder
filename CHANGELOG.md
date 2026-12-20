@@ -18,6 +18,29 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Keep with next in v0.5 (first piece).** Hold a song and choose *Keep with next* to make it play
+  right after the song below it, in order, in every shuffle mode (Songs, Albums, Artists, Spread,
+  and the Shuffle buttons on pages). In an album or an artist's page you pick *This album* /
+  *This artist* or *Everywhere*; in a playlist, *This playlist* (its own `#CINDER-GLUE`, as v0.4)
+  or *Everywhere*. A thin bracket marks kept songs in Up Next, album and playlist lists, and
+  *Unlink* names where a song is kept. Joins are kept by file path in `glue5.conf`, so a rescan
+  keeps them and a deleted song's go with it. A song follows only one song, and a circle is
+  refused. v0.4 does not read the file; playlist glue it reads as before. Still to do: the
+  tap-the-join gesture in the playlist editor and a hint, and brackets in the Library's song list.
+- **Phone uploads in v0.5, off while a computer has the drive.** A paired browser can send music
+  files from the new Add music tab, through the same checks as v0.4 (music names only, one folder,
+  2 GB, no replacing a file, a part file removed if the phone drops). Uploads and Delete music share
+  the shell's single rescan. While USB storage is on, uploads are refused with a message on the
+  page, and one running when the computer takes the drive is stopped and deleted, never left half
+  written. *Host-tested, device-unverified.*
+- **Next while paused names the song at once, and Previous stays paused.** The first Next on a paused
+  player left the old title and time on screen until the next one; it now follows the press. Previous
+  at the start of a paused song started the song before it; it now loads it paused, as Next does (v0.4
+  too, through the shared shell). *Host-tested, device-unverified.*
+- **No freeze when the headphone amp goes to standby.** Putting the DAC and amp to standby held the
+  screen for about 0.3 s each time (after 30 s idle, or 3 s into Bluetooth playback with the screen
+  lit); it is now written off the screen's thread, as waking it already was. *Host-tested,
+  device-unverified.*
 - **The Play button follows at once.** After a skip or a seek, Pause stopped the sound but the button
   could show "playing" for another 1 to 3 seconds. It now changes with the press. The same shell code
   serves v0.4. *Host-tested, device-unverified.*

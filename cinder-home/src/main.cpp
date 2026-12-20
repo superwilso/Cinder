@@ -1249,33 +1249,10 @@ static int g_hk_worst_line = 0;
 #else
 #define HK_MARK() do {} while (0)
 #endif
-// ── The codec's wake, off the render thread ─────────────────────────────────────────────────────
-// Out of standby is the driver's resume_core: ~0.7 s of I2C writes and settle delays under its
-// global mutex (cxd3778gf_put_standby). Every screen wake on the jack, and the first second of
-// every Play from idle, paid it here as a frozen screen (11-22, `stall: housekeeping 746 ms`).
-static volatile bool g_codec_waking = false;
-static void* codec_wake_thread(void*) {
-    const long long t0 = now_ms();
-    cinder_codec_set_standby(0);
-    char m[64];
-    std::snprintf(m, sizeof m, "codec: awake from standby in %lld ms", now_ms() - t0);
-    clog_(m);
-    g_codec_waking = false;
-    return nullptr;
-}
-static void codec_wake_async() {
-    if (g_codec_waking) return;
-    g_codec_waking = true;
-    pthread_attr_t at;
-    pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    pthread_t th;
-    if (pthread_create(&th, &at, codec_wake_thread, nullptr) != 0) {
-        cinder_codec_set_standby(0);
-        g_codec_waking = false;
-    }
-    pthread_attr_destroy(&at);
-}
+// ── The codec's standby and wake, off the render thread (codec_standby.h) ─────────────────────────
+#include "codec_standby.h"
+static CodecStandby g_codec{cinder_codec_set_standby, clog_};
+static void codec_wake_async() { g_codec.start(0); }
 
 static volatile bool g_reload_busy = false;
 static volatile bool g_reload_again = false;   // asked again mid-build: the store moved again
@@ -3068,6 +3045,8 @@ static void seek_do_fn();
 
 #include "alarm_stop.h"   // alarm, stop after this song
 
+#include "codec_idle.h"   // the DAC/amp to standby once a second when idle, and back
+
 // ── the render+input worker (Option-B) ──────────────────────────────────────────────────────
 // Runs everything the (blocked) easel pump would have: paint, stop the boot-anim overlay, the
 // deferred DB/PlayerService/adb init, touch + button input, and periodic housekeeping — at ~60fps
@@ -3717,30 +3696,8 @@ void* render_driver(void*) {
             // transitions are not the only way into "dark + idle" — so re-evaluate here too.
             HK_MARK();
             apply_pump_interval();
-            // Put the DAC to sleep once the device has been genuinely idle for a while.
-            //
-            // MEASURED 2026-09-03: with the screen off, Bluetooth off, nothing in the headphone
-            // jack and no PCM substream open anywhere, the CXD3778GF was still fully awake —
-            // blocks on, three clock-enable registers non-zero, oscillator running, charge pump up
-            // and the S-Master single-ended path selected. That is the headphone amplifier powered
-            // to drive an empty jack, for as long as the device is switched on.
-            //
-            // Sony's driver implements standby properly: writing the control drops the chip so far
-            // that regmon cannot read it over I2C at all. The audio path CLEARS standby by itself
-            // when a PCM is opened, which is what makes this safe — the worst case is the wake
-            // latency of the next track, which the driver already pays on the first play after
-            // boot. What nothing does is put it back, and the kernel early-suspend hook the driver
-            // also registers never fires because nothing on this system drives that chain.
-            //
-            // The 30 s grace matters: pausing between tracks must not power the amp down and back
-            // up. (Bluetooth playback, where the codec is not in the path, sleeps it after 3 s —
-            // see `codec_idle` below; the first cut left it awake there.)
-            //
-            // Not guarded: it is two ioctls on a character device, no Sony IPC and no service that
-            // can hang. It also latches, so a device sitting idle costs one ioctl, not one a second.
+            // The codec's standby, then the SoC's: codec_idle.h for the DAC/amp, soc_suspend_tick below.
             {
-                static int  idle_secs = 0;
-                static bool we_slept  = false;
                 // `!g_playing` ALONE IS NEVER TRUE ON A FRESH BOOT and this test used it, so both
                 // this standby and the SoC suspend below were dead code on every boot where nothing
                 // had been played. g_playing is INTENT, it is initialised `true`, and the only place
@@ -4007,79 +3964,8 @@ void* render_driver(void*) {
                           : "suspend: stage 1 NOT while playing (/contents/cinder_no_suspend_playing)");
                 }
 
-                // THE CODEC IS ONLY IN THE PATH FOR THE 3.5 mm JACK. On a Bluetooth link the audio
-                // leaves over A2DP and the CXD3778GF is driving nothing whatsoever — so "playing"
-                // is not a reason to keep the headphone amplifier powered. The first cut of this
-                // standby deliberately kept the codec awake on BT anyway ("being conservative in
-                // the first cut is worth more than the extra saving"); that caution has now been
-                // paid for and the case is worth taking, because screen-off BT playback for hours
-                // is one of the two ways this device is actually used.
-                //
-                // `cinder_get_bt_route()` is `g_bt_have_name`, i.e. a peer that is linked AND whose
-                // name we have read back — not merely a radio that claims to be up. That
-                // distinction matters here: GetBtStatus alone has reported a connection with no
-                // peer on this device before.
-                //
-                // Safe on a mid-track disconnect: the fallback to the jack opens the local PCM, and
-                // Sony's driver clears standby on PCM open by itself — the same property that makes
-                // the whole standby safe in the first place.
-                //
-                // NOTE this deliberately does NOT feed soc_suspend_tick below. Early suspend during
-                // BT playback would put the SoC's idle path in a different state while the CPU is
-                // still feeding an A2DP stream, and that is a separate experiment with a separate
-                // failure mode. The codec is in the path or it is not; the SoC keeps its old rule.
-                // The radio and the receiver come IN through the codec, and USB-DAC to the jack goes
-                // out through it, so for those the Bluetooth route is no reason to power it down:
-                // only library music and a soundscape leave the codec out of the path on Bluetooth.
-                // (USB-DAC -> LDAC does too, but a PCM open wakes the codec and a standby written
-                // under a stream is the fault this fixes, so it errs toward leaving it on.)
                 HK_MARK();
-                const bool on_bt = cinder_get_bt_route() != 0;
-                // Internet radio, DLNA and AirPlay (`net`) play on the jack through it too: left out,
-                // a dark screen put the DAC and amp to standby 30 s into an AirPlay song (11-23).
-                const bool codec_in_path = src.radio || src.receiver || src.usb_dac
-                                           || ((src.library || src.ambient || src.net) && !on_bt);
-                // ON BLUETOOTH THE SCREEN HAS NOTHING TO DO WITH IT (2026-10-05). This used to
-                // wait for a dark screen whatever the route, and every time the screen lit the
-                // codec was woken again: in the owner's log of a walk with headphones on, the
-                // DAC and the headphone amplifier were put to standby nine times in twenty
-                // minutes and were awake for most of the first eleven, driving an empty jack.
-                // When the codec is not in the path it is not in the path with the screen on.
-                // Nor with the jack EMPTY (11-22): the screen lighting was waking the DAC and amp to
-                // drive nothing, a 0.7 s driver wake each time. A plug-in or a Play wakes it.
-                const bool codec_idle = !codec_in_path && (!g_screen_on || on_bt || g_jack_last == 0);
-                // 3 s ON BLUETOOTH, NOT 30. The 30 s is for the jack, where a pause between tracks
-                // must not switch the amp off and on; on Bluetooth the codec is not in the path. And
-                // it has to land before stage 1 (5 s): the driver ignores the standby control during
-                // early suspend, so a codec awake when stage 1 began stayed awake until the screen
-                // next lit — the whole of a 3-minute LDAC run, measured 11-10 (a link repair had
-                // woken it 16 s before stage 1).
-                HK_MARK();
-                static bool said_refused = false;
-                if (codec_idle) {
-                    if (idle_secs < 100000) ++idle_secs;
-                    if (!we_slept && idle_secs >= (on_bt ? 3 : 30) && !g_nc_on && !g_codec_waking) {
-                        if (cinder_codec_set_standby(1) == 0) {
-                            we_slept = true;
-                            said_refused = false;
-                            clog_(on_bt
-                                  ? "codec: on Bluetooth 3 s -> DAC/amp to standby (not in the path)"
-                                  : "codec: idle 30 s -> DAC/amp to standby (a PCM open wakes it)");
-                        } else if (!said_refused) {
-                            said_refused = true;
-                            clog_("codec: the driver refused standby -> trying again each second");
-                        }
-                    }
-                } else {
-                    idle_secs = 0;
-                    // Only if WE put it there. The driver wakes the codec on PCM open, so this is
-                    // belt-and-braces for the paths that do not open the local PCM at all — and it
-                    // costs one ioctl on the transition out of idle, not per tick.
-                    if (we_slept) {
-                        we_slept = false;
-                        codec_wake_async();
-                    }
-                }
+                codec_idle_tick(src);   // the DAC/amp to standby when it is out of the path (codec_idle.h)
                 // The SoC suspend uses the STRICTER `idle`, not `codec_idle`: BT playback lets the
                 // codec sleep but must not let the whole SoC go down under a live A2DP stream.
                 // Ordered after the codec so the DAC is already in standby by the time the SoC

@@ -1,6 +1,8 @@
 //! `--v5`: v0.5's previews, one PNG a screen, per theme folder.
 
 use super::*;
+
+mod glue;
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::np5;
 use cinder_ui::preview::{self, stat, stat_busy};
@@ -293,6 +295,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                 }
             }
             up_next(&id, &t, &f, &np, size, bar);
+            glue::previews(&id, &t, &f, &np, size, bar, &base);
             pages(&id, &t, &f, &np, size, bar);
             typing(&id, &t, &f, &np, size, bar);
             settings(&id, &t, &f, &np, size, bar, &|| {
@@ -595,6 +598,8 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         drag: None,
         sure: false,
         list: None,
+        joined: &[],
+        now_joined: false,
     };
     save("history", &u);
     u.scroll = u.home();

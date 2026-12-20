@@ -20,6 +20,7 @@ mod delete;
 mod dev;
 mod device;
 mod fm;
+mod glue;
 mod lists;
 mod live;
 mod looks;
@@ -470,8 +471,23 @@ pub extern "C" fn cinder_queue_edit_refused() -> libc::c_int {
 
 #[no_mangle]
 pub extern "C" fn cinder_prepare_skip_play() -> libc::c_int {
-    let files = backend().snapshot().files.clone();
-    queue().skip(&files) as libc::c_int
+    let s = backend().snapshot();
+    let mut q = queue();
+    if q.skip(&s.files) {
+        return 1;
+    }
+    // The service steps itself. Paused, it sends no callback, so name the song now.
+    if !s.playing {
+        if let Some(uri) = q.step_paused(&s.files) {
+            backend().send(Cmd::NowPlaying {
+                uri,
+                progress: 0.0,
+                playing: false,
+                battery: s.battery,
+            });
+        }
+    }
+    0
 }
 
 #[no_mangle]

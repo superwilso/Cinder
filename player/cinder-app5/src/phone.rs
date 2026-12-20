@@ -3,15 +3,16 @@
 use crate::{backend::Cmd, settings, wifi};
 use cinder_core::remote;
 mod library;
+mod page;
 use cinder_ui::{
     i18n::text,
     opt::Opt,
     set5::{Glyph, Kind, Row},
 };
+use page::page;
 use std::sync::Mutex;
 
 pub const KEY: &str = Opt::WifiRemote.key();
-const PAGE: &str = include_str!("phone.html");
 
 #[derive(Default, Clone)]
 struct Status {
@@ -31,55 +32,6 @@ pub enum Action {
 
 pub fn enabled() -> bool {
     settings::flag(KEY, false)
-}
-
-fn page() -> std::borrow::Cow<'static, str> {
-    localized_page(crate::prefs::language()).into()
-}
-
-fn localized_page(language: cinder_ui::i18n::Language) -> String {
-    // HTTP workers run outside the renderer's thread-local language context.
-    let _guard = cinder_ui::i18n::enter(language);
-    let mut html = PAGE.replace("{{lang}}", language.tag());
-    for (key, label) in [
-        ("{{playing}}", text("Now Playing")),
-        ("{{library}}", text("Library")),
-        ("{{queue}}", text("Up Next")),
-        ("{{search}}", text("Search")),
-        ("{{artists}}", text("Artists")),
-        ("{{albums}}", text("Albums")),
-        ("{{songs}}", text("Songs")),
-        ("{{playnow}}", text("Play now")),
-        ("{{playnext}}", text("Play next")),
-        ("{{add}}", text("Add to Up Next")),
-        ("{{like}}", text("Like")),
-        ("{{unlike}}", text("Unlike")),
-        ("{{back}}", text("Back")),
-        ("{{more}}", text("More")),
-        ("{{none}}", text("No results")),
-        ("{{cancel}}", text("Cancel")),
-        ("{{loading}}", text("Loading…")),
-        ("{{changed}}", text("The player changed. Choose again.")),
-        (
-            "{{readonly}}",
-            text("Library controls are unavailable during loading or external playback."),
-        ),
-        ("{{queued}}", text("Added to Up Next")),
-        ("{{nextok}}", text("Playing next")),
-        ("{{emptyqueue}}", text("Up Next is empty")),
-        ("{{remote}}", text("Phone remote")),
-        ("{{volume}}", text("Volume")),
-        ("{{prev}}", text("Previous track")),
-        ("{{next}}", text("Next track")),
-        ("{{play}}", text("Play or pause")),
-        ("{{up}}", text("Volume up")),
-        ("{{down}}", text("Volume down")),
-        ("{{empty}}", text("Nothing playing")),
-        ("{{lost}}", text("Disconnected · retrying…")),
-    ] {
-        html = html.replace(key, &cinder_core::cast::escape(label));
-    }
-    html
 }
 
 pub fn run(action: Action) {
@@ -268,6 +220,9 @@ mod tests {
         }
     }
 
+    fn delete_free_take() -> i32 {
+        crate::delete::cinder_remote_take_uploaded()
+    }
     fn address() -> SocketAddrV4 {
         STATUS.lock().unwrap().as_ref().unwrap().address.unwrap()
     }
@@ -290,15 +245,9 @@ mod tests {
     }
 
     #[test]
-    fn worker_renders_the_selected_language() {
-        let html = localized_page(cinder_ui::i18n::Language::from_token("zh-CN"));
-        assert!(html.contains("lang=\"zh-CN\"") && html.contains("添加红心"));
-        assert!(!html.contains("{{"));
-    }
-
-    #[test]
     fn offline_pair_controls_reconnect_and_forget() {
         let _turn = settings::fresh();
+        crate::usb::hold(false); // another test may have left the storage screen up
         let dir = std::env::temp_dir().join(format!("cinder-app5-phone-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::env::set_var("CINDER_REMOTE_PHONES", dir.join("phones"));
@@ -359,7 +308,72 @@ mod tests {
         assert!(request("GET", "/api/accounts").starts_with("HTTP/1.1 404"));
         assert!(request("POST", "/api/lastfm/start").starts_with("HTTP/1.1 404"));
         assert!(request("POST", "/api/like").starts_with("HTTP/1.1 409"));
-        assert!(request("PUT", "/api/upload/test.flac").starts_with("HTTP/1.1 404"));
+        // Uploads: whole, broken off, refused, and stopped by USB storage.
+        let up = dir.join("Uploads");
+        std::env::set_var("CINDER_UPLOAD_DIR", &up);
+        let put = |name: &str, claim: usize, body: &[u8], cookie: &str| {
+            let mut stream = TcpStream::connect(address()).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let head = format!(
+                "PUT /api/upload/{name} HTTP/1.1\r\nCookie: {cookie}\r\nX-Cinder: 1\r\nContent-Length: {claim}\r\n\r\n"
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+            stream.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            answer
+        };
+        let listed = || {
+            std::fs::read_dir(&up)
+                .map(|d| d.flatten().count())
+                .unwrap_or(0)
+        };
+        assert!(put("a.flac", 4, b"fLaC", "cinder=0").starts_with("HTTP/1.1 403"));
+        assert!(put("a.sh", 4, b"fLaC", cookie).starts_with("HTTP/1.1 400"));
+        assert!(put("..%2Fa.flac", 4, b"fLaC", cookie).starts_with("HTTP/1.1 400"));
+        assert!(
+            put("a.flac", 10, b"fLaC", cookie).starts_with("HTTP/1.1 400"),
+            "cut short"
+        );
+        assert_eq!(
+            listed(),
+            0,
+            "a broken upload leaves nothing, not even a part file"
+        );
+        assert_eq!(delete_free_take(), 0);
+        assert!(put("a.flac", 4, b"fLaC", cookie).starts_with("HTTP/1.1 201"));
+        assert!(put("b.flac", 4, b"fLaC", cookie).starts_with("HTTP/1.1 201"));
+        assert_eq!(std::fs::read(up.join("a.flac")).unwrap(), b"fLaC");
+        // Two uploads and a delete reach the shell as one count, so it rescans once.
+        crate::delete::note(1);
+        assert_eq!(delete_free_take(), 3);
+        assert_eq!(delete_free_take(), 0);
+        // A computer takes the drive in the middle of an upload.
+        let mut slow = TcpStream::connect(address()).unwrap();
+        slow.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        slow.write_all(
+            format!("PUT /api/upload/c.flac HTTP/1.1\r\nCookie: {cookie}\r\nX-Cinder: 1\r\nContent-Length: 100\r\n\r\nfLaC").as_bytes(),
+        )
+        .unwrap();
+        until(|| up.join(".upload.part").exists());
+        crate::usb::hold(true);
+        let mut answer = String::new();
+        slow.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 423"), "{answer}");
+        assert!(!up.join(".upload.part").exists() && !up.join("c.flac").exists());
+        // And while it holds the drive a new upload is refused outright.
+        assert!(put("d.flac", 4, b"fLaC", cookie).starts_with("HTTP/1.1 423"));
+        assert!(
+            request("GET", "/api/now").starts_with("HTTP/1.1 200"),
+            "playback page works"
+        );
+        crate::usb::hold(false);
+        assert!(put("d.flac", 4, b"fLaC", cookie).starts_with("HTTP/1.1 201"));
+        assert_eq!((delete_free_take(), listed()), (1, 3));
+        std::env::remove_var("CINDER_UPLOAD_DIR");
         assert_eq!(remote::phone_count(), 1);
         wifi::choose(wifi::Do::PhoneCode);
         until(|| code().len() == 6 && code() != first);

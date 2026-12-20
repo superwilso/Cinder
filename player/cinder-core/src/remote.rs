@@ -23,6 +23,10 @@
 //! ([`take_cmd`] or [`take_library_action`]) are queued, and the shell's frame loop carries them out through the same paths a
 //! tap takes. Uploads finished are counted for a rescan ([`take_uploaded`]).
 
+mod upload;
+use upload::put_upload;
+pub use upload::{upload_name, usb_held, usb_storage, UPLOAD_DIR};
+
 use crate::http_head::{random, read_head, Request};
 use cinder_ui::model::{Library, SongRow};
 use std::collections::{HashMap, VecDeque};
@@ -32,21 +36,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// Where uploads land: a folder of their own in the player's music folder.
-pub const UPLOAD_DIR: &str = "/contents/MUSIC/Uploads";
-/// The audio files the player plays; anything else is refused before a byte is written.
-const AUDIO_EXT: &[&str] = &[
-    "mp3", "flac", "m4a", "aac", "wav", "aif", "aiff", "wma", "dsf", "dff", "ape", "ogg", "opus",
-];
-const MAX_UPLOAD: u64 = 2 << 30; // 2 GB, the largest file vfat on the player is happy with
 /// Paired phones, one token per line. /data: the PC never sees it, a rescan never touches it.
 const PHONES: &str = "/data/cinder/remote_phones";
 const MAX_PHONES: usize = 8;
 /// Connections served at once; one more is told to try again.
 const MAX_CONNECTIONS: usize = 8;
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
-/// One song is written at a time: they share the part file.
-static UPLOADING: Mutex<()> = Mutex::new(());
 
 /// What the page asks the player to do. The shell's frame loop carries each out on the render
 /// thread (`cinder_remote_take_action`).
@@ -188,7 +183,7 @@ pub struct LibraryApi {
     pub prepare: fn(&str, &str) -> Option<LibraryAction>,
 }
 
-/// Only Full may upload files or link accounts.
+/// Only Full may link accounts. Full and Library may upload.
 #[derive(Clone, Copy)]
 pub enum Api {
     Full(fn(&str, &str) -> Option<String>),
@@ -397,23 +392,6 @@ pub fn url_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-/// A file name an upload may use: no folders, no dots in front, no control characters, a known
-/// audio extension, at most 180 bytes. None = refused.
-pub fn upload_name(raw: &str) -> Option<String> {
-    let n = url_decode(raw);
-    let n = n.trim();
-    if n.is_empty()
-        || n.len() > 180
-        || n.starts_with('.')
-        || n.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
-        || n.chars().any(|c| c.is_control())
-    {
-        return None;
-    }
-    let ext = n.rsplit_once('.')?.1.to_ascii_lowercase();
-    AUDIO_EXT.contains(&ext.as_str()).then(|| n.to_string())
 }
 
 use crate::net::json_str;
@@ -726,6 +704,11 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
             };
         }
     }
+    if matches!(api, Api::Library(..)) && req.method == "PUT" {
+        if let Some(name) = path.strip_prefix("/api/upload/") {
+            return put_upload(&mut c, name, &req, &mut r);
+        }
+    }
     if let Api::Library(_, api) = api {
         if req.method != "POST"
             || !matches!(
@@ -752,10 +735,7 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
     }
     if req.method == "PUT" {
         if let Some(name) = path.strip_prefix("/api/upload/") {
-            return match upload(name, req.len(), &mut r) {
-                Ok(name) => reply(&mut c, "201 Created", "text/plain", "", name.as_bytes()),
-                Err((st, why)) => refuse(&mut c, st, &why),
-            };
+            return put_upload(&mut c, name, &req, &mut r);
         }
     }
     if req.method == "POST" {
@@ -910,57 +890,6 @@ fn account(path: &str, body: &str) -> Result<Option<String>, String> {
         }
         _ => Err("Not found".into()),
     }
-}
-
-/// Stream an upload to UPLOAD_DIR under a temporary name, then rename it into place. A name that is
-/// taken gets " (2)", " (3)"… — an upload never replaces a file.
-fn upload(raw: &str, len: u64, r: &mut impl Read) -> Result<String, (&'static str, String)> {
-    let name = upload_name(raw).ok_or((
-        "400 Bad Request",
-        "Only music files, by name, can be sent".into(),
-    ))?;
-    if len == 0 || len > MAX_UPLOAD {
-        return Err((
-            "413 Payload Too Large",
-            "That file is empty or too big".into(),
-        ));
-    }
-    std::fs::create_dir_all(UPLOAD_DIR).map_err(|_| {
-        (
-            "500 Internal Server Error",
-            "Cannot make the Uploads folder".into(),
-        )
-    })?;
-    let _one_at_a_time = UPLOADING.lock().unwrap_or_else(|e| e.into_inner());
-    let tmp = format!("{UPLOAD_DIR}/.upload.part");
-    let mut f = std::fs::File::create(&tmp).map_err(|_| {
-        (
-            "500 Internal Server Error",
-            "Cannot write to the player".into(),
-        )
-    })?;
-    let copied = std::io::copy(&mut r.take(len), &mut f);
-    let ok = matches!(copied, Ok(n) if n == len) && f.sync_all().is_ok();
-    drop(f);
-    if !ok {
-        let _ = std::fs::remove_file(&tmp);
-        return Err((
-            "400 Bad Request",
-            "The upload stopped part-way; nothing was kept".into(),
-        ));
-    }
-    let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
-    let mut dest = format!("{UPLOAD_DIR}/{name}");
-    for i in 2..1000 {
-        if !std::path::Path::new(&dest).exists() {
-            break;
-        }
-        dest = format!("{UPLOAD_DIR}/{stem} ({i}).{ext}");
-    }
-    std::fs::rename(&tmp, &dest)
-        .map_err(|_| ("500 Internal Server Error", "Cannot save the file".into()))?;
-    state().lock().unwrap().uploaded += 1;
-    Ok(dest.rsplit('/').next().unwrap_or("").to_string())
 }
 
 const LOGIN: &str = r#"<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">

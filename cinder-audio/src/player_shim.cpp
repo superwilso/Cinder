@@ -407,13 +407,14 @@ void cinder_audio_shutdown(void) { worker::direct(shutdown_now); }
 
 } // extern "C"
 
-static int start_tracks(const char* const* uris, int count, int start) {
+static int start_tracks(const char* const* uris, int count, int start, bool play = true) {
     if (start < 0 || start >= count) start = 0;
     if (eng::takes(uris, count, start)) {
         release_for_engine();
         g_last_uris.assign(uris, uris + count);
         g_last_start = start;
-        return eng::play(uris, count, start);
+        const int rc = eng::play(uris, count, start);
+        return rc == 0 && !play ? eng::pause() : rc;
     }
     eng::stop();   // a queue the engine does not take: PlayerService needs the track back
 
@@ -494,6 +495,7 @@ static int start_tracks(const char* const* uris, int count, int start) {
     std::fprintf(stderr, "[cinder-audio] SetTrackSequence OK; prepare ChangePlayState(%d) rc=%d\n",
                  (int)prep, pr);
     if (pr != 0) return pr;
+    if (!play) return 0;   // the graph is at Pause on the new song: the next Play starts it
     int rr = g_ctrl->ChangePlayState(pl::playstate_t::Play);
     DEV_LOG("[cinder-audio] start took: sequence %lld ms, prepare %lld ms, play %lld ms\n",
             t1 - t0, t2 - t1, eng::now_ms() - t2);
@@ -512,6 +514,18 @@ int cinder_audio_play_tracks(const char* const* uris, int count, int start) {
         p.reserve(list.size());
         for (const std::string& u : list) p.push_back(u.c_str());
         return start_tracks(p.data(), (int)p.size(), start);
+    });
+}
+
+int cinder_audio_load_tracks(const char* const* uris, int count, int start) {
+    if (!g_ctrl || !uris || count <= 0) return -1;
+    for (int i = 0; i < count; ++i) if (!uris[i]) return -1;
+    const std::vector<std::string> list(uris, uris + count);
+    return worker::via(worker::kStart, [list, start] {
+        std::vector<const char*> p;
+        p.reserve(list.size());
+        for (const std::string& u : list) p.push_back(u.c_str());
+        return start_tracks(p.data(), (int)p.size(), start, false);
     });
 }
 

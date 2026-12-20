@@ -113,6 +113,9 @@ int  cinder_audio_seek_ms_origin(int origin, int ms);
  * 0 = ok, -1 = bad args/not connected, -2 = JSON->Node build failed, -3 = SetTrackSequence
  * rejected, else the ChangePlayState result. */
 int  cinder_audio_play_tracks(const char* const* uris, int count, int start);
+/* The same hand-over, left paused at the start of uris[start]: a skip while paused stays paused, as
+ * Next already does through the service's own NextTrack. Same return codes. */
+int  cinder_audio_load_tracks(const char* const* uris, int count, int start);
 
 /* Replace the queue around the PLAYING track without reopening the player: no restart, no gap.
  * uris[start] must be the track that is playing. 0 = applied; otherwise nothing changed and the

@@ -91,6 +91,8 @@ pub struct Page<'a> {
     pub stars: Option<u8>,
     pub chips: &'a [Chip],
     pub items: &'a [Item],
+    /// `joined[i]`: song item `i` is kept with item `i + 1` (`glue5`). Short or empty: none.
+    pub joined: &'a [bool],
     pub scroll: i32,
 }
 
@@ -504,13 +506,15 @@ pub fn render<'a>(
         let base = (y + CHIP_H / 2) as f32 + st.size * 0.35;
         center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
     }
-    for (it, &(x, y, w, h)) in p.items.iter().zip(&l.items) {
+    for (i, (it, &(x, y, w, h))) in p.items.iter().zip(&l.items).enumerate() {
         let y = sy(y);
         if y >= rt {
             break;
         }
         if y + h > tp {
             item(c, t, f, thumbs, row, g, p.size, now, it, (x, w), y, h);
+            let at = |k: Option<usize>| k.and_then(|k| p.joined.get(k)) == Some(&true);
+            crate::glue5::bracket(c, t, SIDE - 14, y, h, at(i.checked_sub(1)), at(Some(i)));
         }
     }
     // What scrolled up past the body's top edge is cut off: the gap under the header is bare.
@@ -737,6 +741,7 @@ mod tests {
                 stars: Some(3),
                 chips: &chips,
                 items: &items,
+                joined: &[],
                 scroll: 0,
             };
             let l = lay(&f, &t, &p);
@@ -799,6 +804,7 @@ mod tests {
                     stars: None,
                     chips: &all[..n],
                     items: &[],
+                    joined: &[],
                     scroll: 0,
                 };
                 let l = lay(&f, &t, &p);
@@ -845,6 +851,7 @@ mod tests {
                     stars: None,
                     chips: &[],
                     items,
+                    joined: &[],
                     scroll: 0,
                 };
                 let l = lay(&f, &t, &p);
@@ -876,6 +883,7 @@ mod tests {
                 stars: None,
                 chips: &[],
                 items: &items,
+                joined: &[],
                 scroll: 0,
             };
             let last = l.items[2];

@@ -7,6 +7,7 @@ use cinder_ui::set5::{self, SetHit};
 impl Ui {
     /// The screen while the computer has the drives (the shell hands them over itself).
     pub fn show_usb_storage(&mut self) {
+        usb::hold(true);
         self.sheet = None;
         if self.screen != Screen::Usb {
             self.go(Screen::Usb);
@@ -53,6 +54,7 @@ impl Ui {
     }
 
     pub(super) fn leave_usb_storage(&mut self) -> i32 {
+        usb::hold(false);
         self.back();
         usb::ACT_EXIT
     }
@@ -106,9 +108,11 @@ mod tests {
         let (x, y) = find(&u, &rows, SetHit::Row(rows.len() - 2));
         assert_eq!(u.tap(x, y), usb::ACT_ENTER);
         assert_eq!(u.screen, Screen::Usb);
+        assert!(cinder_core::remote::usb_held(), "phone uploads are refused");
         // Disconnect leaves as Back does: v0.4's act, and back on the Storage page.
         let (x, y) = find(&u, &usb::rows(), SetHit::Row(1));
         assert_eq!(u.tap(x, y), usb::ACT_EXIT);
+        assert!(!cinder_core::remote::usb_held(), "and allowed again");
         assert_eq!(u.screen, Screen::Settings(Group::Storage));
         u.show_usb_storage();
         assert_eq!(u.input(BTN_BACK), usb::ACT_EXIT);

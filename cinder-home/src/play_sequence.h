@@ -14,11 +14,13 @@
 // Resume         = RestoreIfSame, except that a service on no song (or another one) still gets the
 //                  saved offset: the first ▶ after a boot, FM or USB, where the offset is the
 //                  saved song's own. As RestoreIfSame it always started at 0:00.
+// LoadPaused     = StartNew, left paused on `start`: a skip while paused (◁ from history).
 // RestoreAfterPreview = a track preview handing the pre-preview queue back: the bookmark is
 //                  applied even to a different URI, and a refused seek pauses and fails, so the
 //                  sample offset can never become the restored song's position.
 enum class PendingSequenceMode {
     StartNew,
+    LoadPaused,
     RestoreAfterPreview,
     RestoreIfSame,
     Resume,
@@ -100,7 +102,8 @@ static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
         if (!same && mode == PendingSequenceMode::RestoreIfSame) restore_position = false;
     }
     if (!edited_in_place) {
-        int rc = cinder_audio_play_tracks(ptrs, kept, start);
+        int rc = mode == PendingSequenceMode::LoadPaused ? cinder_audio_load_tracks(ptrs, kept, start)
+                                                         : cinder_audio_play_tracks(ptrs, kept, start);
         if (rc != 0) {
             std::fprintf(stderr, "[cinder] %s: play_tracks(%d tracks, start %d) failed rc=%d\n",
                          label, kept, start, rc);
@@ -145,7 +148,7 @@ static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
             return false;
         }
     }
-    set_transport(true);
+    set_transport(mode != PendingSequenceMode::LoadPaused);
     g_np_poll_now = true;
     g_house_due = true;
     return true;

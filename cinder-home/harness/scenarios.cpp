@@ -2478,6 +2478,34 @@ static void s_repeat_all_off(void) {
     check_eq(cinder_harness_count("cinder_audio_play_tracks"), 0, "and nothing starts playing");
 }
 
+// ── ◁ from history keeps a pause ──────────────────────────────────────────────────────────────
+// Paused at the start of a song, ◁ handed the previous one over and started it (12-20), where ▷
+// stays paused. Now it is loaded paused, and the resume armed at the start is spent with it.
+static void prev_fixture(long long playing) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_audio_is_playing", playing);
+    cinder_harness_play_position(1000, 200000);
+    cinder_harness_script("cinder_tap", 3 /* CINDER_ACT_PREV */);
+    cinder_harness_script("cinder_prepare_previous_play", 1);
+    cinder_harness_script("cinder_pending_play_count", 3);
+    cinder_harness_script("cinder_pending_play_uri", 5);
+    cinder_harness_tap_at(30000, 240, 400);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+}
+static void s_prev_paused(void) {
+    prev_fixture(0);
+    check_eq(cinder_harness_count("cinder_audio_load_tracks"), 1, "paused: the previous song is loaded");
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 0, "…and not started");
+    check(cinder_harness_count_between("cinder_resume_cancel", 29000, 40000) == 1, "the start's resume is spent");
+}
+static void s_prev_playing(void) {
+    prev_fixture(1);
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "playing: the previous song plays");
+    check_eq(cinder_harness_count("cinder_audio_load_tracks"), 0, "…as before");
+}
+
 // ── an audiobook starts where the listener left it ─────────────────────────────────────────────
 // Playing a book queues its chapters from the saved one and leaves an offset for the shell to seek
 // to (`cinder_take_play_seek_ms`). Three things are asserted: the offset is applied once the
@@ -2662,6 +2690,19 @@ static void s_codec_jack_lit(void) {
     cinder_harness_set_budget_ms(90000);
     cinder_harness_run();
     check_eq(codec_standbys(), 0, "on the jack a lit screen keeps the codec awake, as before");
+}
+
+// The standby is written on its own thread now (codec_standby.h, a 0.3 s write that froze the screen,
+// 12-20), so the tick learns of a refusal one write later. It must still ask again, and not stop asking.
+static void s_codec_refused(void) {
+    healthy_device();
+    cinder_harness_script("cinder_get_screen_off_s", 0);
+    cinder_harness_script("cinder_get_bt_route", 1);
+    cinder_harness_script("cinder_audio_is_playing", 1);
+    cinder_harness_script("cinder_codec_set_standby", -5);   // the driver says no, every time
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    check_range(codec_standbys(), 10, 30, "a refused standby is asked again about once a second");
 }
 
 // ── PAUSE from the headphones ─────────────────────────────────────────────────────────────────────
@@ -3587,6 +3628,9 @@ static const Scenario kScenarios[] = {
 
     { "codec-bt-lit", s_codec_bt_lit, "on Bluetooth the codec goes to standby with the screen lit" },
     { "codec-jack-lit", s_codec_jack_lit, "…and on the jack a lit screen still keeps it awake" },
+    { "codec-refused", s_codec_refused, "a standby the driver refuses is asked again" },
+    { "prev-paused", s_prev_paused, "◁ from history while paused loads the song paused" },
+    { "prev-playing", s_prev_playing, "…and while playing starts it, as before" },
     { "pause-key", s_pause_key_playing, "AVRCP PAUSE and STOP pause a playing track" },
     { "pause-key-paused", s_pause_key_paused, "…and never start a paused one" },
     { "wrapper-proof", s_wrapper_proof, "the hagodaemon wrapper's trial: a healthy boot and 5 s of audio leave proof" },

@@ -129,6 +129,27 @@ def rocker_report(log):
         yield " ".join(desc)
 
 
+# How long each Bluetooth link took, from the first ask (a row tapped, or the reconnect ladder seeing the
+# link down) to the rocker moving over to the headphones. The buds took ~55 s on 12-15 (DEVICE_CHECKLIST 68.5).
+ASK = re.compile(r"bt-paired: row \d+: RequestConnection|bt-reconnect: link is down")
+
+
+def bt_links(log):
+    """(asked, up, what asked, waits) per link: waits counts AvSrc's 30 s 'connecting' with no link."""
+    asked = what = None
+    waits = 0
+    for s, t in log.lines:
+        if ASK.search(t) and asked is None:
+            asked, what, waits = s, t.split(":")[0] + (" row tap" if "row" in t else ""), 0
+        elif "AvSrc has said 'connecting'" in t:
+            waits += 1
+        elif "rocker now drives BLUETOOTH" in t:
+            yield (asked if asked is not None else s), s, what or "already asked", waits
+            asked = None
+        elif "rocker now drives the 3.5 mm jack" in t:
+            asked = None
+
+
 def report(name, log):
     end = log.lines[-1][0] if log.lines else 0
     print(f"\n{name}: {log.when(0)} to {log.when(end)}, {end / 3600:.1f} h awake")
@@ -138,6 +159,12 @@ def report(name, log):
         print(f"    {log.when(s)}  {ms} ms  after: {last[:90] or '-'}")
     for row in rocker_report(log):
         print("  ", row)
+    links = sorted(bt_links(log), key=lambda k: k[0] - k[1])
+    if links:
+        print(f"  Bluetooth links: {len(links)}, slowest first")
+        for asked, up, what, waits in links[:5]:
+            stuck = f", {waits}x 30 s 'connecting'" if waits else ""
+            print(f"    {log.when(up)}  up {up - asked:.1f} s after {what}{stuck}")
     for what, hits in log.problems().items():
         print(f"  {what}: {len(hits)}")
         for s, t in hits[:5]:
@@ -205,6 +232,21 @@ def selftest():
     assert "request=9ms" in first and "requests=2 writes=2" in first
     assert "input=?" in last and "failed=1" in last and "no release observed" in last
     assert not list(rocker_report(t))
+    # From the player's log of 11-02: a row tap while the ladder ran, then a drop and the ladder again.
+    b = Log("""[cinder-home] 1156.697 bt-reconnect: link is down — connectable, first attempt in 10s
+[cinder-home] 1158.400 bt-paired: row 0: RequestConnection rc=1 (accepted)
+[cinder-home] 1158.719 bt-reconnect: link is down — connectable, first attempt in 10s
+[cinder-home] 1162.660 bt-vol: rocker now drives BLUETOOTH (GetBtStatus=3, peer named)
+[cinder-home] 1162.690 bt-reconnect: link is up again — ladder disarmed
+[cinder-home] 2582.207 bt-vol: rocker now drives the 3.5 mm jack (GetBtStatus=3, peer gone)
+[cinder-home] 2583.068 bt-reconnect: link is down — connectable, first attempt in 10s
+[cinder-home] 2595.042 bt-reconnect: RequestLastDeviceConnection rc=1 — next retry in 20s
+[cinder-home] 2620.000 bt-reconnect: AvSrc has said 'connecting' for 30 s without a link — asking anyway
+[cinder-home] 2640.419 bt-vol: rocker now drives BLUETOOTH (GetBtStatus=3, peer named)""")
+    (a1, u1, w1, n1), (a2, u2, w2, n2) = bt_links(b)
+    assert (a1, u1, w1, n1) == (1156.697, 1162.66, "bt-reconnect", 0)
+    assert (a2, w2, n2) == (2583.068, "bt-reconnect", 1) and round(u2 - a2) == 57
+    assert not list(bt_links(t))
     print("daylog: ok")
 
 

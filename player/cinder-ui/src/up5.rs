@@ -38,6 +38,10 @@ pub struct Up<'a> {
     pub sure: bool,
     /// Editing a playlist of this name: its songs alone, and Rename and Delete for chips.
     pub list: Option<&'a str>,
+    /// Kept together (`glue5`): the playing song is kept with `next[0]`, and `joined[k]` says
+    /// `next[k]` is kept with `next[k + 1]`. Empty: nothing is.
+    pub joined: &'a [bool],
+    pub now_joined: bool,
 }
 
 /// A row in the finger's hand: where it came from, where it would land, the finger's y and where
@@ -329,6 +333,7 @@ fn song(
     s: Option<&SongRow>,
     (y, x0, x1): (i32, i32, i32),
     (on, past): (bool, bool),
+    join: (bool, bool),
 ) {
     let sec = s.and_then(|s| crate::rows5::second(u.size, &s.artist, &s.art, s.year));
     let r = crate::rows5::Row {
@@ -348,6 +353,7 @@ fn song(
         gap: 18,
     };
     crate::rows5::song_row(c, t, f, thumbs, u.size, &r);
+    crate::glue5::bracket(c, t, x0 - 12, y, u.row_h(), join.0, join.1);
 }
 
 fn head(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, words: &str, action: &str) {
@@ -384,14 +390,34 @@ pub fn render<'a>(
                 break;
             }
             let s = row(u.hist[k]);
-            song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (false, true));
+            song(
+                c,
+                t,
+                f,
+                thumbs,
+                u,
+                s,
+                (y, SIDE, SIDE),
+                (false, true),
+                (false, false),
+            );
         }
     }
     if u.now.is_some() {
         head(c, t, f, sy(hh), crate::i18n::text("NOW PLAYING"), "");
         let y = sy(hh + SEC_H);
         let s = u.now.and_then(row);
-        song(c, t, f, thumbs, u, s, (y, SIDE, SIDE), (true, false));
+        song(
+            c,
+            t,
+            f,
+            thumbs,
+            u,
+            s,
+            (y, SIDE, SIDE),
+            (true, false),
+            (false, u.now_joined),
+        );
     }
     let a = u.next_span().0;
     if u.list.is_none() {
@@ -435,13 +461,13 @@ pub fn render<'a>(
             break;
         }
         let Some(k) = order(k) else { continue };
-        next_row(c, t, f, thumbs, u, row(u.next[k]), y);
+        next_row(c, t, f, thumbs, u, row(u.next[k]), y, k);
     }
     if let Some(d) = u.drag {
         let y = (d.y - d.hold).clamp(lt - h / 2, rt - h / 2);
         fill_rect(c, 0, y, W as i32, h, t.panel);
         if let Some(id) = u.next.get(d.from) {
-            next_row(c, t, f, thumbs, u, row(*id), y);
+            next_row(c, t, f, thumbs, u, row(*id), y, d.from);
         }
         fill_rect(c, 0, y, W as i32, 2, t.acc);
         fill_rect(c, 0, y + h - 2, W as i32, 2, t.acc);
@@ -484,11 +510,28 @@ fn next_row(
     u: &Up,
     s: Option<&SongRow>,
     y: i32,
+    k: usize,
 ) {
     let h = u.row_h();
     let mid = (y + h / 2) as f32;
     icons::grip(c, (GRIP_W / 2) as f32, mid, 24.0, t.faint);
-    song(c, t, f, thumbs, u, s, (y, GRIP_W, CROSS_W), (false, false));
+    let above = if k == 0 {
+        u.now_joined
+    } else {
+        u.joined.get(k - 1) == Some(&true)
+    };
+    let join = (above, u.joined.get(k) == Some(&true));
+    song(
+        c,
+        t,
+        f,
+        thumbs,
+        u,
+        s,
+        (y, GRIP_W, CROSS_W),
+        (false, false),
+        join,
+    );
     let cx = (W as i32 - CROSS_W / 2) as f32;
     icons::close(c, cx, mid, 20.0, t.dim);
 }
@@ -508,6 +551,8 @@ mod tests {
             drag: None,
             sure: false,
             list: None,
+            joined: &[],
+            now_joined: false,
         }
     }
 

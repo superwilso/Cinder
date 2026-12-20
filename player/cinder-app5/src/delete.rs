@@ -1,6 +1,6 @@
 //! Delete music from the player (Settings ▸ Library ▸ Delete music from the player): the files go
 //! through `cinder_ui::delete` (v0.4's own code), then the library rescans the way an upload does.
-//! The shell polls [`cinder_remote_take_uploaded`]; once it has counted deletes and the writes
+//! The shell polls [`cinder_remote_take_uploaded`] (phone uploads count there too); once it has counted and the writes
 //! have been quiet for a moment it rescans the store.
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,10 +12,14 @@ pub fn note(n: u32) {
     DELETED.fetch_add(n, Ordering::SeqCst);
 }
 
-/// How many files went since the last call; the shell rescans when it is above 0.
+/// How many files went or arrived (phone uploads) since the last call; the shell rescans when it
+/// is above 0, once the writes have been quiet for a moment, so a batch of either is one rescan.
 #[no_mangle]
 pub extern "C" fn cinder_remote_take_uploaded() -> libc::c_int {
-    DELETED.swap(0, Ordering::SeqCst).min(i32::MAX as u32) as libc::c_int
+    DELETED
+        .swap(0, Ordering::SeqCst)
+        .saturating_add(cinder_core::remote::take_uploaded())
+        .min(i32::MAX as u32) as libc::c_int
 }
 
 /// Delete `paths` under `roots`, tell the rescan, and say what happened in words for a toast.
@@ -25,6 +29,10 @@ pub fn run(paths: &[String], title: &str, roots: &[&str]) -> String {
     eprintln!("cinder-app5: delete music — {ok} deleted, {failed} kept");
     if ok > 0 {
         note(ok);
+        // A deleted song's "keep with next" goes with it; a song that is merely missing keeps its.
+        for p in paths.iter().filter(|p| !std::path::Path::new(p).exists()) {
+            crate::glue::forget(p);
+        }
     }
     cinder_ui::delete::failed_words(ok, failed).unwrap_or_else(|| {
         cinder_ui::ui_format!("Deleted {title}. The library catches up", title = title)

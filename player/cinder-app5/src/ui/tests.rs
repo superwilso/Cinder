@@ -389,7 +389,7 @@ fn the_song_sheet_leads_to_its_pages() {
     let (x, y) = l.at(Hit::Info).unwrap().centre();
     u.tap(x, y);
     let row = |u: &Ui, a: Act| {
-        let all = acts(&u.snap, u.about);
+        let all = u.acts_now();
         let k = all.iter().position(|b| *b == a).unwrap();
         let at = |y| sheet5::song_actions_hit(u.size, all.len(), y) == SheetHit::Item(k);
         (0..800).find(|y| at(*y)).unwrap()

@@ -245,7 +245,7 @@ static int jack_se_cached() {
     static long long reread_until = 0;
     const long long t = now_ms();
     if (g_jack_last != seen_jack) { seen_jack = g_jack_last; reread_until = t + 3000; }
-    if ((se < 0 || t < reread_until) && !g_codec_waking) se = cinder_codec_get_jack_se();
+    if ((se < 0 || t < reread_until) && !g_codec.busy()) se = cinder_codec_get_jack_se();
     return se;
 }
 const char* const ANTENNA_SWITCH = "/sys/class/switch/cxd3778gf_antenna/state";
