@@ -12,10 +12,11 @@
 // to reach carry_out, which the harness stubs. Pure arithmetic, so it is tested here instead.
 #include <cstdio>
 #include "../src/frame_budget.h"
+#include "../src/vol_ramp.h"
 
 // The shipping constants, from main.cpp.
-static const long DELAY = 400;   // VOL_REPEAT_DELAY_MS
-static const long EVERY = 120;   // VOL_REPEAT_EVERY_MS
+static const long DELAY = CINDER_VOL_REPEAT_DELAY_MS;   // VOL_REPEAT_DELAY_MS
+static const long EVERY = CINDER_VOL_REPEAT_EVERY_MS;   // VOL_REPEAT_EVERY_MS
 static const long WRITE = 150;   // VOL_WRITE_EVERY_MS
 static const long HOUSE = 1000;  // the dark housekeeping budget
 
@@ -45,9 +46,9 @@ int main() {
     std::printf("test 2: rocker just went down -> wake when the ramp may START\n");
     // Not every EVERY ms through the delay: a tap that never becomes a ramp must not wake the loop
     // three times on its way to doing nothing.
-    check_eq(dl(9, 10000, 10000, -1, 0), 10400, "deadline is down + the pre-ramp delay");
-    check_eq(cinder_clamp_budget(HOUSE, dl(9, 10000, 10000, -1, 0), 10000), 400,
-             "…so it sleeps 400ms, not 1000");
+    check_eq(dl(9, 10000, 10000, -1, 0), 10000 + DELAY, "deadline is down + the pre-ramp delay");
+    check_eq(cinder_clamp_budget(HOUSE, dl(9, 10000, 10000, -1, 0), 10000), DELAY,
+             "…so it sleeps the ramp delay, not 1000");
 
     std::printf("test 3: ramp running -> wake for the next step\n");
     check_eq(dl(9, 10000, 10600, -1, 0), 10720, "deadline is the last step + the step interval");
@@ -78,8 +79,8 @@ int main() {
     // Milliseconds since boot pass 2^31 after 24.8 days without a suspend. In a 32-bit `long` the
     // deadline wrapped negative and read as long overdue, or never due.
     const long long T = 2147483647LL + 5000;
-    check_eq(dl(9, T, T, -1, 0), T + 400, "the ramp deadline lands past 2^31 ms");
-    check_eq(cinder_clamp_budget(HOUSE, dl(9, T, T, -1, 0), T), 400, "…and is 400ms away, as at boot");
+    check_eq(dl(9, T, T, -1, 0), T + DELAY, "the ramp deadline lands past 2^31 ms");
+    check_eq(cinder_clamp_budget(HOUSE, dl(9, T, T, -1, 0), T), DELAY, "…and is the ramp delay away, as at boot");
     check_eq(cinder_clamp_budget(HOUSE, dl(-1, 0, 0, 77, T - 100), T - 60), 110,
              "a flush owed across the 2^31 mark is still 110ms away");
 

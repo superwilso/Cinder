@@ -66,6 +66,69 @@ class Log:
         return {name: [(s, t) for s, t in self.lines if pat.search(t)] for name, pat in PROBLEMS}
 
 
+# Keep the input queue separate from time spent in the app. The evdev timestamp
+# is the earliest observation we have. Neither timestamp measures audible sound.
+def rocker(log):
+    presses = {}
+    for s, line in log.lines:
+        m = re.fullmatch(r"rocker: (\d+) (down|repeat|up|want|write) (.*)", line)
+        if not m or m[1] == "0":
+            continue
+        n, event = m[1], m[2]
+        fields = dict(re.findall(r"(\w+)=([^ ]+)", m[3]))
+        now = round(s * 1000)
+        if event == "down":
+            if fields.get("bt") != "0" or fields.get("locked") != "0":
+                continue
+            presses[n] = dict(start=now, fields=fields, want=[], writes=[], errors=0, repeats=0)
+        elif n in presses:
+            p = presses[n]
+            if event == "up":
+                p["release"] = now
+                age = fields.get("age", "")
+                if age.isdecimal():
+                    p["release"] -= int(age)
+            elif event == "write":
+                if fields.get("ok") == "1":
+                    p["writes"].append(now)
+                else:
+                    p["errors"] += 1
+            elif event == "want":
+                p["want"].append(now)
+            elif event == "repeat":
+                p["repeats"] += 1
+    return presses.values()
+
+
+def rocker_report(log):
+    for p in rocker(log):
+        start, fields = p["start"], p["fields"]
+        age = fields.get("age", "")
+        known = age.isdecimal()
+        first = p["writes"][0] - start if p["writes"] else None
+        tail = p["writes"][-1] - p["release"] if p["writes"] and "release" in p else None
+        desc = [log.when(start / 1000), "vol" + fields.get("key", "?")]
+        desc.extend(f"{k}={fields.get(k, '?')}" for k in ("hold", "lit", "early"))
+        desc.append(f"input={age}ms" if known else "input=?")
+        if p["want"]:
+            desc.append(f"request={p['want'][0] - start}ms")
+        if first is not None:
+            desc.append(f"app-to-write={first}ms")
+            # Flag anything over one jack coalescing interval (sound_chain.h).
+            if first + (int(age) if known else 0) > 150:
+                desc.append("DELAYED")
+        else:
+            desc.append("no write observed")
+        desc.append(f"requests={len(p['want'])} writes={len(p['writes'])} kernel-repeats={p['repeats']}")
+        if p["errors"]:
+            desc.append(f"failed={p['errors']}")
+        if "release" not in p:
+            desc.append("no release observed")
+        elif tail is not None and tail > 0:
+            desc.append(f"after-release={tail}ms")
+        yield " ".join(desc)
+
+
 def report(name, log):
     end = log.lines[-1][0] if log.lines else 0
     print(f"\n{name}: {log.when(0)} to {log.when(end)}, {end / 3600:.1f} h awake")
@@ -73,6 +136,8 @@ def report(name, log):
     print(f"  Freezes over {FREEZE_MS} ms: {len(fr)}")
     for s, ms, last in fr[:5]:
         print(f"    {log.when(s)}  {ms} ms  after: {last[:90] or '-'}")
+    for row in rocker_report(log):
+        print("  ", row)
     for what, hits in log.problems().items():
         print(f"  {what}: {len(hits)}")
         for s, t in hits[:5]:
@@ -123,6 +188,23 @@ def selftest():
     assert t.when(45.9) == "14:00:25" and t.when(111) == "15:30:01"     # it slept in between
     assert len(around(t, "15:31")) == 4 and not around(t, "18:00")
     assert Log("[cinder-home] 5.0 main: start").when(5) == "5 s"
+    v = Log("""[cinder-home] 1.000 rocker: 1 down key=- age=90 hold=1 lit=0 early=1 locked=0 bt=0
+[cinder-home] 1.009 rocker: 1 want level=30 queued=1
+[cinder-home] 1.080 rocker: 1 write level=30 cost=2 via=ioctl ok=1
+[cinder-home] 1.250 rocker: 1 repeat key=- age=1
+[cinder-home] 1.252 rocker: 1 want level=29 queued=0
+[cinder-home] 1.260 hold: switch on
+[cinder-home] 1.270 rocker: 1 up key=- age=30
+[cinder-home] 1.275 rocker: 2 down key=+ age=-1 hold=1 lit=0 early=1 locked=1 bt=0
+[cinder-home] 1.280 rocker: 1 write level=29 cost=28 via=ioctl ok=1
+[cinder-home] 1.290 rocker: 3 down key=+ age=0 hold=0 lit=1 early=0 locked=0 bt=1
+[cinder-home] 1.300 rocker: 4 down key=+ age=-1 hold=0 lit=1 early=0 locked=0 bt=0
+[cinder-home] 1.310 rocker: 4 write level=30 cost=8 via=amixer ok=0""")
+    first, last = rocker_report(v)
+    assert "app-to-write=80ms DELAYED" in first and "after-release=40ms" in first
+    assert "request=9ms" in first and "requests=2 writes=2" in first
+    assert "input=?" in last and "failed=1" in last and "no release observed" in last
+    assert not list(rocker_report(t))
     print("daylog: ok")
 
 

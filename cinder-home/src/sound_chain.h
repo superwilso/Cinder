@@ -627,6 +627,10 @@ int  g_vol_svc_want = -1, g_vol_svc_sent = -1;   // Sony's copy of the jack leve
 void volume_forget_last_write() { g_vol_written = -1; }
 long long g_vol_write_ms = 0;
 
+#ifdef CINDER_DEV
+#include "volume_trace.h"
+#endif
+
 // Do the write. Split out so both the rate-limited path and the trailing flush share it.
 void volume_write_now(int level) {
     if (!g_vol.valid) return;
@@ -640,20 +644,39 @@ void volume_write_now(int level) {
     //
     // Falls through to the fork on ANY failure, so a unit where /dev/snd/controlC0 will not open
     // behaves exactly as it did before — this can make volume faster, never absent.
+#ifdef CINDER_DEV
+    const long long started = now_ms();
+    const char* via = "ioctl";
+    bool ok = true;
+#endif
     if (vol_ctl_is_shim_control() && cinder_codec_set_master_volume(val) == 0) {
         // done — the ioctl took it
     } else if (g_vol.amixer) {
         char cmd[384];
         std::snprintf(cmd, sizeof cmd, "amixer -c %d cset name='%s' %d >/dev/null 2>&1",
                       g_vol.card, g_vol.control, val);
+#ifdef CINDER_DEV
+        via = "amixer";
+        ok = std::system(cmd) == 0;
+#else
         std::system(cmd);
+#endif
     } else {
         FILE* f = std::fopen(g_vol.path, "w");
+#ifdef CINDER_DEV
+        via = "file";
+        ok = f && std::fprintf(f, "%d", val) > 0;
+        if (f && std::fclose(f)) ok = false;
+#else
         if (f) { std::fprintf(f, "%d", val); std::fclose(f); }
+#endif
     }
     g_vol_written = level;
     g_vol_write_ms = now_ms();
     g_vol_svc_want = level;
+#ifdef CINDER_DEV
+    voltrace::written(level, g_vol_write_ms - started, via, ok);
+#endif
 }
 
 // Sony's AVLS threshold, cached for the session. -2 = not asked yet, -1 = the service has no
@@ -727,7 +750,11 @@ void apply_volume() {
     const int cap = volume_limit_cap();
     if (cap > 0 && level > cap) level = cap;
     if (level == g_vol_written) { g_vol_pending = -1; return; }   // nothing changed
-    if (now_ms() - g_vol_write_ms >= VOL_WRITE_EVERY_MS) {
+    const bool due = now_ms() - g_vol_write_ms >= VOL_WRITE_EVERY_MS;
+#ifdef CINDER_DEV
+    voltrace::request(level, !due);
+#endif
+    if (due) {
         g_vol_pending = -1;
         volume_write_now(level);
     } else {

@@ -81,7 +81,13 @@ void vol_repeat_tick() {
         int a = cinder_input(g_vol_btn);
         if (a != CINDER_ACT_NONE) act = a;   // the UI clamps at both ends, so overshoot is harmless
     }
+#ifdef CINDER_DEV
+    voltrace::sending = voltrace::id(g_vol_btn);
+#endif
     if (act != CINDER_ACT_NONE) carry_out(act);
+#ifdef CINDER_DEV
+    voltrace::sending = 0;
+#endif
 }
 
 // ── Power button: HOLD opens the power menu, TAP toggles the screen ──────────────────────────
@@ -280,6 +286,10 @@ void input_pump() {
                 uint16_t type = evs[k].type, code = evs[k].code;
                 int val = evs[k].value;
 #ifdef CINDER_DEV
+                if (type == EV_KEY_ && code < keymap_size()
+                        && (g_keymap[code] == CINDER_BTN_VOLUP || g_keymap[code] == CINDER_BTN_VOLDOWN))
+                    voltrace::edge(g_keymap[code], evs[k], g_held, g_screen_on, socsusp::g_early,
+                                   g_held && (code == 114 || code == 115) && cinder_get_hold_buttons());
                 // DEV: log the first ~200 raw input events (with the touch fd marked) so the exact
                 // touchscreen protocol is visible in cinderhome.log if gestures still misbehave.
                 {
@@ -539,7 +549,14 @@ void input_pump() {
                     if (g_power_hold_ok) continue;
                 }
                 int act = cinder_input(btn);
+#ifdef CINDER_DEV
+                if (btn == CINDER_BTN_VOLUP || btn == CINDER_BTN_VOLDOWN)
+                    voltrace::sending = voltrace::id(btn);
+#endif
                 if (act != CINDER_ACT_NONE) carry_out_input(act);
+#ifdef CINDER_DEV
+                voltrace::sending = 0;
+#endif
             }
             if (n < (ssize_t)sizeof evs) break; // drained this node
             // …AND NEVER MORE THAN THIS MANY ROUNDS IN ONE FRAME. The loop above ends when a read

@@ -559,9 +559,19 @@ songs with a “neither” choice. Keep the six presets for further trials. The 
 test kept 1,368 of 1,440 neighbour picks. Check whether a short list offers a useful choice when
 the closest match falls short. Test on other libraries before integrating the optional analysis in Flint.
 
+**Flint prototype, 12-20.** The opt-in CLI pilot reads a folder or a list of FLAC and
+MP3 files, caches one full vector per audio key and revision and publishes the index
+atomically. The encoder and presets stay separate. On a 384-recording sample, a
+fresh encode reproduced the 288 earlier rows byte for byte. The compact index kept
+60/60 top-ten mood picks and 1,828/1,920 top-five neighbours compared with full
+precision. The next listening test compares mood ranks 6–10 with middle picks,
+and similar-song ranks 1–3 with 4–10 for six new seeds. Await listening results.
+A converted file has its own key. The source-to-player mapping, GUI, distribution
+decision and on-player use are still open.
+
 **Experimental index.** From `player/`, run
 `cargo run -p cinder-core --example mood_review -- FILE` on a small sample to print all six
-top tens and five neighbours per song. The example queries every seed, so its cost grows
+top tens and five neighbours per song. Append `--more` for ten neighbours. The example queries every seed, so its cost grows
 quadratically. The apps do not load this file yet.
 
 - The 24-byte header holds `CMOOD001`, `VE12P001`, a little-endian u32 count and a
@@ -840,7 +850,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | playlist file support exists. Scope and editing left |
 | L2 | Play for… from Places or a collection, proposed | planned after L1 |
 | L3 | Listening journal, proposed | planned, opt-in |
-| L4 | Moods and similar songs, selected | PC listening pilot ready. Flint integration pending |
+| L4 | Moods and similar songs, selected | Flint CLI prototype and three suggestions with More in the PC preview, 12-20. Device integration pending |
 
 ## Checks
 - **Moving code:**
