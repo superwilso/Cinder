@@ -346,6 +346,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-14
+
 - **Change the player's settings on a computer (#66).** The themes site has a
   [Player settings](https://superwilso.github.io/cinder-themes/settings/) page: it opens the player's drive in
   Chrome or Edge (other browsers: the settings files), shows every setting by name with its choices, and
@@ -362,8 +364,6 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   bar and not the music. *Device-verified.*
 - **Next works before the first Play after a start.** The list waits in Cinder until the first ▶, so ▷
   pressed before it did nothing. It now starts the next song. *Device-verified, in v0.4 and v0.5.*
-
-## [0.4.6] — 2026-12-14
 
 - **Radio stations and streams under 44.1 kHz play at the right speed.** On the headphone jack a
   22 kHz stream, usual for talk radio, played twice as fast and an octave high. Cinder now converts
