@@ -564,7 +564,9 @@ static void ipc_died(const char* what) {
     fsync(2);   // the most important line this path prints — see log_fault
 }
 
+#include "slow_call.h"
 static int run_guarded_ex(const char* what, unsigned timeout, void (*fn)(), GuardKind kind) {
+    const SlowCall timed(what);
     // ONLY Sony IPC is refused after a Sony IPC death. A local mount or a statvfs has nothing to do
     // with the state of a Sony client, and refusing them here is what left /contents unmountable.
     if (kind == GUARD_IPC && g_ipc_dead) {
@@ -3099,11 +3101,9 @@ void* render_driver(void*) {
         {
             static long long prev = 0;
             static bool prev_on = false;
-            if (prev && prev_on && g_screen_on && frame_start - prev > 50) {
-                char m[64];
-                std::snprintf(m, sizeof m, "stall: loop pass %lld ms", frame_start - prev);
-                clog_(m);
-            }
+            LOOP_MARK();   // the sleep
+            if (prev && prev_on && g_screen_on && frame_start - prev > 50) g_loop_timer.say(frame_start - prev);
+            g_loop_timer.start(frame_start);
             prev = frame_start;
             prev_on = g_screen_on;
         }
@@ -3127,12 +3127,13 @@ void* render_driver(void*) {
         if (g_bringup_settled) {
             static long long input_opened_ms = 0;
             if (!g_input_started) { input_open(); g_input_started = true; input_opened_ms = now_ms(); }
-            alarm(8); input_pump(); alarm(0);  // touch + buttons -> navigator -> actions -> carry_out
+            { const SlowCall timed("input"); alarm(8); input_pump(); alarm(0); }  // touch + buttons -> navigator -> actions -> carry_out
             volume_flush();                    // trailing write of a coalesced volume ramp
             if (!g_post_up_done
                 && now_ms() - std::max(input_opened_ms, g_last_input_ms) >= 1500) post_up();
         }
 
+        LOOP_MARK();
         // ── EVERYTHING BELOW HERE MAKES SONY IPC CALLS ────────────────────────────────────────
         // and it waits for bring-up to have ACTUALLY FINISHED, not merely for the loop to be
         // allowed to run. Those are two different questions and conflating them cost a boot:
@@ -3290,6 +3291,7 @@ void* render_driver(void*) {
                               "notify");
                 });
             }
+            LOOP_MARK();
             nfc_tick();
             // Something was tapped. The callback ran on the framework looper and only copied the
             // address out; the Pairing call happens here, on the thread that owns the clients.
@@ -3417,6 +3419,7 @@ void* render_driver(void*) {
             }
         }
 
+        LOOP_MARK();
         // Panel dark => skip the PAINT ONLY. Nobody can see the frame, and with the visualiser
         // running while playing this is a full repaint + full-screen blit every 16 ms — the cost the
         // screen-off timer exists to avoid, so blanking the backlight alone left the win on the
@@ -3430,10 +3433,12 @@ void* render_driver(void*) {
         if (g_screen_on) {
             // PER-FRAME WATCHDOG around OUR paint: a real render hang -> _exit -> launcher
             // counter -> stock.
+            const SlowCall timed("paint");
             alarm(8);
             cinder_render_tick();
             alarm(0);
         }
+        LOOP_MARK();
         // "First frame painted" gates on cinder_frames_presented(), NOT on tick returning: the
         // present runs on its own thread now, so tick returns once the frame is SUBMITTED. The
         // health signal (and StopBootAnimation) must mean pixels actually went to the glass —
@@ -3602,11 +3607,14 @@ void* render_driver(void*) {
         // FM scan/seek advance one channel per FRAME, not per housekeeping tick: they are the only
         // work here that used to block the render thread outright, and slicing them is the whole
         // point. Costs nothing when idle (a single int test).
+        LOOP_MARK();
         fm_job_tick();
         player_worker_tick();
+        rx_move_tick();
         // Sleep ▸ End of song: per frame, because the pause has to land inside the last ~150 ms.
         stop_after_tick();
 
+        LOOP_MARK();
         // (input_pump + volume_flush now run at the TOP of the loop, before the paint — see there)
         // ~1x/sec housekeeping, paced by the WALL CLOCK rather than an iteration count. It used to
         // be `n % 60`, which silently assumed the loop always runs at 60 Hz — no longer true now
@@ -4434,6 +4442,7 @@ void* render_driver(void*) {
             }
 #endif
         }
+        LOOP_MARK();
         // Battery gauge: every ~10 s, wall-clock paced for the same reason as the housekeeping block
         // above (an iteration count means something different at 60 Hz and at 10 Hz). Reading it is
         // two small sysfs reads, so 10 s is already conservative.
@@ -4479,6 +4488,7 @@ void* render_driver(void*) {
             push_battery_detail(pct, false);
             push_device_temps();
         }
+        LOOP_MARK();
         // Device screen open: refresh faster, and include the readings that cost something. Gated
         // on the screen for the
         // same reason the spectrum analyzer is — this forks a helper, and doing that every few
@@ -4497,6 +4507,7 @@ void* render_driver(void*) {
             push_device_storage();
             push_device_system();
         }
+        LOOP_MARK();
         // LIBRARY / PLAYLIST RESCAN. `exit_usb_msc` already reloads the DB the moment the PC hands
         // /contents back, which is how a sync normally lands — this is the belt-and-braces path for
         // anything that changes /db/MTPDB.dat without going through USB-MSC (an adb push into the
@@ -4617,6 +4628,7 @@ void* render_driver(void*) {
             if (g_rescan_rounds_left == 0 && adv_on("own_index")) cinder_index_scan();
         }
         ++n;
+        LOOP_MARK();
         // FRAME PACING: sleep only the REMAINDER of the 16 ms budget, not a flat 16 ms on top of
         // however long the frame took. The old comment here assumed "the blit+flip is ~2 ms"; on
         // device it is ~15.6 ms, and a scrolling frame costs ~31 ms all in (cinder-probe --bench,

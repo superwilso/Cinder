@@ -735,8 +735,9 @@ static void settings_after_usb() {
 
 void carry_out(int act) {
     // Music, radio or a cast picked while receiving: the UI has turned the switch off, and Sony's
-    // player is released until receiver mode is left, so that comes first.
-    if (g_rx_active && !cinder_get_rx_on()) apply_receiver();
+    // player is released until receiver mode is left, so that comes first, to the end. The switch
+    // itself has nothing after it to wait for.
+    if (g_rx_active && !cinder_get_rx_on()) apply_receiver(act != CINDER_ACT_RX_CHANGED);
     if (g_bringup_settled) post_up();   // the sound chain is in place before anything acts on it
     if (live_transport(act)) return;
     zappin_clear_stale_handoff_for_action(act);

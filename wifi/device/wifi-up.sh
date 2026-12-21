@@ -33,6 +33,12 @@ echo 1 > /dev/wmtWifi || { say "WMT would not power Wi-Fi"; exit 1; }
 i=0; while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
 [ -e /sys/class/net/wlan0 ] || { say "no wlan0 after 20 s"; exit 1; }
 
+# The driver runs its transmit thread at real-time priority, and that thread spins for about 1 s when
+# the link goes. With one core awake (an idle player) nothing else ran meanwhile: the screen stood
+# still for 1.6-1.8 s and `wifi-down.sh` itself waited (2026-12-21). At normal priority it takes its
+# turn: 0.5 s to switch off, no freeze. A new thread each power-on, so this is done each time.
+for p in $(busybox pgrep soc_tx_thread); do busybox chrt -o -p 0 "$p" >/dev/null 2>&1; done
+
 busybox ifconfig wlan0 up || { say "wlan0 would not come up"; exit 1; }
 
 [ -f "$CONF" ] || { say "no network list at $CONF"; exit 1; }

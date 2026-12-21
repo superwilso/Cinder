@@ -377,6 +377,9 @@ enum { RX_VIDX_SetDiscoverableMode = 6 };   // BtCommonServiceClient
 
 static int g_rx_snk0 = -1, g_rx_last_snk = -1, g_rx_last_play = -2;
 static int g_rx_phase = 0;
+// Between modes: the player's thread has the slow calls, rx_move_done() still owes the rest.
+enum RxMove { RX_SETTLED, RX_ENTERING, RX_LEAVING };
+static RxMove g_rx_move = RX_SETTLED;
 static unsigned g_rx_codec = 0, g_rx_freq = 0, g_rx_rate = 0;
 static std::string g_rx_peer;
 static bool g_rx_reopen_wait = false;
@@ -433,11 +436,14 @@ static void rx_release_player() {
         std::snprintf(c, sizeof c, "rx: RequestCancelConnection rc=%d (any headphone page)", cc);
         clog_(c);
     }
-    cinder_audio_release_sequence();
-    int cp = cinder_audio_close_player();
-    char m[96];
-    std::snprintf(m, sizeof m, "rx: released the Music track (ClosePlayer rc=%d)", cp);
-    clog_(m);
+    worker::via(worker::kCall, [] {
+        cinder_audio_release_sequence();
+        int cp = cinder_audio_close_player();
+        char m[96];
+        std::snprintf(m, sizeof m, "rx: released the Music track (ClosePlayer rc=%d)", cp);
+        clog_(m);
+        return 0;
+    });
 }
 
 static void rx_open_ipc() {
@@ -526,6 +532,7 @@ static void rx_reconfigure_codec() {
         clog_("rx: codec preference saved; applies next time receiver mode is on");
         return;
     }
+    if (g_rx_move != RX_SETTLED) return;   // rx_move_done() reads the preference as it opens the wait
     g_rx_reopen_wait = false;
     g_rx_phase = 1;
     g_rx_peer.clear();
@@ -563,14 +570,54 @@ static void rx_usb_restore() {
 #endif
 }
 
-static void rx_fm_sink()      { usb_enter_func_mode(FM_A2DPSINK); }
-static void rx_fm_mediaplay() { usb_enter_func_mode(FM_MEDIAPLAY); }
+static void rx_func_mode(int mode) {
+    worker::via(worker::kCall, [mode] { usb_enter_func_mode(mode); return 0; });
+}
+static void rx_fm_sink()      { rx_func_mode(FM_A2DPSINK); }
+static void rx_fm_mediaplay() { rx_func_mode(FM_MEDIAPLAY); }
 
 static const char* const RX_MARK = "/tmp/cinder_bt_rx";   // read by cinder-aac's aac_switch
 
+// The rest of entering or leaving, once the player's thread has done the slow calls.
+static void rx_move_done() {
+    const RxMove move = g_rx_move;
+    g_rx_move = RX_SETTLED;
+    rx_usb_restore();
+    g_rx_reopen_wait = false;
+    if (move == RX_ENTERING) {
+        rx_prepare_wait();
+        g_rx_phase = 1;
+        cinder_set_rx_status(1, "", 0, 0, 0);
+        return;
+    }
+    run_guarded("rx: reclaim the music player", 10, rx_reclaim_player);
+    std::remove(RX_MARK);
+    // The receiver's AAC setting is still in the radio: send the transmit choice again.
+    run_guarded("rx: re-apply the Bluetooth codec", 6, apply_bt_codec);
+    g_rx_active = false;
+    g_rx_phase = 0;
+    g_rx_peer.clear();
+    cinder_set_rx_status(0, "", 0, 0, 0);
+}
+
+// Every frame: finish a move whose slow calls are done (or were given up on).
+static void rx_move_tick() {
+    if (g_rx_move != RX_SETTLED && !worker::busy()) rx_move_done();
+}
+
 // Enter or leave, to match cinder_get_rx_on(). Idempotent. Called directly (not under one guard):
 // each Sony step carries its own, as in apply_usb_dac, because the guard's jump buffer does not nest.
-void apply_receiver() {
+//
+// ClosePlayer takes 0.6 s and EnterFuncMode 0.5 s, and the screen stood still for both (12-21). So
+// they go to the player's thread and rx_move_tick() does the rest. `wait`: the caller needs the
+// music player back now, so everything happens here, as it does in a stable build.
+void apply_receiver(bool wait = false) {
+    if (g_rx_move != RX_SETTLED) {
+        if (!wait) return;   // rx_tick looks again once it has settled
+        worker::direct([] { return 0; });
+        if (worker::busy()) return;
+        rx_move_done();
+    }
     const bool on = cinder_get_rx_on() != 0;
     if (on == g_rx_active) return;
     if (on && g_ipc_dead) {
@@ -589,28 +636,19 @@ void apply_receiver() {
         // transmit choice (AAC off) to the receiver (2026-11-02).
         if (FILE* f = std::fopen(RX_MARK, "w")) std::fclose(f);
         ambient_yield_for_music();   // the receiver owns the jack and the radio
+        g_rx_move = RX_ENTERING;
+        worker::defer(!wait);
         run_guarded("rx: release the music player", 10, rx_release_player);
         run_guarded("rx: EnterFuncMode(A2dpSink)", 20, rx_fm_sink);
-        rx_usb_restore();
-        g_rx_reopen_wait = false;
-        rx_prepare_wait();
-        g_rx_phase = 1;
-        cinder_set_rx_status(1, "", 0, 0, 0);
     } else {
         clog_("rx: leaving receiver mode");
         run_guarded("rx: close the sink", 10, rx_close_ipc);
+        g_rx_move = RX_LEAVING;
+        worker::defer(!wait);
         run_guarded("rx: EnterFuncMode(MediaPlay)", 20, rx_fm_mediaplay);
-        rx_usb_restore();
-        run_guarded("rx: reclaim the music player", 10, rx_reclaim_player);
-        std::remove(RX_MARK);
-        // The receiver's AAC setting is still in the radio: send the transmit choice again.
-        run_guarded("rx: re-apply the Bluetooth codec", 6, apply_bt_codec);
-        g_rx_active = false;
-        g_rx_reopen_wait = false;
-        g_rx_phase = 0;
-        g_rx_peer.clear();
-        cinder_set_rx_status(0, "", 0, 0, 0);
     }
+    worker::defer(false);
+    rx_move_tick();
 }
 
 // ── SONY'S OWN RECEIVER (Receiver page ▸ "Use Sony's receiver", after its confirm) ─────────────
@@ -847,6 +885,7 @@ static void rx_poll_ipc() {
 // The 1 Hz tick: keeps the running mode in step with the page (leaving the page turns it off —
 // no action can say so), then refreshes what the page shows.
 static void rx_tick() {
+    if (g_rx_move != RX_SETTLED) return;
     if ((cinder_get_rx_on() != 0) != g_rx_active) {
         apply_receiver();
         return;

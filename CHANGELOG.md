@@ -18,6 +18,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Two freezes fixed (v0.4 and v0.5).** Switching Wi-Fi off, or leaving its range, could stop the
+  screen for 1.6 to 1.8 s on an idle player: the Wi-Fi driver's thread held the one awake core. It
+  now takes its turn, and switching off takes about 0.5 s instead of 2. In development builds, turning
+  the Bluetooth Receiver on or off no longer stops the screen (1.2 s before, 0.1 s now); picking a
+  song while it is on still waits 0.7 s for the player. *Device-verified 12-21.*
+
 - **Shuffle the whole library in v0.5.** Up Next keeps every playable song in the selected
   list, including tracks beyond the first 512. Choosing Albums groups tracks in disc and
   track order from the first shuffle. *Device-verified 12-21.*
