@@ -13,12 +13,14 @@ every path between it, Last.fm and MusicBee has to be a file.
 
 | path | direction | format | written by |
 |---|---|---|---|
-| `/contents/cinder_liked.conf` | — | one MediaStore `object_id` per line | Cinder (the real store) |
+| `/contents/cinder_liked.conf` | — | per like: its `object_id`, then `#`, file path, artist, title (tabs) | Cinder (the real store) |
 | `/contents/cinder_loved.tsv` | device → PC | `artist \t title`, `#` header | Cinder, on every liked change |
 | `/contents/cinder_liked_import.tsv` | PC → device | `artist \t title`, `# artist…` header | `likesync` |
 
 Object ids are rebuilt whenever the MTP database is, so they cannot cross the USB cable — hence
-the two TSVs. `/contents` is the volume Windows mounts, so all three are readable and editable by
+the two TSVs. For the same reason a like is found again by its `#` line's path, not its id
+(`player/cinder-core/src/liked.rs`, 2026-12-21; ids alone lost 195 of 204 likes to one rebuild).
+A like whose song is away stays in the list and in `cinder_loved.tsv`. `/contents` is the volume Windows mounts, so all three are readable and editable by
 hand over USB-MSC, which matters for a list the owner curated by hand and cannot otherwise back up.
 
 ## What Cinder does with the import

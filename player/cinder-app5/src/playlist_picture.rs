@@ -20,6 +20,11 @@ fn keys() -> std::sync::MutexGuard<'static, Option<HashMap<i64, PathBuf>>> {
 /// (or over the size cap) leaves the row alone, so it falls back to the automatic cover.
 /// Call before `auto_playlist_covers`.
 pub fn mark(store: &Store, rows: &mut [PlaylistRow]) {
+    let found = worn(store, rows);
+    *keys() = Some(found);
+}
+
+fn worn(store: &Store, rows: &mut [PlaylistRow]) -> HashMap<i64, PathBuf> {
     let mut found = HashMap::new();
     for list in &store.lists {
         let Some(src) = list.cover_source().filter(|s| Playlist::cover_is_image(s)) else {
@@ -35,7 +40,7 @@ pub fn mark(store: &Store, rows: &mut [PlaylistRow]) {
             found.insert(key, path);
         }
     }
-    *keys() = Some(found);
+    found
 }
 
 /// Every picture being worn: what the thumbnail thread loads.
@@ -91,17 +96,16 @@ mod tests {
         let reread = Store::open(store.dir.to_str().unwrap());
         assert_eq!(reread.lists[0].cover.as_deref(), Some(path));
 
-        mark(&reread, &mut rows);
+        // `worn`, not `mark`: other tests rebuild the shared list meanwhile.
+        let keys = worn(&reread, &mut rows);
         let key = cinder_ui::lib5::playlist_picture_key(path);
         assert_eq!(rows[0].cover_album_id, key);
-        assert_eq!(path_by_key(key).as_deref(), Some(pic.as_path()));
-        assert!(grid_key(key).is_some());
+        assert_eq!(keys.get(&key), Some(&pic));
 
         std::fs::remove_file(&pic).unwrap();
         rows[0].cover_album_id = 0;
-        mark(&reread, &mut rows);
+        assert!(worn(&reread, &mut rows).is_empty());
         assert_eq!(rows[0].cover_album_id, 0);
-        assert!(path_by_key(key).is_none());
     }
 
     #[test]

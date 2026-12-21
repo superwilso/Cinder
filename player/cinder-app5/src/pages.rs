@@ -130,9 +130,12 @@ pub fn album_of(r: &SongRow) -> Kind {
 
 use cinder_ui::lib5::n_songs;
 
-/// "N songs · M min" (no length when a duration is unknown).
+/// "N songs · M min" (no length for an empty list, or when a duration is unknown).
 fn songs_min(l: &[SongRow]) -> String {
     let n = n_songs(l.len());
+    if l.is_empty() {
+        return n;
+    }
     match cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())) {
         Some(secs) => format!("{n} · {}", cinder_ui::library::fmt_total(secs)),
         None => n,
@@ -994,6 +997,22 @@ mod tests {
             ["Today", "5 d", "3 mo", "2 yr"]
         );
         assert_eq!(ago_long(t(3)), "3 days ago");
+    }
+
+    /// An empty playlist has a count and no length, and asks for no cover.
+    #[test]
+    fn an_empty_playlist_has_no_length_or_cover() {
+        let mut s = snap();
+        Arc::make_mut(&mut s.playlists).push(cinder_ui::model::PlaylistRow {
+            id: -77,
+            name: "New".into(),
+            user: true,
+            ..Default::default()
+        });
+        let mut b = Built::default();
+        b.update(&Kind::Playlist(-77), &s);
+        assert_eq!(b.facts[0], n_songs(0));
+        assert_eq!(b.cover_want(), None);
     }
 
     /// A song's page names it and has its facts; its album and artist pages hold it.

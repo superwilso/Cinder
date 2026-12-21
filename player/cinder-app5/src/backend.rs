@@ -242,6 +242,8 @@ pub struct Snapshot {
     pub covers: [Option<(Want, Arc<cinder_ui::art::Image>)>; crate::covers::SLOTS],
     /// What to tell the listener, numbered so each is said once.
     pub say: (u64, String),
+    /// How many playlists were made, and the last one's id.
+    pub made: (u64, i64),
     /// The themes and palettes there are.
     pub looks: Arc<crate::looks::Looks>,
 }
@@ -583,8 +585,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if !liked.remove(&id) {
                 liked.insert(id);
             }
-            let name = |id| s.song(id).map(|r| (r.artist.as_str(), r.title.as_str()));
-            cinder_core::likes::save_all(&s.liked, name);
+            let song = |id| crate::likes_import::song(&s.library, &s.files, id);
+            cinder_core::liked::save(cinder_core::liked::PATHS, &s.liked, song);
         }
         Cmd::Rate(id, stars) => {
             let st = cinder_ui::model::TrackStat {

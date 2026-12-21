@@ -16,6 +16,7 @@ pub mod fetch_missing;
 pub mod flac;
 pub mod http_head;
 pub mod library;
+pub mod liked;
 pub mod likes;
 pub mod listen_sync;
 pub mod lyrics;

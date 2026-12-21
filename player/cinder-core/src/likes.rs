@@ -293,64 +293,6 @@ pub enum Outcome {
 
 pub const INTERNAL_LIKED_PATH: &str = "/contents/cinder_liked.conf";
 pub const EXTERNAL_LIKED_PATH: &str = "/contents_ext/cinder_liked.conf";
-pub const LIKED_PATHS: &[&str] = &[INTERNAL_LIKED_PATH, EXTERNAL_LIKED_PATH];
-
-/// Load decimal object_ids from a cinder_liked.conf file.
-pub fn liked_load(path: &str) -> std::collections::BTreeSet<i64> {
-    std::fs::read_to_string(path)
-        .map(|body| {
-            body.lines()
-                .filter_map(|l| l.trim().parse::<i64>().ok())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Load liked song object_ids across both internal storage and the SD card.
-pub fn liked_load_all() -> std::collections::BTreeSet<i64> {
-    let mut all = BTreeSet::new();
-    for path in LIKED_PATHS {
-        all.extend(liked_load(path));
-    }
-    all
-}
-
-/// Write the liked list to every volume that is there, and beside it the PC's copy.
-pub fn save_all<'a>(liked: &BTreeSet<i64>, name: impl Fn(i64) -> Option<(&'a str, &'a str)>) {
-    let body: String = liked.iter().map(|id| format!("{id}\n")).collect();
-    for path in LIKED_PATHS {
-        if let Some(parent) = std::path::Path::new(path).parent() {
-            if parent.exists() {
-                let _ = crate::write_atomic(path, &body);
-            }
-        }
-    }
-    export_tsv(liked, name);
-}
-
-/// Export the liked list as `artist \t title`, one per line, next to the music.
-///
-/// LAST.FM: this device has no WiFi — Bluetooth only — so nothing here can ever call the Last.fm
-/// API directly, and the offline `.scrobbler.log` cannot carry loves either: its rating column is
-/// AS/1.1 `L` = *Listened* / `S` = *Skipped*, which is not the same thing as Last.fm's `track.love`.
-/// So syncing takes the same shape scrobbling already does — the device writes a file, a tool on
-/// the PC uploads it on the next USB connection. `artist` + `title` is exactly the pair `track.love`
-/// takes, which is why this is a separate human-readable file rather than the object_id list (those
-/// ids mean nothing off-device).
-fn export_tsv<'a>(liked: &BTreeSet<i64>, name: impl Fn(i64) -> Option<(&'a str, &'a str)>) {
-    let mut body = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");
-    for (artist, title) in liked.iter().filter_map(|id| name(*id)) {
-        body.push_str(&format!("{artist}\t{title}\n"));
-    }
-    for path in LIKED_PATHS {
-        let tsv = path.replace("cinder_liked.conf", "cinder_loved.tsv");
-        if let Some(parent) = std::path::Path::new(&tsv).parent() {
-            if parent.exists() {
-                let _ = crate::write_atomic(&tsv, &body);
-            }
-        }
-    }
-}
 
 /// Full-file path of the import that sits beside `liked_path`.
 pub fn import_path(liked_path: &str) -> String {
@@ -390,7 +332,7 @@ pub fn apply_import_all<'a, I>(songs: I) -> (Outcome, Option<BTreeSet<i64>>)
 where
     I: Iterator<Item = (i64, &'a str, &'a str, &'a str)> + Clone,
 {
-    apply_import_in(LIKED_PATHS, songs)
+    apply_import_in(crate::liked::PATHS, songs)
 }
 
 /// `apply_import_all` over the given liked-list paths (the volumes), so a test can use a temp dir.
@@ -636,20 +578,6 @@ mod tests {
         assert!(
             import.exists(),
             "an unresolved import must survive for the next boot"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn liked_load_parses_ids_correctly() {
-        let dir = std::env::temp_dir().join(format!("cinder_likes_load_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("cinder_liked.conf");
-        std::fs::write(&f, "101\n102\n\n103\ninvalid\n104\n").unwrap();
-        let ids = liked_load(f.to_str().unwrap());
-        assert_eq!(
-            ids.into_iter().collect::<Vec<_>>(),
-            vec![101, 102, 103, 104]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

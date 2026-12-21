@@ -128,7 +128,10 @@ impl Ui {
             Some(TypeHit::Key(k)) if self.key(k) => {
                 let name = self.typed.text.trim().to_string();
                 match what {
-                    Naming::New(ids) => self.edit(Edit::New(name, ids)),
+                    Naming::New(ids) => {
+                        self.making = ids.is_empty().then_some(self.snap.made.0);
+                        self.edit(Edit::New(name, ids));
+                    }
                     Naming::Rename(id) => self.edit(Edit::Rename(id, name)),
                     Naming::Smart => self.rules.view.name = name,
                     Naming::Sound(new) => {
@@ -229,7 +232,13 @@ impl Ui {
             }
             Some(UpHit::Remove(k)) => self.take_out(id, k),
             Some(UpHit::Cover) => self.open_cover(id),
-            Some(UpHit::AddSongs) => self.go(Screen::Library),
+            Some(UpHit::AddSongs) => {
+                // Coming from the + in Playlists, the Library would show playlists again.
+                if self.lib.view == cinder_ui::lib5::View::Playlists {
+                    self.set_view(cinder_ui::lib5::View::Songs);
+                }
+                self.go(Screen::Library);
+            }
             Some(UpHit::Row(k)) => self.join_tap(id, k),
             _ => {}
         }

@@ -43,7 +43,7 @@ pub enum Page {
     Folder(usize),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Live {
     status: Status,
     networks: Vec<Network>,
@@ -227,7 +227,9 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         };
         out.push((row, d));
     };
-    with(|s| match p {
+    // A copy, not the lock: rows from other files (play_to, share) read the Wi-Fi state themselves.
+    let s = &with(|s| s.clone());
+    match p {
         Page::Main => {
             let on = s.target.unwrap_or(s.status.state != State::Off);
             put(text("Wi-Fi"), "", Kind::Toggle(on), Do::Switch);
@@ -383,7 +385,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         | Page::Speakers
         | Page::Servers
         | Page::Folder(_) => {}
-    });
+    }
     out.into_iter().unzip()
 }
 

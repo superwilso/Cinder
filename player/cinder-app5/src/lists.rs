@@ -28,11 +28,21 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
         let row = s.playlists.iter().find(|p| p.id == id);
         row.map_or(String::new(), |p| p.name.clone())
     };
+    let touched = match &e {
+        Edit::New(..) => None,
+        Edit::Add(id, _)
+        | Edit::Rename(id, _)
+        | Edit::Delete(id)
+        | Edit::Order(id, _)
+        | Edit::Cover(id, ..)
+        | Edit::Join(id, ..) => Some(*id),
+    };
     let done = match e {
         Edit::New(name, ids) => {
             let items = items(s, &ids);
             store.create(&name).and_then(|id| {
                 store.add_many(id, &items)?;
+                s.made = (s.made.0 + 1, id);
                 Ok(cinder_ui::ui_format!("Saved as {name}", name = name))
             })
         }
@@ -57,7 +67,7 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
             let done = store
                 .set_cover(id, path.as_deref())
                 .map(|_| text("Cover changed").to_string());
-            s.playlists = Arc::new(merged(store, s));
+            s.playlists = Arc::new(merged(store, s, touched));
             // The row keeps the album the listener chose (`row` cannot know it).
             let mut rows = (*s.playlists).clone();
             if let Some(p) = rows.iter_mut().find(|p| p.id == id && album != 0) {
@@ -114,7 +124,7 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
                 .map(|_| String::new())
         }
     };
-    s.playlists = Arc::new(merged(store, s));
+    s.playlists = Arc::new(merged(store, s, touched));
     done.unwrap_or_else(|e| {
         eprintln!("cinder-app5: playlist: {e}");
         text("Not saved: the storage is busy or full").to_string()
@@ -147,9 +157,20 @@ fn items(s: &Snapshot, ids: &[i64]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Ours from the files, and the read-only ones already shown, one row a name.
-fn merged(store: &Store, s: &Snapshot) -> Vec<PlaylistRow> {
-    let ours = store.lists.iter().map(|l| row(l, s)).collect();
+/// Ours from the files, and the read-only ones already shown, one row a name. A list that was not
+/// `touched` keeps the row it has: finding every list's songs again took about a second on the
+/// player (12-21).
+fn merged(store: &Store, s: &Snapshot, touched: Option<i64>) -> Vec<PlaylistRow> {
+    let kept = |id| {
+        let old = s
+            .playlists
+            .iter()
+            .find(|p| p.id == id && touched != Some(id));
+        old.cloned()
+    };
+    let ours = store.lists.iter();
+    let ours = ours.map(|l| kept(l.id).unwrap_or_else(|| row(l, s)));
+    let ours = ours.collect();
     let sonys: Vec<PlaylistRow> = s
         .playlists
         .iter()

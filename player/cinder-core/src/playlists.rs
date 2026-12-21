@@ -117,6 +117,27 @@ pub struct Store {
     pub lists: Vec<Playlist>,
 }
 
+/// The file is not there while its drive is. The music folder itself must be there: a boot reads
+/// the playlists ~8 s before the card mounts, and they are read again when it does.
+pub(crate) fn gone(p: &str) -> bool {
+    let root: PathBuf = Path::new(p).components().take(3).collect();
+    p.starts_with('/') && !Path::new(p).exists() && root.exists()
+}
+
+/// Which of `paths`, files with the lost one's name in their tags, it is now: one that is there on
+/// the same drive, in its old folder if it can be.
+pub(crate) fn moved_to<'a>(lost: &str, paths: &'a [impl AsRef<str>]) -> Option<&'a str> {
+    let drive = |p: &str| p.split('/').nth(1).map(str::to_string);
+    let folder = Path::new(lost).parent();
+    let here = || {
+        let same = paths.iter().map(|p| p.as_ref());
+        same.filter(|p| drive(p) == drive(lost) && Path::new(p).exists())
+    };
+    here()
+        .find(|p| Path::new(p).parent() == folder)
+        .or_else(|| here().min())
+}
+
 impl Store {
     /// Read every `.m3u8` and `.m3u` in `dir` (or across all search directories if `dir == DIR`).
     /// A missing directory is skipped — the common case is an unmounted card or a device
@@ -176,18 +197,7 @@ impl Store {
     /// Only within one drive, and only to a file that is there: with the card out, its entries
     /// must not move to another copy on the internal storage.
     pub fn relink(&mut self, tracks: impl FnOnce() -> Vec<cinder_db::Track>) {
-        // The music folder itself must be there: a boot reads the playlists ~8 s before the card
-        // mounts, and they are read again when it does.
-        let mounted = |p: &str| {
-            let root: PathBuf = Path::new(p).components().take(3).collect();
-            root.exists()
-        };
-        let gone = |e: &&mut Entry| {
-            e.uri.starts_with('/')
-                && !e.label.is_empty()
-                && !Path::new(&e.uri).exists()
-                && mounted(&e.uri)
-        };
+        let gone = |e: &&mut Entry| !e.label.is_empty() && gone(&e.uri);
         let mut lost: Vec<&mut Entry> = self
             .lists
             .iter_mut()
@@ -203,18 +213,11 @@ impl Store {
             let label = crate::likes::base(&format!("{} - {}", t.artist, t.title));
             by_label.entry(label).or_default().push(t.filename);
         }
-        let drive = |p: &str| p.split('/').nth(1).map(str::to_string);
         for e in &mut lost {
             let Some(paths) = by_label.get(&crate::likes::base(&e.label)) else {
                 continue;
             };
-            let here = || {
-                let same = paths.iter().filter(|p| drive(p) == drive(&e.uri));
-                same.filter(|p| Path::new(p).exists())
-            };
-            let folder = Path::new(&e.uri).parent();
-            let beside = here().find(|p| Path::new(p).parent() == folder);
-            if let Some(now) = beside.or_else(|| here().min()).cloned() {
+            if let Some(now) = moved_to(&e.uri, paths).map(str::to_string) {
                 eprintln!("cinder: playlist song renamed: {} -> {now}", e.uri);
                 e.uri = now;
             }

@@ -186,6 +186,8 @@ const TOAST_UNDO: Duration = Duration::from_millis(4000);
 /// The toast's foot: where a bottom bar would start.
 fn toast_bot(screen: &Screen, v: np5::Shown, trial: bool) -> i32 {
     let bot = match screen {
+        // Preview's card stays up while clips play: ◁ ▷ and play stay clear of it.
+        Screen::NowPlaying if crate::preview::holding() => np5::cover_foot(v),
         Screen::NowPlaying => np5::toolbar_top(v),
         Screen::Settings(_) => cinder_ui::canvas::H as i32,
         _ => lib5::ret_top(v.size),
@@ -267,6 +269,8 @@ pub struct Ui {
     asking: Option<usize>,
     /// The last message the backend sent that was shown.
     said: u64,
+    /// Playlists made when the one being made was named (`Snapshot::made`).
+    making: Option<u64>,
     /// What a tap asked the backend for; `lib.rs` sends them.
     pub cmds: Vec<Cmd>,
     /// Up Next's list, shared with the shell's calls.
@@ -393,6 +397,7 @@ impl Ui {
             started: false,
             asking: None,
             said: 0,
+            making: None,
             cmds: Vec::new(),
             queue,
             drawn_rev: 0,
@@ -477,6 +482,13 @@ impl Ui {
         if s.say.0 != self.said {
             self.said = s.say.0;
             self.say(&s.say.1);
+        }
+        // The + in Playlists: its new list opens, empty, where Add songs is.
+        if self.making.is_some_and(|n| n != s.made.0) {
+            self.making = None;
+            if self.screen == Screen::Library {
+                self.go(Screen::EditList(s.made.1));
+            }
         }
         match self.screen {
             Screen::UpNext | Screen::EditList(_) => self.settle_up_next(),
@@ -655,8 +667,11 @@ impl Ui {
         } else if let Screen::Page(_) = self.screen {
             let mut p = page_view(self.size, &self.page, self.page_scroll);
             p.joined = &self.joins.page;
+            // An empty list wants no cover: not the last page's either.
             let real = s.covers[1].as_ref().filter(|c| Some(c.0) == self.asked[1]);
-            p.cover = real.map(|c| &*c.1);
+            p.cover = real
+                .filter(|_| self.page.cover_want().is_some())
+                .map(|c| &*c.1);
             let l = page5::lay(f, t, &p);
             self.hide
                 .fit(self.page_scroll, l.max_scroll(self.size), self.size);
@@ -2088,6 +2103,10 @@ impl Ui {
                 Some(LibHit::Shuffle) => {
                     let ids = self.shuffled();
                     self.play(&ids, 0)
+                }
+                Some(LibHit::New) => {
+                    self.name(Naming::New(Vec::new()), "");
+                    ACT_NONE
                 }
                 Some(LibHit::Layout) => {
                     self.sheet = Some(Sheet::Layout);

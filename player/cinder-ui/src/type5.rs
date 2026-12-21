@@ -260,7 +260,7 @@ pub fn search(
         let (name, sub, album, art, opens): (&str, Option<String>, i64, &str, bool) = match *hit {
             Hit::Artist(i) => {
                 let a = &lib.artists[i];
-                let id = a.album_ids.first().copied().unwrap_or(0);
+                let id = lib5::artist_cover_id(thumbs, a);
                 let art = a.arts.first().map_or("", |s| s);
                 (
                     &a.name,

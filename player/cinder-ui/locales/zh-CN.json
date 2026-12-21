@@ -1664,5 +1664,7 @@
   "Preview {n} of {total}": "巡听 {n}/{total}",
   "Tap to stop · Keep plays the song": "点击停止 · 保留可完整播放这首",
   "Keep": "保留",
-  "Play goes back to your queue": "按播放返回原来的队列"
+  "Play goes back to your queue": "按播放返回原来的队列",
+  "New smart playlist": "新建智能播放列表",
+  "Fills itself from rules": "按规则自动更新歌曲"
 }

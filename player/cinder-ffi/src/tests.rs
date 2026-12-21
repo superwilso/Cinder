@@ -112,7 +112,6 @@ fn a_book_ends_repeat_all_and_album_but_not_one() {
 }
 
 use super::*;
-use crate::likes::liked_load;
 
 /// "No filter is active" — what `Action::Shuffle` passes when the Library's filter row is on
 /// ALL. A named function rather than a closure at each call site so the tests below read as
@@ -1972,25 +1971,6 @@ fn uri_copy_reports_full_length_so_truncation_is_detectable() {
     assert!(got < buf.len() as libc::c_int);
     let back = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) };
     assert_eq!(back.to_str().unwrap(), short);
-}
-
-/// The liked list is plain text on purpose: a torn line from a power cut must be SKIPPED, not
-/// take the whole list with it. This is a hand-curated list the user cannot otherwise back up.
-#[test]
-fn liked_load_skips_garbage_instead_of_failing() {
-    let dir = std::env::temp_dir().join(format!("cinder_liked_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let p = dir.join("liked.conf");
-    // A realistic torn write: a valid run, a half-written line, a blank, then more valid ids.
-    std::fs::write(&p, "101\n202\n\nnot-a-number\n  303  \n\u{0}\n404").unwrap();
-    let set = liked_load(p.to_str().unwrap());
-    assert_eq!(
-        set.iter().copied().collect::<Vec<_>>(),
-        vec![101, 202, 303, 404]
-    );
-    // A missing file is an empty list, not an error — first run has no file.
-    assert!(liked_load("/nonexistent/cinder/liked.conf").is_empty());
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

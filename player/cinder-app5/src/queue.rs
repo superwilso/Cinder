@@ -81,6 +81,8 @@ pub struct Queue {
     flush: bool,
     refused: bool,
     lap: bool,
+    /// Absolute row at which the next service window should be prepared.
+    refill_at: Option<usize>,
     pub pending: Vec<String>,
     pub start: usize,
     pos_ms: i32,
@@ -157,17 +159,11 @@ impl Queue {
         out
     }
 
-    /// Start a new list at `start`: at most [`MAX`] songs, the window around the chosen one. Songs
-    /// without a file are left out. False when none has one.
+    /// Keep every playable row in Up Next. Only the service receives a window.
     pub fn play(&mut self, ids: &[i64], start: usize, files: &Files) -> bool {
-        let lo = if ids.len() <= MAX {
-            0
-        } else {
-            start.saturating_sub(MAX / 4).min(ids.len() - MAX)
-        };
-        let mut list = Vec::new();
+        let mut list = Vec::with_capacity(ids.len());
         let mut at = 0;
-        for (k, id) in ids.iter().enumerate().skip(lo).take(MAX) {
+        for (k, id) in ids.iter().enumerate() {
             if files.path.contains_key(id) {
                 if k == start {
                     at = list.len();
@@ -383,22 +379,7 @@ impl Queue {
         (self.owed, self.flush, self.refused, self.armed) = (false, false, false, false);
         self.resume = false;
         (self.lap, self.seek_ms, self.pos_ms) = (false, 0, 0);
-        // Where the playing row lands once rows without a file are left out.
-        self.start = self.paths_before(files);
-        self.pending = self.paths(0, files);
-    }
-
-    fn paths_before(&self, files: &Files) -> usize {
-        let mut last = None;
-        let mut n = 0;
-        for id in &self.list[..self.idx.min(self.list.len())] {
-            let p = files.path.get(id);
-            if p.is_some() && p != last {
-                n += 1;
-                last = p;
-            }
-        }
-        n
+        self.start_window(files);
     }
 
     /// Add songs: straight after the playing one, or at the very end.
@@ -531,7 +512,7 @@ impl Queue {
         self.rev += 1;
         let next = self.idx + 1;
         let owed = self.owed || self.flush;
-        let behind = self.list.iter().take(self.idx).any(|x| *x == id);
+        let behind = owed && self.list[..self.idx].contains(&id);
         if owed && next < self.list.len() && self.list[next] != id && !behind {
             let incoming = self.list[next];
             self.push_history(incoming);
@@ -570,11 +551,16 @@ impl Queue {
                 self.stage(self.idx, files);
             }
         }
+        // Reuse the live edit path. A skip before the next clock tick is
+        // handled by skip(), and refused edits already retry near the end.
+        if self.refill_at.is_some_and(|at| self.idx >= at) && !self.next().is_empty() {
+            self.owed = true;
+        }
     }
 
     /// Hand the shell the list from row `from`.
     fn stage(&mut self, from: usize, files: &Files) {
-        self.pending = self.paths(from, files);
+        self.set_window(from, self.paths(from, files));
         self.start = 0;
         self.flush = !self.pending.is_empty();
         self.owed = false;
@@ -637,6 +623,7 @@ impl Queue {
 
     /// Something else plays the list as it is now (a speaker): Sony's holds no part of it.
     pub fn handed(&mut self) {
+        self.refill_at = None;
         (self.owed, self.flush, self.refused) = (false, false, false);
     }
 
@@ -663,14 +650,16 @@ impl Queue {
         if !self.owed && !self.flush && !wraps && !self.resume {
             return false;
         }
-        let uris = self.paths(if wraps { 0 } else { self.idx + 1 }, files);
+        let from = if wraps { 0 } else { self.idx + 1 };
+        let uris = self.paths(from, files);
         if wraps && !self.resume && uris == self.pending {
             return false;
         }
         if uris.is_empty() {
             return false;
         }
-        (self.pending, self.start, self.owed, self.flush) = (uris, 0, false, false);
+        self.set_window(from, uris);
+        (self.start, self.owed, self.flush) = (0, false, false);
         self.resume = false;
         true
     }
@@ -702,7 +691,7 @@ impl Queue {
 
     /// Repeat all: the list from its top.
     pub fn lap_all(&mut self, files: &Files) -> bool {
-        self.pending = self.paths(0, files);
+        self.set_window(0, self.paths(0, files));
         (self.start, self.owed) = (0, false);
         !self.pending.is_empty()
     }
@@ -713,6 +702,7 @@ impl Queue {
 
     /// What was playing before the restart. Nothing starts: the first ▶ does.
     pub fn restore(&mut self, s: crate::resume::Saved) {
+        self.refill_at = None;
         self.resume = !s.list.is_empty();
         (self.list, self.idx, self.hist) = (s.list, s.idx, s.hist);
         (self.unshuffled, self.glue, self.pos_ms) = (s.unshuffled, s.glue, s.pos_ms);
@@ -724,7 +714,7 @@ impl Queue {
         if !std::mem::take(&mut self.resume) {
             return false;
         }
-        self.pending = self.paths(self.idx, files);
+        self.set_window(self.idx, self.paths(self.idx, files));
         (self.start, self.owed, self.flush) = (0, false, false);
         !self.pending.is_empty()
     }
@@ -760,6 +750,7 @@ impl Queue {
 
 mod dealing;
 mod paused;
+mod window;
 
 #[cfg(test)]
 mod tests {

@@ -361,6 +361,8 @@ pub unsafe extern "C" fn cinder_set_radio_status(text: *const c_char) {
     // A song from a media server (-3) or a DLNA controller (-2) is not one of the stations.
     let mine = !text.lines().any(|l| l.trim().starts_with("station=-"));
     crate::servers::status(&text);
+    // The controller's view of its song: without it a Pause is taken for a Stop (12-21).
+    cinder_core::renderer::radio_status(&text);
     // It stopped by itself: say why wherever the user is. The page's card says it too.
     let why = (st.state == State::Off && !st.note.is_empty()).then(|| st.note.clone());
     change(|s| s.status = if mine { st } else { Status::default() });

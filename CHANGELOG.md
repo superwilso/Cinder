@@ -18,6 +18,25 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Shuffle the whole library in v0.5.** Up Next keeps every playable song in the selected
+  list, including tracks beyond the first 512. Choosing Albums groups tracks in disc and
+  track order from the first shuffle. *Device-verified 12-21.*
+
+- **A + for a new playlist, in v0.5.** In Library ▸ Playlists the button under Search names a new,
+  empty playlist and opens it, ready for *Add songs*, which opens the song list. The list's first
+  row, which opens the rules page, now says *New smart playlist*. *Device-verified 12-21.*
+- **Likes survive a library rebuild (v0.4 and v0.5).** Likes were saved by the player's own song
+  numbers, which are dealt again when its database is rebuilt: most likes then pointed at nothing,
+  and `cinder_loved.tsv` told the PC they were unliked. Each like now also keeps its file's path,
+  artist and title in `cinder_liked.conf`. A song that is away (card out) keeps its like, and a
+  renamed file is found by its name. Older versions can still read the file. *Device-verified 12-21.*
+- **New music shows whole (v0.4 and v0.5).** With Cinder's own index on, a new album was listed
+  without its songs for some minutes after a copy. *Host-tested.*
+- **Fixed in v0.5:** turning on *Play to this player* or *Share the drive* froze the player until
+  it restarted itself. In *Play to this player* the phone's Pause stopped the song. Editing a
+  playlist is quicker. An empty playlist wore the last page's cover. Search shows an artist's own
+  photo. Preview's card counts clips correctly and sits over the cover, clear of ◁ ▷ and play.
+  *Device-verified 12-21.*
 - **Share the drive in v0.5.** Under Wi-Fi ▸ Options, turn on *Share the drive* and map the player
   (and its SD card, as a second address) as a network drive on a computer, or sync to it with Flint,
   as in v0.4. It uses v0.4's switch and address code, so a mapped drive keeps working. While a

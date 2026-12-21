@@ -2,14 +2,43 @@
 //!
 //! Same rules as v0.4 (`cinder_core::likes`): the file is the whole list, rows are matched by
 //! artist + title, an unmatched file is left for the next load, a consumed one is renamed
-//! `.done`. Like v0.4 the result is merged into what is already liked, then saved. It runs on the
+//! `.done`. Like v0.4 the result is merged into what is already liked, then saved
+//! (`cinder_core::liked`). It runs on the
 //! library-build thread, so a large library never stalls a frame.
 
+use crate::backend::Files;
+use cinder_core::liked;
 use cinder_core::likes::{self, Outcome};
 use std::collections::{BTreeSet, HashMap};
 
-/// Apply the import found beside each of `liked_paths` to `liked`, and save it if one landed.
-pub fn apply(lib: &cinder_ui::Library, liked_paths: &[&str], liked: &mut BTreeSet<i64>) -> Outcome {
+/// Song `id` as a like keeps it.
+pub fn song<'a>(lib: &'a cinder_ui::Library, files: &'a Files, id: i64) -> Option<liked::Song<'a>> {
+    let s = lib.songs.get(*files.song.get(&id)?)?;
+    Some(liked::Song {
+        id,
+        path: files.path.get(&id)?,
+        artist: &s.artist,
+        title: &s.title,
+    })
+}
+
+/// The liked list for this library, with the PC's import applied. `lists` is where it is kept.
+pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> BTreeSet<i64> {
+    let songs: Vec<_> = lib
+        .songs
+        .iter()
+        .filter_map(|s| song(lib, files, s.object_id))
+        .collect();
+    let (mut liked, stale) = liked::load(lists, &songs);
+    let landed = matches!(apply(lib, lists, &mut liked), Outcome::Applied(..));
+    if stale || landed {
+        liked::save(lists, &liked, |id| song(lib, files, id));
+    }
+    liked
+}
+
+/// Apply the import found beside each of `liked_paths` to `liked`.
+fn apply(lib: &cinder_ui::Library, liked_paths: &[&str], liked: &mut BTreeSet<i64>) -> Outcome {
     // album_id -> the artist the album is filed under, so a featured-artist track is found by the
     // name the PC knows it by (see `likes::resolve`).
     let filed_under: HashMap<i64, &str> = lib
@@ -39,12 +68,6 @@ pub fn apply(lib: &cinder_ui::Library, liked_paths: &[&str], liked: &mut BTreeSe
     }
     if let Some(ids) = imported {
         liked.extend(ids);
-        let by_id: HashMap<i64, (&str, &str)> = lib
-            .songs
-            .iter()
-            .map(|s| (s.object_id, (s.artist.as_str(), s.title.as_str())))
-            .collect();
-        likes::save_all(liked, |id| by_id.get(&id).copied());
     }
     outcome
 }
@@ -85,8 +108,28 @@ mod tests {
         assert_eq!(out, Outcome::Applied(1, 1));
         assert_eq!(liked, BTreeSet::from([11]));
         assert!(!file.exists() && d.join("cinder_liked_import.tsv.done").exists());
-        // A second load finds no file. (Saving goes to the fixed device volumes, `save_all`.)
+        // A second load finds no file.
         assert_eq!(apply(&lib(), &[&path], &mut liked), Outcome::None);
+    }
+
+    /// An import lands in the saved list, by path; a later library with other ids still finds it.
+    #[test]
+    fn an_import_is_saved_and_outlives_new_ids() {
+        let (d, path) = dir("open");
+        std::fs::write(
+            d.join(likes::IMPORT_NAME),
+            "# artist\ttitle\nbob marley\tNo Woman No Cry\n",
+        )
+        .unwrap();
+        let files = |id| Files {
+            path: HashMap::from([(id, "/m/no woman.flac".to_string())]),
+            song: HashMap::from([(id, 0)]),
+            ..Default::default()
+        };
+        let mut lib = lib();
+        assert_eq!(open(&lib, &files(11), &[&path]), BTreeSet::from([11]));
+        lib.songs[0].object_id = 99;
+        assert_eq!(open(&lib, &files(99), &[&path]), BTreeSet::from([99]));
     }
 
     #[test]

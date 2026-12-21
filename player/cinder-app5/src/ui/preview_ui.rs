@@ -54,7 +54,7 @@ impl Ui {
         if !free || !preview::with(|e| e.active()) {
             return;
         }
-        let (n, of) = preview::with(|e| (e.progress.current.max(1), e.progress.total));
+        let (n, of) = preview::with(|e| (e.number(), e.progress.total));
         let title = cinder_ui::ui_format!("Preview {n} of {total}", n = n, total = of);
         let sub = cinder_ui::i18n::text("Tap to stop · Keep plays the song");
         swipe5::note(c, t, f, bot, (&title, sub), cinder_ui::i18n::text("Keep"));
@@ -145,6 +145,10 @@ mod tests {
         };
         let (y, act) = again();
         assert_eq!(act, preview::ACT_FULL, "Keep, at y={y}");
+        assert!(
+            bot <= np5::toolbar_top(u.np()) - 200,
+            "the card is over the cover, clear of play and the skips"
+        );
         // Stop: the card's body, on a new pass. Its words say how to get back.
         preview::reset();
         u.toast = None;

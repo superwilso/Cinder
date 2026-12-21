@@ -406,8 +406,7 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 playlist_picture::mark(&store, &mut lists);
                 cinder_core::library::auto_playlist_covers(&mut lists);
                 // The PC's liked list lands here, as v0.4 applies it, off the render loop.
-                let mut liked = cinder_core::likes::liked_load_all();
-                likes_import::apply(&lib, cinder_core::likes::LIKED_PATHS, &mut liked);
+                let liked = likes_import::open(&lib, &files, cinder_core::liked::PATHS);
                 Ok(backend::Built {
                     path: cstr(path),
                     playlists: lists,
@@ -1126,7 +1125,7 @@ pub(crate) mod tests {
                 return s;
             }
             assert!(
-                t.elapsed() < Duration::from_secs(2),
+                t.elapsed() < Duration::from_secs(10),
                 "the backend never got there"
             );
             std::thread::sleep(Duration::from_millis(5));

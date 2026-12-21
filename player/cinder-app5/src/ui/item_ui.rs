@@ -223,7 +223,13 @@ impl Ui {
         match sheet5::sort_hit(self.size, SHUFFLE_BY.len(), false, 240, y) {
             SheetHit::Item(i) => {
                 let by = ShuffleBy::ALL[i];
-                self.q().by = by;
+                // The last draw may have cleared grouping keys in Songs mode.
+                // This tap deals immediately, before the next draw.
+                {
+                    let mut q = self.q();
+                    q.by = by;
+                    q.sync_keys(&self.snap.library.songs);
+                }
                 self.cmds
                     .extend(settings::set("shuffle_by", by.token()).map(Cmd::Save));
                 self.sheet = None;
@@ -239,3 +245,42 @@ impl Ui {
 
 /// The "Shuffle by" rows: `ShuffleBy::ALL` in order.
 const SHUFFLE_BY: [&str; 4] = ["Songs", "Albums", "Artists", "Spread"];
+
+/// A first tap from Songs goes straight to playback, with no intervening draw
+/// to load album keys. Interleave the two tracks of every album in Library.
+#[test]
+fn first_album_shuffle_deals_every_album_in_track_order() {
+    let _turn = crate::settings::fresh();
+    let mut u = Ui::new(None, Default::default());
+    u.screen = Screen::Library;
+    u.lib.set_view(View::Songs);
+    let mut library = cinder_ui::Library::sample();
+    library.songs = (1..=1200)
+        .map(|id| cinder_ui::model::SongRow {
+            object_id: id,
+            album_id: (id - 1) % 600 + 1,
+            disc: 1,
+            track: if id <= 600 { 1 } else { 2 },
+            ..Default::default()
+        })
+        .collect();
+    u.snap = Arc::new(Snapshot {
+        library: Arc::new(library),
+        files: Arc::new(crate::backend::Files {
+            path: (1..=1200).map(|id| (id, format!("/music/{id}"))).collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    u.order.rows = (0..1200).collect();
+    u.sheet = Some(Sheet::ShuffleBy);
+    let y = (0..800)
+        .find(|&y| sheet5::sort_hit(u.size, SHUFFLE_BY.len(), false, 240, y) == SheetHit::Item(1))
+        .unwrap();
+    assert_eq!(u.tap_shuffle_by(y), ACT_PLAY_INDEX);
+    let q = u.q();
+    assert_eq!(q.list.len(), 1200);
+    for &[first, second] in q.list.as_chunks::<2>().0 {
+        assert_eq!(second, first + 600);
+    }
+}

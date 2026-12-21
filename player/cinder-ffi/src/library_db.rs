@@ -120,7 +120,21 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     // Liked list lives beside the user's music on both internal storage and SD card:
     // /contents and /contents_ext are reachable over USB-MSC.
     let t_phase = std::time::Instant::now();
-    let liked = likes::liked_load_all();
+    let paths: std::collections::HashMap<i64, String> = db
+        .tracks(cinder_db::Sort::Artist)
+        .map(|v| v.into_iter().map(|t| (t.object_id, t.filename)).collect())
+        .unwrap_or_default();
+    let (liked, liked_stale) = {
+        let songs = lib.songs.iter().filter_map(|s| {
+            Some(cinder_core::liked::Song {
+                id: s.object_id,
+                path: paths.get(&s.object_id)?,
+                artist: &s.artist,
+                title: &s.title,
+            })
+        });
+        cinder_core::liked::load(cinder_core::liked::PATHS, &songs.collect::<Vec<_>>())
+    };
     let ms_liked = t_phase.elapsed().as_millis();
     eprintln!(
         "cinder-ffi: liked songs: {} loaded from internal and SD card",
@@ -246,7 +260,7 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     }
     let ms_undec = t_sub.elapsed().as_millis();
     r.db = Some(db);
-    r.paths = Default::default();
+    r.paths = paths.into();
     r.plists = plists;
     // Keep the memory if the flush above could not write it: it is newer than the file.
     if !r.stats.is_dirty() {
@@ -266,8 +280,8 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     let ms_refresh = t_sub.elapsed().as_millis();
     r.liked = liked;
     r.liked_path = Some(likes::INTERNAL_LIKED_PATH.to_string());
-    if let Some(ids) = imported {
-        r.liked.extend(ids);
+    if liked_stale || imported.is_some() {
+        r.liked.extend(imported.unwrap_or_default());
         liked_save(r); // rewrites cinder_liked.conf AND the cinder_loved.tsv export
     }
     r.app.set_liked_count(r.liked.len());

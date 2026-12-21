@@ -69,14 +69,18 @@ tap)
     sh_ "sendevent $TOUCH 1 330 1; sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $x; sendevent $TOUCH 3 54 $y; sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0; sendevent $TOUCH 3 48 0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 1 330 0; sendevent $TOUCH 0 0 0" ;;
 swipe|holddrag)
     x0=$(($2*2)) y0=$(($3*2)) x1=$(($4*2)) y1=$(($5*2)) n=12
-    cmd="sendevent $TOUCH 1 330 1;"
-    if [ "$1" = holddrag ]; then
-        cmd+=" sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $x0; sendevent $TOUCH 3 54 $y0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0; usleep $((${6:-700}*1000));"
-    fi
-    for ((i=0;i<=n;i++)); do
-        cmd+=" sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $(( x0+(x1-x0)*i/n )); sendevent $TOUCH 3 54 $(( y0+(y1-y0)*i/n )); sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0;"
+    # One write a step: a `sendevent` per value was six processes a step, and on a busy player the
+    # first step took so long that Cinder read the swipe as a hold (12-21). An event is 8 bytes of
+    # time (the kernel's), then type, code and value, little-endian.
+    ev() { printf '$Z\\%03o\\000\\%03o\\%03o\\%03o\\%03o\\000\\000' "$1" $(($2 & 255)) $(($2 >> 8)) $(($3 & 255)) $(($3 >> 8)); }
+    at() { ev 3 53 "$1"; ev 3 54 "$2"; }
+    cmd="Z='\\000\\000\\000\\000\\000\\000\\000\\000'; H=\"$(ev 3 48 40)$(ev 3 50 40)\"; S=\"$(ev 0 2 0)$(ev 0 0 0)\"; w() { printf \"\$1\" > $TOUCH; };"
+    cmd+=" w \"$(ev 1 330 1)\$H$(at "$x0" "$y0")\$S\";"
+    [ "$1" = holddrag ] && cmd+=" usleep $((${6:-700}*1000));"
+    for ((i=1;i<=n;i++)); do
+        cmd+=" w \"\$H$(at $(( x0+(x1-x0)*i/n )) $(( y0+(y1-y0)*i/n )))\$S\";"
     done
-    sh_ "$cmd sendevent $TOUCH 3 48 0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 1 330 0; sendevent $TOUCH 0 0 0" ;;
+    sh_ "$cmd w \"$(ev 3 48 0)$(ev 0 2 0)$(ev 1 330 0)$(ev 0 0 0)\"" ;;
 shot) shift; exec bash cinder-home/tools/screenshot.sh "$@" ;;
 fbshot)
     # fb0 page 0 is the page on screen (BGRA, 480x800); one dd, one pull, no app involved.

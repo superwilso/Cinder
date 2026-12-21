@@ -5,16 +5,17 @@
 use super::*;
 
 // ── Liked songs: load / save / toggle ─────────────────────────────────────────────────────────
-// One decimal object_id per line. A plain-text list survives partial writes gracefully (a torn
-// line is skipped, not fatal) and is trivially inspectable over USB-MSC, which matters for
-// something the user has curated by hand and cannot otherwise back up.
+// The files are `cinder_core::liked`'s.
 pub(crate) fn liked_save(r: &Render) {
-    let songs = &r.app.library().songs;
-    likes::save_all(&r.liked, |id| {
-        songs
-            .iter()
-            .find(|s| s.object_id == id)
-            .map(|s| (s.artist.as_str(), s.title.as_str()))
+    let (songs, paths) = (&r.app.library().songs, uri_index(r));
+    cinder_core::liked::save(cinder_core::liked::PATHS, &r.liked, |id| {
+        let s = songs.iter().find(|s| s.object_id == id)?;
+        Some(cinder_core::liked::Song {
+            id,
+            path: paths.get(&id)?,
+            artist: &s.artist,
+            title: &s.title,
+        })
     });
 }
 

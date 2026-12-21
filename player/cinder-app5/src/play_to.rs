@@ -170,7 +170,11 @@ mod tests {
         unsafe { wifi::cinder_set_wifi_status(st.as_ptr(), c"".as_ptr()) }
     }
 
+    /// The status row, read through the page that shows it: with the switch on the page once locked
+    /// the Wi-Fi state twice on one thread and hung the player (12-21).
     fn label() -> Option<String> {
+        let (page, acts) = wifi::rows(wifi::Page::Options, None);
+        assert!(page.len() == acts.len() && acts.contains(&wifi::Do::PlayTo));
         rows().get(1).map(|(r, _)| r.label.clone())
     }
 
@@ -250,7 +254,9 @@ mod tests {
         soap(port, "Play", "<Speed>1</Speed>");
         // The link, then a stop, a pause and a resume, each as the shell's code.
         assert_eq!(take(), Some((1, "http://10.0.0.9/a.mp3".into())));
-        renderer::radio_status("state=playing\nstation=-2\ntitle=\nnote=\n");
+        // As the shell reports it.
+        let playing = c"state=playing\nstation=-2\ntitle=\nnote=\n";
+        unsafe { crate::radio::cinder_set_radio_status(playing.as_ptr()) };
         assert!(label().unwrap().starts_with("Playing"), "{:?}", label());
         soap(port, "Pause", "");
         assert_eq!(take(), Some((3, String::new())));

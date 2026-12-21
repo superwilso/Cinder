@@ -4,7 +4,8 @@
 //! What changed from v0.4's: one header with the view's name as a picker (no tab strip), one bar
 //! of chips (Shuffle, Sort, Filter) instead of a chip row per tab, bigger rows, and the
 //! return bar at the bottom with its own play button. The chips are two rows (owner 12-16, canvas
-//! "Library header"): Sort, Filter, layout and Search share the top row, Shuffle spans the one under it. The orders are v0.4's own functions
+//! "Library header"): Sort, Filter, layout and Search share the top row, Shuffle spans the one under
+//! it (in Playlists it stops short of a + that makes a new one). The orders are v0.4's own functions
 //! (`library::song_order`, `album_display_order`), with fewer sorts on offer.
 //!
 //! Every number lives in [`Geo`]; [`render`] and [`hit`] both read it, so a target cannot drift
@@ -415,7 +416,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
         View::Folders => crate::folders5::rows(lib, st),
         View::Playlists => {
             let pl = src.playlists;
-            // The "New playlist" row is always there.
+            // The "New smart playlist" row is always there.
             let shown = |p: &crate::model::PlaylistRow| {
                 p.id == NEW_LIST || ((!st.own || p.user) && (!st.smart || p.smart))
             };
@@ -436,7 +437,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
     if st.desc && st.view != View::Folders {
         rows.reverse();
     }
-    // "New playlist" stays first, whatever the order.
+    // "New smart playlist" stays first, whatever the order.
     if let (View::Playlists, Some(n)) =
         (st.view, src.playlists.iter().position(|p| p.id == NEW_LIST))
     {
@@ -613,6 +614,8 @@ pub enum LibHit {
     /// The layout icon beside Search: List, Compact or Grid.
     Layout,
     Shuffle,
+    /// Playlists' + at Shuffle's right end: an empty playlist, named at once.
+    New,
     Sort,
     Filter,
     Row(usize),
@@ -684,6 +687,20 @@ const CHIP_GAP: i32 = 8;
 /// The Shuffle chip's top: the row under the others, across the whole width.
 pub(crate) fn shuffle_y(g: &Geo) -> i32 {
     g.chips_top() + g.chip_h + CHIP_GAP
+}
+
+/// The second row of chips, each (x, w, what it is): Shuffle, and in Playlists a + cut from its
+/// right end, right under the top row's last square. Render and hit both read it.
+pub(crate) fn low_cells(st: &State) -> Vec<(i32, i32, LibHit)> {
+    let end = W as i32 - SIDE;
+    if st.view != View::Playlists {
+        return vec![(SIDE, end - SIDE, LibHit::Shuffle)];
+    }
+    let (x, w, _) = top_cells(st.search).pop().unwrap();
+    vec![
+        (SIDE, x - CHIP_GAP - SIDE, LibHit::Shuffle),
+        (x, w, LibHit::New),
+    ]
 }
 
 /// What Shuffle plays from, counted on its chip: "1,519 songs". Folders mix folders and songs, so
@@ -842,13 +859,14 @@ pub fn hit(
         return (i < rows).then_some(at(i));
     }
     let y = y + st.up;
-    if y >= shuffle_y(g) {
-        return (y < shuffle_y(g) + g.chip_h && (SIDE..W as i32 - SIDE).contains(&x))
-            .then_some(LibHit::Shuffle);
-    }
-    top_cells(st.search)
+    let (row, cells) = if y >= shuffle_y(g) {
+        (shuffle_y(g), low_cells(st))
+    } else {
+        (g.chips_top(), top_cells(st.search))
+    };
+    cells
         .into_iter()
-        .find(|&(cx, w, _)| (cx..cx + w).contains(&x) && y < g.chips_top() + g.chip_h)
+        .find(|&(cx, w, _)| (cx..cx + w).contains(&x) && y < row + g.chip_h)
         .map(|c| c.2)
 }
 
@@ -923,7 +941,7 @@ struct Item<'a> {
     art: &'a str,
     /// The song playing now.
     on: bool,
-    /// The "New playlist" row: no cover, the accent colour.
+    /// The "New smart playlist" row: no cover, the accent colour.
     new: bool,
     /// A folder: its icon where the cover goes.
     dir: bool,
@@ -1097,8 +1115,8 @@ pub fn render(
                 let text = crate::i18n::text;
                 let (name, sub) = match p.id {
                     NEW_LIST => (
-                        text("New playlist"),
-                        text("Or a smart one, from rules").into(),
+                        text("New smart playlist"),
+                        text("Fills itself from rules").into(),
                     ),
                     _ if p.smart => (&*p.name, p.rules.clone()),
                     _ => (&*p.name, n_songs(p.tracks as usize)),
@@ -1283,18 +1301,16 @@ pub fn render(
             _ => icons::search(c, mx as f32, my as f32, g.search, t.dim),
         }
     }
-    // Under it, Shuffle across the whole width, with how much it plays from.
+    // Under it, Shuffle, with how much it plays from, and Playlists' +.
     let sy = shuffle_y(g) - st.up;
-    let ink = crate::parts5::chip(
-        c,
-        t,
-        SIDE,
-        sy,
-        W as i32 - 2 * SIDE,
-        g.chip_h,
-        crate::parts5::Chip::On,
-    );
     let my = (sy + g.chip_h / 2) as f32;
+    let low = low_cells(st);
+    let (sx, sw, _) = low[0];
+    if let Some(&(x, w, _)) = low.get(1) {
+        crate::parts5::chip(c, t, x, sy, w, g.chip_h, crate::parts5::Chip::Off);
+        icons::plus(c, (x + w / 2) as f32, my, g.search, t.acc);
+    }
+    let ink = crate::parts5::chip(c, t, sx, sy, sw, g.chip_h, crate::parts5::Chip::On);
     icons::shuffle(
         c,
         (SIDE + 20) as f32 + g.chip_icon / 2.0,
@@ -1312,9 +1328,11 @@ pub fn render(
         words[0].0,
         &bold,
     );
-    if let Some(n) = shuffle_count(st.view, rows.len()) {
+    // "New smart playlist" is a row, not a playlist.
+    let new = st.view == View::Playlists && rows.iter().any(|&i| src.playlists[i].id == NEW_LIST);
+    if let Some(n) = shuffle_count(st.view, rows.len() - new as usize) {
         let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
-        let nx = (W as i32 - SIDE - 20) as f32 - text::measure(f, &n, &small);
+        let nx = (sx + sw - 20) as f32 - text::measure(f, &n, &small);
         text::draw(c, f, nx, base, &n, &small);
     }
 
@@ -1561,8 +1579,13 @@ mod tests {
                     }
                     let (x, w, _) = *cells.last().unwrap();
                     assert_eq!(x + w, W as i32 - SIDE, "the top row fills the width");
-                    for x in [SIDE + 1, 240, W as i32 - SIDE - 1] {
+                    for x in [SIDE + 1, 240] {
                         assert_eq!(at(x, shuffle_y(g) + 10), Some(LibHit::Shuffle));
+                    }
+                    // Under the last square: the + in Playlists, Shuffle everywhere else.
+                    let end = [LibHit::Shuffle, LibHit::New][(v == View::Playlists) as usize];
+                    for x in [x + 1, W as i32 - SIDE - 1] {
+                        assert_eq!(at(x, shuffle_y(g) + 10), Some(end), "{v:?}");
                     }
                     assert!(shuffle_y(g) + g.chip_h <= g.chips_top() + g.chips_h);
                 }

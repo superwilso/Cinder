@@ -673,7 +673,9 @@ fn album_key(album_artist: &str, artist: &str, album: &str) -> i64 {
 ///
 /// A drive the index holds no file from was never scanned (an SD card put in after the scan), so
 /// MTPDB's rows there stay as they are: read as deleted, they left every song on the card out of
-/// the Library while its albums still listed them (player, 2026-12-02: 141 of 5069 songs).
+/// the Library while its albums still listed them (player, 2026-12-02: 141 of 5069 songs). A file
+/// that is there but not read yet stays too: the index goes last after a copy, minutes behind MTPDB
+/// (player, 2026-12-21: the new album showed, its song did not).
 pub fn tracks(c: &Connection, mtpdb: Vec<crate::Track>) -> rusqlite::Result<Vec<crate::Track>> {
     struct Row {
         id: i64,
@@ -722,7 +724,7 @@ pub fn tracks(c: &Connection, mtpdb: Vec<crate::Track>) -> rusqlite::Result<Vec<
         if let Some(r) = rows.remove(&t.filename) {
             apply(&mut t, &r.tags);
             out.push(t);
-        } else if !scanned.contains(&drive(&t.filename)) {
+        } else if !scanned.contains(&drive(&t.filename)) || Path::new(&t.filename).exists() {
             out.push(t);
         }
     }
@@ -1072,8 +1074,17 @@ mod tests {
             title: "on the card".into(),
             ..Default::default()
         };
-        let list = tracks(&c, vec![known, gone, card]).unwrap();
-        assert_eq!(list.len(), 3, "the file that is gone is left out");
+        // Copied in since the scan: listed as MTPDB has it until the index reads it.
+        let late = dir.join("late.flac");
+        std::fs::write(&late, b"x").unwrap();
+        let unread = crate::Track {
+            object_id: 11,
+            filename: late.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let list = tracks(&c, vec![known, gone, card, unread]).unwrap();
+        std::fs::remove_file(&late).unwrap();
+        assert_eq!(list.len(), 4, "the file that is gone is left out");
         assert_eq!(
             (list[0].object_id, list[0].title.as_str(), list[0].album_id),
             (500, "One", Some(7))
@@ -1082,8 +1093,9 @@ mod tests {
             (list[1].object_id, list[1].title.as_str()),
             (10, "on the card")
         );
-        assert_eq!((list[2].object_id, list[2].title.as_str()), (501, "Two"));
-        assert!(list[2].album_id.unwrap() > 1 << 40);
+        assert_eq!(list[2].object_id, 11);
+        assert_eq!((list[3].object_id, list[3].title.as_str()), (501, "Two"));
+        assert!(list[3].album_id.unwrap() > 1 << 40);
 
         std::fs::remove_file(&b).unwrap();
         let r = scan(&c, &[root], &ids).unwrap();

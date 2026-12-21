@@ -155,6 +155,11 @@ impl Engine {
         self.hold
     }
 
+    /// Which clip this is, from 1. The shell's progress says 0 between clips; the session does not.
+    pub fn number(&self) -> usize {
+        self.session.map_or(1, |s| s.index() + 1)
+    }
+
     pub fn current(&self) -> Option<&Candidate> {
         self.candidates.get(self.session?.index())
     }

@@ -179,6 +179,11 @@ mod tests {
         unsafe { wifi::cinder_set_wifi_status(st.as_ptr(), c"".as_ptr()) }
     }
 
+    /// Wi-Fi ▸ Options, which shows [`rows`]: it once locked the Wi-Fi state twice and hung (12-21).
+    fn page() -> Vec<Row> {
+        wifi::rows(wifi::Page::Options, None).0
+    }
+
     fn serving() -> bool {
         crate::cinder_wifi_serving() == 1
     }
@@ -215,9 +220,9 @@ mod tests {
         until("the share to start", drive::running);
         assert!(serving(), "counted as serving, so Wi-Fi stays awake");
         assert!(
-            rows()
+            page()
                 .iter()
-                .any(|(r, _)| r.label.starts_with("http://127.0.0.1:")),
+                .any(|r| r.label.starts_with("http://127.0.0.1:")),
             "the address is shown"
         );
         let code = settings::get(CODE_KEY).unwrap();
@@ -225,9 +230,9 @@ mod tests {
 
         link(false);
         until("the share to stop", || !drive::running());
-        assert!(rows()
+        assert!(page()
             .iter()
-            .any(|(r, _)| r.label == "Join a Wi-Fi network first"));
+            .any(|r| r.label == "Join a Wi-Fi network first"));
 
         link(true);
         until("the share to return", drive::running);

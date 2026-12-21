@@ -195,6 +195,38 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
     assert_eq!(u.sheet, None);
 }
 
+/// Playlists' + names an empty playlist of your own; the first row is the smart one's.
+#[test]
+fn the_plus_in_playlists_makes_a_plain_one() {
+    let _turn = crate::settings::fresh();
+    let s = std::sync::Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.screen = Screen::Library;
+    u.lib.set_view(View::Playlists);
+    draw(&mut u, &s);
+    let (x, y) = lib_at(&u, LibHit::New);
+    assert_eq!(u.tap(x, y + 10), ACT_NONE);
+    assert_eq!(u.screen, Screen::Name(Naming::New(Vec::new())));
+    u.typed.text = "Run".into();
+    let done = (468..800)
+        .step_by(8)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            cinder_ui::keyboard::hit(u.typed.page, x, y) == Some(cinder_ui::keyboard::Key::Done)
+        })
+        .unwrap();
+    u.tap(done.0, done.1 + type5::DY);
+    assert_eq!(u.screen, Screen::Library, "until it is saved");
+    let mut s = Snapshot::clone(&s);
+    s.made = (1, -5);
+    draw(&mut u, &std::sync::Arc::new(s));
+    assert_eq!(
+        u.screen,
+        Screen::EditList(-5),
+        "then its editor, for Add songs"
+    );
+}
+
 /// A song row plays the list from that song, an album row its album, Shuffle all of it; the
 /// shell gets file paths. Over 512 songs it gets the window around the tapped one.
 #[test]
@@ -2354,6 +2386,7 @@ fn the_playlist_editor_offers_cover_and_add_songs() {
     let _turn = crate::settings::fresh();
     let s = held_snap();
     let mut u = test_ui();
+    u.lib.set_view(View::Playlists);
     u.go(Screen::EditList(-1));
     draw(&mut u, &s);
     let find = |u: &Ui, want| find_at(|x, y| u.up_hit(x, y) == Some(want));
@@ -2363,7 +2396,7 @@ fn the_playlist_editor_offers_cover_and_add_songs() {
     u.sheet = None;
     let (x, y) = find(&u, UpHit::AddSongs);
     u.tap(x, y);
-    assert_eq!(u.screen, Screen::Library);
+    assert_eq!((u.screen, u.lib.view), (Screen::Library, View::Songs));
 }
 
 /// The Cover sheet ends in Picture, which opens the list of pictures; Close leaves both.

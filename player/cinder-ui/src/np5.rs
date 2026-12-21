@@ -484,6 +484,13 @@ pub fn toolbar_top(v: Shown) -> i32 {
     geo(v).bar_top
 }
 
+/// Where the cover ends: a message that stays up while a song plays sits over the cover's foot, so
+/// the transport under it keeps its taps.
+pub fn cover_foot(v: Shown) -> i32 {
+    let (_, y, _, h) = cover_rect(v);
+    (y + h).min(toolbar_top(v))
+}
+
 /// The cover's square edge in px: what the app bakes or scales a cover to. A band shows the
 /// square's middle: the full width (Crop), or the full height of a band taller than wide (Big Art).
 pub fn cover_edge(v: Shown) -> i32 {
