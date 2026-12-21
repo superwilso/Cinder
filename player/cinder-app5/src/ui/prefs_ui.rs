@@ -200,7 +200,7 @@ impl Ui {
     }
 
     pub(super) fn tap_size(&mut self, y: i32) {
-        match sheet5::sort_hit(2, false, 240, y) {
+        match sheet5::sort_hit(self.size, 2, false, 240, y) {
             SheetHit::Item(i) => {
                 let word = ["big", "huge"][i.min(1)];
                 self.cmds

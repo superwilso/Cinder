@@ -46,8 +46,7 @@ pub extern "C" fn cinder_clock_tick() {
             && r.cue.is_none()
         {
             if let Some(t) = r.last_track.as_ref() {
-                let len = (t.duration_raw.unwrap_or(0).max(0) / 1000) as u32;
-                lyrics_fetch(&t.filename, &t.artist, &t.title, &t.album, len);
+                lyrics_fetch(t);
             }
         }
         // Sound ▸ Advanced ▸ Crossfeed: the sound service's library reads this flag.

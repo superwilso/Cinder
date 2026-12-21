@@ -5,11 +5,14 @@
 
 pub mod art_cache;
 pub mod art_load;
+pub mod artist_photos;
 pub mod books;
 pub mod cast;
 pub mod chromecast;
 pub mod cue;
 pub mod display;
+pub mod drive;
+pub mod fetch_missing;
 pub mod flac;
 pub mod http_head;
 pub mod library;
@@ -23,6 +26,7 @@ pub mod moods;
 pub mod net;
 pub mod ovl;
 pub mod pcm_tap;
+pub mod playlist_pictures;
 pub mod playlists;
 pub mod png_rgba;
 pub mod present;

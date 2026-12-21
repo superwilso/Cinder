@@ -51,6 +51,7 @@ pub(super) fn previews(
         list: None,
         joined: &[true, false, false, true, false],
         now_joined: true,
+        again: false,
     };
     u.scroll = u.home();
     up5::render(&mut c, t, f, &Default::default(), &row, &u, &now);
@@ -72,17 +73,34 @@ pub(super) fn previews(
     let c = preview::page_canvas(f, t, np, &lib, &p, &pnow);
     save_png(&c, &format!("v5/{id}-page-linked-{tag}"));
 
+    // The Library's song list: an Everywhere join drawn in the same margin.
+    let mut st = lib5::State::default();
+    st.set_view(lib5::View::Songs);
+    let mut src = lib5::Src {
+        lib: &lib,
+        thumbs: &Default::default(),
+        liked: &Default::default(),
+        playlists: &lib.playlists,
+        grid: &Default::default(),
+        joined: &[],
+    };
+    let rows = lib5::Order::default().update(&src, &st).to_vec();
+    src.joined = &[false, true, true, false];
+    let mut c = base();
+    lib5::render(&mut c, t, f, &src, &rows, &st, size, &now);
+    save_png(&c, &format!("v5/{id}-songs-linked-{tag}"));
+
     let mut a = base();
     let row = |w, icon: cinder_ui::kit::Icon| Row::new(w).icon(Some(icon));
     let rows = [
-        row("Play next", icons::next),
+        row("Play next", icons::queue_next),
         row("Add to Up Next", icons::queue),
         row("Like", icons::heart),
         row("Add to playlist", icons::queue),
-        row("Keep with next", icons::next).sub("Wild Heart of Young"),
+        row("Keep with next", icons::chain).sub("Wild Heart of Young"),
         row("Song info and rating", icons::note),
         row("Go to album", icons::folder).sub("Last Smoke Before the Snowstorm"),
-        row("Go to artist", icons::help).sub("Benjamin Francis Leftwich"),
+        row("Go to artist", icons::person).sub("Benjamin Francis Leftwich"),
     ];
     sheet5::song_actions(&mut a, t, f, size, "SONG", np.title, &rows);
     save_png(&a, &format!("v5/{id}-song-glue-{tag}"));
@@ -91,15 +109,15 @@ pub(super) fn previews(
     let mut a = base();
     // As cinder-app5's `draw_glue`: where each join holds, under its row.
     let scopes = [
-        row("This album", icons::next).sub("Last Smoke Before the Snowstorm"),
-        row("Everywhere", icons::next).sub("In every list and every shuffle"),
+        row("This album", icons::chain).sub("Last Smoke Before the Snowstorm"),
+        row("Everywhere", icons::chain).sub("In every list and every shuffle"),
     ];
     sheet5::song_actions(&mut a, t, f, size, "KEEP WITH NEXT", np.title, &scopes);
     save_png(&a, &format!("v5/{id}-song-glue-scope-{tag}"));
     let mut a = base();
     let rows = [
         row("Add to playlist", icons::queue),
-        row("Unlink", icons::next).sub("This album"),
+        row("Unlink", icons::chain).sub("This album"),
         row("Song info and rating", icons::note),
     ];
     sheet5::song_actions(&mut a, t, f, size, "SONG", np.title, &rows);

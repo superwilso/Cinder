@@ -185,8 +185,12 @@ pub fn curl_error(code: i32) -> &'static str {
     }
 }
 
+/// What a fetch asks the network with: curl's arguments in, (HTTP status, body) out. [`run_curl`] on
+/// the player; a stand-in in tests, which must never reach the real network.
+pub type Http<'a> = &'a dyn Fn(&[&str]) -> Result<(u32, String), String>;
+
 /// Run curl with the CA list, a 30 s cap, and `args`. Returns (HTTP status, body).
-fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
+pub fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
     let curl = format!("{WIFI_DIR}/curl");
     if !Path::new(&curl).exists() {
         return Err("Wi-Fi is not installed".into());
@@ -867,8 +871,24 @@ pub fn lrc_from_answer(body: &str) -> Option<String> {
     Some(format!("[re:LRCLIB via Cinder]\n{}\n", text.trim_end()))
 }
 
+/// Write `body` to `dest` through a `.part` file, and only if nobody has made `dest` meanwhile: a
+/// file the listener put beside the music is never replaced. Ok(false) = `dest` already exists.
+// ponytail: exists-then-rename is not atomic against a writer in the same instant (FAT has no
+// no-clobber link); the window is a few microseconds on a file only this thread makes.
+fn write_new(dest: &str, part: &str, body: &[u8]) -> Result<bool, String> {
+    if Path::new(dest).exists() {
+        return Ok(false);
+    }
+    let put = std::fs::write(part, body).and_then(|_| std::fs::rename(part, dest));
+    if put.is_err() {
+        let _ = std::fs::remove_file(part);
+    }
+    put.map(|_| true)
+        .map_err(|e| format!("cannot write {dest}: {e}"))
+}
+
 /// Look the song up on LRCLIB and write its .lrc beside it. Ok(true) = written, Ok(false) = LRCLIB
-/// has none (remember the miss).
+/// has none, or the song already has an .lrc (no request is made then); remember either.
 pub fn fetch_lyrics(
     track: &str,
     artist: &str,
@@ -877,8 +897,27 @@ pub fn fetch_lyrics(
     length_s: u32,
     version: &str,
 ) -> Result<bool, String> {
+    fetch_lyrics_with(&run_curl, track, artist, title, album, length_s, version)
+}
+
+/// [`fetch_lyrics`] over any [`Http`].
+pub fn fetch_lyrics_with(
+    http: Http,
+    track: &str,
+    artist: &str,
+    title: &str,
+    album: &str,
+    length_s: u32,
+    version: &str,
+) -> Result<bool, String> {
+    let dest = lrc_path(track);
+    if Path::new(&dest).exists() {
+        return Ok(false);
+    }
+    let part = format!("{}/.cinder-lyrics.part", parent_dir(track));
+    let save = |lrc: String| write_new(&dest, &part, lrc.as_bytes());
     let ua = format!("User-Agent: Cinder/{version} (https://github.com/superwilso/Cinder)");
-    let mut args: Vec<String> = vec!["-H".into(), ua, "--get".into()];
+    let mut args: Vec<String> = vec!["-H".into(), ua.clone(), "--get".into()];
     for (k, v) in [
         ("artist_name", artist),
         ("track_name", title),
@@ -895,23 +934,18 @@ pub fn fetch_lyrics(
     }
     args.push("https://lrclib.net/api/get".into());
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (code, body) = run_curl(&refs)?;
+    let (code, body) = http(&refs)?;
     match code {
         200 => match lrc_from_answer(&body) {
-            Some(lrc) => {
-                std::fs::write(lrc_path(track), lrc)
-                    .map_err(|_| "cannot write the lyrics".to_string())?;
-                Ok(true)
-            }
+            Some(lrc) => save(lrc),
             None => Ok(false),
         },
         // The exact lookup wants the album and the length to match; the search does not. Its first
         // hit is the best match LRCLIB has for the artist and title.
         404 => {
-            let ua = format!("User-Agent: Cinder/{version} (https://github.com/superwilso/Cinder)");
             let a = format!("artist_name={artist}");
             let t = format!("track_name={title}");
-            let (code, body) = run_curl(&[
+            let (code, body) = http(&[
                 "-H",
                 &ua,
                 "--get",
@@ -922,17 +956,18 @@ pub fn fetch_lyrics(
                 "https://lrclib.net/api/search",
             ])?;
             match (code, lrc_from_answer(&body)) {
-                (200, Some(lrc)) => {
-                    std::fs::write(lrc_path(track), lrc)
-                        .map_err(|_| "cannot write the lyrics".to_string())?;
-                    Ok(true)
-                }
+                (200, Some(lrc)) => save(lrc),
                 (200, None) => Ok(false),
                 (c, _) => Err(format!("LRCLIB answered {c}")),
             }
         }
         c => Err(format!("LRCLIB answered {c}")),
     }
+}
+
+/// The folder a file is in ("." for a bare name).
+fn parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or(".", |(d, _)| d)
 }
 
 // ── Album art from the Cover Art Archive (MusicBrainz finds the album; both free, no account) ──
@@ -1017,13 +1052,34 @@ pub fn image_ext(head: &[u8]) -> Option<&'static str> {
 /// Find the album on MusicBrainz and write its front cover (500 px) from the Cover Art Archive as
 /// `cover.jpg` (or .png) in `dir`. Ok(true) = written, Ok(false) = none to be had (remember the miss).
 pub fn fetch_cover(dir: &str, artist: &str, album: &str, version: &str) -> Result<bool, String> {
+    fetch_cover_with(&run_curl, dir, artist, album, version)
+}
+
+/// [`fetch_cover`] over any [`Http`]. A folder that already has a front cover (any name
+/// `art_load::pick_folder_image` accepts) is left alone, with no request.
+pub fn fetch_cover_with(
+    http: Http,
+    dir: &str,
+    artist: &str,
+    album: &str,
+    version: &str,
+) -> Result<bool, String> {
+    let names: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    if crate::art_load::pick_folder_image(&names).is_some() {
+        return Ok(false);
+    }
     let ua = format!("User-Agent: Cinder/{version} ( https://github.com/superwilso/Cinder )");
     let query = format!("query={}", mb_query(artist, album));
     // MusicBrainz sheds load with 503: half of the player's searches on 11-08, even 3 s apart.
     // This runs on its own thread, once per album, so waiting and asking again costs nothing.
     let mut tries = 0;
     let (code, body) = loop {
-        let got = run_curl(&[
+        let got = http(&[
             "-H",
             &ua,
             "--get",
@@ -1049,7 +1105,7 @@ pub fn fetch_cover(dir: &str, artist: &str, album: &str, version: &str) -> Resul
     };
     let part = format!("{dir}/.cinder-cover.part");
     let url = format!("https://coverartarchive.org/release-group/{id}/front-500");
-    let got = run_curl(&[
+    let got = http(&[
         "-H",
         &ua,
         "-L",
@@ -1068,8 +1124,12 @@ pub fn fetch_cover(dir: &str, artist: &str, album: &str, version: &str) -> Resul
                 .take(8)
                 .collect();
             let ext = image_ext(&head).ok_or("the cover is not an image")?;
-            std::fs::rename(&part, format!("{dir}/cover.{ext}"))
-                .map_err(|_| "cannot write the cover")?;
+            // Moved, not copied over: a cover.* that appeared meanwhile is the listener's.
+            let dest = format!("{dir}/cover.{ext}");
+            if Path::new(&dest).exists() {
+                return Ok(false);
+            }
+            std::fs::rename(&part, dest).map_err(|_| "cannot write the cover")?;
             Ok(true)
         }
         c => Err(format!("the Cover Art Archive answered {c}")),
@@ -1214,6 +1274,28 @@ pub fn used() {
 pub fn quiet_s() -> i32 {
     USED.lock().unwrap().map_or(i32::MAX, |t| {
         t.elapsed().as_secs().min(i32::MAX as u64) as i32
+    })
+}
+
+/// Is this player running Walkman One? It has `/system/etc/.mod`, the tree its boot script
+/// re-applies on every boot (`analysis/RE_walkmanone_extract.md`); `install_cinderhome.sh` uses the
+/// same marker, so the install log and the screen never disagree. Until 2026-11-02 this asked for
+/// `/sbin/boot_complete.sh` and `/opt2`, and every stock player showed WALKMAN ONE: Sony's own 1.02
+/// ramdisk ships a 111-byte boot_complete.sh, and /opt2 is a stock partition.
+pub fn is_walkman_one(root: &std::path::Path) -> bool {
+    root.join("system/etc/.mod").is_dir()
+}
+
+/// "WALKMAN ONE" or "SONY STOCK", for Device ▸ Base. Read once: it cannot change without a
+/// reinstall.
+pub fn base_firmware() -> &'static str {
+    static BASE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    BASE.get_or_init(|| {
+        if is_walkman_one(std::path::Path::new("/")) {
+            "WALKMAN ONE"
+        } else {
+            "SONY STOCK"
+        }
     })
 }
 

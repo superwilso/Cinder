@@ -38,7 +38,7 @@ pub fn view(s: &Arc<Snapshot>, live: Source) -> Arc<Snapshot> {
         &Inputs {
             station: station.as_deref(),
             radio_title: &radio_title,
-            dlna_title: "",
+            dlna_title: &cinder_core::renderer::title(),
             airplay: &sender,
             fm_khz: crate::fm::khz(),
             rx_peer: "",

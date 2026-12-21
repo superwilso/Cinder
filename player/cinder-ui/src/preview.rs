@@ -425,6 +425,7 @@ fn songs(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, shot: Shot, si
         liked: &Default::default(),
         playlists: &lib.playlists,
         grid: &Default::default(),
+        joined: &[],
     };
     let rows = Order::default().update(&src, &st).to_vec();
     let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];

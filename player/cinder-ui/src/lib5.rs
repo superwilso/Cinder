@@ -43,6 +43,36 @@ pub enum Layout {
 /// Album covers, 48 px, by album id.
 pub type Thumbs = std::collections::HashMap<i64, std::sync::Arc<crate::art::Image>>;
 
+/// Where an artist's own photo sits in [`Thumbs`] and the grid: a key of its own, so no cache
+/// besides these two. Always negative, which no album id is (and a hash this big is nobody's
+/// song cover either). Only in memory, so `DefaultHasher` need not be stable across releases.
+pub fn artist_photo_key(name: &str) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    name.hash(&mut h);
+    (h.finish() | 1 << 63) as i64
+}
+
+/// The same for a picture worn as a playlist's cover: its own key space (the hash is salted with
+/// what it names, so it cannot equal an artist's key short of a 64-bit collision), in the same two
+/// maps, so no further cache.
+pub fn playlist_picture_key(path: &str) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    ("playlist picture", path).hash(&mut h);
+    (h.finish() | 1 << 63) as i64
+}
+
+/// The id an artist's cover is drawn and asked for by: the photo's key when its photo is loaded
+/// (a hidden one is not), else the first album's, so the artist falls back to album art.
+pub fn artist_cover_id(thumbs: &Thumbs, a: &crate::model::ArtistRow) -> i64 {
+    let photo = artist_photo_key(&a.name);
+    match thumbs.contains_key(&photo) {
+        true => photo,
+        false => a.album_ids.first().copied().unwrap_or(0),
+    }
+}
+
 /// What the screen reads.
 #[derive(Clone, Copy)]
 pub struct Src<'a> {
@@ -52,6 +82,8 @@ pub struct Src<'a> {
     pub playlists: &'a [PlaylistRow],
     /// Grid covers, already the cell's size, by album id (the app loads what the grid shows).
     pub grid: &'a Thumbs,
+    /// `joined[k]`: list row `k` is kept with row `k + 1` (`glue5`). Short or empty: none.
+    pub joined: &'a [bool],
 }
 
 impl View {
@@ -930,7 +962,7 @@ pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(
         .map(|&i| match st.view {
             View::Songs => lib.songs[i].album_id,
             View::Albums => flat.as_ref().unwrap()[i].album_id,
-            View::Artists => lib.artists[i].album_ids.first().copied().unwrap_or(0),
+            View::Artists => artist_cover_id(src.thumbs, &lib.artists[i]),
             View::Playlists => src.playlists[i].cover_album_id,
             View::Folders => 0,
         })
@@ -994,6 +1026,12 @@ fn grid<'a>(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Row `k`'s piece of a Keep with next bracket, in the left margin.
+fn join_mark(c: &mut Canvas, t: &Theme, joined: &[bool], k: usize, y: i32, h: i32) {
+    let at = |k: Option<usize>| k.and_then(|k| joined.get(k)) == Some(&true);
+    crate::glue5::bracket(c, t, SIDE - 14, y, h, at(k.checked_sub(1)), at(Some(k)));
+}
+
 pub fn render(
     c: &mut Canvas,
     t: &Theme,
@@ -1050,7 +1088,7 @@ pub fn render(
             }
             View::Artists => {
                 let a = &lib.artists[i];
-                let id = a.album_ids.first().copied().unwrap_or(0);
+                let id = artist_cover_id(src.thumbs, a);
                 let art = a.arts.first().map_or("", |s| s);
                 Item::plain(&a.name, crate::library::n_albums(a.albums), id, art)
             }
@@ -1111,6 +1149,7 @@ pub fn render(
                     &r,
                     src.liked.contains(&s.object_id),
                 );
+                join_mark(c, t, src.joined, k, y, l.h);
                 continue;
             }
             let mut it = item(i);
@@ -1184,6 +1223,9 @@ pub fn render(
                 text::draw(c, f, tx as f32, sb, &fit(f, &it.sub, &sub_st, w), &sub_st);
             }
             crate::parts5::row_rule(c, t, 0, y + l.h - 1, W as i32);
+            if songs {
+                join_mark(c, t, src.joined, k, y, l.h);
+            }
         }
     }
     if rows.is_empty() {
@@ -1479,6 +1521,7 @@ mod tests {
             liked: &NONE,
             playlists: &lib.playlists,
             grid: BARE.get_or_init(Default::default),
+            joined: &[],
         }
     }
 

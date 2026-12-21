@@ -13,99 +13,6 @@ pub unsafe extern "C" fn cinder_request_screenshot(_a0: *const libc::c_char) -> 
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_preview_ms() -> libc::c_uint {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_generation() -> u64 {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_candidate_count() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_candidate(
-    _a0: libc::c_int,
-    _a1: *mut libc::c_char,
-    _a2: libc::c_int,
-    _a3: *mut libc::c_longlong,
-    _a4: *mut libc::c_longlong,
-    _a5: *mut libc::c_longlong,
-    _a6: *mut libc::c_longlong,
-    _a7: *mut libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_current_index() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_confirm_candidate(
-    _a0: u64,
-    _a1: libc::c_int,
-    _a2: libc::c_longlong,
-    _a3: *const libc::c_char,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_set_source(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_waiting() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_set_progress(
-    _a0: libc::c_uint,
-    _a1: libc::c_uint,
-    _a2: libc::c_uint,
-    _a3: libc::c_uint,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_advance(_a0: libc::c_int) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_end() {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_prepare_normal_queue() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_abandon() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_hold_active() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_abandon_internal_mutation() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_abandon_for_normal_play() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_confirm_handoff(
-    _a0: *const libc::c_char,
-    _a1: f32,
-    _a2: libc::c_int,
-) -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_zappin_take_handoff_confirmed() -> libc::c_int {
-    0
-}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_hold_play_next(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_art_cache_defer() {}
@@ -121,19 +28,7 @@ pub unsafe extern "C" fn cinder_mem_report(
     0
 }
 #[no_mangle]
-pub unsafe extern "C" fn cinder_cue_skip(_a0: libc::c_int) -> libc::c_int {
-    -1
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
-    0
-}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_bt_debug_log_stopped() {}
-#[no_mangle]
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
-#[no_mangle]
-pub unsafe extern "C" fn cinder_set_preview_enabled(_a0: libc::c_int) {}
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0

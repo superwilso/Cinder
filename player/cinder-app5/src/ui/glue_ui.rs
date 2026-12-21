@@ -80,6 +80,17 @@ fn flags(links: &[Link<i64>], place: Option<&Place>, ids: &[i64]) -> Vec<bool> {
         .collect()
 }
 
+impl Joins {
+    /// The Library's song list: row `k` is kept with row `k + 1`. A list started there has no
+    /// album, artist or playlist, so only Everywhere joins hold.
+    pub(super) fn songs(&self, ids: impl Iterator<Item = i64>) -> Vec<bool> {
+        if self.links.is_empty() {
+            return Vec::new();
+        }
+        flags(&self.links, None, &ids.collect::<Vec<_>>())
+    }
+}
+
 fn scopes_of(place: Option<&Place>) -> Vec<Scope> {
     let mut v = match place {
         Some(Place::Album(_, n)) => vec![Scope::Album(n.clone())],
@@ -199,7 +210,28 @@ impl Ui {
 
     /// The song sheet's rows for the held song, with Keep with next where it applies.
     pub(super) fn acts_now(&self) -> Vec<Act> {
-        with_glue(acts(&self.snap, self.about), self.offer.is_some())
+        with_glue(
+            acts(&self.snap, self.about, self.up_at.is_some()),
+            self.offer.is_some(),
+        )
+    }
+
+    /// The playlist editor's tap on row `k`: keep it with the song above in this playlist, or
+    /// unlink it (the 12-03 board's gesture; Everywhere is the song sheet's). The first row has
+    /// nothing above it.
+    pub(super) fn join_tap(&mut self, pid: i64, k: usize) {
+        if k == 0 {
+            return;
+        }
+        let glued = self.snap.playlists.iter().find(|p| p.id == pid);
+        let on = !glued.and_then(|p| p.glued.get(k).copied()).unwrap_or(false);
+        self.cmds.push(Cmd::List(Edit::Join(pid, k, on)));
+        let scope = scope_words(&Scope::Playlist(pid));
+        self.say(&if on {
+            cinder_ui::ui_format!("Kept with next: {scope}", scope = scope)
+        } else {
+            cinder_ui::ui_format!("Unlinked: {scope}", scope = scope)
+        });
     }
 
     /// The Keep with next row: unlink where it is joined, ask where when there is a choice.
@@ -219,6 +251,8 @@ impl Ui {
     }
 
     fn join(&mut self, o: &Offer, scope: Scope) {
+        // Named, as Unlink is: the same pair can be kept in one album and free everywhere else.
+        let kept = cinder_ui::ui_format!("Kept with next: {scope}", scope = scope_words(&scope));
         let say = match &scope {
             Scope::Playlist(pid) => {
                 self.cmds.push(Cmd::List(Edit::Join(*pid, o.at + 1, true)));
@@ -233,7 +267,7 @@ impl Ui {
             }
         };
         match say {
-            Ok(()) => self.say(cinder_ui::i18n::text("Kept with the next song")),
+            Ok(()) => self.say(&kept),
             Err(e) => self.say(e.words()),
         }
     }
@@ -278,7 +312,7 @@ impl Ui {
             .scopes
             .iter()
             .map(|s| {
-                let row = Row::new(scope_words(s)).icon(Some(cinder_ui::icons::next));
+                let row = Row::new(scope_words(s)).icon(Some(cinder_ui::icons::chain));
                 match s {
                     Scope::Album(n) | Scope::Artist(n) => row.sub(n),
                     Scope::Everywhere => row.sub(everywhere),

@@ -168,6 +168,8 @@ pub fn rows() -> Vec<Row> {
                 None => format!("CINDER {VERSION}"),
             },
         ),
+        // What Cinder is installed on top of, as v0.4 says it.
+        info("Base", cinder_core::net::base_firmware().to_string()),
     ]
 }
 

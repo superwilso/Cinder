@@ -75,17 +75,29 @@ pub fn pick(files: impl IntoIterator<Item = (usize, PathBuf)>) -> BTreeMap<Strin
 /// mounted some seconds after the library opens), so the caller knows to try again.
 pub fn scan() -> Option<BTreeMap<String, PathBuf>> {
     std::fs::read_dir("/contents").ok()?;
-    let files = DIRS.iter().enumerate().flat_map(|(i, d)| {
+    Some(scan_in(&DIRS))
+}
+
+/// `scan` over any folders, in priority order (the host tests use their own).
+pub fn scan_in(dirs: &[&str]) -> BTreeMap<String, PathBuf> {
+    let files = dirs.iter().enumerate().flat_map(|(i, d)| {
         std::fs::read_dir(d)
             .into_iter()
             .flat_map(|rd| rd.flatten())
             .map(move |e| (i, e.path()))
     });
-    Some(pick(files))
+    pick(files)
 }
 
-/// One photo at 48 px: from the art cache, or decoded, cropped and cached.
-pub fn load(path: &Path) -> Option<cinder_ui::art::Image> {
+/// What names this file's pixels in the art cache: the path, and the size and time that change
+/// when the photo is replaced. `None` for a file that is empty, too big, or gone.
+pub fn cache_key(path: &Path) -> Option<u64> {
+    cache_key_tagged(path, "artist")
+}
+
+/// `cache_key` for another kind of picture sharing the art cache (`tag` keeps two kinds that
+/// name the same file apart), with the same size cap.
+pub fn cache_key_tagged(path: &Path, tag: &str) -> Option<u64> {
     let meta = std::fs::metadata(path).ok()?;
     if meta.len() == 0 || meta.len() > MAX_BYTES {
         return None;
@@ -95,15 +107,25 @@ pub fn load(path: &Path) -> Option<cinder_ui::art::Image> {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    let key = cinder_core::art_cache::key_of(&format!(
-        "{}#artist:{mtime}:{}",
+    Some(crate::art_cache::key_of(&format!(
+        "{}#{tag}:{mtime}:{}",
         path.display(),
         meta.len()
-    ));
-    cinder_core::art_cache::load(key, cinder_core::art_cache::T48).or_else(|| {
-        let full = cinder_core::art_load::decode(&std::fs::read(path).ok()?)?;
-        cinder_core::art_cache::store_image(key, &full.center_square())
-    })
+    )))
+}
+
+/// The photo decoded and cropped to its centred square, at its own size (for a page or a big grid
+/// cell; ~0.4 s, so never on the render thread).
+pub fn decode(path: &Path) -> Option<cinder_ui::art::Image> {
+    cache_key(path)?;
+    Some(crate::art_load::decode(&std::fs::read(path).ok()?)?.center_square())
+}
+
+/// One photo at 48 px: from the art cache, or decoded, cropped and cached (the 96 px too).
+pub fn load(path: &Path) -> Option<cinder_ui::art::Image> {
+    let key = cache_key(path)?;
+    crate::art_cache::load(key, crate::art_cache::T48)
+        .or_else(|| crate::art_cache::store_image(key, &decode(path)?))
 }
 
 #[cfg(test)]
@@ -136,5 +158,46 @@ mod tests {
         assert_eq!(got["Björk"], PathBuf::from("/a/Björk.JPG"));
         assert_eq!(got["AC/DC"], PathBuf::from("/b/AC%2FDC.jpeg"));
         assert_eq!(got.len(), 3);
+    }
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("cinder-photos-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_card_and_the_drive_are_both_read_and_the_drive_wins() {
+        let (internal, card) = (folder("int"), folder("card"));
+        for (d, f) in [
+            (&internal, "Queen.jpg"),
+            (&card, "Queen.png"),
+            (&card, "AC%2FDC.png"),
+        ] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let dirs = [internal.to_str().unwrap(), card.to_str().unwrap()];
+        let got = scan_in(&dirs);
+        assert_eq!(got["Queen"], internal.join("Queen.jpg"));
+        assert_eq!(got["AC/DC"], card.join("AC%2FDC.png"));
+        // Folders that are not there are no photos, not an error.
+        assert!(scan_in(&["/nonexistent/cinder_artists"]).is_empty());
+    }
+
+    #[test]
+    fn a_file_too_big_or_empty_is_not_a_photo() {
+        let d = folder("size");
+        let (big, none) = (d.join("Big.jpg"), d.join("None.jpg"));
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        std::fs::write(&none, b"").unwrap();
+        for p in [&big, &none, &d.join("Gone.jpg")] {
+            assert!(cache_key(p).is_none() && load(p).is_none() && decode(p).is_none());
+        }
+        std::fs::write(d.join("Ok.jpg"), b"x").unwrap();
+        assert!(cache_key(&d.join("Ok.jpg")).is_some());
     }
 }

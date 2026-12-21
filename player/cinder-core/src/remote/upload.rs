@@ -46,8 +46,12 @@ pub fn usb_storage(held: bool) {
     if !held {
         return;
     }
+    // The shared drive's uploads obey the same flag (`drive.rs`).
+    crate::drive::abort_uploads();
     let from = Instant::now();
-    while RUNNING.load(Ordering::SeqCst) > 0 && from.elapsed() < HAND_OVER_WAIT {
+    while (RUNNING.load(Ordering::SeqCst) > 0 || crate::drive::uploading())
+        && from.elapsed() < HAND_OVER_WAIT
+    {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -362,6 +366,38 @@ mod tests {
         assert_eq!(super::super::take_uploaded(), 0);
         drop(go);
         usb_storage(false);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A song written through the share and one sent by a phone are one batch for the shell: it
+    /// takes the count once and rescans once.
+    #[test]
+    fn share_writes_and_phone_uploads_make_one_rescan() {
+        use std::io::{Read, Write};
+        let _g = crate::drive::serial();
+        let dir = std::env::temp_dir().join(format!("cinder-up-both-{}", std::process::id()));
+        let share = dir.join("share");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&share).unwrap();
+        std::env::set_var("CINDER_UPLOAD_DIR", dir.join("phone"));
+        super::super::take_uploaded();
+
+        let port = crate::drive::start(&share, None, "k7m2qx9p", false).unwrap();
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.write_all(b"PUT /k7m2qx9p/a.flac HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 3\r\n\r\nabc")
+            .unwrap();
+        let mut answer = String::new();
+        let _ = c.read_to_string(&mut answer);
+        assert!(answer.starts_with("HTTP/1.1 201"), "{answer}");
+        upload("b.mp3", 1, &mut Cursor::new(b"x".to_vec())).unwrap();
+        crate::drive::stop();
+
+        assert_eq!(super::super::take_uploaded(), 2, "both counted together");
+        assert_eq!(
+            super::super::take_uploaded(),
+            0,
+            "and the shell rescans once"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -487,6 +487,7 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     *STORE.lock().unwrap() = None;
     crate::device::reset();
+    crate::wifi::reset();
     crate::sleep::Sleep::Off.set();
     crate::zone::take_shift();
     crate::clock::take_draft();

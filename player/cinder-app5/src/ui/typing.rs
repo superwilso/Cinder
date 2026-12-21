@@ -230,6 +230,7 @@ impl Ui {
             Some(UpHit::Remove(k)) => self.take_out(id, k),
             Some(UpHit::Cover) => self.open_cover(id),
             Some(UpHit::AddSongs) => self.go(Screen::Library),
+            Some(UpHit::Row(k)) => self.join_tap(id, k),
             _ => {}
         }
         ACT_NONE

@@ -4,9 +4,6 @@
 
 use super::*;
 
-/// How close to 0:00 a fresh ordinary play must report before its handoff is confirmed.
-pub(crate) const ZAPPIN_HANDOFF_START_WINDOW_MS: f64 = 2_500.0;
-
 pub(crate) fn zappin_start(r: &mut Render, preview_ms: u32) {
     // A hold still on from an earlier pass (End not yet followed by Play, or a handoff not yet
     // confirmed) means last_track/play_pos_ms describe the last SAMPLE. Put the real track and
@@ -265,15 +262,12 @@ pub(crate) fn zappin_confirm_handoff(
     let position_ms = duration_ms * f64::from(progress);
     let same_restore_uri =
         r.zappin_handoff_restore && r.zappin_handoff_restore_uri.as_deref() == Some(uri);
-    let position_ready = if same_restore_uri {
-        (position_ms - r.zappin_origin_pos_ms.max(0) as f64).abs() <= 1_500.0
-    } else {
-        // New Full and a different URI reached by Next/Prev in a restored sequence must start at
-        // the beginning. Never let the previous sample offset become that track's checkpoint.
-        // An absolute window, the same 2.5 s the shell uses: position callbacks come about once a
-        // second, so a percentage would leave no sample inside it on a short track.
-        position_ms <= ZAPPIN_HANDOFF_START_WINDOW_MS
-    };
+    // A restored song must be back at its bookmark; New Full and a different URI reached by
+    // Next/Prev in a restored sequence must start at the beginning, never at the sample's offset.
+    let position_ready = cinder_ui::zappin::handoff_position_ready(
+        position_ms,
+        same_restore_uri.then_some(r.zappin_origin_pos_ms),
+    );
     if !position_ready {
         return false;
     }

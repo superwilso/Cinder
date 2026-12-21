@@ -171,30 +171,7 @@ pub extern "C" fn cinder_set_device_storage(
     }
 }
 
-/// Which firmware Cinder is installed ON TOP OF, for the Device screen's `Base` row.
-///
-/// The marker is the one `install_cinderhome.sh` uses, deliberately: the install log and the
-/// screen must never disagree about what this player is. See [`is_walkman_one`].
-///
-/// Read once: it cannot change without a reinstall, and this is called on every Device refresh.
-pub(crate) fn base_firmware() -> &'static str {
-    static BASE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-    BASE.get_or_init(|| {
-        if is_walkman_one(std::path::Path::new("/")) {
-            "WALKMAN ONE"
-        } else {
-            "SONY STOCK"
-        }
-    })
-}
-
-/// Walkman One has `/system/etc/.mod`, the tree its boot script re-applies on every boot
-/// (`analysis/RE_walkmanone_extract.md`). Until 2026-11-02 this asked for `/sbin/boot_complete.sh`
-/// and `/opt2` instead, and every stock player showed WALKMAN ONE: Sony's own 1.02 ramdisk ships a
-/// 111-byte boot_complete.sh (W1's is 43,869 bytes), and /opt2 is a stock partition.
-pub(crate) fn is_walkman_one(root: &std::path::Path) -> bool {
-    root.join("system/etc/.mod").is_dir()
-}
+pub(crate) use cinder_core::net::{base_firmware, is_walkman_one};
 
 /// Seconds since boot and the kernel release string.
 ///

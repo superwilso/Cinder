@@ -53,6 +53,9 @@ struct State {
     row: Option<usize>,
     /// When a connect was asked for. The shell never says one failed, so it ends by itself.
     connecting: Option<Instant>,
+    /// The HCI capture is recording (Debug log). Never saved: every start begins with it off, as
+    /// in v0.4, so a forgotten switch cannot record across restarts.
+    debug_log: bool,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -110,6 +113,8 @@ const ACT_PAIR: i32 = 32;
 const ACT_YES: i32 = 33;
 const ACT_NO: i32 = 34;
 pub const ACT_ENHANCED: i32 = 35;
+/// The Debug log switch moved: the shell reads `cinder_get_bt_debug_log` (`bt_debug_log.h`).
+const ACT_DEBUG_LOG: i32 = 47;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {
@@ -126,6 +131,7 @@ pub enum Do {
     Enhanced,
     Fine,
     Answer(bool),
+    DebugLog,
     /// A row of the Receiver page.
     Rx(crate::receiver::Do),
 }
@@ -216,6 +222,13 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 if !paired.is_empty() {
                     put(text("Forget a device"), "", nav(""), Do::Open(Page::Forget));
                 }
+                let rec = with(|s| s.debug_log);
+                let sub = if rec {
+                    text("Recording · switch off to save it to the drive")
+                } else {
+                    text("Record the radio's traffic for a bug report")
+                };
+                put(text("Debug log"), sub, Kind::Toggle(rec), Do::DebugLog);
             }
         }
         Page::Pair => {
@@ -357,6 +370,10 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
         // The shell reads the trim by itself.
         Do::Fine => (crate::volume::set_fine(k.min(3) as u8), 0),
         Do::Answer(yes) => (None, if yes { ACT_YES } else { ACT_NO }),
+        Do::DebugLog => {
+            change(|s| s.debug_log = !s.debug_log);
+            (None, ACT_DEBUG_LOG)
+        }
         // The page's own taps carry their words and action (`receiver::choose`).
         Do::Rx(_) => (None, 0),
     }
@@ -433,6 +450,19 @@ pub unsafe extern "C" fn cinder_bt_prompt_set(
 #[no_mangle]
 pub extern "C" fn cinder_bt_prompt_clear() {
     change(|s| s.prompt = None);
+}
+
+/// Is Debug log switched on? Read after `ACT_DEBUG_LOG`.
+#[no_mangle]
+pub extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
+    with(|s| s.debug_log) as libc::c_int
+}
+
+/// The shell stopped the capture at its size limit and saved it (it says so itself): the switch
+/// goes off.
+#[no_mangle]
+pub extern "C" fn cinder_bt_debug_log_stopped() {
+    change(|s| s.debug_log = false);
 }
 
 #[no_mangle]
@@ -589,6 +619,14 @@ mod tests {
         assert!(!acts.contains(&Do::Answer(true)), "nothing to say yes to");
         cinder_bt_prompt_clear();
         assert_eq!(prompt(), None);
+        // Debug log: a switch on the main page, off at start, off again when the shell stops it.
+        let at = |a: Do| super::rows(Page::Main, None).1.iter().position(|d| *d == a);
+        assert!(at(Do::DebugLog).is_some());
+        assert_eq!(cinder_get_bt_debug_log(), 0);
+        assert_eq!(choose(Do::DebugLog, 0), (None, ACT_DEBUG_LOG));
+        assert_eq!(cinder_get_bt_debug_log(), 1);
+        cinder_bt_debug_log_stopped();
+        assert_eq!(cinder_get_bt_debug_log(), 0);
         reset();
     }
 }

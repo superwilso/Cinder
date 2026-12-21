@@ -78,7 +78,16 @@ fn decode(db: &cinder_db::Db, rx: &Receiver<Want>, out: &Sender<Cmd>) {
         }
         let Some(w) = todo.pop() else { continue };
         let edge = w.edge.max(1) as usize;
-        match art_load::load(db, w.song) {
+        // A negative id is an artist's own photo (`artist_photo_key`), not a song.
+        let img = match w.song < 0 {
+            true => match crate::artist_photo::shown_by_key(w.song) {
+                Some(p) => cinder_core::artist_photos::decode(&p),
+                None => crate::playlist_picture::path_by_key(w.song)
+                    .and_then(|p| cinder_core::playlist_pictures::decode(&p)),
+            },
+            false => art_load::load(db, w.song),
+        };
+        match img {
             Some(img) => {
                 tries = 0;
                 let img = img.center_square().scaled_to(edge, edge);
@@ -167,6 +176,77 @@ pub fn thumbs(path: String, out: Sender<Cmd>, alive: Arc<std::sync::atomic::Atom
         .spawn(run);
 }
 
+/// The artists' own photos: scanned once per library load (the drive may not be mounted yet, so
+/// as the thumbnails: 10, 20, 30 … s apart), then each decoded to its 48 px (cached, so only the
+/// first start pays) and sent in one message. `alive` turns false when a newer library starts.
+pub fn photos(out: Sender<Cmd>, alive: Arc<std::sync::atomic::AtomicBool>) {
+    let run = move || {
+        lower_thread_priority();
+        let mut round = 0;
+        let found = loop {
+            if let Some(f) = cinder_core::artist_photos::scan() {
+                break f;
+            }
+            if round == ROUNDS || !alive.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            round += 1;
+            std::thread::sleep(Duration::from_secs(10 * round));
+        };
+        let mut thumbs = Vec::new();
+        for (name, path) in &found {
+            match cinder_core::artist_photos::load(path) {
+                Some(img) => thumbs.push((name.clone(), Arc::new(img))),
+                None => eprintln!("cinder-app5: artist photo: {path:?} would not decode"),
+            }
+            // Background work: the one core belongs to the music and the screen.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if alive.load(std::sync::atomic::Ordering::SeqCst) {
+            drop(out.send(Cmd::Photos(found, thumbs)));
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("cinder-photos".into())
+        .spawn(run);
+}
+
+/// The pictures playlists wear, each decoded to its 48 px (cached, so only the first start pays)
+/// and sent as thumbnails under its key. `alive` turns false when a newer library starts.
+pub fn pictures(
+    worn: Vec<(i64, std::path::PathBuf)>,
+    out: Sender<Cmd>,
+    alive: Arc<std::sync::atomic::AtomicBool>,
+) {
+    if worn.is_empty() {
+        return;
+    }
+    let run = move || {
+        lower_thread_priority();
+        for (key, path) in worn {
+            if !alive.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            match cinder_core::playlist_pictures::load(&path) {
+                Some(img) => drop(out.send(Cmd::Thumbs(vec![(key, Arc::new(img))]))),
+                None => eprintln!("cinder-app5: playlist picture: {path:?} would not decode"),
+            }
+            // Background work: the one core belongs to the music and the screen.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("cinder-pictures".into())
+        .spawn(run);
+}
+
+/// The grid's key for an artist photo's id: no song, and the photo's cache key (its 96 px is there
+/// once the photo has been loaded). `None` for any other id.
+pub fn photo_grid_key(id: i64) -> Option<(i64, i64, u64)> {
+    let path = crate::artist_photo::shown_by_key(id)?;
+    Some((id, 0, cinder_core::artist_photos::cache_key(&path)?))
+}
+
 /// Album id → (a song on it, its cover cache key): what the grid loader reads by.
 pub type GridKeys = std::collections::HashMap<i64, (i64, u64)>;
 
@@ -225,7 +305,14 @@ pub fn grid(path: String, out: Sender<Cmd>) -> Sender<GridWant> {
                     break;
                 }
                 sent.insert(a, true);
-                let Some(img) = art_load::load(db, song) else {
+                let sharp = match crate::artist_photo::shown_by_key(a) {
+                    Some(photo) => cinder_core::artist_photos::decode(&photo),
+                    None => match crate::playlist_picture::path_by_key(a) {
+                        Some(pic) => cinder_core::playlist_pictures::decode(&pic),
+                        None => art_load::load(db, song),
+                    },
+                };
+                let Some(img) = sharp else {
                     continue;
                 };
                 let img = Arc::new(img.center_square().scaled_to(e, e));

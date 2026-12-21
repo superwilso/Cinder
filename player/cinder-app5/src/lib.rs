@@ -11,24 +11,31 @@
 
 mod adjust;
 mod airplay;
+mod artist_photo;
 mod backend;
 mod books;
 mod bt;
 mod clock;
 mod covers;
+mod cue_tracks;
 mod delete;
 mod dev;
 mod device;
+mod fetch;
 mod fm;
 mod glue;
+mod likes_import;
 mod lists;
 mod live;
 mod looks;
 mod pages;
 mod persist;
 mod phone;
+mod play_to;
+mod playlist_picture;
 mod prefs;
 mod presets;
+mod preview;
 mod queue;
 mod radio;
 mod receiver;
@@ -39,6 +46,7 @@ mod servers;
 mod settings;
 #[cfg(test)]
 mod settings_list;
+mod share;
 mod shelf;
 mod sleep;
 mod smart;
@@ -98,16 +106,19 @@ pub(crate) unsafe fn words(p: *const c_char) -> String {
 /// The library store last opened: the index scan takes the songs' ids from it.
 static DB_PATH: Mutex<Option<String>> = Mutex::new(None);
 
-/// Keep Wi-Fi out of power save while a speaker or the phone remote is being served.
+/// Keep Wi-Fi out of power save while a speaker, the phone remote or the shared drive is served.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_serving() -> libc::c_int {
-    (cinder_core::cast::serving() || cinder_core::remote::running()) as libc::c_int
+    (cinder_core::cast::serving()
+        || cinder_core::remote::running()
+        || cinder_core::drive::running()
+        || cinder_core::renderer::running()) as libc::c_int
 }
 
 /// Seconds since network activity. A live speaker or phone connection counts as busy.
 #[no_mangle]
 pub extern "C" fn cinder_wifi_quiet_s() -> libc::c_int {
-    if cinder_core::cast::active() || cinder_core::remote::busy() {
+    if cinder_core::cast::active() || cinder_core::remote::busy() || cinder_core::drive::busy() {
         return 0;
     }
     cinder_core::net::quiet_s()
@@ -240,15 +251,19 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     }
     let uri = cstr(uri);
     rg::sync(Some(&uri));
-    let files = backend().snapshot().files.clone();
-    queue().service_track(&uri, &files);
+    // A Preview clip is named on screen but is not Up Next's song (`preview.rs`).
+    if !preview::holding() {
+        let files = backend().snapshot().files.clone();
+        queue().service_track(&uri, &files);
+    }
     backend().send(Cmd::NowPlaying {
         uri,
         progress,
         playing: playing != 0,
         battery: battery.clamp(0, 100) as u8,
     });
-    1
+    // cinder.h: 0 = resolved. The shell confirms a Preview handoff only on 0.
+    0
 }
 
 /// Play or pause, the moment the shell decides it. The position report below confirms it, but waits
@@ -269,6 +284,16 @@ pub extern "C" fn cinder_set_play_position(
     playing: libc::c_int,
 ) -> libc::c_int {
     if speakers::muted(playing != 0) {
+        return 0;
+    }
+    // A Preview clip's clock is not the queue's song's: Up Next keeps the place it was left at,
+    // which is where going back starts.
+    if preview::holding() {
+        backend().send(Cmd::Position {
+            cur_ms,
+            total_ms,
+            playing: playing != 0,
+        });
         return 0;
     }
     let s = backend().snapshot();
@@ -316,6 +341,7 @@ pub extern "C" fn cinder_set_play_position(
 pub extern "C" fn cinder_clock_tick() {
     speakers::tick();
     servers::tick();
+    fetch::tick();
     backend().send(Cmd::Clock(cinder_core::current_hhmm()));
     // Settings ▸ Clock and alarm shows and sets from this (v0.4 pushes it the same way).
     if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
@@ -377,13 +403,16 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 store.relink(|| db.tracks(cinder_db::Sort::Title).unwrap_or_default());
                 let mut lists =
                     playlists::merge(playlists::rows(&store, Some(&db)), &lib.playlists);
+                playlist_picture::mark(&store, &mut lists);
                 cinder_core::library::auto_playlist_covers(&mut lists);
-                // ponytail: a likes import from the PC is left for v0.4 to apply until the switch.
+                // The PC's liked list lands here, as v0.4 applies it, off the render loop.
+                let mut liked = cinder_core::likes::liked_load_all();
+                likes_import::apply(&lib, cinder_core::likes::LIKED_PATHS, &mut liked);
                 Ok(backend::Built {
                     path: cstr(path),
                     playlists: lists,
                     store,
-                    liked: cinder_core::likes::liked_load_all(),
+                    liked,
                     library: std::sync::Arc::new(lib),
                     files: std::sync::Arc::new(files),
                 })
@@ -638,6 +667,9 @@ pub extern "C" fn cinder_art_cache_start() -> libc::c_int {
 /// The shell reports position once a second. Coalesce changes while the backend is busy.
 /// A failed write stays dirty for the next report, including when playback is paused.
 fn resume_save(paused: bool) {
+    if preview::holding() {
+        return;
+    }
     if let Some(k) = KEEP.lock().unwrap().as_mut() {
         k.update(&queue(), paused);
         if k.schedule() {
@@ -818,7 +850,10 @@ pub extern "C" fn cinder_scrub_end() -> libc::c_int {
 /// The shell moved playback to `ms`: the bar goes there now, not at the next report.
 #[no_mangle]
 pub extern "C" fn cinder_notify_seek_ms(ms: libc::c_int) {
-    queue().moved_to(ms);
+    // Not a clip's seek to its chorus: that is not where the queue's song was left.
+    if !preview::holding() {
+        queue().moved_to(ms);
+    }
     backend().send(Cmd::Seek(ms));
 }
 

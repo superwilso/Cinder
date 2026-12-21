@@ -333,8 +333,7 @@ fn stage() -> Result<(), String> {
         }
     });
     let first = st().note.clone();
-    // The same test v0.4 makes (cinder-ffi `is_walkman_one`).
-    let w1 = std::path::Path::new("/system/etc/.mod").is_dir();
+    let w1 = net::is_walkman_one(std::path::Path::new("/"));
     let r = net::update_stage(&tag, w1, &mut |t| {
         let mut s = st();
         s.downloading = t == first;

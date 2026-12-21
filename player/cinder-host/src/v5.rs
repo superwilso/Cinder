@@ -230,6 +230,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                         liked: &Default::default(),
                         playlists: &lib.playlists,
                         grid: &Default::default(),
+                        joined: &[],
                     };
                     let mut rows = Order::default().update(&src, &st).to_vec();
                     // Half way: the bars leaving, the A–Z rail there. Then both gone, the rail fading
@@ -350,13 +351,13 @@ fn draw(want: impl Fn(&str) -> bool) {
                     let mut a = base();
                     let row = |w, icon: cinder_ui::kit::Icon| Row::new(w).icon(Some(icon));
                     let rows = [
-                        row("Play next", i::next),
+                        row("Play next", i::queue_next),
                         row("Add to Up Next", i::queue),
                         row("Like", i::heart),
                         row("Add to playlist", i::queue),
                         row("Song info and rating", i::note),
                         row("Go to album", i::folder).sub("Last Smoke Before the Snowstorm"),
-                        row("Go to artist", i::help).sub("Benjamin Francis Leftwich"),
+                        row("Go to artist", i::person).sub("Benjamin Francis Leftwich"),
                     ];
                     sheet5::song_actions(&mut a, &t, &f, z, "SONG", np.title, &rows);
                     save_png(&a, &format!("v5/{id}-song-menu-{zn}"));
@@ -600,6 +601,7 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         list: None,
         joined: &[],
         now_joined: false,
+        again: false,
     };
     save("history", &u);
     u.scroll = u.home();
@@ -2665,6 +2667,7 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         liked: &Default::default(),
         playlists: &lib.playlists,
         grid: &Default::default(),
+        joined: &[],
     };
     let rows = Order::default().update(&src, &st).to_vec();
     let first = &lib.songs[rows[0]];

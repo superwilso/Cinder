@@ -10,6 +10,38 @@ pub enum StartSource {
     UnknownDurationFromStart,
 }
 
+impl StartSource {
+    /// The number the shell reads (`cinder_zappin_candidate`'s `source`, 1 to 3).
+    pub fn code(self) -> i32 {
+        match self {
+            StartSource::Sabi => 1,
+            StartSource::FixedFallback => 2,
+            StartSource::UnknownDurationFromStart => 3,
+        }
+    }
+}
+
+/// The two clip lengths Preview offers.
+pub const SHORT_MS: u32 = 4_000;
+pub const LONG_MS: u32 = 15_000;
+
+/// How close to 0:00 a fresh play must report before its handoff is confirmed. An absolute
+/// window, the shell's own 2.5 s: position callbacks come about once a second, so a percentage
+/// would leave no sample inside it on a short track.
+pub const HANDOFF_START_WINDOW_MS: f64 = 2_500.0;
+/// How far from the saved bookmark a restored queue's song may report and still be the restore.
+pub const HANDOFF_RESTORE_WINDOW_MS: f64 = 1_500.0;
+
+/// Is `position_ms` where a handed-over song should be? A restore (`bookmark_ms` = the pre-preview
+/// place) must be near the bookmark; a fresh play, near the start, so a clip's offset can never
+/// become the song's checkpoint.
+pub fn handoff_position_ready(position_ms: f64, bookmark_ms: Option<i64>) -> bool {
+    match bookmark_ms {
+        Some(b) => (position_ms - b.max(0) as f64).abs() <= HANDOFF_RESTORE_WINDOW_MS,
+        None => position_ms <= HANDOFF_START_WINDOW_MS,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreviewPlan {
     pub start_ms: u64,

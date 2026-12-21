@@ -14,12 +14,10 @@
 mod actions;
 mod airplay;
 mod art;
-mod artist_photos;
 mod audio_settings;
 mod bluetooth;
 mod dev;
 mod device;
-mod drive;
 mod library_db;
 mod liked;
 mod media_servers;
@@ -55,8 +53,8 @@ use cinder_core::library::{
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
 use cinder_core::viz_feed::VizFeed;
 use cinder_core::{
-    art_cache, art_load, books, cast, cue, likes, lyrics, mdns, media, mono_flags, net, pcm_tap,
-    playlists, present, renderer, scrobble, stats, write_atomic,
+    art_cache, art_load, books, cast, cue, drive, likes, lyrics, mdns, media, mono_flags, net,
+    pcm_tap, playlists, present, renderer, scrobble, stats, write_atomic,
 };
 
 use cinder_core::settings::{read_settings, settings_mirror};
@@ -669,56 +667,27 @@ fn codec_label(filename: &str, is_hires: bool) -> (String, String) {
 /// Fill the now-playing string fields from a resolved library Track + playback progress.
 // Track metadata only (title/artist/codec/badge). Position is set separately by set_progress so the
 // local play-clock can advance it each second.
-// Lyrics fetched from LRCLIB (net::fetch_lyrics), one song at a time, off the render thread, asked
-// by cinder_clock_tick for the song playing when it has none (so a song already playing when Wi-Fi
-// connects is looked up too). A song is asked once a boot, whatever the answer. LYRICS_DONE names a
-// song whose .lrc was just written, for the tick to reload while it is still the one playing.
-static LYRICS_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// Lyrics fetched from LRCLIB (`cinder_core::fetch_missing::LyricsJob`), one song at a time, off the render thread,
+// asked by cinder_clock_tick for the song playing when it has none (so a song already playing when
+// Wi-Fi connects is looked up too). A song is asked once a boot, whatever the answer. LYRICS_DONE
+// names a song whose .lrc was just written, for the tick to reload while it is still the one playing.
 static LYRICS_DONE: Mutex<Option<String>> = Mutex::new(None);
-static LYRICS_MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-fn lyrics_fetch(path: &str, artist: &str, title: &str, album: &str, length_s: u32) {
-    use std::sync::atomic::Ordering;
-    if title.is_empty() || LYRICS_BUSY.load(Ordering::SeqCst) {
+fn lyrics_fetch(t: &cinder_db::Track) {
+    let Some(job) = cinder_core::fetch_missing::LyricsJob::wanted(t) else {
         return;
-    }
-    {
-        let mut asked = LYRICS_MISSED.lock().unwrap();
-        if asked.iter().any(|p| p == path) {
-            return;
-        }
-        asked.push(path.to_string());
-    }
-    if LYRICS_BUSY.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let (p, a, t, al) = (
-        path.to_string(),
-        artist.to_string(),
-        title.to_string(),
-        album.to_string(),
-    );
-    let spawned = std::thread::Builder::new()
+    };
+    // The job moves into the thread; if the thread cannot start it drops there, and the gate opens.
+    let _ = std::thread::Builder::new()
         .name("cinder-lyrics".into())
         .stack_size(256 * 1024)
         .spawn(move || {
-            let r = net::fetch_lyrics(&p, &a, &t, &al, length_s, cinder_ui::cinder_version!());
-            eprintln!(
-                "cinder-ffi: lyrics: {a} - {t} ({length_s} s) -> {}",
-                match &r {
-                    Ok(true) => "saved".to_string(),
-                    Ok(false) => "LRCLIB has none".to_string(),
-                    Err(e) => e.clone(),
-                }
-            );
+            let r = job.run(&net::run_curl, cinder_ui::cinder_version!());
+            eprintln!("cinder-ffi: {}", job.say(&r));
             if let Ok(true) = r {
-                *LYRICS_DONE.lock().unwrap() = Some(p);
+                *LYRICS_DONE.lock().unwrap() = Some(job.path().to_string());
             }
-            LYRICS_BUSY.store(false, Ordering::SeqCst);
         });
-    if spawned.is_err() {
-        LYRICS_BUSY.store(false, Ordering::SeqCst);
-    }
 }
 
 fn apply_track(np: &mut Np, t: &cinder_db::Track) {

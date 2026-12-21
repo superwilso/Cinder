@@ -145,6 +145,12 @@ pub fn rows(depth: usize) -> Vec<(Row, Option<Do>)> {
 }
 
 fn server_rows(s: &Live) -> Vec<(Row, Option<Do>)> {
+    if crate::wifi::offline() {
+        return vec![(
+            row(text("Join a Wi-Fi network first"), "", Kind::Note),
+            None,
+        )];
+    }
     let mut out = Vec::new();
     for (i, sv) in s.servers.iter().enumerate() {
         let card = Kind::Card(Glyph::Wifi, text("Open").to_string());
@@ -244,7 +250,7 @@ fn folder_rows(s: &Live, depth: usize, on: Option<&str>) -> Vec<(Row, Option<Do>
 
 /// Opening the page: look for servers when there is no list yet.
 pub fn opened() {
-    if with(|s| s.servers.is_empty() && !s.looking) {
+    if !crate::wifi::offline() && with(|s| s.servers.is_empty() && !s.looking) {
         look();
     }
 }
@@ -430,18 +436,23 @@ pub fn status(text: &str) {
     touch();
 }
 
-/// What the shell fetches once a second ([`media::take`]): 5 = play the URL in `buf` as station
+/// What the shell fetches once a second: a controller's ask (`play_to::take`, codes 1–4), else
+/// [`media::take`]: 5 = play the URL in `buf` as station
 /// -3, 6 = pause it, 7 = go on (the URL is for when the stream ended meanwhile), 0 = nothing.
 ///
 /// # Safety
 /// `buf` must be valid for `cap` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_renderer_take(buf: *mut c_char, cap: libc::c_int) -> libc::c_int {
-    let (code, url) = match media::take() {
-        Some(media::Ask::Play(u)) => (5, u),
-        Some(media::Ask::Pause) => (6, String::new()),
-        Some(media::Ask::Resume(u)) => (7, u),
-        None => return 0,
+    // A controller's ask comes before a media server's, as v0.4.
+    let (code, url) = match crate::play_to::take() {
+        Some(ask) => ask,
+        None => match media::take() {
+            Some(media::Ask::Play(u)) => (5, u),
+            Some(media::Ask::Pause) => (6, String::new()),
+            Some(media::Ask::Resume(u)) => (7, u),
+            None => return 0,
+        },
     };
     // A link that does not fit is not played, as v0.4.
     if buf.is_null() || cap <= 0 || url.len() >= cap as usize {
@@ -608,6 +619,25 @@ mod tests {
     }
 
     use crate::radio::cinder_set_radio_status;
+
+    #[test]
+    fn the_network_pages_ask_for_wifi_first_and_do_not_search() {
+        let _turn = crate::settings::fresh();
+        crate::wifi::cinder_set_wifi_installed(1);
+        let first = || {
+            [
+                crate::radio::rows()[0].0.label.clone(),
+                rows(0)[0].0.label.clone(),
+                crate::speakers::rows()[0].0.label.clone(),
+            ]
+        };
+        assert_eq!(first(), ["Join a Wi-Fi network first"; 3].map(String::from));
+        opened();
+        assert!(!with(|s| s.looking), "no search while offline");
+        let up = c"state=connected\nssid=6162\nip=127.0.0.1\n";
+        unsafe { crate::wifi::cinder_set_wifi_status(up.as_ptr(), c"".as_ptr()) };
+        assert!(first().iter().all(|l| l != "Join a Wi-Fi network first"));
+    }
 
     #[test]
     fn the_pages_say_what_is_going_on() {

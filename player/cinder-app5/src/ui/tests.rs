@@ -65,7 +65,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     u.tap(60, 30);
     assert_eq!(u.sheet, Some(Sheet::Views));
     let item = (0..800)
-        .find(|&y| sheet5::sort_hit(View::ALL.len(), false, 240, y) == SheetHit::Item(1))
+        .find(|&y| sheet5::sort_hit(u.size, View::ALL.len(), false, 240, y) == SheetHit::Item(1))
         .unwrap();
     u.tap(240, item);
     assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
@@ -137,7 +137,7 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
     draw(&mut u, &s);
     let n = View::Songs.sorts_for(&s.library).len();
     let y1 = (0..800)
-        .find(|&y| sheet5::sort_hit(n, true, 240, y) == SheetHit::Item(1))
+        .find(|&y| sheet5::sort_hit(u.size, n, true, 240, y) == SheetHit::Item(1))
         .unwrap();
     u.tap(240, y1);
     assert_eq!(
@@ -146,7 +146,7 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
         "a choice applies and the sheet stays"
     );
     let yd = (0..800)
-        .find(|&y| sheet5::sort_hit(n, true, 400, y) == SheetHit::Item(n + 1))
+        .find(|&y| sheet5::sort_hit(u.size, n, true, 400, y) == SheetHit::Item(n + 1))
         .unwrap();
     u.tap(400, yd);
     assert!(u.lib.desc, "the second direction reverses");
@@ -351,6 +351,14 @@ fn up_next_edits_the_list() {
     u.sheet = None;
     assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
     assert_eq!(u.q().now(), Some(ids[1]));
+    let title = s.song(ids[1]).unwrap().title.clone();
+    let said = u.toast.as_ref().map(|t| t.0.clone());
+    assert_eq!(
+        said,
+        Some(format!("Playing again — {title}")),
+        "a replay says so"
+    );
+    assert!(u.q().again(), "and Up Next marks the copy");
     draw(&mut u, &s);
     assert_eq!(u.input(BTN_BACK), ACT_NONE);
     assert_eq!(u.screen, Screen::NowPlaying);
@@ -674,7 +682,7 @@ fn the_bar_seeks_the_cover_arrives_and_the_sleep_row_steps() {
     u.draw(&Arc::new(s.clone()));
     assert_eq!((u.scrub_end(), u.scrub_end()), (100_000, -1));
     u.open_actions(id);
-    let all = acts(&u.snap, id);
+    let all = u.acts_now();
     let k = all.iter().position(|a| *a == Act::Sleep).unwrap();
     let y = (0..800).find(|&y| sheet5::song_actions_hit(u.size, all.len(), y) == SheetHit::Item(k));
     u.tap(240, y.unwrap());
@@ -717,7 +725,7 @@ fn settings_change_the_player() {
     let (x, y) = find(&u, Group::All, SetHit::Row(0));
     u.tap(x, y);
     assert_eq!(u.sheet, Some(Sheet::Size));
-    let y = (0..800).find(|&y| sheet5::sort_hit(2, false, 240, y) == SheetHit::Item(1));
+    let y = (0..800).find(|&y| sheet5::sort_hit(u.size, 2, false, 240, y) == SheetHit::Item(1));
     u.tap(240, y.unwrap());
     draw(&mut u, &s);
     assert_eq!(u.size, Size::Huge);
@@ -978,7 +986,7 @@ fn a_sound_slider_follows_the_finger() {
 /// The stubs the shell reads a 0 from as an answer: 0 here sent every skip to the song's start.
 #[test]
 fn no_cue_sheet_is_not_the_start_of_one() {
-    assert_eq!(unsafe { crate::stubs::cinder_cue_skip(1) }, -1);
+    assert_eq!(crate::cue_tracks::cinder_cue_skip(1), -1);
 }
 
 /// The Shelf: a swipe opens it, Pin this pins the page behind it, a pin opens its page, Carry on
@@ -2308,7 +2316,7 @@ fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
     assert_eq!(u.sheet, Some(Sheet::ShuffleBy));
     let albums = (0..800)
-        .find(|&y| sheet5::sort_hit(4, false, 240, y) == SheetHit::Item(1))
+        .find(|&y| sheet5::sort_hit(u.size, 4, false, 240, y) == SheetHit::Item(1))
         .unwrap();
     u.tap(240, albums + 4);
     assert_eq!(u.q().by, cinder_ui::shuffle::ShuffleBy::Albums);
@@ -2358,6 +2366,30 @@ fn the_playlist_editor_offers_cover_and_add_songs() {
     assert_eq!(u.screen, Screen::Library);
 }
 
+/// The Cover sheet ends in Picture, which opens the list of pictures; Close leaves both.
+#[test]
+fn the_cover_sheet_opens_the_picture_list() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    u.open_cover(-1);
+    let rows = u.cover_rows(-1);
+    assert!(rows >= 1, "Picture is always the last row");
+    let y = (0..cinder_ui::canvas::H as i32)
+        .find(|&y| {
+            matches!(
+                cinder_ui::sheet5::genre_hit(rows, 0, y),
+                cinder_ui::sheet5::SheetHit::Item(i) if i == rows - 1
+            )
+        })
+        .expect("the Picture row is on screen");
+    u.tap_cover_sheet(-1, y);
+    // Nothing is in the folders on the host: the list is open and says so with one row.
+    assert_eq!(u.cover_pictures, Some(Vec::new()));
+    assert_eq!(u.cover_rows(-1), 1);
+    u.open_cover(-1);
+    assert_eq!(u.cover_pictures, None);
+}
+
 /// The bars move while a song plays and a frame drew them, and stop when it pauses.
 #[test]
 fn the_playing_bars_move_only_while_playing_and_drawn() {
@@ -2398,4 +2430,44 @@ fn lib_at(u: &Ui, want: LibHit) -> (i32, i32) {
             lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y) == Some(want)
         })
         .unwrap_or_else(|| panic!("nothing answers {want:?}"))
+}
+
+/// A song still to come in Up Next: its sheet moves or removes that row instead of adding a
+/// second copy; elsewhere a song not queued still offers Play next and Add to Up Next.
+#[test]
+fn a_queued_songs_sheet_moves_or_removes_it() {
+    let _turn = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    assert!(ids.len() > 5);
+    let files = crate::backend::Files {
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let mut u = test_ui();
+    u.snap = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    u.q().list = ids[..4].to_vec();
+    u.open_actions(ids[3]);
+    let acts = u.acts_now();
+    assert!(acts.contains(&Act::MoveNext) && acts.contains(&Act::RemoveUp));
+    assert!(!acts.contains(&Act::PlayNext) && !acts.contains(&Act::AddUp));
+    u.act(Act::MoveNext);
+    assert_eq!(
+        u.q().list,
+        [ids[0], ids[3], ids[1], ids[2]],
+        "moved, not copied"
+    );
+    u.open_actions(ids[1]);
+    u.act(Act::RemoveUp);
+    assert_eq!(u.q().list, [ids[0], ids[3], ids[2]]);
+    u.open_actions(ids[5]);
+    assert!(
+        u.acts_now().contains(&Act::PlayNext),
+        "not queued: adds as before"
+    );
 }

@@ -29,6 +29,12 @@ pub enum Cmd {
         playing: bool,
         battery: u8,
     },
+    /// Preview gave the player back: this song is the one playing, and its listen starts (from
+    /// zero when `fresh`, a kept clip; else where the old queue's song was).
+    Handoff {
+        uri: String,
+        fresh: bool,
+    },
     /// Once a second from the shell while the player service has a song (`cinder_set_play_position`).
     Position {
         cur_ms: i32,
@@ -61,8 +67,17 @@ pub enum Cmd {
     /// A big cover is wanted, or has been made.
     Want(Want),
     Cover(Want, Arc<cinder_ui::art::Image>),
+    /// Lyrics or a cover just fetched from the internet (`fetch.rs`).
+    Fetched(crate::fetch::Fetched),
     /// Album thumbnails, some or all of them.
     Thumbs(Vec<(i64, Arc<cinder_ui::art::Image>)>),
+    /// The artists' own photos found on the drives, and their 48 px thumbnails by artist name.
+    Photos(
+        std::collections::BTreeMap<String, std::path::PathBuf>,
+        Vec<(String, Arc<cinder_ui::art::Image>)>,
+    ),
+    /// Hide (true) or show an artist's own photo; the file is never touched.
+    HidePhoto(String, bool),
     /// Each album's song and cover key, for the grid.
     GridKeys(Arc<crate::covers::GridKeys>),
     /// The grid shows these albums (and a page ahead) at this cell edge.
@@ -207,6 +222,8 @@ pub struct Snapshot {
     pub liked: Arc<BTreeSet<i64>>,
     /// Stars and plays since the library was built; the rest are in its stats.
     pub rated: Arc<HashMap<i64, cinder_ui::model::TrackStat>>,
+    /// The CUE sheet beside the playing file, when it has one (`cue_tracks.rs`).
+    pub cue: Option<Arc<cinder_core::cue::Sheet>>,
     /// The playing song's words.
     pub lyrics: Option<Arc<cinder_ui::lyrics::Lyrics>>,
     /// Where the song was, and when: the words follow between reports.
@@ -360,6 +377,8 @@ struct Own {
     scrob: Option<cinder_core::scrobble::Scrobbler>,
     /// Wanted before there was a library to find it in.
     wants: Vec<Want>,
+    /// The last cover each slot asked for, to ask again when a fetched one arrives for that song.
+    wanted: [Option<Want>; covers::SLOTS],
     /// The boot work is done: the thumbnails may be read.
     ready: bool,
     /// The playlist files are to be read again once the library being built is in.
@@ -384,6 +403,7 @@ impl Own {
             path: String::new(),
             covers: None,
             wants: Vec::new(),
+            wanted: Default::default(),
             ready: false,
             reread: false,
             alive: Default::default(),
@@ -399,6 +419,12 @@ impl Own {
         if self.ready && !self.path.is_empty() {
             self.alive.store(false, Ordering::SeqCst);
             self.alive = Arc::new(AtomicBool::new(true));
+            covers::photos(self.tx.clone(), self.alive.clone());
+            covers::pictures(
+                crate::playlist_picture::all(),
+                self.tx.clone(),
+                self.alive.clone(),
+            );
             covers::thumbs(self.path.clone(), self.tx.clone(), self.alive.clone());
         }
     }
@@ -406,6 +432,10 @@ impl Own {
     /// The playing file is another one, or the library can name it now. Its album may bring a sound.
     fn named(&mut self, s: &mut Snapshot) {
         name_playing(s);
+        // A clip is not the listener's music: its album's sound must not be set (and saved).
+        if crate::preview::holding() {
+            return;
+        }
         let (saves, words) = crate::presets::follow(s);
         for w in saves {
             // Behind the writes already waiting: one of those can be an older value of the same key.
@@ -418,13 +448,22 @@ impl Own {
 
     /// The playing song changed: its listen starts. Reads the file's tags for the scrobble's
     /// names, so it runs here, never on the UI's thread.
-    fn listen_to(&mut self, s: &Snapshot) {
+    fn listen_to(&mut self, s: &Snapshot, fresh: bool) {
+        // Preview clips are never plays.
+        if crate::preview::holding() {
+            return;
+        }
         let Some(r) = s.now_id.and_then(|id| s.song(id)) else {
             return;
         };
         let length_s = cinder_ui::library::dur_secs(&r.dur).unwrap_or(0);
-        self.listen.set_track(&s.uri, length_s);
-        let Some(sc) = self.scrob.as_mut() else {
+        if fresh {
+            self.listen.restart_track(&s.uri, length_s);
+        } else {
+            self.listen.set_track(&s.uri, length_s);
+        }
+        // A file with a sheet is scrobbled a CUE track at a time (`cue_tracks::follow`).
+        let Some(sc) = self.scrob.as_mut().filter(|_| s.cue.is_none()) else {
             return;
         };
         let names = cinder_core::lyrics::scrobble_names;
@@ -437,12 +476,15 @@ impl Own {
             track_no: r.track.max(0) as u32,
             length_s,
         };
-        if !sc.is_current(&track) {
+        if fresh {
+            sc.restart_track(track, now_unix() as u64);
+        } else if !sc.is_current(&track) {
             sc.set_track(track, now_unix() as u64);
         }
     }
 
     fn want(&mut self, w: Want) {
+        self.wanted[w.slot.index()] = Some(w);
         match &self.covers {
             Some(tx) => drop(tx.send(w)),
             None => self.wants.push(w),
@@ -484,7 +526,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let was = (s.playing, s.progress, s.elapsed.clone());
             s.playing = playing;
             s.place(cur_ms, total_ms);
-            return was != (s.playing, s.progress, s.elapsed.clone());
+            let cue = crate::cue_tracks::follow(s, own.scrob.as_mut(), now_unix() as u64);
+            return cue || was != (s.playing, s.progress, s.elapsed.clone());
         }
         Cmd::Playing(playing) => {
             let changed = playing != s.playing;
@@ -497,7 +540,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::Seek(ms) => {
             s.place(ms, s.total_ms);
-            return s.total_ms > 0;
+            let cue = crate::cue_tracks::follow(s, own.scrob.as_mut(), now_unix() as u64);
+            return cue || s.total_ms > 0;
         }
         Cmd::Clock(t) => {
             let changed = t != s.clock;
@@ -519,9 +563,11 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.uri = uri;
                 // The old song's times until the first report of the new one would be a lie.
                 s.clear_time();
+                s.cue = crate::cue_tracks::load(&s.uri);
                 own.named(s);
                 s.place_from_library(0);
-                own.listen_to(s);
+                own.listen_to(s, false);
+                crate::cue_tracks::follow(s, own.scrob.as_mut(), now_unix() as u64);
                 s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             s.progress = progress;
@@ -557,6 +603,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::List(e) => {
             let words = crate::lists::apply(&mut own.store, s, e);
+            // A picture just chosen for a cover has no thumbnail yet.
+            let fresh: Vec<_> = crate::playlist_picture::all()
+                .into_iter()
+                .filter(|(key, _)| !s.thumbs.contains_key(key))
+                .collect();
+            covers::pictures(fresh, own.tx.clone(), own.alive.clone());
             crate::smart::refresh(s, &own.views);
             if !words.is_empty() {
                 s.say = (s.say.0 + 1, words);
@@ -609,7 +661,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.clear_time();
                 own.named(s);
                 s.place_from_library(saved.pos_ms);
-                own.listen_to(s);
+                own.listen_to(s, false);
                 s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             own.queue.lock().unwrap().restore(saved);
@@ -626,10 +678,23 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::Scrobble(path, client) => {
             own.scrob = Some(cinder_core::scrobble::Scrobbler::new(path, client));
-            own.listen_to(s);
+            own.listen_to(s, false);
             return false;
         }
+        Cmd::Handoff { uri, fresh } => {
+            if uri != s.uri {
+                s.uri = uri;
+                s.clear_time();
+                s.place_from_library(0);
+                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
+            }
+            own.named(s);
+            own.listen_to(s, fresh);
+        }
         Cmd::Listen(playing, ms) => {
+            if crate::preview::holding() {
+                return false;
+            }
             if let Some(sc) = own.scrob.as_mut() {
                 sc.tick_ms(playing, ms);
             }
@@ -665,10 +730,51 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             own.want(w);
             return false;
         }
+        Cmd::Fetched(crate::fetch::Fetched::Lyrics(path)) => {
+            // Only while it is still the song playing: its words show now, not at its next start.
+            if path != s.uri {
+                return false;
+            }
+            s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
+        }
+        Cmd::Fetched(crate::fetch::Fetched::Cover(song)) => {
+            let again: Vec<Want> = own
+                .wanted
+                .iter()
+                .flatten()
+                .filter(|w| w.song == song)
+                .copied()
+                .collect();
+            for w in again {
+                own.want(w);
+            }
+            return false;
+        }
         Cmd::Cover(w, img) => {
             s.covers[w.slot.index()] = Some((w, img));
         }
         Cmd::Thumbs(some) => Arc::make_mut(&mut s.thumbs).extend(some),
+        Cmd::Photos(found, thumbs) => {
+            crate::artist_photo::install(found);
+            let shown = thumbs
+                .into_iter()
+                .filter(|(name, _)| crate::artist_photo::shown(name).is_some())
+                .map(|(name, img)| (cinder_ui::lib5::artist_photo_key(&name), img));
+            Arc::make_mut(&mut s.thumbs).extend(shown);
+        }
+        Cmd::HidePhoto(name, hide) => {
+            crate::artist_photo::set_hidden(&name, hide);
+            let key = cinder_ui::lib5::artist_photo_key(&name);
+            // Showing again reads the 48 px from the art cache (a file read, not a decode).
+            let back = crate::artist_photo::shown(&name)
+                .and_then(|p| cinder_core::artist_photos::load(&p));
+            let (thumbs, grid) = (Arc::make_mut(&mut s.thumbs), Arc::make_mut(&mut s.grid));
+            grid.remove(&key);
+            match back {
+                Some(img) => drop(thumbs.insert(key, Arc::new(img))),
+                None => drop(thumbs.remove(&key)),
+            }
+        }
         Cmd::GridKeys(k) => {
             s.album_art = Arc::new(k.iter().map(|(&id, &(_, key))| (id, key)).collect());
             own.grid_keys = k;
@@ -680,7 +786,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let keys = &own.grid_keys;
             let albums_k = albums
                 .iter()
-                .filter_map(|a| keys.get(a).map(|&(s, k)| (*a, s, k)))
+                .filter_map(|a| {
+                    keys.get(a)
+                        .map(|&(s, k)| (*a, s, k))
+                        .or_else(|| crate::covers::photo_grid_key(*a))
+                        .or_else(|| crate::playlist_picture::grid_key(*a))
+                })
                 .collect();
             let tx = own
                 .grid
@@ -746,7 +857,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             own.views = crate::smart::load(std::path::Path::new(crate::smart::PATH));
             crate::smart::refresh(s, &own.views);
             own.named(s);
-            own.listen_to(s);
+            own.listen_to(s, false);
         }
         Cmd::Library(Err(rc)) => s.lib = LoadState::Failed(rc),
         #[cfg(test)]
@@ -788,4 +899,66 @@ fn restoring_over_a_loaded_song_names_the_saved_track_before_play() {
     apply(&mut s, &mut own, restore(0));
     assert!(s.elapsed.is_empty() && s.remaining.is_empty());
     assert_eq!((s.pos_ms, s.total_ms), (0, 0));
+}
+
+/// A Preview clip is named on screen but never timed, counted or scrobbled; the song kept from it
+/// is timed from zero.
+#[test]
+fn preview_clips_are_not_plays() {
+    let _one = crate::tests::SERIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::preview::reset();
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot {
+        library: Arc::new(cinder_ui::Library::sample()),
+        ..Snapshot::default()
+    };
+    let id = s.library.songs[0].object_id;
+    let path = "/music/clip.flac".to_string();
+    s.library = {
+        let mut lib = (*s.library).clone();
+        lib.songs[0].dur = "3:00".into();
+        Arc::new(lib)
+    };
+    s.files = Arc::new(Files {
+        id: [(path.clone(), id)].into(),
+        path: [(id, path.clone())].into(),
+        song: rows_of(&s.library),
+        ..Default::default()
+    });
+    let cand = crate::preview::Candidate {
+        id,
+        occurrence: 0,
+        uri: path.clone(),
+        plan: cinder_ui::zappin::plan(Some(180_000), None, 4_000),
+        duration_ms: Some(180_000),
+    };
+    crate::preview::with(|e| e.start(4_000, vec![cand]));
+    let now = |uri: &str| Cmd::NowPlaying {
+        uri: uri.into(),
+        progress: 0.0,
+        playing: true,
+        battery: 50,
+    };
+    apply(&mut s, &mut own, now(&path));
+    assert_eq!(s.uri, path, "the clip shows on Now Playing");
+    // However long the clips play, nothing is timed.
+    assert!(!apply(&mut s, &mut own, Cmd::Listen(true, 3_600_000)));
+    assert!(
+        own.listen.tick_ms(true, 3_600_000).is_none(),
+        "no listen was started"
+    );
+    // Kept: the song's own listen starts, and counts at its threshold.
+    crate::preview::reset();
+    apply(
+        &mut s,
+        &mut own,
+        Cmd::Handoff {
+            uri: path.clone(),
+            fresh: true,
+        },
+    );
+    assert_eq!(own.listen.tick_ms(true, 10_000), None);
+    assert_eq!(own.listen.tick_ms(true, 90_000), Some(path.as_str()));
 }

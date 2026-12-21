@@ -357,6 +357,7 @@ mod tests {
             liked: &none,
             playlists: &l.playlists,
             grid: &thumbs,
+            joined: &[],
         };
         let mut st = State::default();
         st.set_view(View::Songs);
@@ -389,6 +390,7 @@ mod tests {
             liked: &none,
             playlists: &l.playlists,
             grid: &thumbs,
+            joined: &[],
         };
         for v in View::ALL {
             for s in 0..v.sorts().len() {

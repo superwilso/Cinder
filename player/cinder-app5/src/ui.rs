@@ -31,6 +31,7 @@ mod bars_ui;
 mod books_ui;
 mod bt_ui;
 mod cover_ui;
+mod cue_ui;
 mod delete_ui;
 mod fm_ui;
 mod folders_ui;
@@ -39,6 +40,7 @@ mod hold;
 mod item_ui;
 mod layout_ui;
 mod prefs_ui;
+mod preview_ui;
 mod queue_fx;
 mod receiver_ui;
 mod rules_ui;
@@ -124,6 +126,8 @@ pub enum Sheet {
     Viz,
     /// A computer was plugged in: use as USB storage, or only charge.
     UsbAsk,
+    /// Places ▸ Preview: how long each clip is.
+    Preview,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -228,6 +232,8 @@ pub struct Ui {
     rail_letter: Option<u8>,
     /// The song the sheet is about.
     about: i64,
+    /// Its first row still to come in Up Next, when it is queued (`song_ui::acts`).
+    up_at: Option<usize>,
     /// The collection the item sheet is about.
     item: item_ui::Held,
     joins: glue_ui::Joins,
@@ -245,6 +251,8 @@ pub struct Ui {
     /// The songs the playlist sheet adds, and its scroll.
     adding: Vec<i64>,
     pick_scroll: i32,
+    /// The Cover sheet's second list: the pictures it can use (`None` = the first list).
+    cover_pictures: Option<Vec<std::path::PathBuf>>,
     /// The words as laid out (for which lyrics, at which size), the line shown, and whether the
     /// list follows the song.
     words: Option<(usize, Size, lyr5::Laid)>,
@@ -362,6 +370,7 @@ impl Ui {
             sbar: None,
             rail_letter: None,
             about: 0,
+            up_at: None,
             item: Default::default(),
             joins: Default::default(),
             offer: None,
@@ -374,6 +383,7 @@ impl Ui {
             search_on: false,
             adding: Vec::new(),
             pick_scroll: 0,
+            cover_pictures: None,
             words: None,
             line: None,
             follow: true,
@@ -478,7 +488,7 @@ impl Ui {
         let edge = np5::cover_edge(v);
         self.want(Slot::Now, s.now_id, edge);
         let page = matches!(self.screen, Screen::Page(_));
-        let song = self.page.songs.first().filter(|_| page).copied();
+        let song = self.page.cover_want().filter(|_| page);
         self.want(Slot::Page, song, page5::hero(self.size));
         if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
             let img = if self.live.0 == cinder_ui::live::AIRPLAY {
@@ -612,14 +622,22 @@ impl Ui {
             cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &date, &song);
         } else if self.screen == Screen::Library {
             self.lib.search = self.search_on;
-            let src = lib5::Src {
+            let mut src = lib5::Src {
                 lib: &s.library,
                 thumbs: &s.thumbs,
                 liked: &s.liked,
                 playlists: &s.playlists,
                 grid: &s.grid,
+                joined: &[],
             };
             let rows = self.order.update(&src, &self.lib);
+            let joined = match self.lib.view {
+                lib5::View::Songs => self
+                    .joins
+                    .songs(rows.iter().map(|&i| s.library.songs[i].object_id)),
+                _ => Vec::new(),
+            };
+            src.joined = &joined;
             let max = lib5::max_scroll(self.size, &self.lib, rows.len());
             self.lib.scroll_px = self.lib.scroll_px.clamp(0, max);
             self.hide.fit(self.lib.scroll_px, max, self.size);
@@ -841,7 +859,10 @@ impl Ui {
                     Some(r) if s.now_id != Some(self.about) => ("SONG", r.title.as_str()),
                     _ => ("THIS SONG", np.title),
                 };
-                let acts = glue_ui::with_glue(acts(s, self.about), self.offer.is_some());
+                let acts = glue_ui::with_glue(
+                    acts(s, self.about, self.up_at.is_some()),
+                    self.offer.is_some(),
+                );
                 let subs: Vec<String> = acts
                     .iter()
                     .map(|a| act_sub(s, self.about, *a, self.offer.as_ref()))
@@ -875,6 +896,7 @@ impl Ui {
                     .collect();
                 sheet5::places(c, t, f, self.size, &tiles, self.places_scroll)
             }
+            Some(Sheet::Preview) => Self::draw_preview_sheet(c, t, f, self.size),
             Some(Sheet::Views) => {
                 let views = folders_ui::pickable();
                 let names: Vec<&str> = views.iter().map(|v| v.name()).collect();
@@ -986,9 +1008,14 @@ impl Ui {
                 sheet5::rows(c, t, f, self.size, head, &rows, &l);
             }
             Some(Sheet::Layout) => layout_ui::draw_layout(c, t, f, self.size, &self.lib),
-            Some(Sheet::Cover(id)) => {
-                Ui::draw_cover(c, t, f, (self.size, &self.snap, self.pick_scroll), id)
-            }
+            Some(Sheet::Cover(id)) => Ui::draw_cover(
+                c,
+                t,
+                f,
+                (self.size, &self.snap, self.pick_scroll),
+                self.cover_pictures.as_deref(),
+                id,
+            ),
             Some(Sheet::Item) => Ui::draw_item(c, t, f, self.size, &self.item),
             Some(Sheet::Glue) => {
                 let title = s.song(self.about).map_or("", |r| r.title.as_str());
@@ -1048,6 +1075,7 @@ impl Ui {
         }
         let bot = toast_bot(&self.screen, v, self.trial.is_some());
         let carded = self.fx.draw_note(c, t, f, bot);
+        Self::draw_preview_card(c, t, f, bot, !carded && self.toast.is_none());
         if let Some((words, _)) = self.toast.as_ref().filter(|_| !carded) {
             if self.toast_undo {
                 sheet5::toast_with(c, t, f, bot, words, cinder_ui::i18n::text("Undo"));
@@ -1262,6 +1290,7 @@ impl Ui {
             liked: &s.liked,
             playlists: &s.playlists,
             grid: &s.grid,
+            joined: &[],
         };
         let rows = self.order.update(&src, &self.lib);
         let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
@@ -1748,6 +1777,9 @@ impl Ui {
         if self.note_undo(x, y) {
             return ACT_NONE;
         }
+        if let Some(act) = self.preview_tap(x, y) {
+            return act;
+        }
         if self.toast.is_some()
             && self.toast_undo
             && sheet5::toast_action_hit(self.toast_bot(), x, y)
@@ -1775,10 +1807,13 @@ impl Ui {
                     x,
                     y,
                 ),
-                Sheet::Views => sheet5::sort_hit(folders_ui::pickable().len(), false, x, y),
+                Sheet::Views => {
+                    sheet5::sort_hit(self.size, folders_ui::pickable().len(), false, x, y)
+                }
+                Sheet::Preview => Self::preview_sheet_hit(self.size, x, y),
                 Sheet::Sort => {
                     let avail = self.lib.view.sorts_for(&self.snap.library);
-                    let hit = sheet5::sort_hit(avail.len(), true, x, y);
+                    let hit = sheet5::sort_hit(self.size, avail.len(), true, x, y);
                     match hit {
                         SheetHit::Item(i) if i < avail.len() => self.lib.set_sort(avail[i]),
                         SheetHit::Item(i) => {
@@ -1867,6 +1902,7 @@ impl Ui {
             };
             match (sheet, hit) {
                 (Sheet::Views, SheetHit::Item(i)) => self.set_view(folders_ui::pickable()[i]),
+                (Sheet::Preview, SheetHit::Item(i)) => return self.start_preview(i),
                 (Sheet::Actions, SheetHit::Item(i)) => {
                     let act = self.acts_now()[i];
                     if act == Act::Output {
@@ -1925,6 +1961,13 @@ impl Ui {
                     let act = self.open_books();
                     self.sheet = None;
                     return act;
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Preview") =>
+                {
+                    self.open_preview();
                 }
                 (Sheet::Places, SheetHit::Item(i))
                     if i.checked_sub(tiles().len())
@@ -2117,9 +2160,13 @@ impl Ui {
         .hit(x, y)
         {
             Some(Hit::PlayPause) => self.play_pause(),
-            // AirPlay has no local track. Leave the paused queue and its saved modes intact.
+            // AirPlay and a DLNA controller have no local track. Leave the paused queue and its
+            // saved modes intact.
             Some(Hit::Shuffle | Hit::Repeat | Hit::Like)
-                if self.live.0 == cinder_ui::live::AIRPLAY =>
+                if matches!(
+                    self.live.0,
+                    cinder_ui::live::AIRPLAY | cinder_ui::live::DLNA
+                ) =>
             {
                 self.say(cinder_ui::i18n::text("Use the sending device"));
                 ACT_NONE
@@ -2431,7 +2478,13 @@ impl Ui {
             Some(UpHit::Heard(k)) => {
                 let mut q = self.q();
                 let id = q.hist.len().checked_sub(k + 1).map(|i| q.hist[i]);
-                if id.is_some_and(|id| q.replay(id, &files)) {
+                if let Some(id) = id.filter(|id| q.replay(*id, &files)) {
+                    drop(q);
+                    let title = self
+                        .snap
+                        .song(id)
+                        .map_or(String::new(), |s| s.title.clone());
+                    self.say(&cinder_ui::ui_format!("Playing again — {}", title));
                     return ACT_PLAY_INDEX;
                 }
             }
@@ -2596,6 +2649,7 @@ fn list_view<'a>(
         list: Some(name),
         joined: &[],
         now_joined: false,
+        again: false,
     }
 }
 
@@ -2626,6 +2680,7 @@ fn up_view<'a>(
         list: None,
         joined: &[],
         now_joined: false,
+        again: q.again(),
     }
 }
 
@@ -2753,23 +2808,28 @@ fn tiles() -> Vec<(&'static str, sheet5::Icon)> {
         .collect()
 }
 /// The places after the tiles: a list row in Cinder's own grid, a tile if a theme asks for more.
-const LIST: [(&str, sheet5::Icon); 6] = [
+const LIST: [(&str, sheet5::Icon); 7] = [
     ("Folders", cinder_ui::icons::folder),
     ("FM radio", cinder_ui::icons::radio),
     ("Soundscapes", cinder_ui::icons::waves),
     ("USB-DAC", cinder_ui::icons::usb),
     ("Audiobooks", cinder_ui::icons::book),
+    ("Preview", cinder_ui::icons::play),
     ("Help", cinder_ui::icons::help),
 ];
 
 /// [`LIST`], without Folders when Settings ▸ Library ▸ Folders is off, and without Audiobooks when
-/// the installer left the component out.
+/// the installer left the component out, and the same for Preview.
 fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
     let on = crate::settings::flag("v5_folders", true);
     let books = crate::books::on();
     LIST.iter()
         .copied()
-        .filter(|l| (on || l.0 != "Folders") && (books || l.0 != "Audiobooks"))
+        .filter(|l| {
+            (on || l.0 != "Folders")
+                && (books || l.0 != "Audiobooks")
+                && (crate::preview::on() || l.0 != "Preview")
+        })
         .collect()
 }
 

@@ -390,12 +390,20 @@ pub fn apply_import_all<'a, I>(songs: I) -> (Outcome, Option<BTreeSet<i64>>)
 where
     I: Iterator<Item = (i64, &'a str, &'a str, &'a str)> + Clone,
 {
+    apply_import_in(LIKED_PATHS, songs)
+}
+
+/// `apply_import_all` over the given liked-list paths (the volumes), so a test can use a temp dir.
+pub fn apply_import_in<'a, I>(liked_paths: &[&str], songs: I) -> (Outcome, Option<BTreeSet<i64>>)
+where
+    I: Iterator<Item = (i64, &'a str, &'a str, &'a str)> + Clone,
+{
     let mut combined_ids = BTreeSet::new();
     let mut any_applied = false;
     let mut total_missing = 0;
     let mut last_outcome = Outcome::None;
 
-    for liked_path in LIKED_PATHS {
+    for liked_path in liked_paths {
         let (outcome, ids) = apply_import(liked_path, songs.clone());
         match outcome {
             Outcome::Applied(_, missing) => {

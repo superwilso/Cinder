@@ -44,6 +44,8 @@ pub enum Tap {
     Nothing,
     /// Play from the start of chapter `i`.
     Chapter(usize),
+    /// An album page's CUE track `i`: its file, from the track's start.
+    Cue(usize),
     /// Play from the mark; its × removes it.
     Mark(crate::books::Mark),
     /// Flip "Sleep at chapter end".
@@ -215,7 +217,10 @@ impl Built {
                     .as_ref()
                     .map_or(0, |e| std::sync::Arc::as_ptr(e) as *const u8 as usize),
                 // A book's place and marks move without a new library; its setting is a rev too.
-                (crate::books::rev() + crate::settings::rev()) as usize,
+                (crate::books::rev()
+                    + crate::settings::rev()
+                    + crate::artist_photo::rev()
+                    + crate::cue_tracks::rev()) as usize,
             ],
         );
         if self.key.as_ref() == Some(&key) {
@@ -241,6 +246,13 @@ impl Built {
             self.items.pop();
         }
         self.items.extend(words.map(Item::Delete));
+    }
+
+    /// What the big header cover is made from: an artist's photo by its key, else the first song.
+    pub fn cover_want(&self) -> Option<i64> {
+        Some(self.album)
+            .filter(|&k| k < 0)
+            .or(self.songs.first().copied())
     }
 
     fn chip(&mut self, word: &str, d: Do) {
@@ -332,9 +344,15 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     b.chip("Play", Do::Play);
     b.chip("Shuffle", Do::Shuffle);
     b.chip("Add to Up Next", Do::AddUp);
+    // A CUE album lists its sheet's tracks (a tap on one: `Tap::Cue`), not its file.
+    let cue = !a.cue.is_empty();
+    if cue {
+        b.items = crate::cue_tracks::rows(s, a);
+        b.taps = (0..b.items.len()).map(Tap::Cue).collect();
+    }
     let discs = a.track_list.iter().any(|t| t.disc > 1);
     let mut disc = 0;
-    for (i, t) in a.track_list.iter().enumerate() {
+    for (i, t) in a.track_list.iter().enumerate().filter(|_| !cue) {
         if discs && t.disc != disc {
             disc = t.disc;
             b.items.push(Item::Sec(DISCS[disc.clamp(0, 9) as usize]));
@@ -351,7 +369,11 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     if matches!(first.as_str(), "" | "0") {
         first.clear();
     }
-    let counts = songs_min(&a.track_list);
+    let counts = if cue {
+        crate::cue_tracks::counts(a)
+    } else {
+        songs_min(&a.track_list)
+    };
     b.facts = vec![if first.is_empty() {
         counts
     } else {
@@ -376,6 +398,9 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
         .max()
         .unwrap_or(0);
     let mut cells = stats(&a.track_list, plays);
+    if cue {
+        cells[0].0 = a.cue.len().to_string();
+    }
     cells.push((ago(last), "PLAYED".into()));
     cells.push((ago(a.added), "ADDED".into()));
     b.items.push(Item::Stats(cells));
@@ -575,6 +600,10 @@ fn artist(s: &Snapshot, name: &str) -> Built {
     if let Some(a) = lib.artists.iter().find(|a| a.name == name) {
         b.album = a.album_ids.first().copied().unwrap_or(0);
         b.art = a.arts.first().cloned().unwrap_or_default();
+        // The listener's own photo (not hidden) is the header's cover: its key is no album's.
+        if crate::artist_photo::shown(name).is_some() {
+            b.album = cinder_ui::lib5::artist_photo_key(name);
+        }
     }
     let albums: Vec<&AlbumRow> = lib
         .albums_flat()

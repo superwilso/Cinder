@@ -9,91 +9,27 @@ use super::*;
 // folder), so cinder_clock_tick asks, once a boot per folder. The cover is saved as cover.jpg in the
 // song's folder, where `art_load::folder_cover` (and every other player) finds it, so only a folder
 // that holds this album alone gets one. ART_DONE names the song to decode again.
-pub(crate) static ART_BUSY: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 pub(crate) static ART_DONE: Mutex<Option<i64>> = Mutex::new(None);
-
-pub(crate) static ART_ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub(crate) static COVER_NONE: Mutex<Option<i64>> = Mutex::new(None);
 
-/// True when every audio file in `dir` is one of `album` (full paths, as the database has them).
-pub(crate) fn folder_is_only(dir: &str, album: &std::collections::HashSet<String>) -> bool {
-    const AUDIO: [&str; 12] = [
-        "flac", "mp3", "m4a", "aac", "wav", "aif", "aiff", "dsf", "dff", "ogg", "opus", "wma",
-    ];
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    rd.filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| {
-            n.rsplit_once('.')
-                .is_some_and(|(_, e)| AUDIO.contains(&e.to_ascii_lowercase().as_str()))
-        })
-        .all(|n| album.contains(&format!("{dir}/{n}")))
-}
-
+/// Ask for the cover of the song playing (the rules are `cinder_core::fetch_missing`'s).
 pub(crate) fn art_fetch(db: &cinder_db::Db, t: &cinder_db::Track) {
-    use std::sync::atomic::Ordering;
-    let Some(dir) = std::path::Path::new(&t.filename)
-        .parent()
-        .and_then(|d| d.to_str())
-        .map(str::to_string)
-    else {
+    let Some(job) = cinder_core::fetch_missing::ArtJob::wanted(db, t) else {
         return;
     };
-    if t.album.trim().is_empty() || ART_BUSY.load(Ordering::SeqCst) {
-        return;
-    }
-    {
-        let mut asked = ART_ASKED.lock().unwrap();
-        if asked.contains(&dir) {
-            return;
-        }
-        asked.push(dir.clone());
-    }
-    let album: std::collections::HashSet<String> = t
-        .album_id
-        .and_then(|id| db.album_tracks(id).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|x| x.filename)
-        .collect();
-    if album.is_empty() || ART_BUSY.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let artist = if t.album_artist.trim().is_empty() {
-        t.artist.clone()
-    } else {
-        t.album_artist.clone()
-    };
-    let (title, oid) = (t.album.clone(), t.object_id);
-    let spawned = std::thread::Builder::new()
+    let oid = t.object_id;
+    // The job moves into the thread; if the thread cannot start it drops there, and the gate opens.
+    let _ = std::thread::Builder::new()
         .name("cinder-art".into())
         .stack_size(256 * 1024)
         .spawn(move || {
-            let r = if folder_is_only(&dir, &album) {
-                net::fetch_cover(&dir, &artist, &title, cinder_ui::cinder_version!())
-            } else {
-                Err("its folder holds other songs too; not guessing".into())
-            };
-            eprintln!(
-                "cinder-ffi: art: {artist} - {title} -> {}",
-                match &r {
-                    Ok(true) => "saved cover".to_string(),
-                    Ok(false) => "none found".to_string(),
-                    Err(e) => e.clone(),
-                }
-            );
+            let r = job.run(&net::run_curl, cinder_ui::cinder_version!());
+            eprintln!("cinder-ffi: {}", job.say(&r));
             if let Ok(true) = r {
                 *ART_DONE.lock().unwrap() = Some(oid);
             }
-            ART_BUSY.store(false, Ordering::SeqCst);
         });
-    if spawned.is_err() {
-        ART_BUSY.store(false, Ordering::SeqCst);
-    }
 }
 
 /// Set by [`cinder_art_cache_defer`]: the next [`cinder_db_open`] leaves the cover cache for
@@ -290,7 +226,7 @@ pub(crate) fn spawn_artist_photos() {
         cinder_core::lower_thread_priority();
         let mut round = 0u32;
         let found = loop {
-            if let Some(f) = artist_photos::scan() {
+            if let Some(f) = cinder_core::artist_photos::scan() {
                 break f;
             }
             if round == ART_BUILD_ROUNDS {
@@ -301,7 +237,7 @@ pub(crate) fn spawn_artist_photos() {
         };
         let mut photos = std::collections::HashMap::new();
         for (name, path) in found {
-            match artist_photos::load(&path) {
+            match cinder_core::artist_photos::load(&path) {
                 Some(img) => {
                     photos.insert(name, img);
                 }

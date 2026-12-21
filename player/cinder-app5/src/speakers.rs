@@ -176,6 +176,12 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
         sub: sub.to_string(),
         kind,
     };
+    if crate::wifi::offline() {
+        return vec![(
+            row(text("Join a Wi-Fi network first"), "", Kind::Note),
+            None,
+        )];
+    }
     let mut out = Vec::new();
     let known = known();
     with(|s| {
@@ -232,7 +238,7 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
 
 /// The page opened: look, when nothing answered yet.
 pub fn opened() {
-    if with(|s| s.found.is_empty()) {
+    if !crate::wifi::offline() && with(|s| s.found.is_empty()) {
         search();
     }
 }

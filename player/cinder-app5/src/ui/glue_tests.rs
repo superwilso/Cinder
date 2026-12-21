@@ -201,3 +201,67 @@ fn up_next_unlinks_a_playlist_join_on_the_playlist_row() {
         "row 3 of the playlist, where the queue has it at 2"
     );
 }
+
+/// The playlist editor: a tap on a song keeps it with the one above in this playlist, a second
+/// tap unlinks it, and the first song has nothing above it.
+#[test]
+fn the_editor_tap_joins_a_song_to_the_one_above() {
+    let _turn = crate::settings::fresh();
+    crate::glue::reset();
+    let s = snapshot();
+    let list = cinder_ui::model::PlaylistRow {
+        id: -5,
+        name: "Run".into(),
+        user: true,
+        track_list: s.library.songs[..4].to_vec(),
+        glued: vec![false, false, false, true],
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        playlists: Arc::new(vec![list]),
+        ..(*s).clone()
+    });
+    let mut u = ui_on_album(&s);
+    u.screen = Screen::EditList(-5);
+    u.draw(&s);
+    let joins = |u: &Ui| -> Vec<(usize, bool)> {
+        let edits = u.cmds.iter().filter_map(|c| match c {
+            Cmd::List(crate::lists::Edit::Join(-5, at, on)) => Some((*at, *on)),
+            _ => None,
+        });
+        edits.collect()
+    };
+    u.cmds.clear();
+    u.join_tap(-5, 0);
+    assert!(joins(&u).is_empty(), "nothing above the first song");
+    u.join_tap(-5, 2);
+    u.join_tap(-5, 3);
+    assert_eq!(joins(&u), [(2, true), (3, false)]);
+    let said = u.toast.as_ref().map(|t| t.0.clone());
+    assert_eq!(said.as_deref(), Some("Unlinked: This playlist"));
+}
+
+/// The Library's song list draws an Everywhere join as a bracket; an album's join holds only in
+/// a list started from that album, so it does not.
+#[test]
+fn the_library_song_list_shows_everywhere_joins_only() {
+    let _turn = crate::settings::fresh();
+    crate::glue::reset();
+    let s = snapshot();
+    let mut u = ui_on_album(&s);
+    u.screen = Screen::Library;
+    u.lib.view = lib5::View::Songs;
+    u.draw(&s);
+    let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
+    assert!(
+        u.joins.songs(ids.iter().copied()).is_empty(),
+        "no joins: no work"
+    );
+    let path = |i: usize| s.files.path[&ids[i]].clone();
+    crate::glue::link(crate::glue::Scope::Everywhere, &path(0), &path(1)).unwrap();
+    crate::glue::link(crate::glue::Scope::Album("A".into()), &path(1), &path(2)).unwrap();
+    u.draw(&s);
+    let flags = u.joins.songs(ids.iter().copied());
+    assert_eq!(&flags[..2], [true, false]);
+    crate::glue::reset();
+}

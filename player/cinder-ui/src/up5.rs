@@ -23,6 +23,14 @@ const CHIPS_H: i32 = CHIP_H + 12;
 const GRIP_W: i32 = 52;
 const CROSS_W: i32 = 64;
 
+/// The playlist editor's hint under its songs (the 12-03 canvas board's words, in v0.5's terms).
+const HINT: &str =
+    "Tap a song to keep it with the one above. Kept songs play together, in order, even on shuffle.";
+/// Three lines at Huge's sub size fit; the space is reserved whether or not they wrap.
+const HINT_LINES: usize = 3;
+const HINT_LEAD: i32 = 28;
+const HINT_H: i32 = 34 + HINT_LINES as i32 * HINT_LEAD;
+
 /// What the screen shows. Ids; `row` finds a song (None: it left the library).
 pub struct Up<'a> {
     pub size: Size,
@@ -42,6 +50,8 @@ pub struct Up<'a> {
     /// `next[k]` is kept with `next[k + 1]`. Empty: nothing is.
     pub joined: &'a [bool],
     pub now_joined: bool,
+    /// The playing song is a played one put back by a tap on its history row.
+    pub again: bool,
 }
 
 /// A row in the finger's hand: where it came from, where it would land, the finger's y and where
@@ -140,10 +150,20 @@ impl Up<'_> {
         (top, top + self.next.len().max(1) as i32 * self.row_h())
     }
 
+    /// Under a playlist's songs, how to keep one with the one above (a tap on its row): only once
+    /// there are two to join.
+    fn hint_h(&self) -> i32 {
+        if self.list.is_some() && self.next.len() >= 2 {
+            HINT_H
+        } else {
+            0
+        }
+    }
+
     /// Long enough that the playing song can reach the top, as the live player pads it.
     fn content_h(&self) -> i32 {
         let body = lib5::ret_top(self.size) - list_top(self.size);
-        self.next_span().1.max(self.hist_h() + body)
+        (self.next_span().1 + self.hint_h()).max(self.hist_h() + body)
     }
 
     pub fn max_scroll(&self) -> i32 {
@@ -404,7 +424,12 @@ pub fn render<'a>(
         }
     }
     if u.now.is_some() {
-        head(c, t, f, sy(hh), crate::i18n::text("NOW PLAYING"), "");
+        let words = if u.again {
+            "PLAYING AGAIN"
+        } else {
+            "NOW PLAYING"
+        };
+        head(c, t, f, sy(hh), crate::i18n::text(words), "");
         let y = sy(hh + SEC_H);
         let s = u.now.and_then(row);
         song(
@@ -462,6 +487,18 @@ pub fn render<'a>(
         }
         let Some(k) = order(k) else { continue };
         next_row(c, t, f, thumbs, u, row(u.next[k]), y, k);
+    }
+    if u.hint_h() > 0 {
+        let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
+        let width = (W as i32 - 2 * SIDE) as f32;
+        let lines = crate::track_info::wrap(f, crate::i18n::text(HINT), &st, width);
+        let top = sy(u.next_span().1);
+        for (i, l) in lines.iter().take(HINT_LINES).enumerate() {
+            let y = top + 34 + i as i32 * HINT_LEAD;
+            if y > lt && y < rt {
+                text::draw(c, f, SIDE as f32, y as f32, l, &st);
+            }
+        }
     }
     if let Some(d) = u.drag {
         let y = (d.y - d.hold).clamp(lt - h / 2, rt - h / 2);
@@ -553,6 +590,7 @@ mod tests {
             list: None,
             joined: &[],
             now_joined: false,
+            again: false,
         }
     }
 

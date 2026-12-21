@@ -9,7 +9,7 @@
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
-| P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99). Installed options and battery detail still open |
+| P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99) and the battery readings. Installed options still open (to design) |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; also FM, USB-DAC, receiver and media servers. [Remaining screens and additions](#looking-ahead) |
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15 (DEVICE_CHECKLIST 66), round 2 by day (free placement, new keys, 12 themes; DEVICE_CHECKLIST 67): see [the themes site](#the-themes-site-t6t8) |
 | P7 Switch-over | not started |
@@ -641,22 +641,22 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-On 12-20, `cinder-app5` still has **31** stubbed shell calls, down from 41 before AirPlay
-and 128 on 12-02. Of those 31, 18 are `cinder_zappin_*` calls for Preview. The install flag
-`cinder_set_preview_enabled` is separate. Use `python3 tools/gen_app5_stubs.py --check` to
+On 12-21, `cinder-app5` has **10** stubbed shell calls, down from 31 on 12-20, 41 before AirPlay
+and 128 on 12-02. Preview's 19 calls and the Bluetooth debug log's two were built 12-21. The old
+SensMe channels switch (`cinder_set_sensme_enabled`) stays a stub on purpose: Moods replaces it. Use `python3 tools/gen_app5_stubs.py --check` to
 verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
 checks separately from shell calls.
 
 | Area | Missing in v0.5 |
 |---|---|
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
-| Sizes | the Size sheet does not grow at Huge. Also check skins, tapes and theme adjustments |
-| Now Playing | DLNA details, which come with its screen (`live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | uploads and accounts, Share the drive, Play to this player, fetching art and lyrics. Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Sizes | the choice sheets grow at Huge since 12-21; check them on the player. Also check skins, tapes and theme adjustments |
+| Now Playing | nothing left: the DLNA title was built 12-21 with Play to this player (`play_to.rs`, `live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
+| Wi-Fi | accounts. Fetch missing lyrics and album art were built 12-21 (72.23). Share the drive and Play to this player were built 12-21 (DEVICE_CHECKLIST 72.11, 72.14); phone uploads 12-20 (71.6b). Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
-| Sound | a preset for one song (v0.4's are followed; v0.5 has no row to set one yet). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
-| Device | battery detail, Installed options, Bluetooth debug log. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | glue, a picture as a playlist cover, likes import, CUE tracks, audiobook Speed (needs a player test), legacy SensMe, Preview, Play for…, journal and moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Sound | nothing left: Remember for this song was built 12-21 (72.16). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
+| Device | Installed options (to design). The Bluetooth debug log and the Base row were built 12-21; the battery readings were already there. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
+| Library | audiobook Speed (needs a player test), Play for…, journal and moods. Built 12-21: Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 | Gestures | Check the optional back arrow and test the new gestures on the player (DEVICE_CHECKLIST 69). Holds on whole items, Shelf music pins, Shuffle and a page's "+", night row removal, the live row slide, swipe choices and the A–Z letter popup were built 12-15. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
@@ -790,15 +790,15 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Shuffle by songs, albums, artists, spread | Shuffle chip (hold for "Shuffle by") | same | built 12-15. Holding the chip and Playback ▸ Shuffle share v0.4's `shuffle_by` | keep |
 | A–Z jump rail | Lists in letter order; any other order has a scroll bar. Built 12-02 (`rail5.rs`), with the Edge bar setting (A–Z, Scroll bar, Off) under Library | A–Z on Songs, Albums, Artists; letters with songs in accent, 16/600 | done (12-06) | keep, grown (owner 12-01) |
 | Swipe a row to queue | Settings ▸ Library ▸ Swipe a row | Right adds, Swapped or Off | built 12-15. List rows slide and Undo restores the queue. Grid and playlist editor gestures still lack a live slide | keep |
-| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; buttons under the cover at both sizes, fading album scroll bar | pages built. Artist portraits still use album artwork in v0.5. Restore local images, then [photo management](#artist-photos-and-removal) | keep |
+| Album page, artist page (albums, every song, photo) | same | the bar names the page; two data lines; STATS at the foot; the cover opens its info; buttons under the cover at both sizes, fading album scroll bar | pages built. Your own artist photos and Hide photo built 12-21 (72.17); downloaded photos come with [photo management](#artist-photos-and-removal) | keep |
 | Search (opt-in) | Search in the Library header | back chevron + clear ×; section heads | done; look differs (B3) | keep, still opt-in |
-| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | partial: smart playlists (P8), Cover and Add songs built. Pictures from the drive and glue left | keep |
+| Playlists: new, smart, edit, cover, add songs, pick | Playlists view + Add to playlist sheet | same, with glue | built: smart playlists (P8), Cover and Add songs; pictures from the drive and glue 12-21 | keep |
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
-| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); no "Check for changes"; delete music built 12-08 | keep |
+| Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); Rebuild is v0.4's Database tap (the same rescan), so no separate "Check for changes"; delete music built 12-08 | keep |
 | SensMe (opt-in) | Places list, if on | same | missing | keep legacy tags and chorus points alongside optional offline analysis |
 | Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | built 12-09 except Speed (DEVICE_CHECKLIST 62) | keep, grown (owner 12-01) |
-| Preview (opt-in) | Places list, if on | setup and playing controls | missing | keep |
+| Preview (opt-in) | Places list, if on | setup and playing controls | built 12-21 (72.13) | keep |
 
 ### Up Next
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
@@ -819,12 +819,12 @@ CUE rows. Design coverage and implementation are tracked separately below.
 |---|---|---|---|---|
 | Bluetooth: devices, pair new, NFC, connect, forget | Places tile + toolbar | device cards + 4 tiles | partial. Row reconnect fixed in the simulator, look differs (B3) | keep |
 | Codec, LDAC quality, Enhanced Mode, fine volume | Bluetooth ▸ Sound quality | a quality hero card | partial: look differs (B3); fine volume built 12-13 (65.12) | keep |
-| Bluetooth debug log | Advanced | same | missing | Advanced |
+| Bluetooth debug log | Advanced | same | built 12-21 on the Bluetooth page (72.15) | Advanced |
 | BT Receiver | Bluetooth ▸ Receiver | the pairing code on the page; it stays on when the page is left, until its switch or other music ends it | done (12-14), untested with a phone | keep |
 | FM radio (scan, presets, record if installed) | Places list, as v0.4's screen: big frequency, signal, dial, ±0.1 and seek, saved stations (any number) | same | built 12-09 (`fm.rs`, `fm5.rs`; row 61.1–61.5): the dial drags to tune; an empty station slot does nothing, as v0.4 | keep (owner 12-01) |
 | USB-DAC (low latency, to Bluetooth) | Places list, laid out as Now Playing: level meters in the cover's place (a tap shows the visualiser), the rate, the output, Start and Stop. Reading the DAC's sound live needs a test | same | built 12-09 (`usbdac.rs`, `dac5.rs`; rows 61.6–61.7): the meters rest flat and do not swap to the visualiser until the sound can be read; Output shows the route, as v0.4 has no choice | keep (owner 12-01) |
 | Wi-Fi: networks, AirPlay, phone remote, internet radio, media servers, play to speakers, Share the drive, Play to this player | Places tile ▸ Wi-Fi. Speakers are remembered: known ones show at once, greyed until they answer, new ones as they are found; hold one to forget it (v0.4 searches each time) | station search and server folders | partial (12-20). Networks, internet radio, speakers, media servers and AirPlay built. Phone pairing, transport, library, queue and likes built. Uploads, account linking, Share the drive and Play to this player open | keep, grown (owner 12-01) |
-| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | partial. Join at start, clock, Updates and Send plays built. Art and lyrics left | keep |
+| Wi-Fi options: fetch art and lyrics, clock, updates, scrobbles, start with Wi-Fi | Wi-Fi ▸ Options | same | built. Join at start, clock, Updates and Send plays; art and lyrics 12-21 (72.23) | keep |
 | Settings ▸ Wi-Fi row | none | cut | — | cut: the Places tile is one tap closer |
 
 ### Settings (eight groups and the Size sheet)
@@ -876,7 +876,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 
 | # | Live player | v0.5 built |
 |---|---|---|
-| L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. Left: editor join tap, Library list brackets |
+| L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. 12-21: editor join tap, Library song list brackets, the Up Next menu |
 | L2 | Play for… from Places or a collection, proposed | planned after L1 |
 | L3 | Listening journal, proposed | planned, opt-in |
 | L4 | Moods and similar songs, selected | Flint CLI, transfer experiment and PC concept with five suggestions and five more on scroll, 12-20. Device integration pending |

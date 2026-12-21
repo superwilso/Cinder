@@ -7,6 +7,10 @@ use super::*;
 pub(super) enum Act {
     PlayNext,
     AddUp,
+    /// For a song already in Up Next: move that row to next, in place of a second copy.
+    MoveNext,
+    /// For a song already in Up Next: take that row out.
+    RemoveUp,
     Like,
     Info,
     Album,
@@ -20,14 +24,19 @@ pub(super) enum Act {
 }
 
 /// The song sheet's rows for song `id` (0 or unknown: the playing file is not in the library).
+/// `queued`: the song is still to come in Up Next, so the sheet moves or removes that row
+/// instead of adding a second copy (owner, 12-21).
 // ponytail: Output joins with their screens.
-pub(super) fn acts(s: &Snapshot, id: i64) -> Vec<Act> {
+pub(super) fn acts(s: &Snapshot, id: i64, queued: bool) -> Vec<Act> {
     if s.song(id).is_none() {
         return Vec::new();
     }
     let mut out = Vec::new();
     if s.now_id != Some(id) {
-        out.extend([Act::PlayNext, Act::AddUp]);
+        out.extend(match queued {
+            true => [Act::MoveNext, Act::RemoveUp],
+            false => [Act::PlayNext, Act::AddUp],
+        });
     }
     out.extend([Act::Like, Act::AddTo, Act::Info, Act::Album, Act::Artist]);
     if s.now_id == Some(id) {
@@ -42,16 +51,17 @@ pub(super) fn acts(s: &Snapshot, id: i64) -> Vec<Act> {
 pub(super) fn act_icon(a: Act) -> cinder_ui::kit::Icon {
     use cinder_ui::icons as i;
     match a {
-        Act::PlayNext => i::next,
+        Act::PlayNext | Act::MoveNext => i::queue_next,
         Act::AddUp | Act::AddTo => i::queue,
+        Act::RemoveUp => i::close,
         Act::Like => i::heart,
         Act::Info => i::note,
         Act::Album => i::folder,
-        Act::Artist => i::help,
+        Act::Artist => i::person,
         Act::Sleep => i::moon,
         Act::Lyrics => i::list_view,
         Act::Output => i::bt,
-        Act::Glue => i::next,
+        Act::Glue => i::chain,
     }
 }
 
@@ -66,6 +76,8 @@ pub(super) fn act_word(
         Act::Glue => "Keep with next",
         Act::PlayNext => "Play next",
         Act::AddUp => "Add to Up Next",
+        Act::MoveNext => "Move to next",
+        Act::RemoveUp => "Remove from Up Next",
         Act::Like if s.liked.contains(&id) => "Unlike",
         Act::Like => "Like",
         Act::Info => "Song info and rating",
@@ -108,6 +120,8 @@ pub(super) fn act_sub(s: &Snapshot, id: i64, a: Act, offer: Option<&glue_ui::Off
 impl Ui {
     pub(super) fn open_actions(&mut self, id: i64) {
         self.about = id;
+        let at = self.q().next().iter().position(|x| *x == id);
+        self.up_at = at;
         self.offer = self.offer_for(id);
         self.sheet = Some(Sheet::Actions);
     }
@@ -121,6 +135,13 @@ impl Ui {
         match a {
             Act::PlayNext | Act::AddUp => {
                 self.queued(&[id], a == Act::PlayNext, None);
+            }
+            // The row the sheet was opened on: Up Next may have moved on since, so look again.
+            Act::MoveNext | Act::RemoveUp => {
+                let k = self.q().next().iter().position(|x| *x == id);
+                if let Some(k) = k {
+                    self.up_swiped(k, a == Act::MoveNext);
+                }
             }
             Act::Like => self.cmds.push(Cmd::Like(id)),
             Act::Info => self.go(Screen::Page(Kind::Info(id))),

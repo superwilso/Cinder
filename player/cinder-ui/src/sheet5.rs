@@ -467,22 +467,27 @@ fn head_h(dir: bool) -> i32 {
     HEAD - if dir { 0 } else { 16 }
 }
 
-/// A choice's height: the live player squeezes seven plus the direction pair to 62.
-fn opt_h(dir: bool) -> i32 {
+/// A choice's height: the live player squeezes seven plus the direction pair to 62. Without the
+/// pair the rows grow at Huge as the song sheet's do (`act_row`), as far as the screen allows.
+fn opt_h(size: Size, dir: bool, n: usize) -> i32 {
     if dir {
-        62
-    } else {
-        80
+        return 62;
     }
+    let nominal = match size {
+        Size::Big => 80,
+        Size::Huge => 92,
+    };
+    let room = CLOSE_TOP - 16 - head_h(dir) - crate::chrome::STATUS_H;
+    nominal.min(room / n.max(1) as i32)
 }
 
 /// From the last choice's foot to the direction pair: its kicker and "Order", then a gap.
 const DIR_HEAD: i32 = 76;
 
 /// The panel's top for `n` choices: as low as fits, so the list behind stays in view.
-fn sort_top(n: usize, dir: bool) -> i32 {
+fn sort_top(size: Size, n: usize, dir: bool) -> i32 {
     let pair = if dir { DIR_HEAD + 16 + SEG_H + 19 } else { 0 };
-    CLOSE_TOP - (16 + head_h(dir) + n as i32 * opt_h(dir) + pair)
+    CLOSE_TOP - (16 + head_h(dir) + n as i32 * opt_h(size, dir, n) + pair)
 }
 
 /// The Sort sheet: one row per choice (`sel` ticked), then the direction pair
@@ -498,7 +503,11 @@ pub fn sort(
     desc: bool,
     dir: Option<[&str; 2]>,
 ) {
-    let (top, oh) = (sort_top(opts.len(), dir.is_some()), opt_h(dir.is_some()));
+    let n = opts.len();
+    let (top, oh) = (
+        sort_top(size, n, dir.is_some()),
+        opt_h(size, dir.is_some(), n),
+    );
     let y0 = panel_with(c, t, f, top, "Done");
     kicker_head(
         c,
@@ -578,12 +587,12 @@ fn seg_at(i: usize) -> (i32, i32) {
 }
 
 /// Item(i) for choice `i`; Item(n) for the first direction (A–Z), Item(n + 1) for the reverse.
-pub fn sort_hit(n: usize, dir: bool, x: i32, y: i32) -> SheetHit {
-    let top = sort_top(n, dir);
+pub fn sort_hit(size: Size, n: usize, dir: bool, x: i32, y: i32) -> SheetHit {
+    let top = sort_top(size, n, dir);
     if let Some(h) = common_hit(top, y) {
         return h;
     }
-    let (first, oh) = (top + 16 + head_h(dir), opt_h(dir));
+    let (first, oh) = (top + 16 + head_h(dir), opt_h(size, dir, n));
     let seg_y = first + n as i32 * oh + DIR_HEAD + 16;
     if y >= first && y < first + n as i32 * oh {
         return SheetHit::Item(((y - first) / oh) as usize);
@@ -800,24 +809,33 @@ mod tests {
     #[test]
     fn sort_filter_and_genre_answer_where_they_are_drawn() {
         for n in [4, 6, 7] {
-            let (first, oh) = (sort_top(n, true) + 16 + HEAD, opt_h(true));
+            let (first, oh) = (
+                sort_top(Size::Big, n, true) + 16 + HEAD,
+                opt_h(Size::Big, true, n),
+            );
             assert!(
-                sort_top(n, true) > crate::chrome::STATUS_H,
+                sort_top(Size::Big, n, true) > crate::chrome::STATUS_H,
                 "{n} choices fit"
             );
             for i in 0..n {
                 assert_eq!(
-                    sort_hit(n, true, 240, first + i as i32 * oh + 30),
+                    sort_hit(Size::Big, n, true, 240, first + i as i32 * oh + 30),
                     SheetHit::Item(i)
                 );
             }
             let seg = first + n as i32 * oh + DIR_HEAD + 16 + 20;
-            assert_eq!(sort_hit(n, true, seg_at(0).0 + 10, seg), SheetHit::Item(n));
             assert_eq!(
-                sort_hit(n, true, seg_at(1).0 + 10, seg),
+                sort_hit(Size::Big, n, true, seg_at(0).0 + 10, seg),
+                SheetHit::Item(n)
+            );
+            assert_eq!(
+                sort_hit(Size::Big, n, true, seg_at(1).0 + 10, seg),
                 SheetHit::Item(n + 1)
             );
-            assert_eq!(sort_hit(n, true, 240, CLOSE_TOP + 10), SheetHit::Close);
+            assert_eq!(
+                sort_hit(Size::Big, n, true, 240, CLOSE_TOP + 10),
+                SheetHit::Close
+            );
         }
         let first = filter_top(3) + 20 + HEAD;
         for i in 0..3 {

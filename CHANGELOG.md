@@ -18,6 +18,66 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Share the drive in v0.5.** Under Wi-Fi ▸ Options, turn on *Share the drive* and map the player
+  (and its SD card, as a second address) as a network drive on a computer, or sync to it with Flint,
+  as in v0.4. It uses v0.4's switch and address code, so a mapped drive keeps working. While a
+  computer has the player in USB storage mode the share refuses requests, and a copy in progress is
+  stopped and its part file deleted, as phone uploads are. Music copied in appears after one rescan.
+  The server moved to the shared core; v0.4 is unchanged. *Host-tested, device-unverified.*
+- **Preview in v0.5 (install option).** Places ▸ *Preview* plays 4 or 15 seconds of each song in
+  Up Next, one after another, from its chorus where the library knows it. *Keep* plays the song in
+  full as your queue; stopping, then Play, returns to the song and place you had. Clips never count
+  as plays or scrobbles and do not set an album's sound. v0.5 no longer shows the old SensMe
+  channels switch: Moods replaces it. *Host-tested, device-unverified.*
+- **Bluetooth Debug log in v0.5.** The Bluetooth page has v0.4's *Debug log* switch: it records the
+  radio's traffic for a bug report and saves it to the drive when switched off or full. It starts off
+  after every restart. *Host-tested, device-unverified.*
+- **Play to this player in v0.5.** Under Wi-Fi ▸ Options, *Play to this player* lets a phone or
+  computer cast music to the Walkman from a DLNA app, as in v0.4. Now Playing shows the title the app
+  sends; your own queue waits, paused, where you left it, and Shuffle, Repeat and Like point you to
+  the sending device. *Host-tested, device-unverified.*
+- **A sound for one song, and Device ▸ Base, in v0.5.** Sound ▸ Presets has *Remember for this
+  song* beside *Remember for this album*: the song brings that preset ahead of its album's (v0.4's
+  per-song lines, so a rollback keeps them). System ▸ Device ends with *Base*, the firmware Cinder
+  is installed on (Sony stock or Walkman One), as in v0.4. *Host-tested.*
+- **Your own artist photos in v0.5.** A JPG or PNG named after the artist in `cinder_artists` (on the
+  player or the card, or Walkman One's `ARTIST-PHOTOS`) replaces the album cover in the Artists list,
+  the grid and the artist page, as in v0.4. Hold an artist to *Hide photo* or *Show photo*; the
+  choice is kept and the file is never touched. *Host-tested, device-unverified.*
+- **Keep with next from the playlist editor.** Tap a song while editing a playlist to keep it with
+  the song above (in this playlist); tap again to unlink. A line under the songs says how.
+  *Host-tested.*
+- **CUE albums in v0.5.** An album ripped as one file with a `.cue` sheet lists its tracks on the
+  album page, as in v0.4. Tapping a track plays from its start, ◁ and ▷ move between tracks inside
+  the file, and Now Playing and the scrobble log name the track. Songs and Up Next still show the
+  file as one entry, as v0.4 does. *Host-tested, device-unverified.*
+- **A picture as a playlist's cover, in v0.5.** Put JPG or PNG files in a `cinder_covers` folder on
+  the player or the card, then choose Cover ▸ Picture on a playlist. The choice is saved in the
+  playlist file the way v0.4 saves it, so both versions show the same picture. A picture that is
+  gone, or over 8 MB, falls back to the automatic cover. *Host-tested, device-unverified.*
+- **Likes from the PC, in v0.5.** A `cinder_liked_import.tsv` from likesync is merged into your
+  likes when the library loads, and the file is renamed `.done`, as in v0.4.
+  *Host-tested, device-unverified.*
+- **Fetch missing lyrics and album art, in v0.5.** Wi-Fi ▸ Options has v0.4's two switches back,
+  off by default. With Wi-Fi joined, the song playing gets lyrics from LRCLIB and its album a cover
+  from MusicBrainz, saved beside the music, and they show straight away. Your own `.lrc` and cover
+  files are never replaced, and lyrics are written whole or not at all. v0.4 now uses the same
+  code. *Host-tested, device-unverified.*
+- **Network pages say when Wi-Fi is off.** Radio, Media servers and Speakers show "Join a Wi-Fi
+  network first" instead of searching while the player is not on a network. *Host-tested.*
+- **Choice sheets grow at Huge.** The Size, Shuffle by, View and Preview length sheets now use the
+  taller Huge rows the song menu already had (92 px instead of 80), as far as the screen allows.
+  Sort keeps its compact rows so seven choices and the direction fit. *Host-tested.*
+- **Up Next's song menu moves a queued song instead of copying it.** For a song still to come, the
+  menu offers *Move to next* and *Remove from Up Next* in place of *Play next* and *Add to Up Next*.
+  Tapping a played song still plays it again, now with a "Playing again" message and the header
+  *Playing again* while it plays. *Keep with next* says where the link holds ("Kept with next: This
+  album"), and it and *Go to artist* have their own icons (a chain, a person). *Play next* and *Add to
+  Up Next* are now a pair: the same list, with the arrow on the top line or the bottom one.
+  *Host-tested.*
+- **The last volume step lands when you let go.** With the screen off, the final step of a held
+  volume key could reach the 3.5 mm jack about half a second after the release. It is now written
+  on the release itself. *Host-tested.*
 - **Keep with next in v0.5 (first piece).** Hold a song and choose *Keep with next* to make it play
   right after the song below it, in order, in every shuffle mode (Songs, Albums, Artists, Spread,
   the Shuffle buttons on pages, and Up Next's *Mix*). In an album or an artist's page you pick *This album* /
@@ -25,8 +85,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   or *Everywhere*. A thin bracket marks kept songs in Up Next, album and playlist lists, and
   *Unlink* names where a song is kept. Joins are kept by file path in `glue5.conf`, so a rescan
   keeps them and a deleted song's go with it. A song follows only one song, and a circle is
-  refused. v0.4 does not read the file; playlist glue it reads as before. Still to do: the
-  tap-the-join gesture in the playlist editor and a hint, and brackets in the Library's song list.
+  refused. v0.4 does not read the file; playlist glue it reads as before. The Library's song list
+  shows Everywhere joins as brackets too.
 - **Phone uploads in v0.5, off while a computer has the drive.** A paired browser can send music
   files from the new Add music tab, through the same checks as v0.4 (music names only, one folder,
   2 GB, no replacing a file, a part file removed if the phone drops). Uploads and Delete music share

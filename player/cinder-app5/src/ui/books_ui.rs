@@ -111,6 +111,9 @@ impl Ui {
 
     /// A tap on line `i` of a book page; `del` is on a bookmark's ×.
     pub(super) fn tap_book_line(&mut self, kind: &Kind, i: usize, del: bool) -> i32 {
+        if let Tap::Cue(n) = self.page.taps.get(i).cloned().unwrap_or_default() {
+            return self.play_cue(n);
+        }
         let (Kind::Book(b), Some(tap)) = (kind, self.page.taps.get(i).cloned()) else {
             return ACT_NONE;
         };
@@ -130,7 +133,7 @@ impl Ui {
                 self.cmds
                     .extend(settings::set(books::SLEEP_KEY, on).map(Cmd::Save));
             }
-            Tap::Nothing => {}
+            Tap::Nothing | Tap::Cue(_) => {}
         }
         ACT_NONE
     }

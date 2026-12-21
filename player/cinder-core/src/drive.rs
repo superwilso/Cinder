@@ -17,7 +17,9 @@
 //! modified time is applied) and LOCK/UNLOCK (granted, not enforced: one user's computer). Each
 //! connection has its own thread, 32 at most, and holds no file between requests, because USB
 //! storage mode cannot unmount `/contents` while anything has a file open there; while it is
-//! unmounted every request is refused, so nothing lands on the player's own filesystem.
+//! unmounted every request is refused, so nothing lands on the player's own filesystem. The USB
+//! storage screen sets the same flag phone uploads obey ([`crate::remote::usb_storage`]): requests
+//! are refused from then on, and a PUT still running is cut and its part file deleted.
 //!
 //! Finished writes count as uploads ([`crate::remote::note_uploaded`]): the library rescans once
 //! they have stopped for 20 s, as after the phone remote.
@@ -30,7 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cinder_core::http_head::{read_head, Request};
+use crate::http_head::{read_head, Request};
 
 /// Windows' WebClient keeps a pool of idle connections open; each holds a thread until it goes quiet.
 const MAX_CONNECTIONS: usize = 32;
@@ -55,16 +57,23 @@ struct Shared {
     /// Files being uploaded now. WebClient stops waiting on a slow upload after about two minutes
     /// and sends the rename on another connection while the upload still runs (trace 11-17), so a
     /// move or copy from one of these waits for it to end.
-    uploading: std::collections::HashSet<PathBuf>,
+    /// Each with a handle on its connection, so USB storage can cut one that has gone quiet.
+    uploading: std::collections::HashMap<PathBuf, Option<TcpStream>>,
 }
 
 /// Marks `path` as being uploaded until dropped.
 struct Uploading(PathBuf);
 impl Uploading {
-    fn new(path: &Path) -> Self {
+    /// None while a computer has the drives: checked under the lock [`abort_uploads`] takes, so
+    /// an upload cannot slip in after the others were cut.
+    fn new(path: &Path, conn: &TcpStream) -> Option<Self> {
         let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
-        s.uploading.insert(path.to_path_buf());
-        Uploading(path.to_path_buf())
+        if crate::remote::usb_held() {
+            return None;
+        }
+        s.uploading
+            .insert(path.to_path_buf(), conn.try_clone().ok());
+        Some(Uploading(path.to_path_buf()))
     }
 }
 impl Drop for Uploading {
@@ -72,6 +81,25 @@ impl Drop for Uploading {
         let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
         s.uploading.remove(&self.0);
     }
+}
+
+/// A computer is taking the drives: cut every upload in flight. Each one's read fails, its part
+/// file is deleted and the path is marked broken, exactly as when the Wi-Fi drops; a blocked read
+/// on a silent link would otherwise hold the file open for two minutes and stop the unmount.
+pub fn abort_uploads() {
+    let s = state().lock().unwrap_or_else(|e| e.into_inner());
+    for conn in s.uploading.values().flatten() {
+        let _ = conn.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+/// Is a share upload writing a file now? (USB storage waits for this to be false.)
+pub fn uploading() -> bool {
+    !state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .uploading
+        .is_empty()
 }
 
 /// Wait while `path` is being uploaded, up to `limit`. ponytail: a 200 ms poll; a Condvar if it
@@ -83,7 +111,7 @@ fn wait_upload(path: &Path, limit: Duration) {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .uploading
-            .contains(path)
+            .contains_key(path)
     {
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -120,7 +148,7 @@ pub fn running() -> bool {
 /// A new code: 8 characters from an alphabet with no look-alikes (no 0/o, 1/l/i).
 pub fn new_code() -> Option<String> {
     const A: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-    let b = cinder_core::http_head::random(8)?;
+    let b = crate::http_head::random(8)?;
     Some(b.iter().map(|x| A[*x as usize % A.len()] as char).collect())
 }
 
@@ -434,7 +462,8 @@ fn handle(req: &Request, r: &mut impl BufRead, c: &mut TcpStream) -> bool {
         );
         return discard(req, r);
     }
-    if check_mount && !mounted(&root) {
+    // Unmounted /contents is the shell's doing; the flag is the screen's, set before it starts.
+    if crate::remote::usb_held() || (check_mount && !mounted(&root)) {
         reply(
             c,
             "503 Service Unavailable",
@@ -764,7 +793,15 @@ fn put(req: &Request, r: &mut impl BufRead, c: &mut TcpStream, root: &Path, path
     // Mid-file the Wi-Fi can go quiet for most of a minute and come back (11-17); the 20 s that
     // frees an idle connection would end the upload.
     let _ = c.set_read_timeout(Some(Duration::from_secs(120)));
-    let _busy = Uploading::new(path);
+    let Some(_busy) = Uploading::new(path, c) else {
+        reply(
+            c,
+            "503 Service Unavailable",
+            &[],
+            b"The drive is on USB storage",
+        );
+        return false;
+    };
     let got = match fs::File::create(&part) {
         Ok(mut f) => body(req, r, &mut f).filter(|_| f.flush().is_ok()),
         Err(_) => {
@@ -1020,6 +1057,26 @@ fn proppatch_answer(body: &str, href: &str) -> String {
     )
 }
 
+/// The tests that start a share take turns with each other and with the upload tests: the
+/// listener, the USB flag and the uploaded count are each one per process.
+#[cfg(test)]
+pub(crate) fn serial() -> (
+    std::sync::MutexGuard<'static, ()>,
+    std::sync::MutexGuard<'static, ()>,
+) {
+    let casts = crate::cast::test_support::E2E
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let uploads = crate::remote::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::remote::usb_storage(false);
+    (casts, uploads)
+}
+
+#[cfg(test)]
+mod usb_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1087,9 +1144,7 @@ mod tests {
 
     #[test]
     fn a_computer_maps_the_drive_and_syncs() {
-        let _g = crate::cast::test_support::E2E
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g = serial();
         let root = std::env::temp_dir().join(format!("cinder-drive-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("MUSIC")).unwrap();
@@ -1330,9 +1385,7 @@ mod tests {
     /// land on the card, and nothing moves between the two.
     #[test]
     fn the_sd_card_is_a_second_share() {
-        let _g = crate::cast::test_support::E2E
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _g = serial();
         let base = std::env::temp_dir().join(format!("cinder-drive-sd-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let (int, sd) = (base.join("int"), base.join("sd"));

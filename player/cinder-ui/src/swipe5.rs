@@ -106,7 +106,7 @@ pub fn paint(
     c.set_clip_y(a, b);
     let ic = (left + icon / 2.0, cy as f32);
     match (kind, kind.plays_next(dx > 0)) {
-        (_, true) => crate::icons::next(c, ic.0, ic.1, icon, ink),
+        (_, true) => crate::icons::queue_next(c, ic.0, ic.1, icon, ink),
         (Kind::Up, false) => crate::icons::close(c, ic.0, ic.1, icon, ink),
         (_, false) => crate::icons::plus(c, ic.0, ic.1, icon, ink),
     }

@@ -13,6 +13,8 @@ pub(super) struct Held {
     name: String,
     at: (i32, i32),
     pin: Option<Place>,
+    /// `name` is an artist's: the sheet may offer to hide or show their own photo.
+    artist: bool,
 }
 
 /// The item sheet's rows, in order.
@@ -27,11 +29,24 @@ const ROWS: [(&str, &str); 5] = [
 fn icon(word: &str) -> cinder_ui::kit::Icon {
     use cinder_ui::icons as i;
     match word {
-        "next" => i::next,
+        "next" => i::queue_next,
         "shuffle" => i::shuffle,
         "folder" => i::folder,
+        "person" => i::person,
+        "close" => i::close,
         _ => i::queue,
     }
+}
+
+/// The last row, for an artist who has a photo of their own: hide it, or show it again.
+fn photo_row(item: &Held) -> Option<(&'static str, &'static str)> {
+    if !item.artist || !crate::artist_photo::has(&item.name) {
+        return None;
+    }
+    Some(match crate::artist_photo::hidden(&item.name) {
+        true => (cinder_ui::i18n::text("Show photo"), "person"),
+        false => (cinder_ui::i18n::text("Hide photo"), "close"),
+    })
 }
 
 impl Ui {
@@ -57,6 +72,7 @@ impl Ui {
         self.item = Held {
             ids: page.songs,
             name: pin.name(&self.snap),
+            artist: matches!(pin, Place::Artist(_)),
             pin: Some(pin),
             ..Held::default()
         };
@@ -110,6 +126,7 @@ impl Ui {
                 name,
                 at: (x, y),
                 pin: None,
+                artist: self.screen == Screen::Library && self.lib.view == View::Artists,
             };
             self.sheet = Some(Sheet::Item);
             return true;
@@ -143,13 +160,16 @@ impl Ui {
         );
         let rows: Vec<Row> = ROWS
             .iter()
-            .map(|(w, i)| Row::new(cinder_ui::i18n::text(w)).icon(Some(icon(i))))
+            .map(|&(w, i)| (cinder_ui::i18n::text(w), i))
+            .chain(photo_row(item))
+            .map(|(w, i)| Row::new(w).icon(Some(icon(i))))
             .collect();
         sheet5::song_actions(c, t, f, size, &kicker, &item.name, &rows);
     }
 
     pub(super) fn tap_item(&mut self, y: i32) -> i32 {
-        let i = match sheet5::song_actions_hit(self.size, ROWS.len(), y) {
+        let rows = ROWS.len() + usize::from(photo_row(&self.item).is_some());
+        let i = match sheet5::song_actions_hit(self.size, rows, y) {
             SheetHit::Item(i) => i,
             SheetHit::Close => {
                 self.sheet = None;
@@ -169,6 +189,11 @@ impl Ui {
                 return self.play(&ids, 0);
             }
             3 => (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick)),
+            5 => {
+                let name = std::mem::take(&mut self.item.name);
+                let hide = !crate::artist_photo::hidden(&name);
+                self.cmds.push(Cmd::HidePhoto(name, hide));
+            }
             _ => {
                 if let Some(pin) = self.item.pin.take() {
                     self.sheet = Some(Sheet::Shelf);
@@ -195,7 +220,7 @@ impl Ui {
     }
 
     pub(super) fn tap_shuffle_by(&mut self, y: i32) -> i32 {
-        match sheet5::sort_hit(SHUFFLE_BY.len(), false, 240, y) {
+        match sheet5::sort_hit(self.size, SHUFFLE_BY.len(), false, 240, y) {
             SheetHit::Item(i) => {
                 let by = ShuffleBy::ALL[i];
                 self.q().by = by;

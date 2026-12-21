@@ -28,6 +28,8 @@ pub enum Act {
     Delete,
     /// The playing album brings this preset.
     Album,
+    /// The playing song brings this preset, ahead of its album's (v0.4's per-song sound).
+    Song,
     /// A or B.
     Side,
     Copy,
@@ -366,6 +368,21 @@ pub fn rows() -> Vec<(Row, Do)> {
             Some(Act::Album),
         );
     }
+    let own = number(&playing.song).is_some();
+    if !playing.song.is_empty() && (at.is_some() || own) {
+        // The key is "\u{1e}title\u{1f}artist\u{1f}album": its first field names the song.
+        let title = playing
+            .song
+            .trim_start_matches('\u{1e}')
+            .split('\u{1f}')
+            .next();
+        put(
+            text("Remember for this song"),
+            title.unwrap_or_default(),
+            Kind::Toggle(own),
+            Some(Act::Song),
+        );
+    }
     put(
         text("Compare"),
         text("Two sounds: change one, then switch while you listen"),
@@ -464,6 +481,33 @@ pub fn choose(d: Act, k: i32) -> (Vec<Save>, i32) {
             };
             out.extend(keep_before(&p.before.take().unwrap_or(live)));
             of.push((p.album.clone(), i + 1));
+            out.extend(keep_albums(&of));
+            (out, 0)
+        }
+        Act::Song => {
+            let mut g = PLAYING.lock().unwrap();
+            let Some(p) = g.as_mut().filter(|p| !p.song.is_empty()) else {
+                return (vec![], 0);
+            };
+            let mut of = albums();
+            let had = of.len();
+            of.retain(|a| a.0 != p.song);
+            let mut out = Vec::new();
+            if of.len() < had {
+                out.extend(keep_albums(&of));
+                // Off: the album's own preset, if it has one, or the sound from before.
+                let album = of.iter().find(|a| a.0 == p.album).map(|a| a.1);
+                match album.filter(|n| (1..=all.len()).contains(n)) {
+                    Some(n) => out.extend(load(&all, n - 1)),
+                    None => out.extend(put_back()),
+                }
+                return (out, ACT_SOUND);
+            }
+            let Some(i) = current(&all) else {
+                return (vec![], 0);
+            };
+            out.extend(keep_before(&p.before.take().unwrap_or(live)));
+            of.push((p.song.clone(), i + 1));
             out.extend(keep_albums(&of));
             (out, 0)
         }
@@ -704,5 +748,33 @@ mod tests {
         go("Other", "Bob", "Two");
         assert_eq!(tap(Act::Album, 0), ACT_SOUND);
         assert_eq!((eq(), number("Two\u{1f}Bob")), (8, None));
+    }
+
+    /// Remember for this song: on keeps the preset for that song alone (v0.4's line, ahead of the
+    /// album's); off gives back the album's preset where it has one, else the sound from before.
+    #[test]
+    fn a_song_keeps_its_own_sound() {
+        let _turn = settings::fresh();
+        let f = File::new("song", V4);
+        let go = |t: &str, a: &str, art: &str| {
+            let (saves, words) = follow(&playing(t, a, art));
+            saves.iter().for_each(Save::write);
+            words.unwrap_or_default()
+        };
+        let key = "\u{1e}Lone\u{1f}Cat\u{1f}Three";
+        go("Lone", "Cat", "Three");
+        assert!(
+            rows().iter().all(|(_, d)| *d != Do::Kept(Act::Song)),
+            "no preset on: no row"
+        );
+        tap(Act::Load, 1);
+        assert!(rows().iter().any(|(_, d)| *d == Do::Kept(Act::Song)));
+        assert_eq!(tap(Act::Song, 0), 0);
+        assert_eq!(number(key), Some(2));
+        f.start();
+        go("Away", "Cat", "Three");
+        assert_eq!(go("Lone", "Cat", "Three"), "Preset 2 for this song");
+        assert_eq!(tap(Act::Song, 0), ACT_SOUND, "off");
+        assert_eq!(number(key), None);
     }
 }

@@ -88,6 +88,11 @@ pub fn connected() -> bool {
     with(|s| s.status.state == State::Connected)
 }
 
+/// Wi-Fi is installed but not joined: the network pages say so instead of searching.
+pub fn offline() -> bool {
+    installed() && !connected()
+}
+
 /// Something is under way: the radio, a join or a scan (the ring in the status bar).
 pub fn busy() -> bool {
     with(|s| s.scanning || matches!(s.status.state, State::Busy | State::Connecting))
@@ -168,7 +173,14 @@ pub enum Do {
     AddByName,
     Autostart,
     SendPlays,
+    /// Fetch missing lyrics / album art (`fetch.rs`).
+    FetchLyrics,
+    FetchArt,
     AirPlay,
+    /// Share the drive (`share.rs`).
+    Share,
+    /// Play to this player (`play_to.rs`).
+    PlayTo,
     Phone,
     PhoneCode,
     ForgetPhones,
@@ -352,6 +364,18 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 Kind::Toggle(enabled),
                 Do::SendPlays,
             );
+            let sub = text("From LRCLIB, saved beside the song");
+            let kind = Kind::Toggle(settings::flag(crate::fetch::LYRICS_KEY, false));
+            put(text("Fetch missing lyrics"), sub, kind, Do::FetchLyrics);
+            let sub = text("From MusicBrainz, saved as cover.jpg");
+            let kind = Kind::Toggle(settings::flag(crate::fetch::ART_KEY, false));
+            put(text("Fetch missing album art"), sub, kind, Do::FetchArt);
+            for (row, action) in crate::play_to::rows()
+                .into_iter()
+                .chain(crate::share::rows())
+            {
+                put(&row.label, &row.sub, row.kind, action);
+            }
         }
         Page::Phone
         | Page::Radio
@@ -493,6 +517,22 @@ pub fn choose(d: Do) -> Out {
                 ..out(crate::airplay::SWITCH)
             }
         }
+        Do::Share => {
+            let save = settings::set(
+                crate::share::KEY,
+                if crate::share::enabled() { "0" } else { "1" },
+            );
+            crate::share::sync();
+            Out { save, ..out(0) }
+        }
+        Do::PlayTo => {
+            let save = settings::set(
+                crate::play_to::KEY,
+                if crate::play_to::enabled() { "0" } else { "1" },
+            );
+            crate::play_to::sync();
+            Out { save, ..out(0) }
+        }
         Do::SendPlays => {
             let enable = cinder_wifi_lb() == 0;
             let save = settings::set(SEND_PLAYS, if enable { "1" } else { "0" });
@@ -504,6 +544,18 @@ pub fn choose(d: Do) -> Out {
                 } else {
                     0
                 })
+            }
+        }
+        Do::FetchLyrics | Do::FetchArt => {
+            let key = if d == Do::FetchLyrics {
+                crate::fetch::LYRICS_KEY
+            } else {
+                crate::fetch::ART_KEY
+            };
+            let now = !settings::flag(key, false);
+            Out {
+                save: settings::set(key, if now { "1" } else { "0" }),
+                ..out(0)
             }
         }
         Do::Autostart => {
@@ -576,6 +628,8 @@ pub unsafe extern "C" fn cinder_set_wifi_status(text: *const c_char, note: *cons
         s.target = None;
         s.joining = false;
     });
+    crate::share::sync();
+    crate::play_to::sync();
 }
 
 /// Same opt-in switch as v0.4. Logging locally is independent of sending.

@@ -98,6 +98,9 @@ pub struct Queue {
     keys: std::collections::HashMap<i64, ShuffleRow>,
     /// Keep-with-next joins between songs in the library, every scope (`glue.rs`).
     links: Vec<glue::Link<i64>>,
+    /// The row a history tap put back in front, and its song: Up Next calls it playing again
+    /// while that row plays. Any edit that moves it simply stops matching (`again`).
+    again: Option<(usize, i64)>,
 }
 
 impl Queue {
@@ -356,9 +359,17 @@ impl Queue {
         !self.pending.is_empty()
     }
 
+    /// The playing row is a played song put back by a history tap: the list holds it twice, and
+    /// Up Next says why (owner, 12-21).
+    pub fn again(&self) -> bool {
+        self.again
+            .is_some_and(|(i, id)| i == self.idx && self.list.get(i) == Some(&id))
+    }
+
     /// Play a song from the history again: it goes in front of the playing one.
     pub fn replay(&mut self, id: i64, files: &Files) -> bool {
         self.list.insert(self.idx.min(self.list.len()), id);
+        self.again = Some((self.idx.min(self.list.len() - 1), id));
         if self.list.len() > 1 {
             let was = self.list[self.idx + 1];
             self.note_heard(was);

@@ -446,6 +446,10 @@ void input_pump() {
                         && (g_keymap[code] == CINDER_BTN_VOLUP
                             || g_keymap[code] == CINDER_BTN_VOLDOWN)) {
                     if (g_vol_btn == g_keymap[code]) g_vol_btn = -1;
+                    // Write the last queued step now (volume_flush runs right after this pump),
+                    // not at its 150 ms deadline: with the panel dark, that timed wake came
+                    // 0.4 s late once, so the level moved after the finger had left (12-21).
+                    if (g_vol_pending >= 0) g_vol_write_ms = 0;
                     continue;
                 }
                 // POWER RELEASE — the second button whose release means something. A press that

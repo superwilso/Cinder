@@ -134,6 +134,10 @@ pub(crate) fn row(label: &str, sub: &str, kind: Kind) -> Row {
 /// The saved stations.
 pub fn rows() -> Vec<(Row, Option<Do>)> {
     use cinder_ui::parts5::Chip;
+    if crate::wifi::offline() {
+        let note = row(text("Join a Wi-Fi network first"), "", Kind::Note);
+        return vec![(note, None)];
+    }
     let mut out = vec![(
         row(text("Find a station"), "", Kind::Button(Chip::On)),
         Some(Do::Find),

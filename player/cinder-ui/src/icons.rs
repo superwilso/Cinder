@@ -229,6 +229,16 @@ pub fn queue(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     );
 }
 
+/// Play next: `queue` with its arrow on the top line, where the song goes in.
+pub fn queue_next(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    polyline(c, cx, cy, s, col, w, &[(4.0, 6.0), (11.0, 6.0)]);
+    polyline(c, cx, cy, s, col, w, &[(4.0, 12.0), (14.0, 12.0)]);
+    polyline(c, cx, cy, s, col, w, &[(4.0, 18.0), (20.0, 18.0)]);
+    polygon(c, cx, cy, s, col, &[(16.5, 3.8), (21.0, 6.5), (16.5, 9.2)]);
+}
+
 pub fn eq(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);
     let w = stroke_w(s);
@@ -867,6 +877,38 @@ pub fn help(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     hook.push((12.0, 14.0));
     polyline(c, cx, cy, s, col, w, &hook);
     vdisc(c, cx, cy, s, 12.0, 17.2, 1.3, col);
+}
+
+/// Keep with next: two chain links, one through the other. The song sheet's Keep with next row.
+pub fn chain(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    // Each link is a stadium on the up-right diagonal: two half circles (radius 3.4) whose
+    // centres sit 3 either side of the link's middle; the pair spans about 4 to 20, as the
+    // other row icons do.
+    let (h, r) = (3.0 * std::f32::consts::FRAC_1_SQRT_2, 3.4);
+    for (mx, my) in [(8.8, 15.2), (15.2, 8.8)] {
+        let mut pts = arc_pts(mx + h, my - h, r, -135.0, 45.0);
+        pts.extend(arc_pts(mx - h, my + h, r, 45.0, 225.0));
+        pts.push(pts[0]);
+        polyline(c, cx, cy, s, col, w, &pts);
+    }
+}
+
+/// Go to artist: a head and shoulders.
+pub fn person(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 8.0, 3.6, col, w);
+    polyline(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        w,
+        &arc_pts(12.0, 20.5, 6.8, 180.0, 360.0),
+    );
 }
 
 /// Night: a crescent moon, its inner edge a second arc. The pull-down's Night row.
