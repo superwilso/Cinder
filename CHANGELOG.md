@@ -18,6 +18,13 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Play for…, in v0.5.** Choose 15, 30 or 60 minutes, or any time from 5 minutes to 3 hours, and
+  Cinder picks whole songs that come as close to it as they can. Open it from Places, or hold an
+  album, artist or playlist. Pick from that list, the library, songs you have forgotten or ones you
+  have never played. Songs you keep together stay together. *Mix again* deals another list and
+  *Save* makes it a playlist. Nothing changes until *Play*, which puts your queue on the Shelf.
+  *Device-verified 12-21.*
+
 - **Two freezes fixed (v0.4 and v0.5).** Switching Wi-Fi off, or leaving its range, could stop the
   screen for 1.6 to 1.8 s on an idle player: the Wi-Fi driver's thread held the one awake core. It
   now takes its turn, and switching off takes about 0.5 s instead of 2. In development builds, turning

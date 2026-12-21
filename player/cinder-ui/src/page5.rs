@@ -93,6 +93,9 @@ pub struct Page<'a> {
     pub items: &'a [Item],
     /// `joined[i]`: song item `i` is kept with item `i + 1` (`glue5`). Short or empty: none.
     pub joined: &'a [bool],
+    /// What stands over the songs instead of a cover (Play for…); the name, facts and buttons are
+    /// empty then. Empty: the cover.
+    pub above: &'a [crate::set5::Row],
     pub scroll: i32,
 }
 
@@ -110,6 +113,8 @@ pub enum PageHit {
     More(usize),
     Return,
     PlayPause,
+    /// One of the rows of [`Page::above`]: `Row` or `Opt`.
+    Above(crate::set5::SetHit),
 }
 
 /// Where everything is, in content px.
@@ -128,6 +133,8 @@ pub struct Laid {
     chips: Vec<(i32, i32, i32)>,
     /// (x, y, w, h)
     items: Vec<(i32, i32, i32, i32)>,
+    /// The rows of [`Page::above`], and where they end.
+    above: Option<(crate::set5::Laid, i32)>,
     h: i32,
 }
 
@@ -259,15 +266,23 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     };
     let end = W as i32 - SIDE;
     let stars_y = text_h.max(hero - STAR);
-    let above = if p.stars.is_some() {
+    let head = if p.stars.is_some() {
         stars_y + STAR
     } else {
         text_h
     };
-    let chips = buttons(p.chips, hero.max(above) + 12);
+    let chips = buttons(p.chips, hero.max(head) + 12);
 
     let foot = chips.last().map_or(0, |c| c.1 + CHIP_H);
-    let mut y = foot.max(hero).max(text_h) + 12;
+    let above = (!p.above.is_empty()).then(|| {
+        let l = crate::set5::lay_above(f, t, p.size, p.above);
+        let end = l.row_y(p.above.len() - 1).map_or(0, |(y, h)| y + h);
+        (l, end)
+    });
+    let mut y = match &above {
+        Some((_, end)) => *end,
+        None => foot.max(hero).max(text_h) + 12,
+    };
     let fst = field_st(t, g);
     let nst = sty(Family::Sans, Weight::Regular, field_px(g), t.dim, 0.0);
     let mut items: Vec<(i32, i32, i32, i32)> = Vec::new();
@@ -315,6 +330,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         stars_y,
         chips,
         items,
+        above,
         h: y + 16,
     }
 }
@@ -390,7 +406,13 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         return (y >= lib5::geo(p.size).top && x < lib5::BACK_W * 2).then_some(PageHit::Back);
     }
     let cy = y - tp + p.scroll;
-    if (SIDE..SIDE + hero(p.size)).contains(&x) && (0..hero(p.size)).contains(&cy) {
+    if let Some((rows, _)) = l.above.as_ref().filter(|a| cy < a.1) {
+        return crate::set5::rows_hit(p.above, rows, x, cy).map(PageHit::Above);
+    }
+    if l.above.is_none()
+        && (SIDE..SIDE + hero(p.size)).contains(&x)
+        && (0..hero(p.size)).contains(&cy)
+    {
         return Some(PageHit::Cover);
     }
     if p.stars.is_some() && (l.stars_y..l.stars_y + STAR).contains(&cy) {
@@ -447,7 +469,9 @@ pub fn render<'a>(
     let (tp, rt) = (top(p.size), g.foot_now());
     let sy = |y: i32| tp + y - p.scroll;
     let hero = hero(p.size);
-    if p.scroll < hero {
+    if let Some((rows, _)) = &l.above {
+        crate::set5::draw_rows(c, t, f, p.size, p.above, rows, p.scroll, (tp, rt));
+    } else if p.scroll < hero {
         match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
             Some(img) => crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op()),
             None if p.smart => smart_tile(c, t, SIDE, sy(0), hero),
@@ -742,6 +766,7 @@ mod tests {
                 chips: &chips,
                 items: &items,
                 joined: &[],
+                above: &[],
                 scroll: 0,
             };
             let l = lay(&f, &t, &p);
@@ -805,6 +830,7 @@ mod tests {
                     chips: &all[..n],
                     items: &[],
                     joined: &[],
+                    above: &[],
                     scroll: 0,
                 };
                 let l = lay(&f, &t, &p);
@@ -852,6 +878,7 @@ mod tests {
                     chips: &[],
                     items,
                     joined: &[],
+                    above: &[],
                     scroll: 0,
                 };
                 let l = lay(&f, &t, &p);
@@ -884,6 +911,7 @@ mod tests {
                 chips: &[],
                 items: &items,
                 joined: &[],
+                above: &[],
                 scroll: 0,
             };
             let last = l.items[2];
@@ -906,6 +934,131 @@ mod tests {
             let (_, l) = page(&some);
             let (a, b) = (l.items[0], l.items[3]);
             assert!(b.1 + b.3 + 16 == l.h && l.h <= body && a.3 <= g.row_max);
+        }
+    }
+}
+
+#[cfg(test)]
+mod play_for_tests {
+    use super::*;
+    use crate::set5::{Kind, Row};
+
+    fn rows(over: bool) -> Vec<Row> {
+        let row = |label: &str, sub: &str, kind| Row {
+            label: label.into(),
+            sub: sub.into(),
+            kind,
+        };
+        let w = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut r = vec![row(
+            "How long",
+            "",
+            Kind::Pick(w(&["15 min", "30 min", "60 min", "Other"]), 3),
+        )];
+        r.push(row("", "", Kind::Stepper("10 min".into())));
+        if over {
+            r.push(row(
+                "From",
+                "",
+                Kind::Pick(w(&["The Complete Village Vanguard Recordings, 1961"]), 0),
+            ));
+            r.push(row(
+                "",
+                "",
+                Kind::Pick(w(&["Library", "Forgotten", "Unplayed"]), usize::MAX),
+            ));
+        } else {
+            r.push(row(
+                "From",
+                "",
+                Kind::Pick(w(&["Library", "Forgotten", "Unplayed"]), 0),
+            ));
+        }
+        r.push(row("17:20", "1 song", Kind::Total));
+        r.push(row(
+            "Nothing here is as short as 10 minutes.",
+            "",
+            Kind::Note,
+        ));
+        r.push(row(
+            "",
+            "",
+            Kind::Actions(w(&["Play", "Mix again", "Save"])),
+        ));
+        r
+    }
+
+    /// Every target of the header answers where it is drawn, scrolled or not; the cover's old
+    /// place is not the cover; songs below still answer.
+    #[test]
+    fn the_header_answers_where_it_is_drawn() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let items: Vec<Item> = (0..8).map(|i| Item::Song(i, None)).collect();
+        for size in [Size::Big, Size::Huge] {
+            for over in [false, true] {
+                let above = rows(over);
+                for scroll in [0, 90] {
+                    let p = Page {
+                        size,
+                        head: "Play for…",
+                        title: "",
+                        sub: "",
+                        facts: &[],
+                        rail: 0,
+                        links: false,
+                        bottom: false,
+                        round: false,
+                        smart: false,
+                        cover: None,
+                        album: 0,
+                        art: "",
+                        stars: None,
+                        chips: &[],
+                        items: &items,
+                        joined: &[],
+                        above: &above,
+                        scroll,
+                    };
+                    let l = lay(&f, &t, &p);
+                    let (tp, rt) = (top(size), lib5::ret_top(size));
+                    let (a, _) = l.above.as_ref().unwrap();
+                    let mut boxes = Vec::new();
+                    for i in 0..above.len() {
+                        for (k, (x, y, w, h)) in a.opt_rects(i).into_iter().enumerate() {
+                            assert!(x >= SIDE && x + w <= W as i32 - SIDE, "{size:?} row {i}");
+                            assert!(h >= 56, "{size:?} row {i} is {h} high");
+                            let sy = tp + y - scroll;
+                            if sy >= tp && sy + h <= rt {
+                                let got = hit(&p, &l, x + w / 2, sy + h / 2);
+                                let want = PageHit::Above(crate::set5::SetHit::Opt(i, k));
+                                assert_eq!(got, Some(want), "{size:?} scroll {scroll} row {i}");
+                            }
+                            boxes.push((x, y, w, h));
+                        }
+                    }
+                    for (n, a) in boxes.iter().enumerate() {
+                        for b in &boxes[n + 1..] {
+                            let apart = a.0 + a.2 <= b.0
+                                || b.0 + b.2 <= a.0
+                                || a.1 + a.3 <= b.1
+                                || b.1 + b.3 <= a.1;
+                            assert!(apart, "{size:?} {a:?} overlaps {b:?}");
+                        }
+                    }
+                    if scroll == 0 {
+                        assert_ne!(hit(&p, &l, SIDE + 10, tp + 10), Some(PageHit::Cover));
+                    }
+                    let (_, its) = l.rects(size);
+                    for (i, &(x, y, w, h)) in its.iter().enumerate() {
+                        let sy = y - scroll;
+                        if sy >= tp && sy + h <= rt {
+                            assert_eq!(hit(&p, &l, x + 100, sy + h / 2), Some(PageHit::Item(i)));
+                            assert_eq!(hit(&p, &l, x + w - 20, sy + h / 2), Some(PageHit::More(i)));
+                        }
+                    }
+                }
+            }
         }
     }
 }

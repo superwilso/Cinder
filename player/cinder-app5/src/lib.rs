@@ -31,6 +31,7 @@ mod looks;
 mod pages;
 mod persist;
 mod phone;
+mod play_for;
 mod play_to;
 mod playlist_picture;
 mod prefs;

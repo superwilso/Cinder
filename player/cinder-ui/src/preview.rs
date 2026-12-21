@@ -197,6 +197,7 @@ impl AlbumData {
             chips: &self.chips,
             items: &self.items,
             joined: &[],
+            above: &[],
             scroll: 0,
         }
     }

@@ -39,6 +39,7 @@ mod glue_ui;
 mod hold;
 mod item_ui;
 mod layout_ui;
+mod play_for_ui;
 mod prefs_ui;
 mod preview_ui;
 mod queue_fx;
@@ -239,6 +240,8 @@ pub struct Ui {
     /// The collection the item sheet is about.
     item: item_ui::Held,
     joins: glue_ui::Joins,
+    /// The Play for… page's choices and list.
+    play_for: play_for_ui::PlayFor,
     /// What the held song can be kept with (`glue_ui`).
     offer: Option<glue_ui::Offer>,
     page: Built,
@@ -377,6 +380,7 @@ impl Ui {
             up_at: None,
             item: Default::default(),
             joins: Default::default(),
+            play_for: Default::default(),
             offer: None,
             page: Built::default(),
             page_scroll: 0,
@@ -473,7 +477,12 @@ impl Ui {
         self.refresh_joins();
         self.settle_bt();
         if let Screen::Page(kind) = &self.screen {
-            self.page.update(kind, s);
+            if *kind == Kind::PlayFor {
+                let pf = &self.play_for;
+                self.page.update_with(pf.rev(), s, || pf.build(s));
+            } else {
+                self.page.update(kind, s);
+            }
             let label = self.delete_label();
             self.page.set_delete(label);
             let max = self.page_max();
@@ -1994,6 +2003,13 @@ impl Ui {
                     return act;
                 }
                 (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Play for…") =>
+                {
+                    self.open_play_for(None);
+                }
+                (Sheet::Places, SheetHit::Item(i))
                     if tiles().get(i).map(|t| t.0) == Some("Settings") =>
                 {
                     self.go(Screen::Settings(Group::All))
@@ -2447,6 +2463,7 @@ impl Ui {
                 Item::Row { .. } => return self.tap_book_line(&kind, i, true),
                 _ => {}
             },
+            Some(PageHit::Above(hit)) => return self.tap_play_for(hit),
             None => {}
         }
         ACT_NONE
@@ -2777,6 +2794,7 @@ fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
         chips: &b.chips,
         items: &b.items,
         joined: &[],
+        above: &b.above,
         scroll,
     }
 }
@@ -2827,8 +2845,9 @@ fn tiles() -> Vec<(&'static str, sheet5::Icon)> {
         .collect()
 }
 /// The places after the tiles: a list row in Cinder's own grid, a tile if a theme asks for more.
-const LIST: [(&str, sheet5::Icon); 7] = [
+const LIST: [(&str, sheet5::Icon); 8] = [
     ("Folders", cinder_ui::icons::folder),
+    ("Play for…", cinder_ui::icons::clock),
     ("FM radio", cinder_ui::icons::radio),
     ("Soundscapes", cinder_ui::icons::waves),
     ("USB-DAC", cinder_ui::icons::usb),
@@ -2932,5 +2951,7 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
 
 #[cfg(test)]
 mod glue_tests;
+#[cfg(test)]
+mod play_for_tests;
 #[cfg(test)]
 mod tests;

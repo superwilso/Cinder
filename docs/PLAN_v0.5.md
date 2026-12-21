@@ -540,9 +540,11 @@ Left: the join tap and hint in the playlist editor, brackets in the Library song
 Open *Play for…* from Places or a collection (session 9). Pick 15, 30, 60 minutes or a custom
 duration and choose the current collection, library, forgotten or unplayed music, or a mood when
 available. Fit whole songs and whole linked runs under the limit, up to 512 tracks. Exclude books
-and unknown lengths. Show the actual total and explain when nothing fits. Preview the list,
+and unknown lengths. Show the actual total. When every song is longer than the time, show the
+closest list and say so. Preview the list,
 regenerate or save it without disturbing playback. Park the current queue on the Shelf before
 starting the new one. Test exact fits, a single oversized run, cancellation and restoration.
+*Built 12-21* (`play_for.rs`, `ui/play_for_ui.rs`, `playfor5.rs`). Left: moods as a source.
 
 **Listening journal · 3–5 days.** An optional, local history, off by default (session 10).
 Count actual listens and time once, excluding Preview and duplicate playback events. Group sessions
@@ -656,7 +658,7 @@ checks separately from shell calls.
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | nothing left: Remember for this song was built 12-21 (72.16). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | Installed options (canvas first, owner 12-21). The Bluetooth debug log and the Base row were built 12-21; the battery readings were already there. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | audiobook Speed (needs a player test), Play for…, journal and moods. Built 12-21: Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Library | audiobook Speed (needs a player test), journal and moods. Built 12-21: Play for… (72.27), Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 | Gestures | Test the new gestures on the player (DEVICE_CHECKLIST 69). Holds on whole items, Shelf music pins, Shuffle and a page's "+", night row removal, the live row slide, swipe choices and the A–Z letter popup were built 12-15. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
@@ -877,7 +879,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | # | Live player | v0.5 built |
 |---|---|---|
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. 12-21: editor join tap, Library song list brackets, the Up Next menu |
-| L2 | Play for… from Places or a collection, proposed | planned after L1 |
+| L2 | Play for… from Places or a collection, proposed | built 12-21 (72.27): one page, both ways in, closest list always shown, Save, the old queue on the Shelf. Moods can join *From* later |
 | L3 | Listening journal, proposed | planned, opt-in |
 | L4 | Moods and similar songs, selected | Flint CLI, transfer experiment and PC concept with five suggestions and five more on scroll, 12-20. Device integration pending |
 

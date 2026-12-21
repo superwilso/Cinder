@@ -223,7 +223,13 @@ impl Queue {
             src: self.src.clone(),
             parked: self.parked.clone(),
         };
-        if !self.play(ids, start, files) {
+        // A Play for… list plays in the order its page shows, whatever Shuffle says: the flag is
+        // held off for the call (so nothing is dealt or kept to put back) and set as it was.
+        let hold = self.shuffle && matches!(place, Some(Place::PlayFor { .. }));
+        self.shuffle &= !hold;
+        let ok = self.play(ids, start, files);
+        self.shuffle |= hold;
+        if !ok {
             return (false, None);
         }
         self.undo = self.kept.then(|| Box::new(before));

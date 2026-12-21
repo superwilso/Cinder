@@ -32,6 +32,12 @@ pub enum Place {
     Bt,
     Settings(Group),
     Sound(sound::Page),
+    /// A Play for… list: made at this unix ms, for this many minutes. Each is its own place, so a
+    /// second one is set aside beside the first; it opens nothing and cannot be pinned.
+    PlayFor {
+        made: i64,
+        mins: u32,
+    },
 }
 
 const VIEWS: [(&str, View); 5] = [
@@ -95,6 +101,7 @@ impl Place {
             Place::Bt => "bt".into(),
             Place::Settings(g) => format!("settings|{}", word(&GROUPS, g)),
             Place::Sound(p) => format!("sound|{}", word(&SOUNDS, p)),
+            Place::PlayFor { made, mins } => format!("playfor|{made}|{mins}"),
         }
     }
 
@@ -115,6 +122,10 @@ impl Place {
             "bt" => Place::Bt,
             "settings" => Place::Settings(of(&GROUPS, at(1))?),
             "sound" => Place::Sound(of(&SOUNDS, at(1))?),
+            "playfor" => Place::PlayFor {
+                made: id()?,
+                mins: at(2).parse().ok().filter(|m| *m > 0)?,
+            },
             _ => return None,
         })
     }
@@ -211,6 +222,13 @@ impl Place {
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
             Place::Sound(sound::Page::Scapes) => place(text("Soundscapes"), icons::waves),
             Place::Sound(p) => place(sound::title(*p), icons::eq),
+            Place::PlayFor { mins, .. } => {
+                let time = crate::play_for::words(*mins);
+                place(
+                    &cinder_ui::ui_format!("Play for {time}", time = time),
+                    icons::clock,
+                )
+            }
         }
     }
 
@@ -351,6 +369,10 @@ mod tests {
             Place::Bt,
             Place::Settings(Group::Controls),
             Place::Sound(sound::Page::Tone),
+            Place::PlayFor {
+                made: 1_766_000_000_000,
+                mins: 45,
+            },
         ];
         for p in all {
             assert_eq!(Place::parse(&p.line()), Some(p));
@@ -362,6 +384,8 @@ mod tests {
             "moment|3|-1",
             "artist|",
             "fm|97.3",
+            "playfor|5|0",
+            "playfor|x|30",
         ] {
             assert_eq!(Place::parse(junk), None, "{junk}");
         }

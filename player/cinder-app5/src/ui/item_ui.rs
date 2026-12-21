@@ -13,17 +13,32 @@ pub(super) struct Held {
     name: String,
     at: (i32, i32),
     pin: Option<Place>,
+    /// The album, artist or playlist it is, for Play for… (the songs kept together are its).
+    list: Option<Place>,
     /// `name` is an artist's: the sheet may offer to hide or show their own photo.
     artist: bool,
 }
 
+/// What a row of the item sheet does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Does {
+    Next,
+    Queue,
+    Shuffle,
+    PlayFor,
+    AddTo,
+    Open,
+    Photo,
+}
+
 /// The item sheet's rows, in order.
-const ROWS: [(&str, &str); 5] = [
-    ("Play next", "next"),
-    ("Add to Up Next", "queue"),
-    ("Shuffle it", "shuffle"),
-    ("Add to playlist", "queue"),
-    ("Open", "folder"),
+const ROWS: [(Does, &str, &str); 6] = [
+    (Does::Next, "Play next", "next"),
+    (Does::Queue, "Add to Up Next", "queue"),
+    (Does::Shuffle, "Shuffle it", "shuffle"),
+    (Does::PlayFor, "Play for…", "clock"),
+    (Does::AddTo, "Add to playlist", "queue"),
+    (Does::Open, "Open", "folder"),
 ];
 
 fn icon(word: &str) -> cinder_ui::kit::Icon {
@@ -32,6 +47,7 @@ fn icon(word: &str) -> cinder_ui::kit::Icon {
         "next" => i::queue_next,
         "shuffle" => i::shuffle,
         "folder" => i::folder,
+        "clock" => i::clock,
         "person" => i::person,
         "close" => i::close,
         _ => i::queue,
@@ -47,6 +63,15 @@ fn photo_row(item: &Held) -> Option<(&'static str, &'static str)> {
         true => (cinder_ui::i18n::text("Show photo"), "person"),
         false => (cinder_ui::i18n::text("Hide photo"), "close"),
     })
+}
+
+/// The rows shown, each with what it does: its words and icon are translated here.
+fn rows_of(item: &Held) -> Vec<(Does, &'static str, &'static str)> {
+    let photo = photo_row(item).map(|(w, i)| (Does::Photo, w, i));
+    ROWS.iter()
+        .map(|&(r, w, i)| (r, cinder_ui::i18n::text(w), i))
+        .chain(photo)
+        .collect()
 }
 
 impl Ui {
@@ -73,6 +98,7 @@ impl Ui {
             ids: page.songs,
             name: pin.name(&self.snap),
             artist: matches!(pin, Place::Artist(_)),
+            list: Some(pin.clone()).filter(|p| !matches!(p, Place::Moment(..))),
             pin: Some(pin),
             ..Held::default()
         };
@@ -82,7 +108,7 @@ impl Ui {
     }
 
     /// The songs a collection row, grid cover or album line under (x, y) stands for, and its name.
-    pub(super) fn collection_at(&self, x: i32, y: i32) -> Option<(Vec<i64>, String)> {
+    pub(super) fn collection_at(&self, x: i32, y: i32) -> Option<(Vec<i64>, String, Place)> {
         match self.screen {
             Screen::Library if !matches!(self.lib.view, View::Songs | View::Folders) => {
                 let n = self.order.rows.len();
@@ -93,12 +119,21 @@ impl Ui {
                 };
                 let lib = &self.snap.library;
                 let at = self.order.rows[k];
-                let name = match self.lib.view {
-                    View::Albums => lib.albums_flat()[at].name.clone(),
-                    View::Artists => lib.artists[at].name.clone(),
-                    _ => self.snap.playlists[at].name.clone(),
+                let (name, place) = match self.lib.view {
+                    View::Albums => {
+                        let a = lib.albums_flat()[at];
+                        (a.name.clone(), Place::Album(a.album_id, a.name.clone()))
+                    }
+                    View::Artists => {
+                        let name = lib.artists[at].name.clone();
+                        (name.clone(), Place::Artist(name))
+                    }
+                    _ => {
+                        let p = &self.snap.playlists[at];
+                        (p.name.clone(), Place::Playlist(p.id, p.name.clone()))
+                    }
                 };
-                Some((self.row_songs(k).0, name))
+                Some((self.row_songs(k).0, name, place))
             }
             Screen::Page(_) => {
                 let (PageHit::Item(i) | PageHit::More(i)) = self.page_hit(x, y)? else {
@@ -111,6 +146,7 @@ impl Ui {
                 Some((
                     a.track_list.iter().map(|t| t.object_id).collect(),
                     name.clone(),
+                    Place::Album(a.album_id, a.name.clone()),
                 ))
             }
             _ => None,
@@ -120,12 +156,13 @@ impl Ui {
     /// A hold on a collection opens its sheet; on Shuffle, the "Shuffle by" one; on a page's "+",
     /// it plays the page next. True when it did something.
     pub(super) fn hold_item(&mut self, x: i32, y: i32) -> bool {
-        if let Some((ids, name)) = self.collection_at(x, y).filter(|c| !c.0.is_empty()) {
+        if let Some((ids, name, place)) = self.collection_at(x, y).filter(|c| !c.0.is_empty()) {
             self.item = Held {
                 ids,
                 name,
                 at: (x, y),
                 pin: None,
+                list: Some(place),
                 artist: self.screen == Screen::Library && self.lib.view == View::Artists,
             };
             self.sheet = Some(Sheet::Item);
@@ -158,18 +195,16 @@ impl Ui {
             "{n} {}",
             cinder_ui::i18n::text(if n == 1 { "SONG" } else { "SONGS" })
         );
-        let rows: Vec<Row> = ROWS
-            .iter()
-            .map(|&(w, i)| (cinder_ui::i18n::text(w), i))
-            .chain(photo_row(item))
-            .map(|(w, i)| Row::new(w).icon(Some(icon(i))))
+        let rows: Vec<Row> = rows_of(item)
+            .into_iter()
+            .map(|(_, w, i)| Row::new(w).icon(Some(icon(i))))
             .collect();
         sheet5::song_actions(c, t, f, size, &kicker, &item.name, &rows);
     }
 
     pub(super) fn tap_item(&mut self, y: i32) -> i32 {
-        let rows = ROWS.len() + usize::from(photo_row(&self.item).is_some());
-        let i = match sheet5::song_actions_hit(self.size, rows, y) {
+        let rows = rows_of(&self.item);
+        let i = match sheet5::song_actions_hit(self.size, rows.len(), y) {
             SheetHit::Item(i) => i,
             SheetHit::Close => {
                 self.sheet = None;
@@ -179,22 +214,32 @@ impl Ui {
         };
         self.sheet = None;
         let mut ids = std::mem::take(&mut self.item.ids);
-        match i {
-            0 | 1 => {
+        match rows[i].0 {
+            row @ (Does::Next | Does::Queue) => {
                 let label = Some(self.item.name.clone());
-                self.queued(&ids, i == 0, label);
+                self.queued(&ids, row == Does::Next, label);
             }
-            2 => {
+            Does::Shuffle => {
                 self.q().deal_ids(&mut ids, self.source().as_ref());
                 return self.play(&ids, 0);
             }
-            3 => (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick)),
-            5 => {
+            Does::PlayFor => {
+                let from = (self.item.name.clone(), self.item.list.take(), ids);
+                // From the Shelf, Back comes back to it, as after Open.
+                let shelf = self.item.pin.is_some();
+                self.sheet = shelf.then_some(Sheet::Shelf);
+                self.open_play_for(Some(from));
+                self.sheet = None;
+            }
+            Does::AddTo => {
+                (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick))
+            }
+            Does::Photo => {
                 let name = std::mem::take(&mut self.item.name);
                 let hide = !crate::artist_photo::hidden(&name);
                 self.cmds.push(Cmd::HidePhoto(name, hide));
             }
-            _ => {
+            Does::Open => {
                 if let Some(pin) = self.item.pin.take() {
                     self.sheet = Some(Sheet::Shelf);
                     return self.open_place(pin);

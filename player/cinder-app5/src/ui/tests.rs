@@ -1078,7 +1078,7 @@ fn the_shelf_pins_opens_and_carries_on() {
     assert_eq!(u.sheet, Some(Sheet::Item));
     let songs = u.item.ids.clone();
     let open = (0..800)
-        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(4))
+        .find(|&y| sheet5::song_actions_hit(u.size, 6, y) == SheetHit::Item(5))
         .unwrap();
     u.tap(240, open);
     assert_eq!(u.screen, Screen::Page(Kind::Artist(name.clone())));
@@ -2326,15 +2326,15 @@ fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
     // Play next (row 0): the sheet closes and the songs are queued.
     draw(&mut u, &s);
     let top = (0..800)
-        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(0))
+        .find(|&y| sheet5::song_actions_hit(u.size, 6, y) == SheetHit::Item(0))
         .unwrap();
     u.tap(240, top + 4);
     assert_eq!(u.sheet, None);
     assert_eq!(u.q().list, want);
-    // Open (row 4) taps the album row again: its page.
+    // Open (row 5) taps the album row again: its page.
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
     let open = (0..800)
-        .find(|&y| sheet5::song_actions_hit(u.size, 5, y) == SheetHit::Item(4))
+        .find(|&y| sheet5::song_actions_hit(u.size, 6, y) == SheetHit::Item(5))
         .unwrap();
     u.tap(240, open + 4);
     assert!(matches!(u.screen, Screen::Page(Kind::Album(..))));

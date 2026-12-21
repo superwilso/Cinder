@@ -1666,5 +1666,20 @@
   "Keep": "保留",
   "Play goes back to your queue": "按播放返回原来的队列",
   "New smart playlist": "新建智能播放列表",
-  "Fills itself from rules": "按规则自动更新歌曲"
+  "Fills itself from rules": "按规则自动更新歌曲",
+  "How long": "时长",
+  "{} h": "{} 小时",
+  "From": "来源",
+  "Other": "其他",
+  "Forgotten": "近期未听",
+  "Unplayed": "未播放过",
+  "Mix again": "重新随机",
+  "Play for…": "定时播放…",
+  "Play for {time}": "播放 {time}",
+  "1 song from {name}": "来自{name}的 1 首歌",
+  "{n} songs from {name}": "来自{name}的 {n} 首歌",
+  "Nothing yet. Songs come here three months after you last played them.": "暂无。歌曲在最后一次播放三个月后会出现在这。",
+  "No songs to pick from.": "没有可选的歌曲。",
+  "None of these songs has a known length.": "所选歌曲的时长均未知。",
+  "Nothing here is as short as {n} minutes. This is the closest.": "没有短到 {n} 分钟的内容，这是最接近的。"
 }

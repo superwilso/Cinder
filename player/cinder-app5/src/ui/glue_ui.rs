@@ -53,7 +53,7 @@ pub(super) fn scope_words(s: &Scope) -> &'static str {
 }
 
 /// The saved joins that apply to songs in the library, with the glue of these playlists.
-fn links_for(s: &Snapshot, playlists: &[i64]) -> Vec<Link<i64>> {
+pub(super) fn links_for(s: &Snapshot, playlists: &[i64]) -> Vec<Link<i64>> {
     let mut out = glue::links().in_library(|p| s.files.id.get(p).copied());
     for pid in playlists {
         let Some(row) = s.playlists.iter().find(|p| p.id == *pid) else {
@@ -120,7 +120,8 @@ impl Ui {
     pub(super) fn refresh_joins(&mut self) {
         let s = self.snap.clone();
         let (src, here) = (self.q().src.clone(), self.here());
-        let lists: Vec<i64> = [&src, &here, &self.source()]
+        let mixed = self.play_for_list();
+        let lists: Vec<i64> = [&src, &here, &self.source(), &mixed]
             .into_iter()
             .flatten()
             .filter_map(|p| match p {
@@ -158,7 +159,12 @@ impl Ui {
                     .iter()
                     .map(|i| if let Item::Song(id, _) = i { *id } else { 0 })
                     .collect();
-                j.page = flags(&links, self.source().as_ref(), &ids);
+                // Play for…'s songs come from the list it was mixed from, not from the page.
+                let place = match &self.screen {
+                    Screen::Page(Kind::PlayFor) => mixed,
+                    _ => self.source(),
+                };
+                j.page = flags(&links, place.as_ref(), &ids);
             }
             _ => {}
         }

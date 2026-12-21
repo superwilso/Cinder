@@ -3,6 +3,7 @@
 use super::*;
 
 mod glue;
+mod play_for;
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::np5;
 use cinder_ui::preview::{self, stat, stat_busy};
@@ -297,6 +298,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             }
             up_next(&id, &t, &f, &np, size, bar);
             glue::previews(&id, &t, &f, &np, size, bar, &base);
+            play_for::previews(&id, &t, &f, &np, size, bar);
             pages(&id, &t, &f, &np, size, bar);
             typing(&id, &t, &f, &np, size, bar);
             settings(&id, &t, &f, &np, size, bar, &|| {

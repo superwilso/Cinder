@@ -19,6 +19,9 @@ pub enum Kind {
     PlaylistInfo(i64),
     /// Book `i` of `Library::books`.
     Book(usize),
+    /// Play for…: its choices and list live in the `Ui` (`ui/play_for_ui.rs`), so going to Song
+    /// info and back shows the same list.
+    PlayFor,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -109,6 +112,8 @@ pub struct Built {
     pub chips: Vec<Chip>,
     pub acts: Vec<Do>,
     pub items: Vec<Item>,
+    /// Play for…'s choices, which stand over its songs instead of a cover.
+    pub above: Vec<cinder_ui::set5::Row>,
     /// A book page's taps, one per item.
     pub taps: Vec<Tap>,
     /// The page's songs, in play order.
@@ -238,8 +243,42 @@ impl Built {
             Kind::ArtistInfo(name) => artist_info(s, name),
             Kind::PlaylistInfo(id) => playlist_info(s, *id),
             Kind::Book(i) => book(s, *i),
+            // The Ui builds it: `update_with`.
+            Kind::PlayFor => Built::default(),
         };
         self.key = Some(key);
+    }
+
+    /// Play for…'s page: `above` stands over `songs`.
+    pub fn over(head: &str, above: Vec<cinder_ui::set5::Row>, songs: Vec<i64>) -> Built {
+        Built {
+            head: head.into(),
+            above,
+            items: songs.iter().map(|id| Item::Song(*id, None)).collect(),
+            songs,
+            ..Default::default()
+        }
+    }
+
+    /// Play for…'s page: `make` runs only when `rev` (its choices and mix), the library or a setting
+    /// (the language) changed.
+    pub fn update_with(&mut self, rev: u64, s: &Snapshot, make: impl FnOnce() -> Built) {
+        let key = (
+            Kind::PlayFor,
+            [
+                rev as usize,
+                std::sync::Arc::as_ptr(&s.library) as usize,
+                crate::settings::rev() as usize,
+                0,
+                0,
+                0,
+                0,
+            ],
+        );
+        if self.key.as_ref() != Some(&key) {
+            *self = make();
+            self.key = Some(key);
+        }
     }
 
     /// The page's Delete button, last: `words` set, or taken away when `None`. Not part of the
@@ -253,6 +292,10 @@ impl Built {
 
     /// What the big header cover is made from: an artist's photo by its key, else the first song.
     pub fn cover_want(&self) -> Option<i64> {
+        // Play for…'s choices stand where the cover would.
+        if !self.above.is_empty() {
+            return None;
+        }
         Some(self.album)
             .filter(|&k| k < 0)
             .or(self.songs.first().copied())

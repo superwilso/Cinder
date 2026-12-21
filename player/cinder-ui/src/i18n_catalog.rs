@@ -85,6 +85,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "1 folder" => Some("1 个文件夹"),
         "1 saved" => Some("已保存 1 个"),
         "1 song" => Some("1 首歌曲"),
+        "1 song from {name}" => Some("来自{name}的 1 首歌"),
         "10-band EQ + DSEE/VPT/Vinyl/ClearAudio+, A/B compare." => Some("十段均衡与 DSEE 等音效，支持 A/B 对比。"),
         "10-band in software · costs battery" => Some("十段均衡 · 耗电"),
         "125 MS" => Some("125 毫秒"),
@@ -523,6 +524,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "For one start" => Some("仅本次启动"),
         "Forget" => Some("移除"),
         "Forget phones" => Some("移除所有手机"),
+        "Forgotten" => Some("近期未听"),
         "Format" => Some("格式"),
         "Found on the player and the SD card" => Some("在播放器和 SD 卡中找到"),
         "Four failed starts in a row" => Some("连续四次启动失败"),
@@ -531,6 +533,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Free" => Some("可用"),
         "Free space on the player and the card" => Some("播放器和存储卡的剩余空间"),
         "Friday" => Some("星期五"),
+        "From" => Some("来源"),
         "From a computer. A charger only charges" => Some("连接电脑时；充电器仅充电"),
         "From the PC" => Some("来自电脑"),
         "From the bottom: the Shelf" => Some("从底部向上：打开书签架"),
@@ -583,6 +586,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Hold lock · side keys locked · slide Hold off" => Some("HOLD 已锁定 · 侧键已锁定 · 滑动 HOLD 解锁"),
         "Hold locks the buttons" => Some("锁定时也锁按键"),
         "Hour" => Some("时"),
+        "How long" => Some("时长"),
         "Huge" => Some("特大"),
         "IDLE" => Some("空闲"),
         "IN UP NEXT" => Some("待播队列中"),
@@ -717,6 +721,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Minimal" => Some("简洁"),
         "Minute" => Some("分"),
         "Mirror" => Some("镜像"),
+        "Mix again" => Some("重新随机"),
         "Model" => Some("型号"),
         "Monday" => Some("星期一"),
         "Mono" => Some("单声道"),
@@ -807,11 +812,13 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "No results" => Some("没有结果"),
         "No room for another smart playlist" => Some("智能播放列表已达上限"),
         "No song matches its rules yet. EDIT changes them." => Some("暂无符合规则的歌曲。点按编辑修改规则。"),
+        "No songs to pick from." => Some("没有可选的歌曲。"),
         "No speakers found. They must be on, and on the same network." => Some("未找到音箱。请确认音箱已开机，并在同一网络中。"),
         "No stations yet" => Some("暂无电台"),
         "No stations yet. Find one, or type its address." => Some("暂无电台。可以搜索，或输入地址。"),
         "No update to install" => Some("没有可安装的更新"),
         "None found yet" => Some("尚未找到"),
+        "None of these songs has a known length." => Some("所选歌曲的时长均未知。"),
         "Normal" => Some("标准"),
         "Normaliser" => Some("动态音量均衡"),
         "Normalizer" => Some("响度均衡"),
@@ -832,6 +839,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Not sure? This one picks for you" => Some("不确定？就选这个"),
         "Nothing comes after this song" => Some("这首歌之后没有其他歌曲"),
         "Nothing found for {q}" => Some("未找到 {q}"),
+        "Nothing here is as short as {n} minutes. This is the closest." => Some("没有短到 {n} 分钟的内容，这是最接近的。"),
         "Nothing in this playlist." => Some("此播放列表为空。"),
         "Nothing is playing" => Some("当前未播放"),
         "Nothing is playing." => Some("当前未播放。"),
@@ -843,6 +851,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Nothing saved yet. Save the sound you have now." => Some("暂无预设，可保存当前声音设置。"),
         "Nothing to pin here" => Some("此处没有可保存的书签"),
         "Nothing to shuffle" => Some("没有可随机播放的曲目"),
+        "Nothing yet. Songs come here three months after you last played them." => Some("暂无。歌曲在最后一次播放三个月后会出现在这。"),
         "November" => Some("十一月"),
         "Now Playing" => Some("正在播放"),
         "Now: {name}" => Some("当前：{name}"),
@@ -892,6 +901,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Opens the screen you pick" => Some("打开你选的页面"),
         "Options" => Some("选项"),
         "Or tap the device to the rear panel (NFC)" => Some("也可将设备贴近背面进行 NFC 配对"),
+        "Other" => Some("其他"),
         "Output" => Some("输出"),
         "Over music it reaches the jack and Bluetooth, after the EQ and before the volume." => Some("音乐混合可经耳机口和蓝牙输出，位于均衡器之后、音量之前。"),
         "Over music needs Wampy installed (install.md, \"mono\"). On its own, and over USB-DAC or the radio, it always plays." => Some("音乐混合需要安装混音组件；独立播放、USB-DAC 和收音机不受此限制。"),
@@ -962,6 +972,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Play DSD natively" => Some("以原生格式播放 DSD"),
         "Play album" => Some("播放专辑"),
         "Play channel" => Some("播放频道"),
+        "Play for {time}" => Some("播放 {time}"),
+        "Play for…" => Some("定时播放…"),
         "Play from a phone or PC into this Walkman" => Some("将手机或电脑的声音传入 Walkman"),
         "Play from there" => Some("从此处播放"),
         "Play from there, in order" => Some("从此处开始顺序播放"),
@@ -1506,6 +1518,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Unknown duration" => Some("时长未知"),
         "Unlike" => Some("移除红心"),
         "Unpacking…" => Some("正在解包…"),
+        "Unplayed" => Some("未播放过"),
         "Unplug the cable or turn off below to return." => Some("拔出线缆或点按下方按钮返回。"),
         "Unspecified failure" => Some("未指定故障"),
         "Up Next" => Some("待播队列"),
@@ -1662,6 +1675,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{n} of {all} files could not be deleted" => Some("{all} 个文件中有 {n} 个无法删除"),
         "{n} saved" => Some("已保存 {n} 个"),
         "{n} songs" => Some("{n} 首歌曲"),
+        "{n} songs from {name}" => Some("来自{name}的 {n} 首歌"),
         "{n} tracks" => Some("{n} 首曲目"),
         "{n}, finished" => Some("{n}，已听完"),
         "{n}, {left} left" => Some("{n}，剩余 {left}"),
@@ -1706,6 +1720,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{} artist" => Some("{} 位歌手"),
         "{} artists" => Some("{} 位歌手"),
         "{} deleted" => Some("已删除 {}"),
+        "{} h" => Some("{} 小时"),
         "{} matching" => Some("{} 首匹配"),
         "{} on {}" => Some("{} 已应用到 {}"),
         "{} playlist" => Some("{} 个播放列表"),
@@ -1743,6 +1758,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("1 个频道 · {n} 首曲目" $(, $($args)*)?),
             _ => format!("1 channel · {n} tracks" $(, $($args)*)?),
+        }
+    };
+    ("1 song from {name}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("来自{name}的 1 首歌" $(, $($args)*)?),
+            _ => format!("1 song from {name}" $(, $($args)*)?),
         }
     };
     ("ALBUMS · {}" $(, $($args:tt)*)?) => {
@@ -1997,6 +2018,12 @@ macro_rules! ui_format {
             _ => format!("Nothing found for {q}" $(, $($args)*)?),
         }
     };
+    ("Nothing here is as short as {n} minutes. This is the closest." $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("没有短到 {n} 分钟的内容，这是最接近的。" $(, $($args)*)?),
+            _ => format!("Nothing here is as short as {n} minutes. This is the closest." $(, $($args)*)?),
+        }
+    };
     ("Nothing matches {name}." $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("没有符合“{name}”的曲目。" $(, $($args)*)?),
@@ -2073,6 +2100,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("已保存到书签 {}：{}" $(, $($args)*)?),
             _ => format!("Pinned to slot {} — {}" $(, $($args)*)?),
+        }
+    };
+    ("Play for {time}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("播放 {time}" $(, $($args)*)?),
+            _ => format!("Play for {time}" $(, $($args)*)?),
         }
     };
     ("Play {}" $(, $($args:tt)*)?) => {
@@ -2555,6 +2588,12 @@ macro_rules! ui_format {
             _ => format!("{n} songs" $(, $($args)*)?),
         }
     };
+    ("{n} songs from {name}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("来自{name}的 {n} 首歌" $(, $($args)*)?),
+            _ => format!("{n} songs from {name}" $(, $($args)*)?),
+        }
+    };
     ("{n} tracks" $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{n} 首曲目" $(, $($args)*)?),
@@ -2811,6 +2850,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("已删除 {}" $(, $($args)*)?),
             _ => format!("{} deleted" $(, $($args)*)?),
+        }
+    };
+    ("{} h" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{} 小时" $(, $($args)*)?),
+            _ => format!("{} h" $(, $($args)*)?),
         }
     };
     ("{} matching" $(, $($args:tt)*)?) => {

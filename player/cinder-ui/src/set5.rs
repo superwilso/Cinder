@@ -17,6 +17,8 @@ const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
 const PAD: i32 = 16;
+/// The same over a page's songs ([`lay_above`]).
+const TIGHT_PAD: i32 = 8;
 /// Where a [`Kind::Door`]'s rule is: the switch's side is the switch and 24 px before it.
 const DOOR_X: i32 = W as i32 - SIDE - crate::kit::SWITCH_W - 24;
 /// A [`Kind::Bar`]'s thickness.
@@ -82,6 +84,12 @@ pub enum Kind {
     Tuner(crate::fm5::Tuner),
     /// USB-DAC's panel where the cover sits ([`crate::dac5`]), the full width. Shows only.
     Panel(crate::dac5::Panel),
+    /// A value between − (`Opt(i, 0)`) and + (`Opt(i, 1)`), with no label ([`crate::playfor5`]).
+    Stepper(String),
+    /// The label as large figures with the line beside it. Shows only.
+    Total,
+    /// Up to three buttons in a row, the first the main one: play, mix again and save.
+    Actions(Vec<String>),
 }
 
 /// The icon of a Settings root row.
@@ -268,6 +276,8 @@ pub struct Laid {
     transport: bool,
     rows: Vec<Laid1>,
     pub h: i32,
+    /// Compact choice rows with no rules between them (Play for…, [`lay_above`]).
+    tight: bool,
 }
 
 impl Laid {
@@ -388,15 +398,20 @@ fn body_height(size: Size, transport: bool) -> i32 {
 }
 
 pub fn lay(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
-    layout(f, t, size, rows, true)
+    layout(f, t, size, rows, true, false)
+}
+
+/// [`lay`] for rows that stand over a page's songs: choices close together, no rules between.
+pub fn lay_above(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
+    layout(f, t, size, rows, true, true)
 }
 
 /// A Settings page has no playing bar, even in themes that put it under the header.
 pub fn settings(f: &FontSet, t: &Theme, size: Size, rows: &[Row]) -> Laid {
-    layout(f, t, size, rows, false)
+    layout(f, t, size, rows, false, false)
 }
 
-fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> Laid {
+fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tight: bool) -> Laid {
     let s = style(size);
     let wide = (W as i32 - 2 * SIDE) as f32;
     let sh = (s.sub * 1.3) as i32;
@@ -486,6 +501,21 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> 
             y += h;
             continue;
         }
+        let note = rows.get(i).is_some_and(|n| n.kind == Kind::Note);
+        if let Some(p) = crate::playfor5::place(size, &r.kind, note) {
+            out.push(Laid1 {
+                y,
+                h: p.h,
+                label: vec![],
+                sub: vec![],
+                opts: p.opts,
+                opt_h: p.opt_h,
+                grow_to: 0,
+                col: None,
+            });
+            y += p.h;
+            continue;
+        }
         if let Kind::Hero(_) = r.kind {
             let (st, sub_s) = (hero_st(t, size), style(size));
             let tw = wide - (HERO_TILE + 20) as f32;
@@ -572,7 +602,13 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> 
         let text_h = label.len() as i32 * lh + sub.len() as i32 * sh;
         let mut h = (text_h + 2 * PAD).max(s.min);
         let mut opts = Vec::new();
-        let oy = if text_h == 0 { 8 } else { PAD + text_h + 10 };
+        let pad = if tight { TIGHT_PAD } else { PAD };
+        let oy = match (text_h, tight) {
+            (0, true) => 0,
+            (0, false) => 8,
+            (_, true) => pad + text_h + 6,
+            _ => pad + text_h + 10,
+        };
         let n = match &r.kind {
             Kind::Pick(words, _) => {
                 // The canvas rule: equal columns. Up to 3, or up to 5 short words, one line;
@@ -622,7 +658,7 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> 
                 } else {
                     CHIP_H
                 }
-                + PAD;
+                + pad;
         }
         // A bar row is as tall as any other row: its label at the top, the bar as far from the foot.
         if let (Kind::Bar(..), Some(bar)) = (&r.kind, opts.first_mut()) {
@@ -647,6 +683,7 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool) -> 
         transport,
         rows: out,
         h: y + 16,
+        tight,
     }
 }
 
@@ -772,6 +809,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Note
         | Kind::Hero(_)
         | Kind::Panel(_)
+        | Kind::Total
         | Kind::Bar(..) => None,
         Kind::Pick(..)
         | Kind::Steps(..)
@@ -780,6 +818,8 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Swatches(..)
         | Kind::Slots(..)
         | Kind::Icons(..)
+        | Kind::Stepper(_)
+        | Kind::Actions(_)
         | Kind::Tiles(..) => r
             .opts
             .iter()
@@ -862,6 +902,10 @@ pub fn draw_rows(
             }
             Kind::Panel(v) => {
                 crate::dac5::draw(c, t, f, size, (y, at.h), v);
+                continue;
+            }
+            Kind::Stepper(_) | Kind::Total | Kind::Actions(_) => {
+                crate::playfor5::draw(c, t, f, size, y, r);
                 continue;
             }
             _ => {}
@@ -1022,7 +1066,7 @@ pub fn draw_rows(
         let mut ty = if at.opts.is_empty() {
             y + (at.h - text_h) / 2
         } else {
-            y + PAD
+            y + if l.tight { TIGHT_PAD } else { PAD }
         };
         for line in &at.label {
             let base = ty as f32 + s.label * 0.92;
@@ -1169,7 +1213,9 @@ pub fn draw_rows(
             }
             _ => {}
         }
-        crate::parts5::row_rule(c, t, 0, y + at.h - 1, W as i32);
+        if !l.tight {
+            crate::parts5::row_rule(c, t, 0, y + at.h - 1, W as i32);
+        }
     }
 }
 

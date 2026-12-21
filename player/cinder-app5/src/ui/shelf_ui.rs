@@ -114,7 +114,8 @@ impl Ui {
             | Screen::Wifi(_)
             | Screen::Fm
             | Screen::UsbDac
-            | Screen::Books => return None,
+            | Screen::Books
+            | Screen::Page(Kind::PlayFor) => return None,
             Screen::Library | Screen::Page(_) => return self.source(),
         })
     }
@@ -135,6 +136,7 @@ impl Ui {
                 Place::Playlist(*id, list_name(&self.snap, *id))
             }
             Screen::Page(Kind::Info(id)) => Place::Moment(*id, 0),
+            Screen::Page(Kind::PlayFor) => self.play_for_place(),
             _ => return None,
         })
     }
@@ -253,6 +255,8 @@ impl Ui {
             Place::Settings(g) => self.go_none(Screen::Settings(g)),
             Place::Sound(page) => self.go_none(Screen::Sound(page)),
             Place::Moment(id, ms) => self.play_moment(id, ms),
+            // It is never pinned, so nothing opens it.
+            Place::PlayFor { .. } => ACT_NONE,
         };
         self.sheet = None;
         act
