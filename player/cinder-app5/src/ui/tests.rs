@@ -462,7 +462,12 @@ fn the_song_sheet_leads_to_its_pages() {
     u.tap(x, y);
     assert!(matches!(u.cmds.pop(), Some(Cmd::Rate(i, 4)) if i == id));
     let chip = |u: &Ui, d: Do| u.page.acts.iter().position(|a| *a == d).unwrap();
-    let (x, y) = find(&u, PageHit::Chip(chip(&u, Do::Artist)));
+    let (x, y) = find(&u, PageHit::Chip(chip(&u, Do::AddTo)));
+    u.tap(x, y);
+    assert_eq!((u.sheet, &u.adding[..]), (Some(Sheet::Pick), &[id][..]));
+    u.sheet = None;
+    // The artist's page is behind the name.
+    let (x, y) = find(&u, PageHit::Sub);
     u.tap(x, y);
     draw(&mut u, &s);
     let name = s.library.songs[0].group_artist().to_string();
@@ -493,9 +498,9 @@ fn page_button(u: &Ui, action: Do) -> (i32, i32) {
     find_at(|x, y| page5::hit(&p, &l, x, y) == Some(PageHit::Chip(i)))
 }
 
-/// The "+" under an album's name puts the album's songs at the end of Up Next and says so.
+/// Play later on an album puts its songs at the end of Up Next and says so.
 #[test]
-fn the_plus_on_a_page_adds_its_songs_to_up_next() {
+fn play_later_on_a_page_adds_its_songs_to_up_next() {
     let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     lib.prepare_order();
@@ -512,7 +517,7 @@ fn the_plus_on_a_page_adds_its_songs_to_up_next() {
     let mut u = test_ui();
     u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
     draw(&mut u, &s);
-    let (x, y) = page_button(&u, Do::AddUp);
+    let (x, y) = page_button(&u, Do::Later);
 
     u.tap(x, y);
     let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
@@ -605,7 +610,10 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     // Its page, and editing it.
     u.go(Screen::Page(Kind::Playlist(-5)));
     draw(&mut u, &s);
-    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::AddUp, Do::Edit]);
+    assert_eq!(
+        u.page.acts,
+        [Do::Play, Do::Shuffle, Do::Next, Do::Later, Do::Edit]
+    );
     u.go(Screen::EditList(-5));
     draw(&mut u, &s);
     let find = |u: &Ui, want: UpHit| {
@@ -1763,8 +1771,11 @@ fn a_smart_playlist_opens_with_rules() {
     draw(&mut u, &s);
     assert_eq!(u.page.head, "Smart playlist");
     assert_eq!(u.page.sub, "Added in the last 30 days");
-    assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::AddUp, Do::Edit]);
-    assert_eq!(u.page.chips[3].word, "Rules");
+    assert_eq!(
+        u.page.acts,
+        [Do::Play, Do::Shuffle, Do::Next, Do::Later, Do::Edit]
+    );
+    assert_eq!(u.page.chips[4].word, "Rules");
     u.go(Screen::Page(Kind::PlaylistInfo(id)));
     draw(&mut u, &s);
     let ty = u.page.items.iter().find_map(|i| match i {
@@ -2362,25 +2373,21 @@ fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
     );
 }
 
-/// A hold on a page's "+" plays the page next; a hold on nothing does nothing.
+/// Play next on a page puts its songs straight after the playing one.
 #[test]
-fn a_hold_on_the_plus_plays_the_page_next() {
+fn play_next_on_a_page_goes_after_the_playing_song() {
     let _turn = crate::settings::fresh();
     let s = held_snap();
     let a = s.library.albums_flat()[0].clone();
     let mut u = test_ui();
     u.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
     draw(&mut u, &s);
-    let (x, y) = page_button(&u, Do::AddUp);
+    let (x, y) = page_button(&u, Do::Next);
     let ids: Vec<i64> = s.library.songs.iter().map(|r| r.object_id).collect();
     u.q().play(&ids, 0, &s.files);
-    assert_eq!(u.hold(x, y), Some(ACT_NONE));
+    assert_eq!(u.tap(x, y), ACT_NONE);
     let want: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
-    assert_eq!(
-        &u.q().list[1..1 + want.len()],
-        &want[..],
-        "straight after the playing song"
-    );
+    assert_eq!(&u.q().list[1..1 + want.len()], &want[..]);
 }
 
 /// The playlist editor's Cover chip lists its covers and Add songs opens the Library.

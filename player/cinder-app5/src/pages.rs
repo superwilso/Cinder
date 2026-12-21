@@ -4,7 +4,8 @@
 use crate::backend::{Facts, Snapshot};
 use cinder_ui::i18n::text;
 use cinder_ui::model::{AlbumRow, SongRow};
-use cinder_ui::page5::{Chip, Item};
+use cinder_ui::page5::{Chip, Item, Spot};
+use cinder_ui::set5::Glyph;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -22,6 +23,8 @@ pub enum Kind {
     /// Play for…: its choices and list live in the `Ui` (`ui/play_for_ui.rs`), so going to Song
     /// info and back shows the same list.
     PlayFor,
+    /// Places ▸ Moods.
+    Moods,
     Mix(crate::moods::Mix),
 }
 
@@ -33,11 +36,15 @@ pub enum Do {
     /// A book's mark at the place the listener is.
     Mark,
     Shuffle,
-    /// A "+": the page's songs go to the end of Up Next.
-    AddUp,
+    /// The page's songs go straight after the playing one.
+    Next,
+    /// They go to the end of Up Next.
+    Later,
     Like,
     Album,
     Artist,
+    /// Add the page's songs to a playlist.
+    AddTo,
     Edit,
     SaveMix,
 }
@@ -138,12 +145,12 @@ pub fn album_of(r: &SongRow) -> Kind {
 use cinder_ui::lib5::n_songs;
 
 /// "N songs · M min" (no length for an empty list, or when a duration is unknown).
-fn songs_min(l: &[SongRow]) -> String {
-    let n = n_songs(l.len());
-    if l.is_empty() {
+fn songs_min<'a>(count: usize, rows: impl IntoIterator<Item = &'a SongRow>) -> String {
+    let n = n_songs(count);
+    if count == 0 {
         return n;
     }
-    match cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())) {
+    match cinder_ui::library::total_secs(rows.into_iter().map(|t| t.dur.as_str())) {
         Some(secs) => format!("{n} · {}", cinder_ui::library::fmt_total(secs)),
         None => n,
     }
@@ -163,7 +170,7 @@ fn playlist(s: &Snapshot, id: i64) -> Built {
     b.title = p.name.clone();
     (b.album, b.art) = (p.cover_album_id, p.art.clone());
     b.songs = p.track_list.iter().map(|t| t.object_id).collect();
-    b.facts = vec![songs_min(&p.track_list)];
+    b.facts = vec![songs_min(p.track_list.len(), &p.track_list)];
     // A file that is gone is said, not passed over.
     if (p.tracks as usize) > p.track_list.len() {
         b.facts[0] = cinder_ui::ui_format!(
@@ -183,14 +190,12 @@ fn playlist(s: &Snapshot, id: i64) -> Built {
             .push(cinder_ui::ui_format!("Updated {when}", when = when));
     }
     if !b.songs.is_empty() {
-        b.chip("Play", Do::Play);
-        b.chip("Shuffle", Do::Shuffle);
-        b.chip("Add to Up Next", Do::AddUp);
+        b.queue_chips();
     }
     if p.user {
-        b.chip("Edit", Do::Edit);
+        b.side("Edit", Glyph::Edit, Do::Edit);
     } else if p.smart {
-        b.chip("Rules", Do::Edit);
+        b.side("Rules", Glyph::Rules, Do::Edit);
     }
     b.items = b.songs.iter().map(|id| Item::Song(*id, None)).collect();
     let plays = p.track_list.iter().map(|t| s.stat(t.object_id).plays).sum();
@@ -248,6 +253,7 @@ impl Built {
             Kind::Book(i) => book(s, *i),
             // The Ui builds it: `update_with`.
             Kind::PlayFor => Built::default(),
+            Kind::Moods => moods_page(s),
             Kind::Mix(mix) => mix_page(s, *mix),
         };
         self.key = Some(key);
@@ -296,10 +302,8 @@ impl Built {
 
     /// What the big header cover is made from: an artist's photo by its key, else the first song.
     pub fn cover_want(&self) -> Option<i64> {
-        // Play for…'s choices stand where the cover would.
-        if !self.above.is_empty()
-            || matches!(self.kind(), Some(Kind::Mix(crate::moods::Mix::Similar(_))))
-        {
+        // Play for…'s choices stand where the cover would; a mood's page has none.
+        if !self.above.is_empty() || matches!(self.kind(), Some(Kind::Mix(_))) {
             return None;
         }
         Some(self.album)
@@ -311,9 +315,43 @@ impl Built {
         self.chips.push(Chip {
             word: text(word).to_string(),
             main: matches!(d, Do::Play | Do::Resume),
-            plus: d == Do::AddUp,
+            icon: None,
+            at: Spot::Row,
         });
         self.acts.push(d);
+    }
+
+    /// A list of songs' own buttons: what plays now, and under it what waits.
+    fn queue_chips(&mut self) {
+        for (word, icon, at, d) in [
+            ("Play", Glyph::Playback, Spot::Row, Do::Play),
+            ("Shuffle", Glyph::Shuffle, Spot::Row, Do::Shuffle),
+            ("Play next", Glyph::Next, Spot::Low, Do::Next),
+            ("Play later", Glyph::Later, Spot::Low, Do::Later),
+        ] {
+            self.placed(word, icon, at, d);
+        }
+    }
+
+    /// The button for the list itself, up beside its cover.
+    fn side(&mut self, word: &str, icon: Glyph, d: Do) {
+        self.placed(word, icon, Spot::Side, d);
+    }
+
+    fn placed(&mut self, word: &str, icon: Glyph, at: Spot, d: Do) {
+        self.chip(word, d);
+        if let Some(c) = self.chips.last_mut() {
+            (c.icon, c.at) = (Some(icon), at);
+        }
+    }
+
+    /// An info page's buttons: the list's, in one row of words, without what waits.
+    fn info_chips(&mut self) {
+        self.acts.retain(|d| !matches!(d, Do::Next | Do::Later));
+        self.chips.retain(|c| c.at != Spot::Low);
+        for c in &mut self.chips {
+            (c.icon, c.at) = (None, Spot::Row);
+        }
     }
 }
 
@@ -393,9 +431,7 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     b.songs = a.track_list.iter().map(|t| t.object_id).collect();
     b.sub = a.artist.clone();
     (b.album, b.art) = (a.album_id, a.art.clone());
-    b.chip("Play", Do::Play);
-    b.chip("Shuffle", Do::Shuffle);
-    b.chip("Add to Up Next", Do::AddUp);
+    b.queue_chips();
     // A CUE album lists its sheet's tracks (a tap on one: `Tap::Cue`), not its file.
     let cue = !a.cue.is_empty();
     if cue {
@@ -424,7 +460,7 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     let counts = if cue {
         crate::cue_tracks::counts(a)
     } else {
-        songs_min(&a.track_list)
+        songs_min(a.track_list.len(), &a.track_list)
     };
     b.facts = vec![if first.is_empty() {
         counts
@@ -684,9 +720,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
         cinder_ui::library::n_albums(albums.len() as u32),
         n_songs(b.songs.len())
     ));
-    b.chip("Play", Do::Play);
-    b.chip("Shuffle", Do::Shuffle);
-    b.chip("Add to Up Next", Do::AddUp);
+    b.queue_chips();
     if !albums.is_empty() {
         b.items.push(Item::Sec("ALBUMS"));
     }
@@ -738,8 +772,7 @@ fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
     };
     b.head = text("Album info").into();
     b.items.clear();
-    b.chips.truncate(2);
-    b.acts.truncate(2);
+    b.info_chips();
     b.chip("Artist", Do::Artist);
     let l = &a.track_list;
     let plays: u32 = l.iter().map(|t| s.stat(t.object_id).plays).sum();
@@ -761,10 +794,7 @@ fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
         |k| matches!(k, Kind::AlbumInfo(i, n) if *i == id && n == name),
     )
     .and_then(|e| e.gain)
-    .map(|g| {
-        let db = format!("{}{:.1}", if g < 0.0 { '−' } else { '+' }, g.abs());
-        cinder_ui::ui_format!("{db} dB album", db = db)
-    });
+    .map(album_db);
     fields(
         &mut b,
         vec![
@@ -797,12 +827,19 @@ fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
     b
 }
 
+fn signed(g: f32) -> String {
+    format!("{}{:.1}", if g < 0.0 { '−' } else { '+' }, g.abs())
+}
+
+fn album_db(g: f32) -> String {
+    cinder_ui::ui_format!("{db} dB album", db = signed(g))
+}
+
 fn artist_info(s: &Snapshot, name: &str) -> Built {
     let mut b = artist(s, name);
     b.head = text("Artist info").into();
     b.items.clear();
-    b.chips.truncate(2);
-    b.acts.truncate(2);
+    b.info_chips();
     let rows: Vec<SongRow> = b
         .songs
         .iter()
@@ -863,11 +900,7 @@ fn playlist_info(s: &Snapshot, id: i64) -> Built {
     };
     b.head = text("Playlist info").into();
     b.items.clear();
-    // Play, Shuffle and Edit: the "+" is on the page.
-    if let Some(i) = b.acts.iter().position(|a| *a == Do::AddUp) {
-        b.acts.remove(i);
-        b.chips.remove(i);
-    }
+    b.info_chips();
     let updated = extra_of(
         s,
         |k| matches!(k, Kind::Playlist(i) | Kind::PlaylistInfo(i) if *i == id),
@@ -925,48 +958,81 @@ fn info(s: &Snapshot, id: i64) -> Built {
     b.chip("Play", Do::Play);
     let liked = s.liked.contains(&id);
     b.chip(if liked { "Liked" } else { "Like" }, Do::Like);
+    // The artist's page is a tap on the name.
+    b.chip("Playlist", Do::AddTo);
     b.chip("Album", Do::Album);
-    b.chip("Artist", Do::Artist);
     if let Some(i) = s.info.as_ref().filter(|i| i.0 == id) {
-        b.items = i.1.iter().map(|(k, v)| Item::Field(k, v.clone())).collect();
+        let item = |(k, v): &(&'static str, String)| match *k {
+            "Album" | "Last played" | "ReplayGain" | "File" => Item::Line(k, v.clone()),
+            _ => Item::Field(k, v.clone()),
+        };
+        b.items = i.1.iter().map(item).collect();
     }
     if crate::moods::enabled() && s.moods.contains(id) && s.moods.len() > 1 {
-        b.items.insert(0, Item::Related);
+        b.items
+            .insert(0, Item::Link(Glyph::Similar, "Similar songs"));
     }
     b
 }
 
-fn mix_page(s: &Snapshot, mix: crate::moods::Mix) -> Built {
-    let ids = mix.ids(s);
+/// In the order of `moods::NAMES`.
+pub const MOOD_ICONS: [Glyph; 6] = [
+    Glyph::Calm,
+    Glyph::Focus,
+    Glyph::Sun,
+    Glyph::Fire,
+    Glyph::Rain,
+    Glyph::Noise,
+];
+
+/// The six moods, and the way to their settings.
+fn moods_page(s: &Snapshot) -> Built {
     let mut b = Built {
         head: text("Moods").into(),
+        ..Default::default()
+    };
+    // Switched off, or the analysis went away, while the page was open.
+    if crate::moods::enabled() && !s.moods.is_empty() {
+        let moods = cinder_core::moods::Mood::ALL;
+        b.items = (crate::moods::NAMES.iter().zip(MOOD_ICONS).zip(moods))
+            .map(|((name, icon), m)| Item::Tile(icon, name, n_songs(s.moods.songs(m).len())))
+            .collect();
+    }
+    b.items.push(Item::Link(Glyph::Gear, "Mood settings"));
+    b
+}
+
+fn mix_page(s: &Snapshot, mix: crate::moods::Mix) -> Built {
+    let mut b = Built {
+        head: mix.title().into(),
         title: mix.title().into(),
-        songs: ids,
+        songs: mix.ids(s),
         ..Default::default()
     };
     if let crate::moods::Mix::Similar(id) = mix {
-        if let Some(song) = s.song(id) {
-            b.sub = song.title.clone();
-        }
-    }
-    if let crate::moods::Mix::Similar(id) = mix {
         if let Some(seed) = s.song(id) {
-            (b.album, b.art) = (seed.album_id, seed.art.clone());
+            b.sub = cinder_ui::ui_format!("Like {name}", name = seed.title);
+            // What Save offers and Up Next says.
+            b.title = b.sub.clone();
         }
     } else {
-        if let Some(row) = b.songs.first().and_then(|id| s.song(*id)) {
-            (b.album, b.art) = (row.album_id, row.art.clone());
-        }
-        b.facts = vec![n_songs(b.songs.len())];
+        let durs = b.songs.iter().filter_map(|id| s.song(*id));
+        b.sub = songs_min(b.songs.len(), durs);
     }
     if !b.songs.is_empty() {
-        b.chip("Play", Do::Play);
-        b.chip("Shuffle", Do::Shuffle);
-        b.chip("Add to Up Next", Do::AddUp);
-        b.chip("Save", Do::SaveMix);
+        b.queue_chips();
+        b.side("Save", Glyph::Plus, Do::SaveMix);
     }
     b.items = b.songs.iter().map(|&id| Item::Song(id, None)).collect();
     b
+}
+
+/// Is `s` too long for the lines Song info's header has for it? A wide (CJK) letter counts twice.
+fn cut(s: &str, room: usize) -> bool {
+    s.chars()
+        .map(|c| 1 + (c >= '\u{2e80}') as usize)
+        .sum::<usize>()
+        > room
 }
 
 /// The facts of a song, on the backend thread: the file's size is a `stat`, which can wait.
@@ -980,20 +1046,19 @@ pub fn facts(s: &Snapshot, id: i64) -> Facts {
             out.push((k, v));
         }
     };
-    put("Title", r.title.clone());
-    put("Artist", r.artist.clone());
-    put("Album artist", r.album_artist.clone());
-    put(
-        "Album",
-        find_album(s, r.album_id, &r.art).map_or(String::new(), |a| a.name.clone()),
-    );
+    let album = find_album(s, r.album_id, &r.art);
     if r.track > 0 {
         put(
             "Track",
-            if r.disc > 1 {
-                cinder_ui::ui_format!("{n} on disc {d}", n = r.track, d = r.disc)
-            } else {
-                r.track.to_string()
+            match album.map(|a| a.track_list.iter().filter(|t| t.disc <= 1).count()) {
+                _ if r.disc > 1 => {
+                    cinder_ui::ui_format!("{n} on disc {d}", n = r.track, d = r.disc)
+                }
+                // A list shorter than the number has songs missing: no "12 of 3".
+                Some(all) if all >= r.track as usize => {
+                    cinder_ui::ui_format!("{n} of {all}", n = r.track, all = all)
+                }
+                _ => r.track.to_string(),
             },
         );
     }
@@ -1019,8 +1084,30 @@ pub fn facts(s: &Snapshot, id: i64) -> Facts {
     }
     let st = s.stat(id);
     put("Plays", st.plays.to_string());
+    if r.added > 0 {
+        put("Added", ago(r.added));
+    }
+    put("Album", album.map_or(String::new(), |a| a.name.clone()));
+    // Only what the header could not show in full, or does not say.
+    if cut(&r.title, 28) {
+        put("Title", r.title.clone());
+    }
+    if cut(&r.artist, 18) {
+        put("Artist", r.artist.clone());
+    }
+    if r.album_artist != r.artist {
+        put("Album artist", r.album_artist.clone());
+    }
     put("Last played", ago_long(st.last_played));
-    put("Added", ago_long(r.added));
+    let gain = cinder_core::lyrics::replaygain(&path);
+    let song = gain
+        .track_db
+        .map(|g| cinder_ui::ui_format!("{db} dB song", db = signed(g)));
+    let both: Vec<_> = song
+        .into_iter()
+        .chain(gain.album_db.map(album_db))
+        .collect();
+    put("ReplayGain", both.join(", "));
     put("File", path);
     out
 }
@@ -1118,15 +1205,54 @@ mod tests {
         let has = |b: &Built, k| {
             b.items
                 .iter()
-                .any(|i| matches!(i, Item::Field(n, _) if *n == k))
+                .any(|i| matches!(i, Item::Field(n, _) | Item::Line(n, _) if *n == k))
         };
-        assert!(has(&b, "Artist") && has(&b, "File") && has(&b, "Format"));
+        assert!(has(&b, "Track") && has(&b, "File") && has(&b, "Format"));
         assert!(!has(&b, "Last played"), "never played: no date");
         b.update(&Kind::Artist(r.group_artist().into()), &s);
         assert!(b.songs.contains(&id) && b.title == r.group_artist());
         let a = s.library.albums_flat()[0].clone();
         b.update(&Kind::Album(a.album_id, a.art.clone()), &s);
         assert_eq!(b.songs.len(), a.track_list.len());
+    }
+
+    /// "1 of 9" counts the song's own disc, not every disc of its album.
+    #[test]
+    fn a_track_is_counted_on_its_own_disc() {
+        let mut s = snap();
+        let mut lib = (*s.library).clone();
+        let a = lib
+            .album_groups
+            .iter_mut()
+            .flat_map(|g| &mut g.albums)
+            .find(|a| a.track_list.len() > 2)
+            .expect("the sample has an album of three");
+        for (i, t) in a.track_list.iter_mut().enumerate() {
+            (t.disc, t.track) = (1, i as i32 + 1);
+        }
+        let last = a.track_list.last_mut().unwrap();
+        (last.disc, last.track) = (2, 1);
+        let (one, two) = (
+            a.track_list[0].clone(),
+            a.track_list.last().unwrap().clone(),
+        );
+        let first_disc = a.track_list.len() - 1;
+        for r in [&one, &two] {
+            *lib.songs
+                .iter_mut()
+                .find(|x| x.object_id == r.object_id)
+                .unwrap() = r.clone();
+        }
+        s.library = Arc::new(lib);
+        let track = |id| {
+            facts(&s, id)
+                .into_iter()
+                .find(|f| f.0 == "Track")
+                .unwrap()
+                .1
+        };
+        assert_eq!(track(one.object_id), format!("1 of {first_disc}"));
+        assert_eq!(track(two.object_id), "1 on disc 2");
     }
 
     /// An album page ends with the artist's other albums, then others of its genre; a section

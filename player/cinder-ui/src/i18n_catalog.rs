@@ -667,6 +667,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Library restored from backup" => Some("已从备份恢复曲库"),
         "Library · Now Playing · gestures · system" => Some("曲库 · 正在播放 · 手势 · 系统"),
         "Like" => Some("添加红心"),
+        "Like {name}" => Some("与 {name} 相似"),
         "Line" => Some("线条"),
         "Line out" => Some("线路输出"),
         "Line out off: the plug was pulled" => Some("线路输出已关闭：插头已拔出"),
@@ -991,6 +992,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Play from there, in order" => Some("从此处开始顺序播放"),
         "Play goes back to your queue" => Some("按播放返回原来的队列"),
         "Play here" => Some("在此播放"),
+        "Play later" => Some("加入待播队列"),
         "Play next" => Some("下一首播放"),
         "Play next, after this song" => Some("在当前歌曲之后播放"),
         "Play now" => Some("立即播放"),
@@ -1670,6 +1672,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{count}, from {place}" => Some("{count}，从{place}起"),
         "{count}, playing next" => Some("{count}，下一首播放"),
         "{c} channels · {n} tracks" => Some("{c} 个频道 · {n} 首曲目"),
+        "{db} dB album" => Some("专辑 {db} dB"),
+        "{db} dB song" => Some("单曲 {db} dB"),
         "{left} LEFT" => Some("剩余 {left} 首"),
         "{mins} MIN" => Some("{mins} 分钟"),
         "{model}, looking for it" => Some("{model}，正在搜索"),
@@ -1692,6 +1696,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{n} folders" => Some("{n} 个文件夹"),
         "{n} found" => Some("已找到 {n} 个"),
         "{n} items" => Some("{n} 项"),
+        "{n} of {all}" => Some("{n}/{all}"),
         "{n} of {all} files could not be deleted" => Some("{all} 个文件中有 {n} 个无法删除"),
         "{n} saved" => Some("已保存 {n} 个"),
         "{n} songs" => Some("{n} 首歌曲"),
@@ -2006,6 +2011,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("当前：{} · 声音配置 {live_letter}" $(, $($args)*)?),
             _ => format!("LIVE: {} · PROFILE {live_letter}" $(, $($args)*)?),
+        }
+    };
+    ("Like {name}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("与 {name} 相似" $(, $($args)*)?),
+            _ => format!("Like {name}" $(, $($args)*)?),
         }
     };
     ("Looking for {q}…" $(, $($args:tt)*)?) => {
@@ -2458,6 +2469,18 @@ macro_rules! ui_format {
             _ => format!("{c} channels · {n} tracks" $(, $($args)*)?),
         }
     };
+    ("{db} dB album" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("专辑 {db} dB" $(, $($args)*)?),
+            _ => format!("{db} dB album" $(, $($args)*)?),
+        }
+    };
+    ("{db} dB song" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("单曲 {db} dB" $(, $($args)*)?),
+            _ => format!("{db} dB song" $(, $($args)*)?),
+        }
+    };
     ("{left} LEFT" $(, $($args:tt)*)?) => {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("剩余 {left} 首" $(, $($args)*)?),
@@ -2588,6 +2611,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{n} 项" $(, $($args)*)?),
             _ => format!("{n} items" $(, $($args)*)?),
+        }
+    };
+    ("{n} of {all}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{n}/{all}" $(, $($args)*)?),
+            _ => format!("{n} of {all}" $(, $($args)*)?),
         }
     };
     ("{n} of {all} files could not be deleted" $(, $($args:tt)*)?) => {

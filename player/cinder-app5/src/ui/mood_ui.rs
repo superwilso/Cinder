@@ -3,73 +3,67 @@ use super::*;
 use crate::moods::{Mix, NAMES};
 use crate::shelf::Place;
 use cinder_core::moods::Mood;
-use cinder_ui::{icons as i, shuffle::ShuffleBy};
+use cinder_ui::shuffle::ShuffleBy;
 
-pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, s: &Snapshot, quick: bool) {
-    let icons: [sheet5::Icon; 6] = [i::waves, i::crosshair, i::heart, i::bolt, i::rain, i::note];
-    let count = cinder_ui::lib5::n_songs(s.moods.songs(Mood::Calm).len());
-    let mut tiles: Vec<_> = NAMES
+/// Shuffle by ▸ Mood: one row a mood.
+pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size) {
+    let rows: Vec<_> = NAMES
         .iter()
-        .zip(icons)
-        .map(|(&name, icon)| Tile {
-            name,
-            // A quick shuffle can be filtered to a subset of the full ranking.
-            sub: if quick { "" } else { &count },
-            icon: Some(icon),
+        .zip(pages::MOOD_ICONS)
+        .map(|(name, g)| {
+            let name = cinder_ui::i18n::text(name);
+            cinder_ui::kit::Row::new(name).icon(Some(cinder_ui::set5::icon_of(g)))
         })
         .collect();
-    tiles.push(Tile {
-        name: "Mood settings",
-        sub: "",
-        icon: Some(i::settings),
-    });
-    sheet5::moods(c, t, f, &tiles, quick);
+    let title = cinder_ui::i18n::text("Shuffle by mood");
+    sheet5::song_actions(c, t, f, size, "", title, &rows);
 }
 
 impl Ui {
-    pub(super) fn open_moods(&mut self, quick: bool) {
-        if self.snap.moods.is_empty() || !crate::moods::enabled() {
-            self.go(Screen::Settings(Group::Moods));
-            self.sheet = None;
-        } else {
-            self.sheet = Some(Sheet::Moods(quick))
-        }
+    fn mood(&self, i: usize) -> Option<Mix> {
+        let there = crate::moods::enabled() && !self.snap.moods.is_empty();
+        Mood::ALL.get(i).filter(|_| there).map(|m| Mix::Ranked(*m))
     }
 
-    pub(super) fn tap_moods(&mut self, quick: bool, x: i32, y: i32) -> i32 {
-        let i = match sheet5::moods_hit(x, y) {
+    /// Places ▸ Moods. With no analysis yet, its settings say how to get one.
+    pub(super) fn open_moods(&mut self) {
+        self.go(match self.mood(0) {
+            Some(_) => Screen::Page(Kind::Moods),
+            None => Screen::Settings(Group::Moods),
+        });
+    }
+
+    /// Tile `i` of the Moods page: its songs, or a shuffle of them at once (Tap a mood).
+    pub(super) fn open_mood(&mut self, i: usize) -> i32 {
+        let Some(mix) = self.mood(i) else {
+            return ACT_NONE;
+        };
+        if crate::settings::get("v5_mood_tap").as_deref() == Some("shuffle") {
+            return self.start_mix(mix, mix.ids(&self.snap));
+        }
+        self.go(Screen::Page(Kind::Mix(mix)));
+        ACT_NONE
+    }
+
+    pub(super) fn tap_mood_sheet(&mut self, y: i32) -> i32 {
+        let i = match sheet5::song_actions_hit(self.size, NAMES.len(), y) {
             SheetHit::Item(i) => i,
             SheetHit::Panel => return ACT_NONE,
             SheetHit::Close => {
-                self.sheet = Some(if quick {
-                    Sheet::ShuffleBy
-                } else {
-                    Sheet::Places
-                });
+                self.sheet = Some(Sheet::ShuffleBy);
                 return ACT_NONE;
             }
         };
-        if let Some(&m) = Mood::ALL
-            .get(i)
-            .filter(|_| crate::moods::enabled() && !self.snap.moods.is_empty())
-        {
-            let mix = Mix::Ranked(m);
-            if quick || crate::settings::get("v5_mood_tap").as_deref() == Some("shuffle") {
-                let mut ids = mix.ids(&self.snap);
-                if quick {
-                    let scope: std::collections::HashSet<_> =
-                        self.selection().into_iter().collect();
-                    ids.retain(|id| scope.contains(id));
-                }
-                self.sheet = None;
-                return self.start_mix(mix, ids);
-            }
-            self.go(Screen::Page(Kind::Mix(mix)));
-        } else {
-            self.go(Screen::Settings(Group::Moods));
-        }
         self.sheet = None;
-        ACT_NONE
+        let Some(mix) = self.mood(i) else {
+            self.open_moods();
+            return ACT_NONE;
+        };
+        // Only what the Library's chips let through.
+        let scope: std::collections::HashSet<_> = self.selection().into_iter().collect();
+        let mut ids = mix.ids(&self.snap);
+        ids.retain(|id| scope.contains(id));
+        self.start_mix(mix, ids)
     }
 
     pub(super) fn start_mix(&mut self, mix: Mix, mut ids: Vec<i64>) -> i32 {
@@ -147,7 +141,7 @@ mod tests {
     fn without_analysis_the_settings_explain_how_to_get_it() {
         let _guard = crate::settings::fresh();
         let mut ui = Ui::new(None, Default::default());
-        ui.open_moods(false);
+        ui.open_moods();
         assert!(matches!(ui.screen, Screen::Settings(Group::Moods)));
         assert!(ui.q().list.is_empty());
         let _ = crate::settings::set("v5_moods", "0");
@@ -178,7 +172,7 @@ mod tests {
             u.prefs_rev = None;
             u.size = size;
             u.draw(&snap);
-            u.open_moods(false);
+            u.open_moods();
             let save = |u: &mut Ui, name: &str| {
                 u.draw(&snap);
                 let rgb: Vec<_> = u
@@ -189,14 +183,31 @@ mod tests {
                     .collect();
                 std::fs::write(dir.join(format!("{size:?}-{name}.rgb")), rgb).unwrap();
             };
+            assert_eq!(u.screen, Screen::Page(Kind::Moods));
             save(&mut u, "tiles");
+            // The row under the tiles is the settings; Back comes back to them.
+            let gear = u.page.items.len() - 1;
+            let y = (0..800).find(|&y| u.page_hit(240, y) == Some(PageHit::Item(gear)));
+            u.tap(240, y.expect("Mood settings"));
+            assert_eq!(u.screen, Screen::Settings(Group::Moods));
+            u.input(BTN_BACK);
+            u.draw(&snap);
+            // Shuffle by ▸ Mood: a row a mood; Close goes back a step.
+            u.sheet = Some(Sheet::Moods);
+            save(&mut u, "sheet");
+            u.tap(240, 780);
+            assert_eq!(u.sheet, Some(Sheet::ShuffleBy));
+            u.sheet = None;
             u.tap(100, 165);
             save(&mut u, "list");
             assert_eq!(u.page.songs, snap.moods.songs(Mood::Calm));
-            assert_eq!(u.page.acts, [Do::Play, Do::Shuffle, Do::AddUp, Do::SaveMix]);
+            assert_eq!(
+                u.page.acts,
+                [Do::Play, Do::Shuffle, Do::Next, Do::Later, Do::SaveMix]
+            );
             u.go(Screen::Page(Kind::Info(1)));
             save(&mut u, "info");
-            assert!(matches!(u.page.items.first(), Some(Item::Related)));
+            assert!(matches!(u.page.items.first(), Some(Item::Link(..))));
             u.go(Screen::Page(Kind::Mix(Mix::Similar(1))));
             save(&mut u, "related");
             assert_eq!(u.page.songs.len(), 10);

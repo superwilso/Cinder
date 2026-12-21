@@ -130,6 +130,18 @@ pub enum Glyph {
     Fire,
     Night,
     Noise,
+    // The moods, and their settings.
+    Calm,
+    Focus,
+    Sun,
+    Similar,
+    Gear,
+    // A page's buttons.
+    Shuffle,
+    Next,
+    Later,
+    Edit,
+    Plus,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -187,8 +199,12 @@ fn glyph(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, col: Rgb888) {
     glyph_px(c, g, cx, cy, ICON_PX, col);
 }
 
-fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
-    let f = match g {
+pub(crate) fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
+    icon_of(g)(c, cx, cy, px, col);
+}
+
+pub fn icon_of(g: Glyph) -> crate::sheet5::Icon {
+    match g {
         Glyph::Size => icons::eq,
         Glyph::Look => icons::half_circle,
         Glyph::Playback => icons::play,
@@ -216,8 +232,17 @@ fn glyph_px(c: &mut Canvas, g: Glyph, cx: f32, cy: f32, px: f32, col: Rgb888) {
         Glyph::Fire => icons::fire,
         Glyph::Night => icons::moon,
         Glyph::Noise => icons::noise,
-    };
-    f(c, cx, cy, px, col);
+        Glyph::Calm => icons::calm,
+        Glyph::Focus => icons::focus,
+        Glyph::Sun => icons::sun,
+        Glyph::Similar => icons::similar,
+        Glyph::Gear => icons::gear,
+        Glyph::Shuffle => icons::shuffle,
+        Glyph::Next => icons::queue_next,
+        Glyph::Later => icons::queue,
+        Glyph::Edit => icons::pencil,
+        Glyph::Plus => icons::plus,
+    }
 }
 
 /// The hero's tile, its label's px and its line height: the live player's 88 px tile and `heroF`.

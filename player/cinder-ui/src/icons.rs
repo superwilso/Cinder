@@ -239,6 +239,20 @@ pub fn queue_next(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polygon(c, cx, cy, s, col, &[(16.5, 3.8), (21.0, 6.5), (16.5, 9.2)]);
 }
 
+/// Edit.
+pub fn pencil(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let shape = [
+        (4.0, 20.0),
+        (5.0, 15.0),
+        (16.0, 4.0),
+        (20.0, 8.0),
+        (9.0, 19.0),
+        (4.0, 20.0),
+    ];
+    polyline(c, cx, cy, s, col, stroke_w(s), &shape);
+}
+
 pub fn eq(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);
     let w = stroke_w(s);
@@ -818,11 +832,20 @@ pub fn storm(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
 
 /// Two long waves rolling in, each a curl higher than the last.
 pub fn beach(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    swell(c, cx, cy, s, col, &[8.0, 14.0, 20.0]);
+}
+
+/// Calm: two of the beach's waves.
+pub fn calm(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    swell(c, cx, cy, s, col, &[9.0, 15.0]);
+}
+
+fn swell(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, ys: &[f32]) {
     let s = crate::scale::icon(s);
-    for y in [8.0, 14.0, 20.0] {
-        let pts: Vec<(f32, f32)> = (0..=14)
+    for &y in ys {
+        let pts: Vec<(f32, f32)> = (0..=20)
             .map(|i| {
-                let x = 2.0 + 20.0 * i as f32 / 14.0;
+                let x = 2.0 + i as f32;
                 (x, y - 1.8 * ((x - 2.0) * std::f32::consts::PI / 4.0).sin())
             })
             .collect();
@@ -1024,4 +1047,60 @@ pub fn check(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
         w,
         &[(4.0, 12.0), (9.0, 17.0), (20.0, 6.0)],
     );
+}
+
+// The moods' own (the board `PlayIt-Moods`); Calm is by the beach, the others are the soundscapes'.
+
+/// Focus: a viewfinder's corners round a small cross.
+pub fn focus(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    for pts in [
+        &[(5.0, 9.0), (5.0, 5.0), (9.0, 5.0)][..],
+        &[(15.0, 5.0), (19.0, 5.0), (19.0, 9.0)],
+        &[(19.0, 15.0), (19.0, 19.0), (15.0, 19.0)],
+        &[(9.0, 19.0), (5.0, 19.0), (5.0, 15.0)],
+        &[(10.0, 12.0), (14.0, 12.0)],
+        &[(12.0, 10.0), (12.0, 14.0)],
+    ] {
+        polyline(c, cx, cy, s, col, w, pts);
+    }
+}
+
+/// `n` strokes from `r0` to `r1` round the box's middle, the first pointing up.
+fn rays(c: &mut Canvas, (cx, cy): (f32, f32), s: f32, col: Rgb888, w: u32, n: u32, r: [f32; 2]) {
+    for k in 0..n {
+        let (y, x) = (std::f32::consts::TAU * k as f32 / n as f32).sin_cos();
+        let at = |r: f32| (12.0 + r * y, 12.0 - r * x);
+        polyline(c, cx, cy, s, col, w, &[at(r[0]), at(r[1])]);
+    }
+}
+
+/// Uplifting: a sun, its rays clear of the disc.
+pub fn sun(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 4.0, col, w);
+    rays(c, (cx, cy), s, col, w, 8, [7.0, 10.0]);
+}
+
+/// Mood settings: a cog. [`settings`] is a circle with rays, which beside [`sun`] is a second sun.
+pub fn gear(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 7.0, col, w);
+    circle_stroke(c, cx, cy, s, 12.0, 12.0, 2.5, col, w);
+    rays(c, (cx, cy), s, col, w + 2, 8, [7.5, 10.0]);
+}
+
+/// Moods and Similar songs: a short burst of sound on its line.
+pub fn similar(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    for (x, a, b) in [(8.0, 7.0, 17.0), (12.0, 3.0, 21.0), (16.0, 7.0, 17.0)] {
+        polyline(c, cx, cy, s, col, w, &[(x, a), (x, b)]);
+    }
+    for x in [3.0, 19.0] {
+        polyline(c, cx, cy, s, col, w, &[(x, 12.0), (x + 2.0, 12.0)]);
+    }
 }

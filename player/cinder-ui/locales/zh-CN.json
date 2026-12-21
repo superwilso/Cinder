@@ -1701,5 +1701,10 @@
   "Analyse your music on the computer and send Moods over USB.": "在电脑上分析音乐，然后通过 USB 发送心情数据。",
   "SD card missing": "未插入 SD 卡",
   "Previous analysis": "上次分析",
-  "No matches in this selection": "当前选择中没有匹配的歌曲"
+  "No matches in this selection": "当前选择中没有匹配的歌曲",
+  "Like {name}": "与 {name} 相似",
+  "{n} of {all}": "{n}/{all}",
+  "{db} dB song": "单曲 {db} dB",
+  "{db} dB album": "专辑 {db} dB",
+  "Play later": "加入待播队列"
 }

@@ -8,8 +8,8 @@ use crate::look::DataLook;
 use crate::model::{AlbumRow, Library};
 use crate::now_playing::NowPlaying;
 use crate::np5::{self, Size};
-use crate::page5::{self, Chip, Item, Page};
-use crate::set5::{self, Kind, Row};
+use crate::page5::{self, Chip, Item, Page, Spot};
+use crate::set5::{self, Glyph, Kind, Row};
 use crate::text::FontSet;
 use crate::theme::{Accent, Theme, Tokens};
 use crate::{icons, lib5, lock5, sheet5};
@@ -146,12 +146,27 @@ pub fn playing<'a>(id: Option<i64>, title: &'a str, artist: &'a str) -> lib5::Pl
     }
 }
 
-/// An album page's buttons, as words: the first of `Play` and `Resume` is the main one.
+/// A page's buttons, as words: the first of `Play` and `Resume` is the main one. With Play later
+/// among them they stand as the app places them on an album; else in one row, without icons.
 pub fn chips(words: &[&str]) -> Vec<Chip> {
-    let chip = |w: &&str| Chip {
-        word: w.to_string(),
-        main: matches!(*w, "Play" | "Resume"),
-        plus: *w == "+",
+    let queue = words.contains(&"Play later");
+    let chip = |w: &&str| {
+        let (icon, at) = match *w {
+            _ if !queue => (None, Spot::Row),
+            "Play" => (Some(Glyph::Playback), Spot::Row),
+            "Shuffle" => (Some(Glyph::Shuffle), Spot::Row),
+            "Play next" => (Some(Glyph::Next), Spot::Low),
+            "Play later" => (Some(Glyph::Later), Spot::Low),
+            "Rules" => (Some(Glyph::Rules), Spot::Side),
+            "Save" => (Some(Glyph::Plus), Spot::Side),
+            _ => (Some(Glyph::Edit), Spot::Side),
+        };
+        Chip {
+            word: w.to_string(),
+            main: matches!(*w, "Play" | "Resume"),
+            icon,
+            at,
+        }
     };
     words.iter().map(chip).collect()
 }
@@ -167,7 +182,7 @@ impl AlbumData {
     pub fn new(a: &AlbumRow) -> AlbumData {
         let songs = a.track_list.iter().enumerate();
         AlbumData {
-            chips: chips(&["Play", "Shuffle", "+"]),
+            chips: chips(&["Play", "Shuffle", "Play next", "Play later"]),
             items: songs
                 .map(|(i, t)| Item::Song(t.object_id, Some(i as u32 + 1)))
                 .collect(),
@@ -190,7 +205,7 @@ impl AlbumData {
             bottom: false,
             round: false,
             smart: false,
-            small_cover: false,
+            bare: false,
             cover: None,
             album: 0,
             art,

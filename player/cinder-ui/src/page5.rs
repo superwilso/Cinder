@@ -8,34 +8,63 @@ use crate::canvas::{Canvas, H, W};
 use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::model::SongRow;
 use crate::np5::Size;
+use crate::set5::Glyph;
+use crate::slots::Rect;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, fit, right, sty};
 
 const SEC_H: i32 = 48;
-// A thumb-sized row under the artwork. Reserve a little more than a square for +.
+/// A thumb-sized row under the artwork.
 const CHIP_H: i32 = 72;
-const QUEUE_W: i32 = CHIP_H + 16;
+/// An info page is for its facts: its buttons are lower (the board, 12-21).
+const INFO_CHIP_H: i32 = 56;
+/// The second row, for what waits.
+const LOW_CHIP_H: i32 = 60;
+/// Beside the cover, or at the end of a bare page's line.
+const SIDE_CHIP_H: i32 = STAR_H;
+const BARE_SIDE_W: i32 = 140;
 const CHIP_GAP: i32 = 8;
 /// The "…" at a song row's right end.
 pub const MORE_W: i32 = crate::rows5::MORE_W;
-const STAR: i32 = 44;
+/// The stars fill the width beside the cover, at the foot of its box.
+const STAR_H: i32 = 52;
+/// The Moods page: air over its tiles, between them, and under them.
+const TILE_AIR: [i32; 3] = [10, 8, 15];
+const TILE_MIN: i32 = 132;
+const TILE_MAX: i32 = 190;
 /// The Delete button's height, and the box round it (12 px above and below).
 pub const DELETE_H: i32 = 52;
 const DELETE_BOX: i32 = DELETE_H + 24;
 
-/// A button under the cover. The first is filled when `main`.
+/// Where a button stands.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// In the row under the cover.
+    #[default]
+    Row,
+    /// In the lower row beneath that one.
+    Low,
+    /// Under the name, at the foot of the cover (Edit); on a bare page, after its line (Save).
+    Side,
+}
+
+/// A button. It is filled when `main`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chip {
     pub word: String,
     pub main: bool,
-    /// "Add to Up Next": a plus in a square, no words.
-    pub plus: bool,
+    /// Drawn before the word.
+    pub icon: Option<Glyph>,
+    pub at: Spot,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
-    Related,
+    /// A way to another page: its icon, its words, a chevron.
+    Link(Glyph, &'static str),
+    /// A mood's tile, two to a line: its icon, its name, what is under it.
+    Tile(Glyph, &'static str, String),
     /// A heading over the rows that follow.
     Sec(&'static str),
     /// A heading that is already words (an artist's or genre's name in it).
@@ -83,8 +112,9 @@ pub struct Page<'a> {
     pub round: bool,
     /// A smart playlist's: no album cover, the live player's tile with an accent square.
     pub smart: bool,
-    /// Related tracks use a short header to leave more of the list in view.
-    pub small_cover: bool,
+    /// The header is the page's name, so there is no cover and no title: `sub`, the buttons, a
+    /// rule and the list. The Moods pages.
+    pub bare: bool,
     /// The decoded cover at [`hero`] px, once there is one; else the album's thumbnail, else the
     /// gradient from `art`.
     pub cover: Option<&'a crate::art::Image>,
@@ -100,6 +130,12 @@ pub struct Page<'a> {
     /// empty then. Empty: the cover.
     pub above: &'a [crate::set5::Row],
     pub scroll: i32,
+}
+
+impl Page<'_> {
+    fn has_side(&self) -> bool {
+        self.chips.iter().any(|c| c.at == Spot::Side)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,10 +168,10 @@ pub struct Laid {
     /// The title's size: smaller for a long one.
     title_px: f32,
     stars_y: i32,
-    /// (x, y, w)
-    chips: Vec<(i32, i32, i32)>,
-    /// (x, y, w, h)
-    items: Vec<(i32, i32, i32, i32)>,
+    chips: Vec<Rect>,
+    /// The end of the lowest button.
+    foot: i32,
+    items: Vec<Rect>,
     /// The rows of [`Page::above`], and where they end.
     above: Option<(crate::set5::Laid, i32)>,
     h: i32,
@@ -155,8 +191,8 @@ fn smart_tile(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
 
 /// The page's cover, px.
 fn cover_size(p: &Page) -> i32 {
-    if p.small_cover {
-        80
+    if p.bare {
+        0
     } else {
         hero(p.size)
     }
@@ -190,30 +226,60 @@ fn field_h(g: &lib5::Geo, lines: usize) -> i32 {
     ((lines as f32 * field_px(g) * 1.4) as i32 + 23).max(50)
 }
 
-const FIELD_X: i32 = SIDE + 126;
+/// Where a fact's value starts: past its name, whose letters the size sets.
+fn field_x(g: &lib5::Geo) -> i32 {
+    SIDE + (field_px(g) * 6.0) as i32
+}
+
 /// Half the width, for two short facts side by side.
 const HALF: i32 = (W as i32 - 2 * SIDE - 32) / 2;
 
-/// Primary buttons split the space left after the queue button and, for a playlist,
-/// its editor. Equal shares on a page without a queue button (books, song info).
-fn buttons(chips: &[Chip], y: i32) -> Vec<(i32, i32, i32)> {
-    let n = chips.len() as i32;
-    let available = W as i32 - 2 * SIDE - CHIP_GAP * (n - 1);
-    let paired = (3..=4).contains(&n) && chips[2].plus;
-    let mut x = SIDE;
-    chips
+/// Where the words beside the cover start.
+fn text_x(p: &Page) -> i32 {
+    SIDE + cover_size(p) + 16
+}
+
+fn star_pitch(p: &Page) -> i32 {
+    (W as i32 - SIDE - text_x(p)) / 5
+}
+
+fn chip_h(p: &Page) -> i32 {
+    if p.bottom {
+        INFO_CHIP_H
+    } else {
+        CHIP_H
+    }
+}
+
+/// The buttons' boxes: the first row in equal shares, what waits (Play next, Play later) in a
+/// second one under it, and a [`Spot::Side`] button at `side`.
+fn buttons(p: &Page, y: i32, side: i32) -> Vec<Rect> {
+    let count = |at| p.chips.iter().filter(|c| c.at == at).count() as i32;
+    let share = |at| (W as i32 - 2 * SIDE - CHIP_GAP * (count(at) - 1)) / count(at);
+    let end = W as i32 - SIDE;
+    let mut x = [SIDE; 2];
+    let mut place = |at, y, h| {
+        let x = &mut x[(at == Spot::Low) as usize];
+        let left = *x;
+        *x += share(at) + CHIP_GAP;
+        // The last one takes the odd pixels.
+        let w = if *x > end { end - left } else { share(at) };
+        (left, y, w, h)
+    };
+    let low = y + if count(Spot::Row) > 0 {
+        chip_h(p) + CHIP_GAP
+    } else {
+        0
+    };
+    p.chips
         .iter()
-        .enumerate()
-        .map(|(i, _)| {
-            let w = match (i, paired) {
-                _ if i + 1 == chips.len() => W as i32 - SIDE - x,
-                (0 | 1, true) => (available - QUEUE_W * (n - 2)) / 2,
-                (_, true) => QUEUE_W,
-                _ => available / n,
-            };
-            let at = (x, y, w);
-            x += w + CHIP_GAP;
-            at
+        .map(|c| match c.at {
+            Spot::Row => place(c.at, y, chip_h(p)),
+            Spot::Low => place(c.at, low, LOW_CHIP_H),
+            Spot::Side => {
+                let x = if p.bare { end - BARE_SIDE_W } else { text_x(p) };
+                (x, side, end - x, SIDE_CHIP_H)
+            }
         })
         .collect()
 }
@@ -248,18 +314,26 @@ pub fn top(size: Size) -> i32 {
 pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     let g = lib5::geo(p.size);
     let hero = cover_size(p);
-    let tx = SIDE + hero + 16;
+    let tx = text_x(p);
     let st = title_st(t, g, p);
     let two = !p.facts.is_empty() || p.bottom;
-    let title = lines(
-        f,
-        p.title,
-        &st,
-        (W as i32 - SIDE - tx) as f32,
-        3 - two as usize,
-    );
+    let title = if p.bare {
+        vec![]
+    } else {
+        lines(
+            f,
+            p.title,
+            &st,
+            (W as i32 - SIDE - tx) as f32,
+            3 - two as usize,
+        )
+    };
     let lh = (st.size * 1.16).round() as i32;
-    let sub_h = if p.sub.is_empty() { 0 } else { 32 };
+    let sub_h = match (p.sub.is_empty(), p.bare) {
+        (true, _) => 0,
+        (_, true) => 10 + (field_px(g) * 1.3) as i32,
+        _ => 32,
+    };
     let sub_end = title.len() as i32 * lh + sub_h;
     // Data lines: under the name, 6 px down and 20 px each; on an info screen 22 px each at the
     // foot of the cover's box.
@@ -270,21 +344,27 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         (20, sub_end + 6)
     };
     // One mono line takes 28 px, two 44, as the live player's header does.
-    let text_h = if p.bottom {
+    let text_h = if p.bottom && n > 0 {
         facts_y + 22 * n
     } else {
         sub_end + [0, 28, 44][n as usize]
     };
     let end = W as i32 - SIDE;
-    let stars_y = text_h.max(hero - STAR);
+    let stars_y = text_h.max(hero - STAR_H);
+    let side_y = if p.bare {
+        0
+    } else {
+        (text_h + 8).max(hero - SIDE_CHIP_H)
+    };
     let head = if p.stars.is_some() {
-        stars_y + STAR
+        stars_y + STAR_H
+    } else if p.has_side() {
+        side_y + SIDE_CHIP_H
     } else {
         text_h
     };
-    let chips = buttons(p.chips, hero.max(head) + 12);
-
-    let foot = chips.last().map_or(0, |c| c.1 + CHIP_H);
+    let chips = buttons(p, hero.max(head) + 12, side_y);
+    let foot = chips.iter().map(|c| c.1 + c.3).max().unwrap_or(0);
     let above = (!p.above.is_empty()).then(|| {
         let l = crate::set5::lay_above(f, t, p.size, p.above);
         let end = l.row_y(p.above.len() - 1).map_or(0, |(y, h)| y + h);
@@ -292,20 +372,37 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     });
     let mut y = match &above {
         Some((_, end)) => *end,
+        None if p.bare && chips.is_empty() => 0,
+        None if p.bare => foot + 16,
         None => foot.max(hero).max(text_h) + 12,
     };
     let fst = field_st(t, g);
     let nst = sty(Family::Sans, Weight::Regular, field_px(g), t.dim, 0.0);
     let mut items: Vec<(i32, i32, i32, i32)> = Vec::new();
-    // A short fact waiting for another to share its line.
+    // A short fact, or a tile, waiting for another to share its line.
     let mut half = false;
+    let body = lib5::ret_top(p.size) - top(p.size);
+    let tile_h = tile_h(p, body);
     for it in p.items {
         let h = match it {
             Item::Sec(_) | Item::Head(_) => SEC_H,
             Item::Stats(_) => stat_h(g),
             Item::Delete(_) => DELETE_BOX,
-            Item::Song(_, Some(_)) | Item::Row { .. } | Item::Toggle(..) | Item::Related => {
-                track_h(p.size)
+            Item::Song(_, Some(_)) | Item::Row { .. } | Item::Toggle(..) => track_h(p.size),
+            Item::Link(..) => link_h(p.size),
+            Item::Tile(..) => {
+                let [over, gap, under] = TILE_AIR;
+                let w = (W as i32 - 2 * SIDE - gap) / 2;
+                if half {
+                    items.push((SIDE + w + gap, y - under - tile_h, w, tile_h));
+                } else {
+                    // Under the first line there is one gap, not both airs.
+                    y += if items.is_empty() { over } else { gap - under };
+                    items.push((SIDE, y, w, tile_h));
+                    y += tile_h + under;
+                }
+                half = !half;
+                continue;
             }
             Item::Song(..) | Item::Album(..) => g.row_h,
             Item::Field(n, v) | Item::Line(n, v) => {
@@ -322,7 +419,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
                     y += h;
                     continue;
                 }
-                let n = crate::track_info::wrap(f, v, &fst, (end - FIELD_X) as f32);
+                let n = crate::track_info::wrap(f, v, &fst, (end - field_x(g)) as f32);
                 field_h(g, n.len())
             }
         };
@@ -330,7 +427,6 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         items.push((0, y, W as i32, h));
         y += h;
     }
-    let body = lib5::ret_top(p.size) - top(p.size);
     let grown = grow(p, g, &mut items, body - (y + 16));
     y += grown;
     Laid {
@@ -342,10 +438,31 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
         title_px: st.size,
         stars_y,
         chips,
+        foot,
         items,
         above,
         h: y + 16,
     }
+}
+
+fn link_h(size: Size) -> i32 {
+    match size {
+        Size::Big => 84,
+        Size::Huge => 96,
+    }
+}
+
+/// A tile's height: the Moods page fills the screen exactly, down to the return bar.
+fn tile_h(p: &Page, body: i32) -> i32 {
+    let tiles = p.items.iter().filter(|i| matches!(i, Item::Tile(..)));
+    let rows = (tiles.count() as i32 + 1) / 2;
+    if rows == 0 {
+        return 0;
+    }
+    let links = p.items.iter().filter(|i| matches!(i, Item::Link(..)));
+    let [over, gap, under] = TILE_AIR;
+    let rest = over + gap * (rows - 1) + under + link_h(p.size) * links.count() as i32 + 16;
+    ((body - rest) / rows).clamp(TILE_MIN, TILE_MAX)
 }
 
 /// A page shorter than the screen shares its spare height evenly among its song and album rows,
@@ -386,9 +503,8 @@ impl Laid {
     /// The chips' and the items' boxes on screen, the page unscrolled.
     pub(crate) fn rects(&self, size: Size) -> (Vec<crate::slots::Rect>, Vec<crate::slots::Rect>) {
         let tp = top(size);
-        let chips = self.chips.iter().map(|&(x, y, w)| (x, tp + y, w, CHIP_H));
-        let items = self.items.iter().map(|&(x, y, w, h)| (x, tp + y, w, h));
-        (chips.collect(), items.collect())
+        let on = |r: &[Rect]| r.iter().map(|&(x, y, w, h)| (x, tp + y, w, h)).collect();
+        (on(&self.chips), on(&self.items))
     }
 
     /// The screen band (y, h) of item `i`, which a swipe moves.
@@ -428,22 +544,21 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     {
         return Some(PageHit::Cover);
     }
-    if p.stars.is_some() && (l.stars_y..l.stars_y + STAR).contains(&cy) {
-        let x0 = SIDE + cover_size(p) + 16;
-        if let Some(n) = crate::kit::star_at(x0, STAR, x) {
+    if p.stars.is_some() && (l.stars_y..l.stars_y + STAR_H).contains(&cy) {
+        if let Some(n) = crate::kit::star_at(text_x(p), star_pitch(p), x) {
             return Some(PageHit::Star(n));
         }
-    }
-    let sub_y = l.title.len() as i32 * l.lh;
-    if p.links && x >= SIDE + cover_size(p) && (sub_y - 6..l.sub_end).contains(&cy) {
-        return Some(PageHit::Sub);
     }
     if let Some(i) = l
         .chips
         .iter()
-        .position(|&(cx, t, w)| (cx..cx + w).contains(&x) && (t..t + CHIP_H).contains(&cy))
+        .position(|&(cx, t, w, h)| (cx..cx + w).contains(&x) && (t..t + h).contains(&cy))
     {
         return Some(PageHit::Chip(i));
+    }
+    let sub_y = l.title.len() as i32 * l.lh;
+    if p.links && x >= SIDE + cover_size(p) && (sub_y - 6..l.sub_end).contains(&cy) {
+        return Some(PageHit::Sub);
     }
     let i = l
         .items
@@ -452,9 +567,12 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     match p.items[i] {
         Item::Song(..) if crate::rows5::more_hit(p.size, 0, x) => Some(PageHit::More(i)),
         Item::Row { del: true, .. } if x >= W as i32 - DEL_W => Some(PageHit::More(i)),
-        Item::Song(..) | Item::Album(..) | Item::Row { .. } | Item::Toggle(..) | Item::Related => {
-            Some(PageHit::Item(i))
-        }
+        Item::Song(..)
+        | Item::Album(..)
+        | Item::Row { .. }
+        | Item::Toggle(..)
+        | Item::Link(..)
+        | Item::Tile(..) => Some(PageHit::Item(i)),
         Item::Delete(_) if (SIDE..W as i32 - SIDE).contains(&x) => Some(PageHit::Item(i)),
         _ => None,
     }
@@ -494,7 +612,7 @@ pub fn render<'a>(
             lib5::round_corners(c, t, SIDE, sy(0), hero);
         }
     }
-    let tx = SIDE + hero + 16;
+    let tx = if p.bare { SIDE } else { text_x(p) };
     let st = sty(Family::Sans, Weight::ExtraBold, l.title_px, t.ink, 0.0);
     let lh = l.lh;
     for (i, s) in l.title.iter().enumerate() {
@@ -503,10 +621,20 @@ pub fn render<'a>(
     }
     // On an album and a song the line under the title is its artist: it opens them.
     let ink = if p.links { t.acc } else { t.dim };
-    let sub = sty(Family::Sans, Weight::Regular, g.sub_px, ink, 0.0);
-    // The line sits in a 32 px box, its text in the middle.
-    let y = sy(l.title.len() as i32 * lh) + (16.0 + g.sub_px * 0.35) as i32;
-    let s = fit(f, p.sub, &sub, (W as i32 - SIDE - tx) as f32);
+    let px = if p.bare { field_px(g) } else { g.sub_px };
+    let sub = sty(Family::Sans, Weight::Regular, px, ink, 0.0);
+    // The line sits in a 32 px box, its text in the middle; on a bare page level with its button,
+    // or 8 px under the header.
+    let (y, end) = if p.bare && p.has_side() {
+        let y = sy(SIDE_CHIP_H / 2) + (px * 0.35) as i32;
+        (y, W as i32 - SIDE - BARE_SIDE_W - 16)
+    } else if p.bare {
+        (sy(8) + px as i32, W as i32 - SIDE)
+    } else {
+        let y = sy(l.title.len() as i32 * lh) + (16.0 + px * 0.35) as i32;
+        (y, W as i32 - SIDE)
+    };
+    let s = fit(f, p.sub, &sub, (end - tx) as f32);
     text::draw(c, f, tx as f32, y as f32, &s, &sub);
     let mono = sty(Family::Mono, Weight::Regular, 17.0, t.dim, 0.04);
     let fy = sy(l.facts_y);
@@ -522,31 +650,46 @@ pub fn render<'a>(
         );
     }
     if let Some(n) = p.stars {
-        crate::kit::stars(c, t, tx, sy(l.stars_y + STAR / 2), 30, STAR, n, true);
+        for i in 0..5 {
+            // Each at the left of its share, so the first is under the name.
+            let cx = (tx + i * star_pitch(p) + 15) as f32;
+            let cy = sy(l.stars_y + STAR_H / 2) as f32;
+            crate::icons::star(c, cx, cy, 30.0, t.acc, i < n as i32);
+        }
     }
-    for (chip, &(x, y, w)) in p.chips.iter().zip(&l.chips) {
+    for (chip, &(x, y, w, h)) in p.chips.iter().zip(&l.chips) {
         let y = sy(y);
         // A button scrolled nearly out of sight is gone, not a sliver under the title bar.
-        if y + CHIP_H - tp < CHIP_H / 2 {
+        if y + h - tp < h / 2 {
             continue;
         }
         let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
-        let ink = crate::parts5::chip(c, t, x, y, w, CHIP_H, state);
-        if chip.plus {
-            crate::icons::plus(c, (x + w / 2) as f32, (y + CHIP_H / 2) as f32, 32.0, t.ink);
+        let ink = crate::parts5::chip(c, t, x, y, w, h, state);
+        if let Some(icon) = chip.icon {
+            let st = sty(Family::Sans, Weight::Bold, g.sub_px, ink, 0.0);
+            let icon = (crate::set5::icon_of(icon), ink, 24);
+            crate::parts5::icon_word(c, f, (x, y, w, h), icon, &chip.word, st, (8, 8));
             continue;
         }
         // A word wider than its button is set smaller, never cut: no label may truncate.
         let mut st = chip_st(g, ink);
         let room = (w - 8) as f32;
         st.size *= (room / text::measure(f, &chip.word, &st)).min(1.0);
-        let base = (y + CHIP_H / 2) as f32 + st.size * 0.35;
+        let base = (y + h / 2) as f32 + st.size * 0.35;
         center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
+    }
+    if p.bare && l.foot > 0 {
+        crate::parts5::row_rule(c, t, 0, sy(l.foot) + 15, W as i32);
     }
     for (i, (it, &(x, y, w, h))) in p.items.iter().zip(&l.items).enumerate() {
         let y = sy(y);
         if y >= rt {
             break;
+        }
+        // Tiles have no rule of their own: what follows them brings one.
+        let after_tile = i > 0 && matches!(p.items[i - 1], Item::Tile(..));
+        if after_tile && !matches!(it, Item::Tile(..)) && y >= tp {
+            crate::parts5::row_rule(c, t, 0, y - 1, W as i32);
         }
         if y + h > tp {
             item(c, t, f, thumbs, row, g, p.size, now, it, (x, w), y, h);
@@ -652,23 +795,28 @@ fn item<'a>(
                 crate::icons::close(c, cx as f32, cy as f32, 18.0, t.dim);
             }
         }
-        Item::Related => {
-            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.acc, 0.0);
-            text::draw(
-                c,
-                f,
-                SIDE as f32,
-                (y + h / 2) as f32 + g.title_px * 0.35,
-                crate::i18n::text("Similar songs"),
-                &st,
-            );
-            crate::icons::chevron(
-                c,
-                (W as i32 - SIDE - 12) as f32,
-                (y + h / 2) as f32,
-                20.0,
-                t.acc,
-            );
+        Item::Link(icon, name) => {
+            let cy = (y + h / 2) as f32;
+            crate::set5::glyph_px(c, *icon, (SIDE + 14) as f32, cy, 28.0, t.acc);
+            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
+            let base = cy + g.title_px * 0.35;
+            let name = crate::i18n::text(name);
+            text::draw(c, f, (SIDE + 44) as f32, base, name, &st);
+            crate::icons::chevron(c, (W as i32 - SIDE - 12) as f32, cy, 20.0, t.dim);
+            line(c);
+        }
+        Item::Tile(icon, name, sub) => {
+            fill_rect(c, x0, y, w0, h, t.panel);
+            crate::widgets::stroke_rect(c, x0, y, w0, h, t.line, 1);
+            let (x, w) = (x0 + 16, (w0 - 32) as f32);
+            crate::set5::glyph_px(c, *icon, (x + 15) as f32, (y + 32) as f32, 30.0, t.acc);
+            let px = field_px(g);
+            let sst = sty(Family::Sans, Weight::Regular, px, t.dim, 0.0);
+            let base = (y + h - 15) as f32 - px * 0.3;
+            text::draw(c, f, x as f32, base, &fit(f, sub, &sst, w), &sst);
+            let nst = sty(Family::Sans, Weight::Bold, g.title_px - 2.0, t.ink, 0.0);
+            let name = fit(f, crate::i18n::text(name), &nst, w);
+            text::draw(c, f, x as f32, base - px * 1.45, &name, &nst);
         }
         Item::Toggle(name, on) => {
             let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
@@ -741,13 +889,13 @@ fn item<'a>(
                 f,
                 crate::i18n::text(name),
                 &nst,
-                (FIELD_X - SIDE - 12) as f32,
+                (field_x(g) - SIDE - 12) as f32,
             );
             text::draw(c, f, SIDE as f32, base as f32, &name, &nst);
-            let w = (W as i32 - SIDE - FIELD_X) as f32;
+            let w = (W as i32 - SIDE - field_x(g)) as f32;
             for (i, s) in crate::track_info::wrap(f, value, &st, w).iter().enumerate() {
                 let y = base + i as i32 * lh;
-                text::draw(c, f, FIELD_X as f32, y as f32, s.trim_end(), &st);
+                text::draw(c, f, field_x(g) as f32, y as f32, s.trim_end(), &st);
             }
             line(c);
         }
@@ -755,346 +903,5 @@ fn item<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Every target answers where it is placed, scrolled or not; chips wrap inside the margins.
-    #[test]
-    fn taps_land_on_what_is_drawn() {
-        let _scale = crate::text::scale_guard();
-        let (f, t) = (FontSet::load(), Theme::day());
-        let chip = |w: &str| Chip {
-            word: w.into(),
-            main: false,
-            plus: false,
-        };
-        let chips = ["Like", "Add to playlist", "Album", "Artist"].map(chip);
-        let mut items = vec![
-            Item::Sec("ALBUMS"),
-            Item::Album(1, "A".into(), "2020".into()),
-        ];
-        items.extend((0..12).map(|i| Item::Song(i, Some(i as u32 + 1))));
-        items.push(Item::Field(
-            "File",
-            "/contents/MUSIC/A very long artist name/A longer album name/01 a song.flac".into(),
-        ));
-        for size in [Size::Big, Size::Huge] {
-            let mut p = Page {
-                size,
-                head: "Song info",
-                title: "A title that takes two lines at this width",
-                sub: "Artist",
-                facts: &[],
-                rail: 0,
-                links: true,
-                bottom: false,
-                round: false,
-                smart: false,
-                small_cover: false,
-                cover: None,
-                album: 0,
-                art: "x",
-                stars: Some(3),
-                chips: &chips,
-                items: &items,
-                joined: &[],
-                above: &[],
-                scroll: 0,
-            };
-            let l = lay(&f, &t, &p);
-            let tp = top(size);
-            assert_eq!(hit(&p, &l, 30, tp - 20), Some(PageHit::Back));
-            let x0 = SIDE + hero(size) + 16;
-            let at = hit(&p, &l, x0 + 3 * STAR + 5, tp + l.stars_y + 10);
-            assert_eq!(at, Some(PageHit::Star(4)));
-            assert!(x0 + 5 * STAR <= W as i32, "five stars fit");
-            for (i, &(x, y, w)) in l.chips.iter().enumerate() {
-                assert!(x >= SIDE && x + w <= W as i32 - SIDE);
-                assert_eq!(hit(&p, &l, x + 5, tp + y + 5), Some(PageHit::Chip(i)));
-            }
-            assert!(l.chips[0].1 >= l.stars_y + STAR);
-            let last = l.items.len() - 1;
-            assert!(l.items[last].3 > 60, "a long path wraps");
-            p.scroll = l.max_scroll(size);
-            assert!(p.scroll > 0);
-            let y = tp + l.items[last - 1].1 - p.scroll + 10;
-            assert_eq!(hit(&p, &l, 240, y), Some(PageHit::Item(last - 1)));
-            assert_eq!(hit(&p, &l, 470, y), Some(PageHit::More(last - 1)));
-            assert_eq!(hit(&p, &l, 470, 795), Some(PageHit::PlayPause));
-            assert_eq!(hit(&p, &l, 100, 795), Some(PageHit::Return));
-        }
-    }
-
-    /// Both sizes put the actions below the cover, including playlists with Edit.
-
-    #[test]
-    fn chip_row_fills_the_width_under_the_cover() {
-        let _scale = crate::text::scale_guard();
-        let (f, t) = (FontSet::load(), Theme::day());
-        let chip = |w: &str, plus| Chip {
-            word: w.into(),
-            main: w == "Play",
-            plus,
-        };
-        for size in [Size::Big, Size::Huge] {
-            for n in [3, 4] {
-                let all = [
-                    chip("Play", false),
-                    chip("Shuffle", false),
-                    chip("", true),
-                    chip("Rules", false),
-                ];
-                let p = Page {
-                    size,
-                    head: "Playlist",
-                    title: "Walk home",
-                    sub: "",
-                    facts: &[],
-                    rail: 0,
-                    links: false,
-                    bottom: false,
-                    round: false,
-                    smart: false,
-                    small_cover: false,
-                    cover: None,
-                    album: 0,
-                    art: "x",
-                    stars: None,
-                    chips: &all[..n],
-                    items: &[],
-                    joined: &[],
-                    above: &[],
-                    scroll: 0,
-                };
-                let l = lay(&f, &t, &p);
-                let (y0, x0) = (l.chips[0].1, l.chips[0].0);
-                let right = l.chips.last().map(|c| c.0 + c.2);
-                assert!(l.chips.iter().all(|c| c.1 == y0), "one row");
-                assert_eq!(right, Some(W as i32 - SIDE), "fills the row");
-                assert_eq!(x0, SIDE);
-                assert!(y0 >= hero(size));
-                assert_eq!(l.chips[0].2, l.chips[1].2);
-                assert!(l.chips[0].2 > l.chips[2].2 && l.chips[2].2 > CHIP_H);
-                for (i, &(x, y, w)) in l.chips.iter().enumerate() {
-                    let at = hit(&p, &l, x + w / 2, top(size) + y + CHIP_H / 2);
-                    assert_eq!(at, Some(PageHit::Chip(i)));
-                }
-            }
-        }
-    }
-
-    /// A page shorter than the screen grows its rows to fill it, none past `row_max`, and a tap
-    /// lands on the row as drawn; a page that already fills the screen keeps its heights.
-    #[test]
-    fn a_short_page_fills_the_body() {
-        let _scale = crate::text::scale_guard();
-        let (f, t) = (FontSet::load(), Theme::day());
-        for size in [Size::Big, Size::Huge] {
-            let g = lib5::geo(size);
-            let body = lib5::ret_top(size) - top(size);
-            let page = |items: &[Item]| {
-                let p = Page {
-                    size,
-                    head: "Album",
-                    title: "T",
-                    sub: "",
-                    facts: &[],
-                    rail: 0,
-                    links: false,
-                    bottom: false,
-                    round: false,
-                    smart: false,
-                    small_cover: false,
-                    cover: None,
-                    album: 0,
-                    art: "x",
-                    stars: None,
-                    chips: &[],
-                    items,
-                    joined: &[],
-                    above: &[],
-                    scroll: 0,
-                };
-                let l = lay(&f, &t, &p);
-                (p.items.to_vec(), l)
-            };
-            let few: Vec<Item> = (0..3)
-                .map(|i| Item::Album(i, "A".into(), "2020".into()))
-                .collect();
-            let (items, l) = page(&few);
-            assert!(
-                l.items.iter().all(|r| r.3 <= g.row_max),
-                "none past row_max"
-            );
-            assert!(l.items.iter().all(|r| r.3 > g.row_h), "all grew");
-            let p = Page {
-                size,
-                head: "",
-                title: "T",
-                sub: "",
-                facts: &[],
-                rail: 0,
-                links: false,
-                bottom: false,
-                round: false,
-                smart: false,
-                small_cover: false,
-                cover: None,
-                album: 0,
-                art: "x",
-                stars: None,
-                chips: &[],
-                items: &items,
-                joined: &[],
-                above: &[],
-                scroll: 0,
-            };
-            let last = l.items[2];
-            let y = top(size) + last.1 + last.3 - 4;
-            assert_eq!(hit(&p, &l, 240, y), Some(PageHit::Item(2)));
-            // Enough rows to fill the body leave nothing to share out.
-            let many: Vec<Item> = (0..12)
-                .map(|i| Item::Album(i, "A".into(), "2020".into()))
-                .collect();
-            let (_, l) = page(&many);
-            assert!(l.items.iter().all(|r| r.3 == g.row_h));
-            // Few enough that every row hits its cap: the rows end short of the body.
-            let (_, l) = page(&few[..1]);
-            assert_eq!(l.items[0].3, g.row_max);
-            assert!(l.h < body);
-            // In between, the body is filled exactly.
-            let some: Vec<Item> = (0..4)
-                .map(|i| Item::Album(i, "A".into(), "2020".into()))
-                .collect();
-            let (_, l) = page(&some);
-            let (a, b) = (l.items[0], l.items[3]);
-            assert!(b.1 + b.3 + 16 == l.h && l.h <= body && a.3 <= g.row_max);
-        }
-    }
-}
-
-#[cfg(test)]
-mod play_for_tests {
-    use super::*;
-    use crate::set5::{Kind, Row};
-
-    fn rows(over: bool) -> Vec<Row> {
-        let row = |label: &str, sub: &str, kind| Row {
-            label: label.into(),
-            sub: sub.into(),
-            kind,
-        };
-        let w = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let mut r = vec![row(
-            "How long",
-            "",
-            Kind::Pick(w(&["15 min", "30 min", "60 min", "Other"]), 3),
-        )];
-        r.push(row("", "", Kind::Stepper("10 min".into())));
-        if over {
-            r.push(row(
-                "From",
-                "",
-                Kind::Pick(w(&["The Complete Village Vanguard Recordings, 1961"]), 0),
-            ));
-            r.push(row(
-                "",
-                "",
-                Kind::Pick(w(&["Library", "Forgotten", "Unplayed"]), usize::MAX),
-            ));
-        } else {
-            r.push(row(
-                "From",
-                "",
-                Kind::Pick(w(&["Library", "Forgotten", "Unplayed"]), 0),
-            ));
-        }
-        r.push(row("17:20", "1 song", Kind::Total));
-        r.push(row(
-            "Nothing here is as short as 10 minutes.",
-            "",
-            Kind::Note,
-        ));
-        r.push(row(
-            "",
-            "",
-            Kind::Actions(w(&["Play", "Mix again", "Save"])),
-        ));
-        r
-    }
-
-    /// Every target of the header answers where it is drawn, scrolled or not; the cover's old
-    /// place is not the cover; songs below still answer.
-    #[test]
-    fn the_header_answers_where_it_is_drawn() {
-        let _scale = crate::text::scale_guard();
-        let (f, t) = (FontSet::load(), Theme::day());
-        let items: Vec<Item> = (0..8).map(|i| Item::Song(i, None)).collect();
-        for size in [Size::Big, Size::Huge] {
-            for over in [false, true] {
-                let above = rows(over);
-                for scroll in [0, 90] {
-                    let p = Page {
-                        size,
-                        head: "Play for…",
-                        title: "",
-                        sub: "",
-                        facts: &[],
-                        rail: 0,
-                        links: false,
-                        bottom: false,
-                        round: false,
-                        smart: false,
-                        small_cover: false,
-                        cover: None,
-                        album: 0,
-                        art: "",
-                        stars: None,
-                        chips: &[],
-                        items: &items,
-                        joined: &[],
-                        above: &above,
-                        scroll,
-                    };
-                    let l = lay(&f, &t, &p);
-                    let (tp, rt) = (top(size), lib5::ret_top(size));
-                    let (a, _) = l.above.as_ref().unwrap();
-                    let mut boxes = Vec::new();
-                    for i in 0..above.len() {
-                        for (k, (x, y, w, h)) in a.opt_rects(i).into_iter().enumerate() {
-                            assert!(x >= SIDE && x + w <= W as i32 - SIDE, "{size:?} row {i}");
-                            assert!(h >= 56, "{size:?} row {i} is {h} high");
-                            let sy = tp + y - scroll;
-                            if sy >= tp && sy + h <= rt {
-                                let got = hit(&p, &l, x + w / 2, sy + h / 2);
-                                let want = PageHit::Above(crate::set5::SetHit::Opt(i, k));
-                                assert_eq!(got, Some(want), "{size:?} scroll {scroll} row {i}");
-                            }
-                            boxes.push((x, y, w, h));
-                        }
-                    }
-                    for (n, a) in boxes.iter().enumerate() {
-                        for b in &boxes[n + 1..] {
-                            let apart = a.0 + a.2 <= b.0
-                                || b.0 + b.2 <= a.0
-                                || a.1 + a.3 <= b.1
-                                || b.1 + b.3 <= a.1;
-                            assert!(apart, "{size:?} {a:?} overlaps {b:?}");
-                        }
-                    }
-                    if scroll == 0 {
-                        assert_ne!(hit(&p, &l, SIDE + 10, tp + 10), Some(PageHit::Cover));
-                    }
-                    let (_, its) = l.rects(size);
-                    for (i, &(x, y, w, h)) in its.iter().enumerate() {
-                        let sy = y - scroll;
-                        if sy >= tp && sy + h <= rt {
-                            assert_eq!(hit(&p, &l, x + 100, sy + h / 2), Some(PageHit::Item(i)));
-                            assert_eq!(hit(&p, &l, x + w - 20, sy + h / 2), Some(PageHit::More(i)));
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+#[path = "page5_tests.rs"]
+mod tests;

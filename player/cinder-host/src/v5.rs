@@ -3,6 +3,7 @@
 use super::*;
 
 mod glue;
+mod moods;
 mod play_for;
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::np5;
@@ -299,6 +300,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             up_next(&id, &t, &f, &np, size, bar);
             glue::previews(&id, &t, &f, &np, size, bar, &base);
             play_for::previews(&id, &t, &f, &np, size, bar);
+            moods::previews(&id, &t, &f, &np, size, bar);
             pages(&id, &t, &f, &np, size, bar);
             typing(&id, &t, &f, &np, size, bar);
             settings(&id, &t, &f, &np, size, bar, &|| {
@@ -622,6 +624,7 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
 /// The album, artist and Song info pages.
 fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar: bool) {
     use cinder_ui::page5::{self, Item, Page};
+    use cinder_ui::set5::Glyph;
     let mut lib = cinder_ui::model::Library::sample();
     lib.prepare_order();
     let s = &lib.songs[0];
@@ -731,7 +734,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     }
     items.push(Item::Sec("EVERY SONG"));
     items.extend(lib.songs.iter().map(|s| Item::Song(s.object_id, None)));
-    let c = chips(&["Play", "Shuffle", "+"]);
+    let c = chips(&["Play", "Shuffle", "Play next", "Play later"]);
     let one = [
         "Folk · 2011–2015".to_string(),
         "2 albums · 14 songs".to_string(),
@@ -765,7 +768,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
         .iter()
         .map(|s| Item::Song(s.object_id, None))
         .collect();
-    let c = chips(&["Play", "Shuffle", "+", "Edit"]);
+    let c = chips(&["Play", "Shuffle", "Play next", "Play later", "Edit"]);
     (p.head, p.title, p.facts, p.chips, p.items) = ("Playlist", "Walk home", &pl, &c, &songs);
     save("playlist", &p);
     let info = [
@@ -784,7 +787,7 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     // A smart playlist: the rules in words under the title, Rules where Edit was.
     let (fresh, chips_smart) = (
         ["37 songs · 2 h 4 min".to_string()],
-        chips(&["Play", "Shuffle", "+", "Rules"]),
+        chips(&["Play", "Shuffle", "Play next", "Play later", "Rules"]),
     );
     let rule = "Added in the last 30 days";
     (p.head, p.title, p.sub, p.facts) = ("Smart playlist", "Added this month", rule, &fresh);
@@ -808,21 +811,24 @@ fn pages(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, bar
     p.facts = &[];
     let fld = |k, v: &str| Item::Field(k, v.to_string());
     let items = [
-        fld("Album", "Last Smoke Before the Snowstorm"),
-        fld("Track", "1"),
+        Item::Link(Glyph::Similar, "Similar songs"),
+        fld("Track", "1 of 10"),
         fld("Year", "2011"),
         fld("Genre", "Folk"),
         fld("Length", "4:32"),
-        fld("Format", "FLAC, Hi-Res"),
+        fld("Format", "FLAC 24/96"),
         fld("Size", "31.4 MB"),
         fld("Plays", "41"),
-        fld("Last played", "29 Nov 2026"),
-        fld(
+        fld("Added", "1 yr"),
+        line("Album", "Last Smoke Before the Snowstorm"),
+        line("Last played", "today"),
+        line("ReplayGain", "−6.2 dB song, −5.8 dB album"),
+        line(
             "File",
             "/contents/MUSIC/Benjamin Francis Leftwich/Last Smoke Before the Snowstorm/01 Atlas Hands.flac",
         ),
     ];
-    let c = chips(&["Play", "Liked", "Album", "Artist"]);
+    let c = chips(&["Play", "Liked", "Playlist", "Album"]);
     (p.head, p.title, p.sub, p.links) = ("Song info", &s.title, &s.artist, true);
     (p.stars, p.chips, p.items) = (Some(4), &c, &items);
     save("info", &p);

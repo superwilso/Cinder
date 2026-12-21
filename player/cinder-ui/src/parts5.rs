@@ -142,6 +142,34 @@ pub fn row_rule(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32) {
     }
 }
 
+/// A button's icon and word, centred together in its box; the word shrinks before it is cut.
+/// `gap` is the air between them, `pad` what stays free at each end.
+#[allow(clippy::too_many_arguments)]
+pub fn icon_word(
+    c: &mut Canvas,
+    f: &FontSet,
+    (x, y, w, h): (i32, i32, i32, i32),
+    (icon, tint, px): (crate::sheet5::Icon, Rgb888, i32),
+    word: &str,
+    mut st: crate::text::TextStyle,
+    (gap, pad): (i32, i32),
+) {
+    let room = (w - 2 * pad - px - gap) as f32;
+    st.size *= (room / crate::text::measure(f, word, &st)).min(1.0);
+    let tw = crate::text::measure(f, word, &st);
+    let left = x as f32 + (w as f32 - (px + gap) as f32 - tw) / 2.0;
+    let cy = (y + h / 2) as f32;
+    icon(c, left + px as f32 / 2.0, cy, px as f32, tint);
+    crate::text::draw(
+        c,
+        f,
+        left + (px + gap) as f32,
+        cy + st.size * 0.35,
+        word,
+        &st,
+    );
+}
+
 /// A sheet: dim what is behind, the panel from `top` down, its handle, and the bottom bar with
 /// `close` ("Close", or "Done" on sheets that change a setting). Returns the y under the handle.
 pub fn sheet(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {

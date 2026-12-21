@@ -23,6 +23,15 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   playlist. Hold Library Shuffle to use a mood once. Settings ▸ Moods controls visibility and
   tap behaviour. Play for… can use the playing mood. *Device-verified 12-21, except sending from
   Flint over USB.*
+- **Moods and Song info, in v0.5, drawn as designed.** Moods is a page of its own with larger tiles,
+  and a mood opens on its buttons and songs, with their total length. In Song info the stars stand
+  beside the cover, facts share lines, ReplayGain is there, and Playlist replaces Artist: tap the
+  artist's name for their page. The buttons on every info page are lower. *Host-tested,
+  device-unverified.*
+- **Play next and Play later on every list, in v0.5.** Albums, artists, playlists and moods have
+  Play and Shuffle, then Play next and Play later under them, in place of the + that had to be held
+  to play next. A playlist's Edit (or a smart one's Rules) stands under its name, and a mood's Save
+  beside its length. *Host-tested, device-unverified.*
 
 - **Play for…, in v0.5.** Choose 15, 30 or 60 minutes, or any time from 5 minutes to 3 hours, and
   Cinder picks whole songs that come as close to it as they can. Open it from Places, or hold an

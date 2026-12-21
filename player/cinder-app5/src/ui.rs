@@ -120,7 +120,8 @@ pub enum Sheet {
     Item,
     /// A held Shuffle: what to deal by.
     ShuffleBy,
-    Moods(bool),
+    /// Shuffle by ▸ Mood.
+    Moods,
     /// Keep with next: where the join holds.
     Glue,
     /// The Cover chip of playlist `id`.
@@ -1058,7 +1059,7 @@ impl Ui {
                 let title = s.song(self.about).map_or("", |r| r.title.as_str());
                 Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), title);
             }
-            Some(Sheet::Moods(quick)) => mood_ui::draw(c, t, f, s, quick),
+            Some(Sheet::Moods) => mood_ui::draw(c, t, f, self.size),
             Some(Sheet::ShuffleBy) => {
                 let by = self.queue.lock().unwrap().by;
                 Ui::draw_shuffle_by(c, t, f, self.size, by)
@@ -1926,7 +1927,7 @@ impl Ui {
                 }
                 Sheet::Item => return self.tap_item(y),
                 Sheet::Glue => return self.tap_glue(y),
-                Sheet::Moods(quick) => return self.tap_moods(quick, x, y),
+                Sheet::Moods => return self.tap_mood_sheet(y),
                 Sheet::ShuffleBy => return self.tap_shuffle_by(y),
                 Sheet::Viz => {
                     self.tap_viz_sheet(x, y);
@@ -1966,7 +1967,7 @@ impl Ui {
                         .and_then(|j| places_list().get(j).map(|l| l.0))
                         == Some("Moods") =>
                 {
-                    self.open_moods(false)
+                    self.open_moods()
                 }
                 (Sheet::Places, SheetHit::Item(0)) => self.go(Screen::Library),
                 (Sheet::Places, SheetHit::Item(1)) => self.go(Screen::UpNext),
@@ -2446,9 +2447,13 @@ impl Ui {
                         self.q().deal_ids(&mut songs, self.source().as_ref());
                         return self.play(&songs, 0);
                     }
-                    Some(Do::AddUp) => {
+                    Some(row @ (Do::Next | Do::Later)) => {
                         let label = Some(self.page.title.clone()).filter(|t| !t.is_empty());
-                        self.queued(&songs, false, label);
+                        self.queued(&songs, row == Do::Next, label);
+                    }
+                    Some(Do::AddTo) => {
+                        (self.adding, self.pick_scroll) = (songs, 0);
+                        self.sheet = Some(Sheet::Pick);
                     }
                     Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
                     Some(Do::Resume) => return self.resume_book(&kind),
@@ -2491,11 +2496,13 @@ impl Ui {
                     return self.play(&songs, at);
                 }
                 Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
-                Item::Related => {
-                    if let Kind::Info(id) = kind {
+                Item::Tile(..) => return self.open_mood(i),
+                Item::Link(..) => match kind {
+                    Kind::Info(id) => {
                         self.go(Screen::Page(Kind::Mix(crate::moods::Mix::Similar(id))));
                     }
-                }
+                    _ => self.go(Screen::Settings(Group::Moods)),
+                },
                 Item::Delete(_) => return self.tap_delete(),
                 Item::Row { .. } | Item::Toggle(..) => return self.tap_book_line(&kind, i, false),
                 _ => {}
@@ -2829,7 +2836,7 @@ fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
         ),
         round: matches!(b.kind(), Some(Kind::Artist(_) | Kind::ArtistInfo(_))),
         smart: b.smart,
-        small_cover: matches!(b.kind(), Some(Kind::Mix(crate::moods::Mix::Similar(_)))),
+        bare: matches!(b.kind(), Some(Kind::Moods | Kind::Mix(_))),
         cover: None,
         album: b.album,
         art: &b.art,

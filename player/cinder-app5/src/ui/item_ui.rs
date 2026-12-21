@@ -153,8 +153,8 @@ impl Ui {
         }
     }
 
-    /// A hold on a collection opens its sheet; on Shuffle, the "Shuffle by" one; on a page's "+",
-    /// it plays the page next. True when it did something.
+    /// A hold on a collection opens its sheet; on Shuffle, the "Shuffle by" one. True when it did
+    /// something.
     pub(super) fn hold_item(&mut self, x: i32, y: i32) -> bool {
         if let Some((ids, name, place)) = self.collection_at(x, y).filter(|c| !c.0.is_empty()) {
             self.item = Held {
@@ -176,15 +176,6 @@ impl Ui {
                 self.sheet = Some(Sheet::ShuffleBy);
                 true
             }
-            Screen::Page(_) => match self.page_hit(x, y) {
-                Some(PageHit::Chip(i)) if self.page.acts.get(i) == Some(&Do::AddUp) => {
-                    let songs = self.page.songs.clone();
-                    let label = Some(self.page.title.clone()).filter(|t| !t.is_empty());
-                    self.queued(&songs, true, label);
-                    true
-                }
-                _ => false,
-            },
             _ => false,
         }
     }
@@ -268,7 +259,7 @@ impl Ui {
         match sheet5::sort_hit(self.size, shuffle_options().len(), false, 240, y) {
             SheetHit::Item(i) => {
                 if i == SHUFFLE_BY.len() {
-                    self.open_moods(true);
+                    self.sheet = Some(Sheet::Moods);
                     return ACT_NONE;
                 }
                 let by = ShuffleBy::ALL[i];

@@ -293,41 +293,6 @@ pub fn places_max_scroll(size: Size, total: usize) -> i32 {
 /// how many of them are tiles and how they sit, the rest are list rows (name only). Opt-in places
 /// (SensMe, Preview, Audiobooks) are passed only while they are switched on. `scroll` px down.
 pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile], scroll: i32) {
-    tile_panel(c, t, f, grid::grid(size), tiles, scroll, "Places");
-}
-
-// A fixed 2×3 grid keeps all six choices and the settings link reachable
-// regardless of the active theme's Places layout.
-fn mood_grid() -> Grid {
-    Grid {
-        tile_h: 142,
-        list_cols: 1,
-        ..Default::default()
-    }
-}
-pub fn moods(c: &mut Canvas, t: &Theme, f: &FontSet, tiles: &[Tile], quick: bool) {
-    tile_panel(
-        c,
-        t,
-        f,
-        &mood_grid(),
-        tiles,
-        0,
-        if quick { "Shuffle by mood" } else { "Moods" },
-    );
-}
-pub fn moods_hit(x: i32, y: i32) -> SheetHit {
-    places_hit_in(&mood_grid(), 7, 0, x, y)
-}
-fn tile_panel(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    grid: &Grid,
-    tiles: &[Tile],
-    scroll: i32,
-    title: &str,
-) {
     let y = panel_with(c, t, f, PL_TOP, "Close");
     let hst = sty(Family::Sans, Weight::ExtraBold, 31.0, t.ink, 0.0);
     text::draw(
@@ -335,11 +300,11 @@ fn tile_panel(
         f,
         SIDE as f32,
         (y + 32) as f32,
-        crate::i18n::text(title),
+        crate::i18n::text("Places"),
         &hst,
     );
     let total = tiles.len();
-    let l = lay(grid, total);
+    let l = lay(grid::grid(size), total);
     let g = l.g;
     // Three columns leave a tile 138 px: 24 px cuts "Bluetooth"; the board's 20 fits.
     let name_px = if g.tile_cols == 3 { 22.0 } else { 27.0 };

@@ -121,17 +121,10 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: i32, r: &Row)
             for (i, (s, &(x, _, w))) in words.iter().zip(&p.opts).enumerate() {
                 let state = if i == 0 { Chip::On } else { Chip::Off };
                 let ink = parts5::chip(c, t, x, y, w, ACT_H, state);
-                let mut st = word(ink);
-                let room = (w - 2 * 12 - ICON - ICON_GAP) as f32;
-                st.size *= (room / text::measure(f, s, &st)).min(1.0);
-                let tw = text::measure(f, s, &st);
-                // Icon and word, centred together.
-                let left = x as f32 + (w as f32 - (ICON + ICON_GAP) as f32 - tw) / 2.0;
-                let (cx, cy) = (left + ICON as f32 / 2.0, (y + ACT_H / 2) as f32);
                 let icon = [icons::play, icons::shuffle, icons::plus][i.min(2)];
-                icon(c, cx, cy, ICON as f32, if i == 0 { ink } else { t.acc });
-                let base = cy + st.size * 0.35;
-                text::draw(c, f, left + (ICON + ICON_GAP) as f32, base, s, &st);
+                let tint = if i == 0 { ink } else { t.acc };
+                let at = (x, y, w, ACT_H);
+                parts5::icon_word(c, f, at, (icon, tint, ICON), s, word(ink), (ICON_GAP, 12));
             }
             parts5::row_rule(c, t, 0, y + p.h - 1, W as i32);
         }

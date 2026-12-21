@@ -716,7 +716,8 @@ screen" and in the code:
   time left, so the format badge always fits. In the Quick panel a name opens its page and the switch
   switches (`set5::Kind::Door`).
 - Options in a row stretch to the full width.
-- Detail actions fill a 72 px row below the cover (12-16). Play and Shuffle share the widest
+- Detail actions fill a 72 px row below the cover (12-16), 56 px on the info pages, which are for
+  their facts (12-21). Play and Shuffle share the widest
   spaces, with 88 px for the queue button. Album pages use the fading Library scroll bar when
   their content overflows. Numbered songs take 64 px rows at Big. Player checks are in §71.
 - Six or more sliders in a row stand side by side (the equalizer).
@@ -884,7 +885,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | P1 | The page bar names the page (Album, Artist, Playlist, Smart playlist); two data lines under the name | done (12-06): album "year · songs · min" + "FLAC 16/44 · genre", artist "genre · years" + "albums · songs", playlist "songs · min" + "Updated …"; the title uses live's size and shrinks when long |
 | P2 | STATS at the foot of album, artist and playlist pages: songs, length, plays and one of the page's own | done (12-06); dates are relative, as live (owner 12-06) |
 | P3 | Tapping the cover opens Album, Artist or Playlist info, laid out like Song info | done (12-06), with size, format and bit depth, Hi-Res, ReplayGain, playlist Updated, artist years and first added (owner 12-06). The page header scrolls away with the list, where live pins it (owner 12-06) |
-| P4 | At Big and Huge the page buttons run full width under the cover | built (updated 12-16). Play and Shuffle take equal shares with a wider + for Add to Up Next |
+| P4 | At Big and Huge the page buttons run full width under the cover | built (updated 12-21). Play and Shuffle share the first row, Play next and Play later (60 px) the second; Edit, Rules or Save stand beside the name |
 | P5 | Up Next: Previously played above Now Playing, shown by scrolling up; Up Next opens at Now Playing | done (12-06) |
 | P6 | Library ▸ Folders switch, on by default; off hides Folders in Show and Places | built 12-09: the switch, Places and the Folders view in Show |
 | P7 | "More <genre>" after an album's songs | done (12-06) |
