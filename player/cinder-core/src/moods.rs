@@ -3,11 +3,12 @@
 //! See docs/PLAN_v0.5.md for the experimental file format.
 
 use std::cmp::Ordering;
+pub mod transfer;
 
 /// First 16 bytes of SHA-256 over Flint's content key, independent of path and scan order.
 pub type Key = [u8; 16];
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Mood {
     Calm,

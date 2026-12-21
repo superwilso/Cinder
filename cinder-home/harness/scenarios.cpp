@@ -2692,6 +2692,30 @@ static void s_codec_jack_lit(void) {
     check_eq(codec_standbys(), 0, "on the jack a lit screen keeps the codec awake, as before");
 }
 
+// A plug going in (12-21, 727 ms on the owner's player): the driver reports it, then keeps its lock while
+// it sets the amp up for the new plug, and a read of the plug type waits for all of that. The screen must
+// keep moving meanwhile, and the volume must still be put right once the driver is done.
+static void s_jack_plug_lit(void) {
+    healthy_device();
+    cinder_harness_script("cinder_get_screen_off_s", 0);
+    cinder_harness_script("cinder_get_volume", 40);
+    cinder_harness_script("cinder_codec_get_master_volume", 63);   // Sony's own idea of the level
+    cinder_harness_script("cinder_codec_get_jack_se", 1);
+    cinder_harness_script_delay("cinder_codec_get_jack_se", 700);
+    cinder_harness_fs_write("/sys/class/switch/cxd3778gf_h2w/state", "0\n");
+    cinder_harness_fs_write_at(30000, "/sys/class/switch/cxd3778gf_h2w/state", "1\n");
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+    int still = 0;   // tenths of a second with no frame at all
+    for (long long t = 29000; t < 36000; t += 100)
+        if (cinder_harness_count_between("cinder_render_tick", t, t + 99) == 0) ++still;
+    check_eq(still, 0, "the screen keeps moving while the driver sets the plug up");
+    long long fixed = 30000;   // when the level went out again
+    while (fixed < 36000 && cinder_harness_count_between("cinder_codec_set_master_volume", 30000, fixed) == 0) ++fixed;
+    // The edge is seen within a second of the plug, and the driver holds its lock for 700 ms after that.
+    check_range(fixed, 30700, 32000, "the level Sony put back is corrected as soon as the driver is done");
+}
+
 // The standby is written on its own thread now (codec_standby.h, a 0.3 s write that froze the screen,
 // 12-20), so the tick learns of a refusal one write later. It must still ask again, and not stop asking.
 static void s_codec_refused(void) {
@@ -3628,6 +3652,7 @@ static const Scenario kScenarios[] = {
 
     { "codec-bt-lit", s_codec_bt_lit, "on Bluetooth the codec goes to standby with the screen lit" },
     { "codec-jack-lit", s_codec_jack_lit, "…and on the jack a lit screen still keeps it awake" },
+    { "jack-plug-lit", s_jack_plug_lit, "headphones going in do not freeze a lit screen" },
     { "codec-refused", s_codec_refused, "a standby the driver refuses is asked again" },
     { "prev-paused", s_prev_paused, "◁ from history while paused loads the song paused" },
     { "prev-playing", s_prev_playing, "…and while playing starts it, as before" },

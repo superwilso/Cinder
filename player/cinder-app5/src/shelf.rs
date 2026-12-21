@@ -19,6 +19,7 @@ pub use cinder_ui::shelf5::CARRY;
 /// Somewhere to come back to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
+    Mix(crate::moods::Mix),
     /// The album's id, and its name where the id is unknown (0).
     Album(i64, String),
     Artist(String),
@@ -47,11 +48,12 @@ const VIEWS: [(&str, View); 5] = [
     ("playlists", View::Playlists),
     ("folders", View::Folders),
 ];
-const GROUPS: [(&str, Group); 9] = [
+const GROUPS: [(&str, Group); 10] = [
     ("all", Group::All),
     ("look", Group::Look),
     ("playback", Group::Playback),
     ("library", Group::Library),
+    ("moods", Group::Moods),
     ("gestures", Group::Controls),
     ("power", Group::Power),
     ("clock", Group::Clock),
@@ -101,6 +103,7 @@ impl Place {
             Place::Bt => "bt".into(),
             Place::Settings(g) => format!("settings|{}", word(&GROUPS, g)),
             Place::Sound(p) => format!("sound|{}", word(&SOUNDS, p)),
+            Place::Mix(m) => m.encode(),
             Place::PlayFor { made, mins } => format!("playfor|{made}|{mins}"),
         }
     }
@@ -122,6 +125,10 @@ impl Place {
             "bt" => Place::Bt,
             "settings" => Place::Settings(of(&GROUPS, at(1))?),
             "sound" => Place::Sound(of(&SOUNDS, at(1))?),
+            "similar" => Place::Mix(crate::moods::Mix::Similar(id()?)),
+            "mood" => Place::Mix(crate::moods::Mix::Ranked(
+                *cinder_core::moods::Mood::ALL.get(at(1).parse::<usize>().ok()?)?,
+            )),
             "playfor" => Place::PlayFor {
                 made: id()?,
                 mins: at(2).parse().ok().filter(|m| *m > 0)?,
@@ -222,6 +229,7 @@ impl Place {
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
             Place::Sound(sound::Page::Scapes) => place(text("Soundscapes"), icons::waves),
             Place::Sound(p) => place(sound::title(*p), icons::eq),
+            Place::Mix(m) => place(m.title(), icons::note),
             Place::PlayFor { mins, .. } => {
                 let time = crate::play_for::words(*mins);
                 place(

@@ -22,6 +22,7 @@ fn the_page_says_what_the_settings_rows_say() {
         Group::Viz,
         Group::Playback,
         Group::Library,
+        Group::Moods,
         Group::Controls,
         Group::Power,
         Group::Clock,

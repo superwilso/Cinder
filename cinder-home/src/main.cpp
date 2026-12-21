@@ -3611,6 +3611,7 @@ void* render_driver(void*) {
         fm_job_tick();
         player_worker_tick();
         rx_move_tick();
+        jack_edge_poll();
         // Sleep ▸ End of song: per frame, because the pause has to land inside the last ~150 ms.
         stop_after_tick();
 

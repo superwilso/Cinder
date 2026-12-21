@@ -28,6 +28,7 @@ mod likes_import;
 mod lists;
 mod live;
 mod looks;
+mod moods;
 mod pages;
 mod persist;
 mod phone;

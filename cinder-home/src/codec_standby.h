@@ -19,7 +19,7 @@ struct CodecStandby {
 
     CodecStandby(int (*w)(int), void (*s)(const char*)) : write(w), say(s) {}
 
-    // A write is running. fm_radio.h waits for it before it reads the jack type through the same driver.
+    // A write is running.
     bool busy() const { return busy_.load(); }
 
     // Ask for standby (on=1) or wake (on=0). False while another write runs: the idle tick asks again a

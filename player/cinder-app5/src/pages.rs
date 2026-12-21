@@ -22,6 +22,7 @@ pub enum Kind {
     /// Play for…: its choices and list live in the `Ui` (`ui/play_for_ui.rs`), so going to Song
     /// info and back shows the same list.
     PlayFor,
+    Mix(crate::moods::Mix),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +39,7 @@ pub enum Do {
     Album,
     Artist,
     Edit,
+    SaveMix,
 }
 
 /// What a tap on a line of a book page does.
@@ -228,7 +230,8 @@ impl Built {
                 (crate::books::rev()
                     + crate::settings::rev()
                     + crate::artist_photo::rev()
-                    + crate::cue_tracks::rev()) as usize,
+                    + crate::cue_tracks::rev()
+                    + s.mood_rev) as usize,
             ],
         );
         if self.key.as_ref() == Some(&key) {
@@ -245,6 +248,7 @@ impl Built {
             Kind::Book(i) => book(s, *i),
             // The Ui builds it: `update_with`.
             Kind::PlayFor => Built::default(),
+            Kind::Mix(mix) => mix_page(s, *mix),
         };
         self.key = Some(key);
     }
@@ -293,7 +297,9 @@ impl Built {
     /// What the big header cover is made from: an artist's photo by its key, else the first song.
     pub fn cover_want(&self) -> Option<i64> {
         // Play for…'s choices stand where the cover would.
-        if !self.above.is_empty() {
+        if !self.above.is_empty()
+            || matches!(self.kind(), Some(Kind::Mix(crate::moods::Mix::Similar(_))))
+        {
             return None;
         }
         Some(self.album)
@@ -924,6 +930,42 @@ fn info(s: &Snapshot, id: i64) -> Built {
     if let Some(i) = s.info.as_ref().filter(|i| i.0 == id) {
         b.items = i.1.iter().map(|(k, v)| Item::Field(k, v.clone())).collect();
     }
+    if crate::moods::enabled() && s.moods.contains(id) && s.moods.len() > 1 {
+        b.items.insert(0, Item::Related);
+    }
+    b
+}
+
+fn mix_page(s: &Snapshot, mix: crate::moods::Mix) -> Built {
+    let ids = mix.ids(s);
+    let mut b = Built {
+        head: text("Moods").into(),
+        title: mix.title().into(),
+        songs: ids,
+        ..Default::default()
+    };
+    if let crate::moods::Mix::Similar(id) = mix {
+        if let Some(song) = s.song(id) {
+            b.sub = song.title.clone();
+        }
+    }
+    if let crate::moods::Mix::Similar(id) = mix {
+        if let Some(seed) = s.song(id) {
+            (b.album, b.art) = (seed.album_id, seed.art.clone());
+        }
+    } else {
+        if let Some(row) = b.songs.first().and_then(|id| s.song(*id)) {
+            (b.album, b.art) = (row.album_id, row.art.clone());
+        }
+        b.facts = vec![n_songs(b.songs.len())];
+    }
+    if !b.songs.is_empty() {
+        b.chip("Play", Do::Play);
+        b.chip("Shuffle", Do::Shuffle);
+        b.chip("Add to Up Next", Do::AddUp);
+        b.chip("Save", Do::SaveMix);
+    }
+    b.items = b.songs.iter().map(|&id| Item::Song(id, None)).collect();
     b
 }
 

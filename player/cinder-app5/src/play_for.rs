@@ -17,6 +17,8 @@ pub enum From {
     /// from (for the songs kept together there) and its songs.
     List(String, Option<Place>, Vec<i64>),
     Library,
+    /// Use the same full ranking as Places, independent of queue edits.
+    Mood(cinder_core::moods::Mood),
     /// Played once, but not for three months (`Played::NotLately`).
     Forgotten,
     Unplayed,
@@ -39,6 +41,7 @@ impl From {
                 .copied()
                 .filter(|id| s.song(*id).is_some())
                 .collect(),
+            From::Mood(mood) => crate::moods::Mix::Ranked(*mood).ids(s),
             From::Library => s.library.songs.iter().map(|t| t.object_id).collect(),
             From::Forgotten => rule(Played::NotLately),
             From::Unplayed => rule(Played::Never),

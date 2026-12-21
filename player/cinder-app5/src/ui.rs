@@ -39,6 +39,7 @@ mod glue_ui;
 mod hold;
 mod item_ui;
 mod layout_ui;
+mod mood_ui;
 mod play_for_ui;
 mod prefs_ui;
 mod preview_ui;
@@ -119,6 +120,7 @@ pub enum Sheet {
     Item,
     /// A held Shuffle: what to deal by.
     ShuffleBy,
+    Moods(bool),
     /// Keep with next: where the join holds.
     Glue,
     /// The Cover chip of playlist `id`.
@@ -242,6 +244,7 @@ pub struct Ui {
     joins: glue_ui::Joins,
     /// The Play for… page's choices and list.
     play_for: play_for_ui::PlayFor,
+    related_request: Option<(i64, u64)>,
     /// What the held song can be kept with (`glue_ui`).
     offer: Option<glue_ui::Offer>,
     page: Built,
@@ -381,6 +384,7 @@ impl Ui {
             item: Default::default(),
             joins: Default::default(),
             play_for: Default::default(),
+            related_request: None,
             offer: None,
             page: Built::default(),
             page_scroll: 0,
@@ -481,6 +485,15 @@ impl Ui {
                 let pf = &self.play_for;
                 self.page.update_with(pf.rev(), s, || pf.build(s));
             } else {
+                if let Kind::Mix(crate::moods::Mix::Similar(id)) = kind {
+                    if s.moods.contains(*id)
+                        && !s.related.iter().any(|(key, _)| key == id)
+                        && self.related_request != Some((*id, s.mood_rev))
+                    {
+                        self.cmds.push(Cmd::Similar(*id));
+                        self.related_request = Some((*id, s.mood_rev));
+                    }
+                }
                 self.page.update(kind, s);
             }
             let label = self.delete_label();
@@ -1045,6 +1058,7 @@ impl Ui {
                 let title = s.song(self.about).map_or("", |r| r.title.as_str());
                 Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), title);
             }
+            Some(Sheet::Moods(quick)) => mood_ui::draw(c, t, f, s, quick),
             Some(Sheet::ShuffleBy) => {
                 let by = self.queue.lock().unwrap().by;
                 Ui::draw_shuffle_by(c, t, f, self.size, by)
@@ -1550,11 +1564,11 @@ impl Ui {
         }
     }
 
-    /// Everything the list shows, shuffled.
-    fn shuffled(&self) -> Vec<i64> {
+    /// The scope the Library shuffle bar represents.
+    fn selection(&self) -> Vec<i64> {
         let lib = &self.snap.library;
         let rows = &self.order.rows;
-        let mut ids: Vec<i64> = match self.lib.view {
+        match self.lib.view {
             View::Songs => rows.iter().map(|&i| lib.songs[i].object_id).collect(),
             View::Albums => {
                 let flat = lib.albums_flat();
@@ -1562,14 +1576,25 @@ impl Ui {
                     .flat_map(|&i| flat[i].track_list.iter().map(|t| t.object_id))
                     .collect()
             }
-            View::Artists => lib.songs.iter().map(|r| r.object_id).collect(),
+            View::Artists => {
+                let names: std::collections::HashSet<_> =
+                    rows.iter().map(|&j| lib.artists[j].name.as_str()).collect();
+                lib.songs
+                    .iter()
+                    .filter(|r| names.contains(r.group_artist()))
+                    .map(|r| r.object_id)
+                    .collect()
+            }
             View::Folders => self.folder_all(),
             View::Playlists => rows
                 .iter()
                 .flat_map(|&i| self.snap.playlists[i].track_list.iter())
                 .map(|t| t.object_id)
                 .collect(),
-        };
+        }
+    }
+    fn shuffled(&self) -> Vec<i64> {
+        let mut ids = self.selection();
         self.q().deal_ids(&mut ids, self.source().as_ref());
         ids
     }
@@ -1901,6 +1926,7 @@ impl Ui {
                 }
                 Sheet::Item => return self.tap_item(y),
                 Sheet::Glue => return self.tap_glue(y),
+                Sheet::Moods(quick) => return self.tap_moods(quick, x, y),
                 Sheet::ShuffleBy => return self.tap_shuffle_by(y),
                 Sheet::Viz => {
                     self.tap_viz_sheet(x, y);
@@ -1934,6 +1960,13 @@ impl Ui {
                         return self.open_bt(crate::bt::Page::Main);
                     }
                     self.act(act);
+                }
+                (Sheet::Places, SheetHit::Item(i))
+                    if i.checked_sub(tiles().len())
+                        .and_then(|j| places_list().get(j).map(|l| l.0))
+                        == Some("Moods") =>
+                {
+                    self.open_moods(false)
                 }
                 (Sheet::Places, SheetHit::Item(0)) => self.go(Screen::Library),
                 (Sheet::Places, SheetHit::Item(1)) => self.go(Screen::UpNext),
@@ -2405,7 +2438,11 @@ impl Ui {
                 };
                 match act {
                     Some(Do::Play) => return self.play(&songs, 0),
+                    Some(Do::SaveMix) => self.name(Naming::New(songs), &self.page.title.clone()),
                     Some(Do::Shuffle) => {
+                        if let Kind::Mix(m) = kind {
+                            return self.start_mix(m, songs);
+                        }
                         self.q().deal_ids(&mut songs, self.source().as_ref());
                         return self.play(&songs, 0);
                     }
@@ -2454,6 +2491,11 @@ impl Ui {
                     return self.play(&songs, at);
                 }
                 Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
+                Item::Related => {
+                    if let Kind::Info(id) = kind {
+                        self.go(Screen::Page(Kind::Mix(crate::moods::Mix::Similar(id))));
+                    }
+                }
                 Item::Delete(_) => return self.tap_delete(),
                 Item::Row { .. } | Item::Toggle(..) => return self.tap_book_line(&kind, i, false),
                 _ => {}
@@ -2787,6 +2829,7 @@ fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
         ),
         round: matches!(b.kind(), Some(Kind::Artist(_) | Kind::ArtistInfo(_))),
         smart: b.smart,
+        small_cover: matches!(b.kind(), Some(Kind::Mix(crate::moods::Mix::Similar(_)))),
         cover: None,
         album: b.album,
         art: &b.art,
@@ -2845,13 +2888,14 @@ fn tiles() -> Vec<(&'static str, sheet5::Icon)> {
         .collect()
 }
 /// The places after the tiles: a list row in Cinder's own grid, a tile if a theme asks for more.
-const LIST: [(&str, sheet5::Icon); 8] = [
+const LIST: [(&str, sheet5::Icon); 9] = [
     ("Folders", cinder_ui::icons::folder),
     ("Play for…", cinder_ui::icons::clock),
     ("FM radio", cinder_ui::icons::radio),
     ("Soundscapes", cinder_ui::icons::waves),
     ("USB-DAC", cinder_ui::icons::usb),
     ("Audiobooks", cinder_ui::icons::book),
+    ("Moods", cinder_ui::icons::noise),
     ("Preview", cinder_ui::icons::play),
     ("Help", cinder_ui::icons::help),
 ];
@@ -2866,6 +2910,7 @@ fn places_list() -> Vec<(&'static str, sheet5::Icon)> {
         .filter(|l| {
             (on || l.0 != "Folders")
                 && (books || l.0 != "Audiobooks")
+                && (crate::moods::enabled() || l.0 != "Moods")
                 && (crate::preview::on() || l.0 != "Preview")
         })
         .collect()

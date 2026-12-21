@@ -23,6 +23,9 @@ pub enum LoadState {
 
 /// What the backend is asked to do. Each shell entry point that changes state becomes one of these.
 pub enum Cmd {
+    Moods(u64, Arc<cinder_core::moods::transfer::Library>),
+    Similar(i64),
+    ReloadMoods,
     NowPlaying {
         uri: String,
         progress: f32,
@@ -192,6 +195,9 @@ pub type Facts = Vec<(&'static str, String)>;
 /// Everything the UI may read, as of one moment. Cheap to share: the UI holds an `Arc`.
 #[derive(Clone, Default)]
 pub struct Snapshot {
+    pub moods: Arc<cinder_core::moods::transfer::Library>,
+    pub related: Arc<Vec<(i64, Vec<i64>)>>,
+    pub mood_rev: u64,
     /// Bumped on every publish, so the UI repaints only when something changed.
     pub version: u64,
     pub title: String,
@@ -624,11 +630,21 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
             s.looks = Arc::new(l);
         }
+        Cmd::ReloadMoods => crate::moods::refresh(s, own.tx.clone()),
+        Cmd::Moods(rev, data) => {
+            if rev != s.mood_rev {
+                return false;
+            }
+            s.moods = data;
+            s.mood_rev += 1;
+        }
+        Cmd::Similar(id) => crate::moods::query(s, id),
         Cmd::Playlists => {
             if s.lib != LoadState::Ready {
                 own.reread = true;
                 return false;
             }
+            crate::moods::refresh(s, own.tx.clone());
             crate::lists::reread(&mut own.store, s, &own.path);
             crate::smart::refresh(s, &own.views);
         }
@@ -831,13 +847,19 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let e = crate::pages::extra(s, &own.store, &k);
             s.extra = Some(Arc::new((k, e)));
         }
-        Cmd::LibLoading => s.lib = LoadState::Loading,
+        Cmd::LibLoading => {
+            s.lib = LoadState::Loading;
+            s.mood_rev += 1;
+            s.moods = Default::default();
+            s.related = Default::default();
+        }
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
         Cmd::Library(Ok(b)) => {
             s.library_rev += 1;
             s.album_art = Default::default();
             s.library = b.library;
             s.files = b.files;
+            crate::moods::refresh(s, own.tx.clone());
             s.liked = Arc::new(b.liked);
             s.playlists = Arc::new(b.playlists);
             own.store = b.store;

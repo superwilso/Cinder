@@ -909,6 +909,15 @@ fn library_v5(l: &mut List) {
         true,
     );
     shared_library(l);
+    l.at("Moods", "");
+    l.switch("v5_moods", "Moods", "Show moods and similar songs", true);
+    l.pick(
+        "v5_mood_tap",
+        "Tap a mood",
+        "",
+        words(&[("list", "Show songs"), ("shuffle", "Shuffle")]),
+        "list",
+    );
 
     l.at("Controls", "");
     l.put(

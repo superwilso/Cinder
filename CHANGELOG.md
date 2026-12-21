@@ -18,6 +18,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Moods and Similar songs, in v0.5.** Send offline analysis from Flint, then open Places ▸
+  Moods or Song info ▸ Similar songs. Shuffle the full mood, add songs to Up Next or save a
+  playlist. Hold Library Shuffle to use a mood once. Settings ▸ Moods controls visibility and
+  tap behaviour. Play for… can use the playing mood. *Device-verified 12-21, except sending from
+  Flint over USB.*
+
 - **Play for…, in v0.5.** Choose 15, 30 or 60 minutes, or any time from 5 minutes to 3 hours, and
   Cinder picks whole songs that come as close to it as they can. Open it from Places, or hold an
   album, artist or playlist. Pick from that list, the library, songs you have forgotten or ones you
@@ -30,6 +36,11 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   now takes its turn, and switching off takes about 0.5 s instead of 2. In development builds, turning
   the Bluetooth Receiver on or off no longer stops the screen (1.2 s before, 0.1 s now); picking a
   song while it is on still waits 0.7 s for the player. *Device-verified 12-21.*
+
+- **No freeze when headphones go in or out (v0.4 and v0.5).** With the screen on, plugging or
+  unplugging could stop it for about 0.7 s, because Cinder waited for the sound chip to finish
+  switching. The wait is off the screen's thread now, and the volume still follows the new plug.
+  *Device-unverified.*
 
 - **Shuffle the whole library in v0.5.** Up Next keeps every playable song in the selected
   list, including tracks beyond the first 512. Choosing Albums groups tracks in disc and

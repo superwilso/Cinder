@@ -35,6 +35,7 @@ pub struct Chip {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
+    Related,
     /// A heading over the rows that follow.
     Sec(&'static str),
     /// A heading that is already words (an artist's or genre's name in it).
@@ -82,6 +83,8 @@ pub struct Page<'a> {
     pub round: bool,
     /// A smart playlist's: no album cover, the live player's tile with an accent square.
     pub smart: bool,
+    /// Related tracks use a short header to leave more of the list in view.
+    pub small_cover: bool,
     /// The decoded cover at [`hero`] px, once there is one; else the album's thumbnail, else the
     /// gradient from `art`.
     pub cover: Option<&'a crate::art::Image>,
@@ -151,6 +154,14 @@ fn smart_tile(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
 }
 
 /// The page's cover, px.
+fn cover_size(p: &Page) -> i32 {
+    if p.small_cover {
+        80
+    } else {
+        hero(p.size)
+    }
+}
+
 pub fn hero(size: Size) -> i32 {
     match size {
         Size::Big => 164,
@@ -236,7 +247,7 @@ pub fn top(size: Size) -> i32 {
 
 pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
     let g = lib5::geo(p.size);
-    let hero = hero(p.size);
+    let hero = cover_size(p);
     let tx = SIDE + hero + 16;
     let st = title_st(t, g, p);
     let two = !p.facts.is_empty() || p.bottom;
@@ -293,7 +304,9 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
             Item::Sec(_) | Item::Head(_) => SEC_H,
             Item::Stats(_) => stat_h(g),
             Item::Delete(_) => DELETE_BOX,
-            Item::Song(_, Some(_)) | Item::Row { .. } | Item::Toggle(..) => track_h(p.size),
+            Item::Song(_, Some(_)) | Item::Row { .. } | Item::Toggle(..) | Item::Related => {
+                track_h(p.size)
+            }
             Item::Song(..) | Item::Album(..) => g.row_h,
             Item::Field(n, v) | Item::Line(n, v) => {
                 let name = text::measure(f, crate::i18n::text(n), &nst);
@@ -410,19 +423,19 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
         return crate::set5::rows_hit(p.above, rows, x, cy).map(PageHit::Above);
     }
     if l.above.is_none()
-        && (SIDE..SIDE + hero(p.size)).contains(&x)
-        && (0..hero(p.size)).contains(&cy)
+        && (SIDE..SIDE + cover_size(p)).contains(&x)
+        && (0..cover_size(p)).contains(&cy)
     {
         return Some(PageHit::Cover);
     }
     if p.stars.is_some() && (l.stars_y..l.stars_y + STAR).contains(&cy) {
-        let x0 = SIDE + hero(p.size) + 16;
+        let x0 = SIDE + cover_size(p) + 16;
         if let Some(n) = crate::kit::star_at(x0, STAR, x) {
             return Some(PageHit::Star(n));
         }
     }
     let sub_y = l.title.len() as i32 * l.lh;
-    if p.links && x >= SIDE + hero(p.size) && (sub_y - 6..l.sub_end).contains(&cy) {
+    if p.links && x >= SIDE + cover_size(p) && (sub_y - 6..l.sub_end).contains(&cy) {
         return Some(PageHit::Sub);
     }
     if let Some(i) = l
@@ -439,7 +452,7 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     match p.items[i] {
         Item::Song(..) if crate::rows5::more_hit(p.size, 0, x) => Some(PageHit::More(i)),
         Item::Row { del: true, .. } if x >= W as i32 - DEL_W => Some(PageHit::More(i)),
-        Item::Song(..) | Item::Album(..) | Item::Row { .. } | Item::Toggle(..) => {
+        Item::Song(..) | Item::Album(..) | Item::Row { .. } | Item::Toggle(..) | Item::Related => {
             Some(PageHit::Item(i))
         }
         Item::Delete(_) if (SIDE..W as i32 - SIDE).contains(&x) => Some(PageHit::Item(i)),
@@ -468,7 +481,7 @@ pub fn render<'a>(
     crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (tp, rt) = (top(p.size), g.foot_now());
     let sy = |y: i32| tp + y - p.scroll;
-    let hero = hero(p.size);
+    let hero = cover_size(p);
     if let Some((rows, _)) = &l.above {
         crate::set5::draw_rows(c, t, f, p.size, p.above, rows, p.scroll, (tp, rt));
     } else if p.scroll < hero {
@@ -639,6 +652,24 @@ fn item<'a>(
                 crate::icons::close(c, cx as f32, cy as f32, 18.0, t.dim);
             }
         }
+        Item::Related => {
+            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.acc, 0.0);
+            text::draw(
+                c,
+                f,
+                SIDE as f32,
+                (y + h / 2) as f32 + g.title_px * 0.35,
+                crate::i18n::text("Similar songs"),
+                &st,
+            );
+            crate::icons::chevron(
+                c,
+                (W as i32 - SIDE - 12) as f32,
+                (y + h / 2) as f32,
+                20.0,
+                t.acc,
+            );
+        }
         Item::Toggle(name, on) => {
             let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
             let base = (y + h / 2) as f32 + g.title_px * 0.35;
@@ -759,6 +790,7 @@ mod tests {
                 bottom: false,
                 round: false,
                 smart: false,
+                small_cover: false,
                 cover: None,
                 album: 0,
                 art: "x",
@@ -823,6 +855,7 @@ mod tests {
                     bottom: false,
                     round: false,
                     smart: false,
+                    small_cover: false,
                     cover: None,
                     album: 0,
                     art: "x",
@@ -871,6 +904,7 @@ mod tests {
                     bottom: false,
                     round: false,
                     smart: false,
+                    small_cover: false,
                     cover: None,
                     album: 0,
                     art: "x",
@@ -904,6 +938,7 @@ mod tests {
                 bottom: false,
                 round: false,
                 smart: false,
+                small_cover: false,
                 cover: None,
                 album: 0,
                 art: "x",
@@ -1010,6 +1045,7 @@ mod play_for_tests {
                         bottom: false,
                         round: false,
                         smart: false,
+                        small_cover: false,
                         cover: None,
                         album: 0,
                         art: "",

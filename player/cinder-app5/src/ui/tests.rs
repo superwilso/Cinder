@@ -2348,7 +2348,10 @@ fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
     assert_eq!(u.sheet, Some(Sheet::ShuffleBy));
     let albums = (0..800)
-        .find(|&y| sheet5::sort_hit(u.size, 4, false, 240, y) == SheetHit::Item(1))
+        .find(|&y| {
+            sheet5::sort_hit(u.size, item_ui::shuffle_options().len(), false, 240, y)
+                == SheetHit::Item(1)
+        })
         .unwrap();
     u.tap(240, albums + 4);
     assert_eq!(u.q().by, cinder_ui::shuffle::ShuffleBy::Albums);

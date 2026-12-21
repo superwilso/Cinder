@@ -17,6 +17,7 @@ pub enum Group {
     Look,
     Playback,
     Library,
+    Moods,
     Controls,
     Power,
     /// Clock and alarm (`clock.rs`).
@@ -152,6 +153,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("Sound", "Equalizers, effects, output", OpenSound),
             ("Playback", "Start screen, the Shelf", Open(Group::Playback)),
             ("Library", "Folders, sorting, rebuild", Open(Group::Library)),
+            ("Moods", "Mixes and similar songs", Open(Group::Moods)),
             (
                 "Controls",
                 "Toolbar, pull-down, Hold",
@@ -289,6 +291,29 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 "Keep Up Next on the Shelf",
                 "Playing something else sets it aside",
                 Flag("v5_park", true, 0),
+            ),
+        ],
+        Group::Moods => &[
+            (
+                "Moods",
+                "Show moods and similar songs",
+                Flag("v5_moods", true, 0),
+            ),
+            (
+                "Tap a mood",
+                "",
+                Choice(
+                    "v5_mood_tap",
+                    &[("list", "Show songs"), ("shuffle", "Shuffle")],
+                    0,
+                    0,
+                ),
+            ),
+            ("Analysis", "", Tip),
+            (
+                "Flint",
+                "Analyse your music on the computer and send Moods over USB.",
+                Tip,
             ),
         ],
         Group::Library => &[
@@ -525,6 +550,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Look => "Look",
         Group::Playback => "Playback",
         Group::Library => "Library",
+        Group::Moods => "Moods",
         Group::Controls => "Controls",
         Group::Power => "Power",
         Group::Clock => "Clock and alarm",
@@ -1056,6 +1082,21 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         match (what, &chosen.missing) {
             (UseCinder, _) => {
                 sub = cinder_ui::ui_format!("{name} is on", name = chosen.look.name);
+            }
+            (Tip, _) if *label == "Analysis" => {
+                sub = cinder_ui::ui_format!(
+                    "{n} of {all} songs here",
+                    n = s.moods.len(),
+                    all = s.library.songs.len()
+                );
+                if s.moods.card_missing {
+                    sub.push_str(" · ");
+                    sub.push_str(text("SD card missing"))
+                }
+                if s.moods.fallback {
+                    sub.push_str(" · ");
+                    sub.push_str(text("Previous analysis"))
+                }
             }
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
             (Version, _) => sub = crate::device::build_line(),

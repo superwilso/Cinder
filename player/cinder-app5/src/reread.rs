@@ -46,6 +46,7 @@ pub unsafe extern "C" fn cinder_settings_reread(
     acts: *mut libc::c_int,
     n: libc::c_int,
 ) -> libc::c_int {
+    crate::backend().send(crate::backend::Cmd::ReloadMoods);
     let changed = settings::reread(|k| LIVE.contains(&k));
     let mut all: Vec<i32> = changed.iter().filter_map(|k| action(k)).collect();
     all.sort_unstable();

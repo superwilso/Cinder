@@ -258,15 +258,19 @@ impl Ui {
         by: ShuffleBy,
     ) {
         let text = cinder_ui::i18n::text;
-        let names = SHUFFLE_BY.map(text);
+        let names = shuffle_options();
         let sel = ShuffleBy::ALL.iter().position(|b| *b == by);
         let head = ("", text("Shuffle by"));
         sheet5::sort(c, t, f, size, head, &names, sel.unwrap_or(0), false, None);
     }
 
     pub(super) fn tap_shuffle_by(&mut self, y: i32) -> i32 {
-        match sheet5::sort_hit(self.size, SHUFFLE_BY.len(), false, 240, y) {
+        match sheet5::sort_hit(self.size, shuffle_options().len(), false, 240, y) {
             SheetHit::Item(i) => {
+                if i == SHUFFLE_BY.len() {
+                    self.open_moods(true);
+                    return ACT_NONE;
+                }
                 let by = ShuffleBy::ALL[i];
                 // The last draw may have cleared grouping keys in Songs mode.
                 // This tap deals immediately, before the next draw.
@@ -290,6 +294,14 @@ impl Ui {
 
 /// The "Shuffle by" rows: `ShuffleBy::ALL` in order.
 const SHUFFLE_BY: [&str; 4] = ["Songs", "Albums", "Artists", "Spread"];
+
+pub(super) fn shuffle_options() -> Vec<&'static str> {
+    SHUFFLE_BY
+        .into_iter()
+        .chain(crate::moods::enabled().then_some("Mood"))
+        .map(cinder_ui::i18n::text)
+        .collect()
+}
 
 /// A first tap from Songs goes straight to playback, with no intervening draw
 /// to load album keys. Interleave the two tracks of every album in Library.
@@ -320,7 +332,9 @@ fn first_album_shuffle_deals_every_album_in_track_order() {
     u.order.rows = (0..1200).collect();
     u.sheet = Some(Sheet::ShuffleBy);
     let y = (0..800)
-        .find(|&y| sheet5::sort_hit(u.size, SHUFFLE_BY.len(), false, 240, y) == SheetHit::Item(1))
+        .find(|&y| {
+            sheet5::sort_hit(u.size, shuffle_options().len(), false, 240, y) == SheetHit::Item(1)
+        })
         .unwrap();
     assert_eq!(u.tap_shuffle_by(y), ACT_PLAY_INDEX);
     let q = u.q();

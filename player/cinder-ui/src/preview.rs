@@ -190,6 +190,7 @@ impl AlbumData {
             bottom: false,
             round: false,
             smart: false,
+            small_cover: false,
             cover: None,
             album: 0,
             art,

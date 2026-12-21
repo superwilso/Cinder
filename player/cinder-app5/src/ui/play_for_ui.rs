@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::glue;
+use crate::moods::Mix as MoodMix;
 use crate::play_for::{self, From as Pool, Mix, Nothing};
 use crate::shelf::Place;
 use cinder_ui::i18n::text;
@@ -92,6 +93,7 @@ impl PlayFor {
     /// The list the choice names, to pick from.
     fn pool(&self) -> Pool {
         match (&self.first, self.src) {
+            (Some((_, Some(Place::Mix(MoodMix::Ranked(m))), _)), Src::First) => Pool::Mood(*m),
             (Some((name, place, ids)), Src::First) => {
                 Pool::List(name.clone(), place.clone(), ids.clone())
             }
@@ -235,6 +237,12 @@ impl Ui {
         let first = held.or_else(|| {
             let q = self.q();
             let place = q.src.clone()?;
+            // Offer a playing mood in the existing From row. Rerank against
+            // the current library even if the queue was shuffled or edited.
+            if let Place::Mix(MoodMix::Ranked(m)) = &place {
+                return (crate::moods::enabled() && !self.snap.moods.songs(*m).is_empty())
+                    .then(|| (place.name(&self.snap), Some(place), Vec::new()));
+            }
             let list = matches!(
                 place,
                 Place::Album(..) | Place::Artist(_) | Place::Playlist(..)

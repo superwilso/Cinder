@@ -234,19 +234,38 @@ void fm_release_capture() {
 const char* const JACK_SWITCH = "/sys/class/switch/cxd3778gf_h2w/state";
 static int g_jack_last = -1;   // -1 = not yet observed
 
-// The plug TYPE ("jack status se": 3-pin, 5-pin NC…) without the codec mutex every second. Both
-// the NC tick and the jack tick read it each housekeeping pass, and the ioctl waits on the driver's
-// global mutex — held ~0.9 s by the driver's own work after a wake from standby, which froze the
-// screen on every wake (11-22, `stall: housekeeping 901 ms` in jack_watch_tick). The type can only
-// change with the jack switch, so read it for 3 s after a switch edge (the driver settles it after
-// its debounce) and keep the answer otherwise.
+// The plug TYPE without asking every second: it can only change with the jack switch, so it is read for
+// 3 s after a switch edge (the driver settles it after its debounce) and kept otherwise. Never waits for
+// the driver (jack_type.h): until a new answer lands, this is the old one.
+#include "jack_type.h"
+static JackType g_jack_type{cinder_codec_get_jack_se};
 static int jack_se_cached() {
-    static int se = -1, seen_jack = -2;
+    static int seen_jack = -2;
     static long long reread_until = 0;
     const long long t = now_ms();
     if (g_jack_last != seen_jack) { seen_jack = g_jack_last; reread_until = t + 3000; }
-    if ((se < 0 || t < reread_until) && !g_codec.busy()) se = cinder_codec_get_jack_se();
-    return se;
+    if (g_jack_type.type() < 0 || t < reread_until) g_jack_type.ask();
+    return g_jack_type.type();
+}
+
+// The volume after a jack edge (why: jack_watch_tick). It reads and writes the mixer, which waits for the
+// driver as the plug type does. With the screen lit it goes out from jack_edge_poll() once a read asked for
+// after the edge has come back: the driver is free then. Dark, it goes out at once and may wait unseen.
+static enum { EDGE_NONE, EDGE_SEEN, EDGE_ASKED } g_jack_edge = EDGE_NONE;
+static bool g_jack_line_out_off = false;   // line out ended at this edge: write the lowered level too
+
+static void jack_edge_volume() {
+    g_jack_edge = EDGE_NONE;
+    if (g_jack_line_out_off) run_guarded("jack: line out off", 4, apply_volume);
+    g_jack_line_out_off = false;
+    run_guarded("jack: resync the 3.5 mm level", 8,
+                []() { bt_resync_volume("jack change"); });
+}
+
+// Every pass of the frame loop.
+static void jack_edge_poll() {
+    if (g_jack_edge == EDGE_SEEN && g_jack_type.ask()) g_jack_edge = EDGE_ASKED;
+    else if (g_jack_edge == EDGE_ASKED && !g_jack_type.busy()) jack_edge_volume();
 }
 const char* const ANTENNA_SWITCH = "/sys/class/switch/cxd3778gf_antenna/state";
 static int g_antenna_last = -1;
@@ -375,13 +394,13 @@ void jack_watch_tick() {
     // a second.
     // Line out ends at any edge of the jack: the next thing plugged in may be earphones. The UI
     // lowers its level to a safe one and this writes it, before the resync below reads the mixer.
-    if (prev != now && cinder_line_out_jack_change()) {
-        clog_("jack: line out off (the plug changed), volume lowered");
-        run_guarded("jack: line out off", 4, apply_volume);
-    }
     if (prev != now) {
-        run_guarded("jack: resync the 3.5 mm level", 8,
-                    []() { bt_resync_volume("jack change"); });
+        if (cinder_line_out_jack_change()) {
+            clog_("jack: line out off (the plug changed), volume lowered");
+            g_jack_line_out_off = true;
+        }
+        if (g_screen_on) g_jack_edge = EDGE_SEEN;
+        else jack_edge_volume();
     }
 
     if (!cinder_jack_should_pause(prev, now)) return;   // see src/jack_edge.h

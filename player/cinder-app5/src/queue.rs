@@ -225,7 +225,7 @@ impl Queue {
         };
         // A Play for… list plays in the order its page shows, whatever Shuffle says: the flag is
         // held off for the call (so nothing is dealt or kept to put back) and set as it was.
-        let hold = self.shuffle && matches!(place, Some(Place::PlayFor { .. }));
+        let hold = self.shuffle && matches!(place, Some(Place::PlayFor { .. } | Place::Mix(_)));
         self.shuffle &= !hold;
         let ok = self.play(ids, start, files);
         self.shuffle |= hold;
