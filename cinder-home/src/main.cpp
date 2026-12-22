@@ -59,6 +59,7 @@
 #include "eq_range.h"   // cinder_eq_clamp_gain — the trim below must obey the DSP's own range rule
 #include "cinder_tuner.h"
 #include "vol_ramp.h"
+#include "volume_tools.h"
 #include "wall_clock_log.h"  // the time of day in the log, for tools/daylog.py (host-tested)
 #include "frame_budget.h"
 #include "bt_edge.h"

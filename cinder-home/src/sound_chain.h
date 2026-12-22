@@ -463,11 +463,8 @@ void load_vol_cfg() {
         if      (!std::strcmp(k, "backend")) g_vol.amixer = !std::strcmp(v, "amixer");
         else if (!std::strcmp(k, "path"))    std::strncpy(g_vol.path, v, sizeof g_vol.path - 1);
         else if (!std::strcmp(k, "control")) {
-            // This value is interpolated into a /bin/sh command inside single quotes, and the file
-            // it comes from lives on /contents — which the user can write over USB-MSC. A single
-            // quote in the name would break out of the quoting, so anything outside the character
-            // set real ALSA control names use is rejected outright rather than escaped: a name we
-            // don't recognise is far more likely to be a typo than something worth running.
+            // Keep the accepted ALSA names narrow even though the name travels
+            // as a single argument. The file can be changed over USB storage.
             bool safe = v[0] != 0;
             for (const char* q = v; *q && safe; ++q) {
                 safe = (*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') ||
@@ -514,10 +511,7 @@ long read_volume_hw() {
     if (!g_vol_read) load_vol_cfg();
     if (!g_vol.valid) return -1;
     long val = -1;
-    // Same substitution as the write, and the same fallback. `popen` here is a fork+exec of
-    // /bin/sh plus one of amixer plus parsing its human-readable output for ": values="; the shim
-    // returns the integer directly. A negative return is the shim's error signal, so it falls
-    // through to the fork rather than being mistaken for a volume of -1.
+    // A negative return from the shim asks for the same amixer fallback as a write.
     if (vol_ctl_is_shim_control()) {
         const int direct = cinder_codec_get_master_volume();
         if (direct >= 0) {
@@ -526,16 +520,7 @@ long read_volume_hw() {
         }
     }
     if (g_vol.amixer) {
-        char cmd[384];
-        std::snprintf(cmd, sizeof cmd, "amixer -c %d cget name='%s' 2>/dev/null", g_vol.card, g_vol.control);
-        FILE* p = popen(cmd, "r");
-        if (!p) return -1;
-        char line[256];
-        while (std::fgets(line, sizeof line, p)) {
-            const char* v = std::strstr(line, ": values=");
-            if (v) { val = std::strtol(v + 9, nullptr, 10); break; }
-        }
-        pclose(p);
+        if (volume_tools::device.mixer(g_vol.card, g_vol.control, 0, &val) != 0) return -1;
     } else {
         FILE* f = std::fopen(g_vol.path, "r");
         if (!f) return -1;
@@ -631,11 +616,9 @@ static void volume_resync_poll() {
 
 // Apply the UI's 0..120 volume level to the device via the configured backend (1:1 with the
 // default amixer 'master volume' 0..120; rescaled only for a conf-overridden range). No-op if
-// unconfigured. Called guarded (system()/sysfs write). Read-on-first-use.
-// Volume writes are COALESCED. The rocker auto-repeats a step every 120 ms while held, and the
-// amixer backend costs a fork+exec of /bin/sh AND of amixer per step — on a single-core ARMv7 that
-// is tens of milliseconds, eight times a second, competing with the render thread for the only
-// core. During a ramp only the FINAL value matters, so a step marks the level pending and the
+// unconfigured. Called guarded. Read-on-first-use.
+// The rocker auto-repeats a step every 120 ms while held. Coalesce writes so the amixer
+// fallback does not start a process for every step. A step marks the level pending and the
 // actual write happens at most every VOL_WRITE_EVERY_MS, with a trailing flush so the value the
 // user stopped on is always the one that lands.
 const long VOL_WRITE_EVERY_MS = 150;
@@ -659,15 +642,8 @@ long long g_vol_write_ms = 0;
 void volume_write_now(int level) {
     if (!g_vol.valid) return;
     int val = g_vol.min + (g_vol.max - g_vol.min) * level / 120;
-    // ONE IOCTL INSTEAD OF TWO fork+execs. The comment above this function has always costed the
-    // amixer backend at "tens of milliseconds, eight times a second, competing with the render
-    // thread for the only core" — and the replacement was already written, already shipped in the
-    // binary and already declared in a header this file includes. It was simply never called.
-    // `cinder_codec_set_master_volume` is a single SNDRV_CTL_IOCTL_ELEM_WRITE on an fd it opens
-    // and closes; no /bin/sh, no amixer, no PATH lookup, no page-in of two executables.
-    //
-    // Falls through to the fork on ANY failure, so a unit where /dev/snd/controlC0 will not open
-    // behaves exactly as it did before — this can make volume faster, never absent.
+    // Use one ioctl for the default control. If the shim cannot reach it,
+    // fall back to the same amixer path as a custom control.
 #ifdef CINDER_DEV
     const long long started = now_ms();
     const char* via = "ioctl";
@@ -676,14 +652,12 @@ void volume_write_now(int level) {
     if (vol_ctl_is_shim_control() && cinder_codec_set_master_volume(val) == 0) {
         // done — the ioctl took it
     } else if (g_vol.amixer) {
-        char cmd[384];
-        std::snprintf(cmd, sizeof cmd, "amixer -c %d cset name='%s' %d >/dev/null 2>&1",
-                      g_vol.card, g_vol.control, val);
+        const int rc = volume_tools::device.mixer(g_vol.card, g_vol.control, val, nullptr);
 #ifdef CINDER_DEV
         via = "amixer";
-        ok = std::system(cmd) == 0;
+        ok = rc == 0;
 #else
-        std::system(cmd);
+        (void)rc;
 #endif
     } else {
         FILE* f = std::fopen(g_vol.path, "w");

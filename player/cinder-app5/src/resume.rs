@@ -4,6 +4,8 @@
 use crate::backend::Files;
 use crate::queue::Queue;
 
+pub mod paths;
+
 /// The list, as `queue.conf` holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Saved {
@@ -60,6 +62,7 @@ pub fn encode(q: &Queue) -> String {
     if !q.glue.is_empty() {
         s += &format!("glue={}\n", q.glue);
     }
+    q.file_keys.append(&mut s, &q.list, &q.hist);
     s
 }
 

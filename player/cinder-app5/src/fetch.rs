@@ -120,6 +120,9 @@ mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
 
+    // LyricsJob allows only one request in this process, even for different files.
+    static LYRICS_TEST: Mutex<()> = Mutex::new(());
+
     fn track(file: &str) -> cinder_db::Track {
         cinder_db::Track {
             object_id: 7,
@@ -170,6 +173,7 @@ mod tests {
 
     #[test]
     fn lyrics_arrive_once_and_the_screen_is_told() {
+        let _one = LYRICS_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("lyr");
         let t = track(&format!("{d}/a.flac"));
         let asked = Cell::new(0);
@@ -190,6 +194,7 @@ mod tests {
 
     #[test]
     fn a_song_that_has_lyrics_is_not_asked() {
+        let _one = LYRICS_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("have");
         std::fs::write(format!("{d}/a.lrc"), "[00:01.00] mine").unwrap();
         let t = track(&format!("{d}/a.flac"));
@@ -203,6 +208,7 @@ mod tests {
 
     #[test]
     fn a_failed_request_sends_nothing_and_is_not_repeated() {
+        let _one = LYRICS_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("fail");
         let t = track(&format!("{d}/b.flac"));
         let asked = Cell::new(0);

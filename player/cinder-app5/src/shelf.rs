@@ -339,6 +339,9 @@ pub fn renumber(m: &crate::queue::renumber::Moves) -> Vec<settings::Save> {
 pub struct Parked {
     pub place: Place,
     pub saved: Saved,
+    /// Only when files are missing. Editing a different list while the card is
+    /// out must not replace these songs' original numbers or path keys with zeros.
+    pub original: Option<std::sync::Arc<str>>,
 }
 
 /// The file: what list is playing, then the lists set aside, newest first.
@@ -350,12 +353,19 @@ pub fn encode(q: &Queue) -> String {
         None => "now=\n".to_string(),
     };
     for p in &q.parked {
+        if let Some(block) = &p.original {
+            out.push('\n');
+            out.push_str(block.trim_end_matches('\n'));
+            out.push('\n');
+            continue;
+        }
         out += &format!("\nplace={}\n{}", p.place.line(), p.saved.encode());
+        q.file_keys.append(&mut out, &p.saved.list, &[]);
     }
     out
 }
 
-pub fn decode(body: &str) -> (Option<Place>, Vec<Parked>) {
+pub fn decode(body: &str, paths: &resume::paths::Reader<'_>) -> (Option<Place>, Vec<Parked>) {
     let value = |block: &str, key: &str| {
         let line = block.lines().find_map(|l| l.strip_prefix(key));
         line.and_then(Place::parse)
@@ -364,8 +374,13 @@ pub fn decode(body: &str) -> (Option<Place>, Vec<Parked>) {
     let now = blocks.next().and_then(|b| value(b, "now="));
     let parked = blocks.filter_map(|b| {
         let place = value(b, "place=")?;
-        let saved = resume::parse(b, "");
-        (!saved.list.is_empty()).then_some(Parked { place, saved })
+        let saved = paths.read(b, "");
+        let original = (!paths.complete(&saved.list)).then(|| b.into());
+        (!saved.list.is_empty()).then_some(Parked {
+            place,
+            saved,
+            original,
+        })
     });
     (now, parked.take(CARRY).collect())
 }
@@ -457,8 +472,9 @@ mod tests {
             body,
             "now=artist|B\n\nplace=album|3|A\nctx=1,2,3\nidx=1\ntrack=2\npos=95000\n"
         );
-        let (now, parked) = decode(&body);
+        let paths = resume::paths::Reader::new(&f);
+        let (now, parked) = decode(&body, &paths);
         assert_eq!((now, parked), (q.src.clone(), q.parked));
-        assert_eq!(decode("junk"), (None, vec![]));
+        assert_eq!(decode("junk", &paths), (None, vec![]));
     }
 }

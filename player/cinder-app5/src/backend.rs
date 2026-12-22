@@ -89,8 +89,8 @@ pub enum Cmd {
     Grid(i32, Vec<(i64, Arc<cinder_ui::art::Image>)>),
     /// The shell is through its boot work: the covers may start (`cinder_art_cache_start`).
     StartCovers,
-    /// Bring back what was playing: the two files' text.
-    Resume(String, String),
+    /// Up Next, the play position and the Shelf, after the library has arrived.
+    Resume(String, String, String),
     /// Persist the latest queue, playback position and Shelf.
     Persist,
     /// Replace a whole file, such as audiobook bookmarks.
@@ -678,8 +678,13 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             };
             s.say = (s.say.0 + 1, words);
         }
-        Cmd::Resume(seq, pos) => {
-            let mut saved = crate::resume::parse(&seq, &pos);
+        Cmd::Resume(seq, pos, shelf) => {
+            let paths = crate::resume::paths::Reader::new(&s.files);
+            let (src, parked) = crate::shelf::decode(&shelf, &paths);
+            // Upgrade any complete lists. The others keep their original text.
+            let can_save = parked.iter().any(|p| p.original.is_none());
+            let mut saved = paths.read(&seq, &pos);
+            let some = !saved.list.is_empty();
             saved.fit(&s.files);
             // The screen says what ▶ will play.
             if let Some(path) = saved
@@ -697,7 +702,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 own.listen_to(s, false);
                 s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
-            own.queue.lock().unwrap().restore(saved);
+            let mut q = own.queue.lock().unwrap();
+            q.src = src.filter(|_| !saved.list.is_empty());
+            q.parked = parked;
+            if can_save {
+                q.shelf_rev += 1;
+            }
+            if some {
+                q.restore(saved);
+            }
         }
         Cmd::Persist => {
             crate::persist::write_pending();
@@ -875,9 +888,16 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.album_art = Default::default();
             let old = (&*s.files, &s.library.songs[..]);
             let moves = Moves::between(old, (&b.files, &b.library.songs));
+            let keys = crate::resume::paths::Keys::new(&b.files);
+            {
+                let mut q = own.queue.lock().unwrap();
+                q.file_keys = keys;
+                if let Some(m) = &moves {
+                    q.renumber(m);
+                }
+            }
             if let Some(m) = &moves {
                 eprintln!("cinder-app5: the library was renumbered: Up Next and the pins follow");
-                own.queue.lock().unwrap().renumber(m);
                 for w in crate::shelf::renumber(m) {
                     // Behind the writes already waiting, as `named` does.
                     let _ = own.tx.send(Cmd::Save(w));
@@ -945,7 +965,13 @@ fn restoring_over_a_loaded_song_names_the_saved_track_before_play() {
     });
     s.uri = "/music/old.flac".into();
     s.place(45_000, 120_000);
-    let restore = |ms| Cmd::Resume(format!("ctx={id}"), crate::resume::encode_pos(id, ms));
+    let restore = |ms| {
+        Cmd::Resume(
+            format!("ctx={id}"),
+            crate::resume::encode_pos(id, ms),
+            String::new(),
+        )
+    };
     assert!(apply(&mut s, &mut own, restore(9_000)));
     assert_eq!(s.uri, path);
     assert_eq!(s.title, title);

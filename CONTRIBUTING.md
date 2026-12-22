@@ -172,6 +172,7 @@ drifted apart.
 | Volume steps between the Bluetooth headphones' own | `bt_fine::substeps`, `step`, `shown` | `player/cinder-ui/src/bt_fine.rs` |
 | Change several settings at once, or drop some, in v0.5 | `settings::put(lines, gone)`; the lines under a prefix: `settings::group` | `player/cinder-app5/src/settings.rs` |
 | Run a Sony call that may hang or crash | `run_guarded(what, seconds, fn)`; one that must not be cut off: `run_watchdog_only`. They may stand inside each other | `cinder-home/src/guard.h` |
+| Read or write the mixer fallback, or apply a volume table | `volume_tools::device` takes separate arguments for each program | `cinder-home/src/volume_tools.h` |
 | Tell the Bluetooth transmitter there is sound, or none | `bt_set_source(on)`; from the output code: `amb_guarded_source` | `cinder-home/src/bt_volume.h`, `main.cpp` |
 | The songs a deleted album may take | `delete::only_here(lib, ids)` | `player/cinder-ui/src/delete.rs` |
 | Follow songs through a rebuilt library | `queue::renumber::Moves::between(old, new)` | `player/cinder-app5/src/queue/renumber.rs` |

@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-17)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
+> **State (2026-12-22)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
 
 **Where it stands**
 
@@ -9,7 +9,7 @@
 | P0 Foundations, P1 Look v2 core | done |
 | P2 Now Playing | built, ran on a player (rows 51.64, 51.67, 51.68) |
 | P3 Library, Up Next, Song info, playlists, search, lyrics | built, ran on a player (51.67). A–Z rail and scroll bar built 12-02 (51.74). List / Compact / Grid 1–5 with the Layout sheet and the Edge bar setting built 12-02 (51.78). Smart playlists built 12-06; Folders built 12-09 |
-| P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99) and the battery readings. Installed options still open (to design) |
+| P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99) and the battery readings. Installed options design chosen, implementation open |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; also FM, USB-DAC, receiver and media servers. [Remaining screens and additions](#looking-ahead) |
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15 (DEVICE_CHECKLIST 66), round 2 by day (free placement, new keys, 12 themes; DEVICE_CHECKLIST 67): see [the themes site](#the-themes-site-t6t8) |
 | P7 Switch-over | not started |
@@ -423,6 +423,18 @@ on the player before changing the worker default.
 two normal Wi-Fi shutdowns. Deferral released on pause. Keep the existing policy until
 the longer comparison and battery checks in §70 are complete.
 
+**12-22 persistence follow-up.** Up Next, the play position and lists on the Shelf keep v0.4's
+numeric lines. A `#files=` comment pairs song numbers with 64-bit keys derived from file paths.
+At startup v0.5 resolves each key against the current library. A missing or ambiguous file
+cannot pass its position to a different song. v0.4 skips comments. A list saved by an older
+build still needs its original song numbers until v0.5 first saves it. Replacing the contents
+of a file at the same path is indistinguishable from keeping that song.
+
+Host checks cover a missing card, a rebuilt database, repeated songs and a position saved
+separately. The v0.4 reader restored a v0.5 queue and position with unchanged song numbers.
+Check [72.37–38](DEVICE_CHECKLIST.md) on the player, including the cost of saving a
+full-library queue. The upgrade and rollback rehearsal is still open.
+
 ### B. Finish the existing screens · 9–14 days
 
 **Session 7, 12-16.** The AirPlay switch, status, sender metadata, artwork, clock and title
@@ -659,7 +671,7 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-On 12-21, `cinder-app5` has **10** stubbed shell calls, down from 31 on 12-20, 41 before AirPlay
+On 12-22, `cinder-app5` has **9** stubbed shell calls, down from 31 on 12-20, 41 before AirPlay
 and 128 on 12-02. Preview's 19 calls and the Bluetooth debug log's two were built 12-21. The old
 SensMe channels switch (`cinder_set_sensme_enabled`) stays a stub on purpose: Moods replaces it. Use `python3 tools/gen_app5_stubs.py --check` to
 verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
@@ -848,21 +860,21 @@ CUE rows. Design coverage and implementation are tracked separately below.
 
 ### Settings (eight groups and the Size sheet)
 Size, Look, Sound, Playback, Library, Controls, Power, Clock and alarm, System. Updates, time
-zone, internet time and the USB cable choices are built. Installed options and detailed battery
-information remain. Delete music uses the Library switch `delete_music` and a second tap within
+zone, internet time, battery readings and the USB cable choices are built. The Installed options
+page remains open. Delete music uses the Library switch `delete_music` and a second tap within
 three seconds on Song info or Album info. The visualiser has its own switch `v5_viz_on` and
 uses the cover tap, swipe and hold. Pick rows use equal columns of 56 px chips.
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
-| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (stock's letters), Huge (about 18 % more), Compact under Advanced | same | partial: the Size sheet does not grow at Huge | merge: one choice sets text, rows, bar and icons |
+| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (stock's letters), Huge (about 18 % more), Compact under Advanced | same | Big and Huge built. The sheet grows from 80 to 92 px per row. Check on the player. | merge: one choice sets text, rows, bar and icons |
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | done (12-07) | keep |
 | Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
 | Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | alarm under Clock and alarm, cable choice under System ▸ Storage | keep |
-| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | partial (12-07): Device, Storage, Clock and alarm done (hour and minute; the date stays); USB mode (12-08, Storage ▸ When a cable is in); battery detail missing | keep |
+| Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | Battery readings, Device, Storage, Clock and alarm built. USB mode is under Storage ▸ When a cable is in. | keep |
 | Restart, power off | System | same | done | keep |
 | Language, boot to stock, reset | System | same | done (12-07) | keep |
 | Firmware and Model rows | System ▸ About | same | done | merge: one row |

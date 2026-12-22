@@ -475,7 +475,8 @@ fn places_lists_it_after_folders_and_the_place_survives_the_file() {
     );
     q.play_from(Some(a.clone()), &ids, 0, &s.files);
     q.play_from(Some(b.clone()), &ids, 0, &s.files);
-    let (now, parked) = crate::shelf::decode(&crate::shelf::encode(&q));
+    let paths = crate::resume::paths::Reader::new(&s.files);
+    let (now, parked) = crate::shelf::decode(&crate::shelf::encode(&q), &paths);
     assert_eq!(now, Some(b));
     assert_eq!(
         parked.iter().map(|p| p.place.clone()).collect::<Vec<_>>(),

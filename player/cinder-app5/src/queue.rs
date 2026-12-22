@@ -47,6 +47,9 @@ pub struct Snap {
 
 #[derive(Default)]
 pub struct Queue {
+    /// Published under this lock along with renumbered ids. A save cannot pair an
+    /// old queue with the next library's paths while a snapshot is in flight.
+    pub file_keys: crate::resume::paths::Keys,
     pub list: Vec<i64>,
     pub idx: usize,
     /// What has played, oldest first.
@@ -284,6 +287,7 @@ impl Queue {
         }
         Some(Parked {
             place,
+            original: None,
             saved: crate::resume::Saved {
                 list: self.list.clone(),
                 idx: self.idx,
@@ -718,6 +722,22 @@ impl Queue {
     pub fn take_resume(&mut self, files: &Files) -> bool {
         if !std::mem::take(&mut self.resume) {
             return false;
+        }
+        // A file can disappear during USB storage without any id changing.
+        // Follow the first playable row just as paths() does, but leave the
+        // missing song's clock behind. A wholly absent card keeps its place.
+        if let Some(skip) = self
+            .list
+            .iter()
+            .skip(self.idx)
+            .position(|id| files.path.contains_key(id))
+        {
+            if skip != 0 {
+                self.idx += skip;
+                self.start_at(0);
+                self.dur_ms = 0;
+                self.rev += 1;
+            }
         }
         self.set_window(self.idx, self.paths(self.idx, files));
         (self.start, self.owed, self.flush) = (0, false, false);

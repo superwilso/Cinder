@@ -694,19 +694,21 @@ pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_ch
     };
     let shelf_body = read(&shelf);
     let (shelf_rev, rev) = {
-        let (src, parked) = shelf::decode(&shelf_body);
-        let mut q = queue();
-        (q.src, q.parked) = (src.filter(|_| some), parked);
+        let q = queue();
         (q.shelf_rev, q.rev)
     };
     *KEEP.lock().unwrap() = Some(Keep::new(
-        [(seq, a.clone()), (pos, b.clone()), (shelf, shelf_body)],
+        [
+            (seq, a.clone()),
+            (pos, b.clone()),
+            (shelf, shelf_body.clone()),
+        ],
         rev,
         shelf_rev,
     ));
-    if some {
-        backend().send(Cmd::Resume(a, b));
-    }
+    // The library open may still be waiting for the backend. Restore the Shelf
+    // there too, so both lists use the same file ids even on the very first boot.
+    backend().send(Cmd::Resume(a, b, shelf_body));
     some as libc::c_int
 }
 
@@ -1140,13 +1142,9 @@ pub(crate) mod tests {
         std::ffi::CString::new(p).unwrap()
     }
 
-    /// The shell reads the code (0 / -1 / -3: it restores its known-good copy on -3), and the
-    /// library reaches the snapshot as one piece. A failed reopen keeps what is already shown.
-    #[test]
-    fn opening_the_store_publishes_the_library_and_answers_the_shells_codes() {
-        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let good = store(
-            "good",
+    fn two_tracks(name: &str) -> std::ffi::CString {
+        store(
+            name,
             r#"
             CREATE TABLE albums  (id INTEGER PRIMARY KEY, initial INTEGER, sort_str TEXT, search_str TEXT, value TEXT);
             CREATE TABLE artists (id INTEGER PRIMARY KEY, initial INTEGER, sort_str TEXT, search_str TEXT, value TEXT, imagefile TEXT, face_x INTEGER, face_y INTEGER, face_w INTEGER, face_h INTEGER);
@@ -1169,9 +1167,65 @@ pub(crate) mod tests {
             INSERT INTO object_body (object_id,object_type,media_type,title,filename,series_no,disc_no,album_id,artist_id,albumartist_id)
               VALUES (2,1,1,'Box of Stones','/music/box.flac',2,1,10,20,20);
             "#,
-        );
+        )
+    }
+
+    // Start with two internal tracks and a queue whose songs are all on an absent card.
+    // A shutdown without any new playback should leave the old list and time alone.
+    #[test]
+    fn a_boot_without_the_card_keeps_the_list_until_another_is_played() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let good = two_tracks("no-card");
+        let rev = latest().library_rev;
         assert_eq!(unsafe { cinder_db_open(good.as_ptr()) }, 0);
-        let s = wait_for(|s| s.lib == backend::LoadState::Ready);
+        let s = wait_for(|s| s.library_rev != rev && s.lib == backend::LoadState::Ready);
+        assert_eq!(s.files.path.len(), 2);
+        assert!(!s.files.path.contains_key(&9001) && !s.files.path.contains_key(&9002));
+        let dir = std::env::temp_dir().join(format!("app5-no-card-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (seq, pos) = (dir.join("queue.conf"), dir.join("resume.conf"));
+        let shelf = dir.join("shelf5.conf");
+        let (list, bookmark) = ("ctx=9001,9002\nidx=1\n", "track=9002\npos=61000\n");
+        let parked = format!("now=search\n\nplace=upnext\n{list}{bookmark}");
+        std::fs::write(&shelf, &parked).unwrap();
+        std::fs::write(&seq, list).unwrap();
+        std::fs::write(&pos, bookmark).unwrap();
+        let c = |p: &std::path::Path| std::ffi::CString::new(p.to_str().unwrap()).unwrap();
+        assert!(unsafe { cinder_resume_load(c(&seq).as_ptr(), c(&pos).as_ptr()) } >= 0);
+        // Wait for the queued restore to complete before the shell flushes on power-off.
+        let mark = u8::from(latest().battery == 0);
+        cinder_set_battery(i32::from(mark));
+        wait_for(|s| s.battery == mark);
+        cinder_resume_flush();
+        assert_eq!(std::fs::read_to_string(&shelf).unwrap(), parked);
+        let kept = (
+            std::fs::read_to_string(&seq).unwrap(),
+            std::fs::read_to_string(&pos).unwrap(),
+        );
+        assert!(queue().play(&[2, 1], 0, &s.files));
+        cinder_resume_flush();
+        let replacement = resume::parse(
+            &std::fs::read_to_string(seq).unwrap(),
+            &std::fs::read_to_string(pos).unwrap(),
+        );
+        *queue() = Default::default();
+        *KEEP.lock().unwrap() = None;
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_file(good.to_str().unwrap()).unwrap();
+        assert_eq!((kept.0.as_str(), kept.1.as_str()), (list, bookmark));
+        assert_eq!(replacement.list, [2, 1]);
+        assert_eq!((replacement.song, replacement.pos_ms), (2, 0));
+    }
+
+    /// The shell reads the code (0 / -1 / -3: it restores its known-good copy on -3), and the
+    /// library reaches the snapshot as one piece. A failed reopen keeps what is already shown.
+    #[test]
+    fn opening_the_store_publishes_the_library_and_answers_the_shells_codes() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let good = two_tracks("good");
+        let rev = latest().library_rev;
+        assert_eq!(unsafe { cinder_db_open(good.as_ptr()) }, 0);
+        let s = wait_for(|s| s.library_rev != rev && s.lib == backend::LoadState::Ready);
         assert_eq!(s.library.songs.len(), 2);
         assert_eq!(s.library.album_count(), 1);
         assert_eq!(

@@ -58,7 +58,11 @@ impl Keep {
         let [seq, pos, shelf] = &mut self.files;
         if q.rev != self.rev {
             self.rev = q.rev;
-            seq.set(resume::encode(q));
+            // A boot without the card can resolve none of the saved songs. Clear keeps
+            // the playing song, so an empty list is never an edit to save over that file.
+            if !q.list.is_empty() {
+                seq.set(resume::encode(q));
+            }
         }
         if q.shelf_rev != self.shelf_rev {
             self.shelf_rev = q.shelf_rev;
@@ -68,7 +72,9 @@ impl Keep {
         if paused || self.at.elapsed().as_secs() >= 5 {
             self.at = Instant::now();
             if let Some(song) = q.now() {
-                pos.set(resume::encode_pos(song, q.position_ms()));
+                let mut body = resume::encode_pos(song, q.position_ms());
+                q.file_keys.append(&mut body, &[song], &[]);
+                pos.set(body);
             }
         }
     }

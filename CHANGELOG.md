@@ -51,8 +51,10 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **What you did last is kept, in more cases (v0.4 and v0.5).** *Host-tested, device-unverified.*
   - A like, a rating or a playlist change made while the library is being read again is no longer
     lost.
-  - A rebuilt library gives songs new numbers. In v0.5 Up Next and the Shelf now follow their songs.
-  - Starting with the SD card out no longer empties the saved list of songs in v0.4.
+  - Up Next and lists on the Shelf saved by v0.5 follow the same files when a library rebuild
+    changes their song numbers, even while Cinder is closed.
+  - If the current song disappears during USB storage, the next song starts at the beginning.
+  - Starting without the SD card keeps an all-card queue on disk until you choose another list.
   - Bookmarks, smart playlists and likes whose file could not be read are not written over.
 - **Deleting an album keeps songs another album shares** (Flint's shared folders). Before, the other
   album lost them too. *Host-tested, device-unverified.*

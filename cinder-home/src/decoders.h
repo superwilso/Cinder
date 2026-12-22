@@ -575,10 +575,9 @@ static void ambient_tick() {
 // codec now; /contents/cinder_voltable.conf then says `curve,stock,P0,...` so the launcher applies
 // it at every start. The keyword it replaced (stock, wm1a, w1, eu or region) is kept in
 // cinder_voltable.prev and put back when the curve is switched off. GUARD_FATAL, like apply_dac_eq:
-// system() owns a child.
+// the volume helper owns a child.
 static const char kVolConf[] = "/contents/cinder_voltable.conf";
 static const char kVolPrev[] = "/contents/cinder_voltable.prev";
-static const char kVolHelper[] = "/system/vendor/cinder/bin/cinder-voltable";
 
 static void vol_read_word(const char* path, char* out, size_t n) {
     out[0] = 0;
@@ -599,13 +598,6 @@ static bool vol_write_word(const char* path, const char* word) {
     return ::rename(tmp, path) == 0;
 }
 
-static int vol_helper(const char* args) {
-    char cmd[200];
-    std::snprintf(cmd, sizeof cmd, "%s %s >/dev/null 2>&1", kVolHelper, args);
-    const int rc = std::system(cmd);
-    return rc == -1 ? -1 : ((rc >> 8) & 0xff);
-}
-
 void apply_vol_curve() {
     if (g_msc_active) {
         clog_("volume curve: the drive is with the PC — not applied; change it again afterwards");
@@ -620,7 +612,7 @@ void apply_vol_curve() {
                       p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
         std::snprintf(word, sizeof word, "curve,stock,%d,%d,%d,%d,%d,%d,%d",
                       p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
-        const int code = vol_helper(args);
+        const int code = volume_tools::device.curve(p);
         bool saved = false;
         if (code == 0) {
             // Keep what the installer chose, once: a second curve must not overwrite it.
@@ -649,7 +641,7 @@ void apply_vol_curve() {
         clog_("volume curve: off — the region curve comes back at the next start");
         return;
     }
-    const int code = vol_helper(prev);
+    const int code = volume_tools::device.preset(prev);
     std::snprintf(m, sizeof m, "volume curve: off -> %s rc=%d", prev, code);
     clog_(m);
 }

@@ -1,8 +1,7 @@
 //! A rebuilt Sony database gives the same files new ids, while Up Next, the lists set aside, the
 //! history and the pins hold ids. Left alone they would name, and play, other songs. As the new
 //! library comes in, each id moves to its file's new one, and a song whose file is gone leaves.
-// ponytail: only while Cinder runs. A database rebuilt under stock or v0.4 still renumbers the
-// saved list unseen; closing that needs the file paths in queue.conf (or Cinder's own index).
+//! Across a restart the old library is gone. See `resume::paths` for saved lists.
 
 use super::Queue;
 use crate::backend::Files;
@@ -18,15 +17,14 @@ pub struct Moves {
 }
 
 impl Moves {
-    /// None: every file still here kept its id (Cinder's own index, or nothing was rebuilt).
+    /// A missing file alone is harmless only while its old id is vacant. A replacement
+    /// at that id must never inherit a queue entry, even if all other ids stayed put.
     pub fn between(old: (&Files, &[SongRow]), new: (&Files, &[SongRow])) -> Option<Moves> {
         let to = |p: &String| new.0.id.get(p).copied();
-        if old
-            .0
-            .path
-            .iter()
-            .all(|(id, p)| to(p).is_none_or(|n| n == *id))
-        {
+        if old.0.path.iter().all(|(id, p)| match to(p) {
+            Some(n) => n == *id,
+            None => !new.0.path.contains_key(id),
+        }) {
             return None;
         }
         let songs: HashMap<i64, i64> = (old.0.path.iter())
@@ -68,6 +66,12 @@ impl Moves {
 
 impl Queue {
     pub fn renumber(&mut self, m: &Moves) {
+        if self.now().is_some_and(|id| !m.songs.contains_key(&id)) {
+            // The cursor falls on a neighbour. Neither the old clock nor a queued
+            // seek belongs to that file, including after USB hands the list back.
+            self.start_at(0);
+            self.dur_ms = 0;
+        }
         m.list(&mut self.list, &mut self.idx);
         m.ids(&mut self.hist);
         if let Some(pre) = &mut self.unshuffled {
@@ -130,6 +134,7 @@ mod tests {
         q.src = Some(Place::Album(30, "Three".into()));
         q.parked = vec![Parked {
             place: Place::Moment(1, 5),
+            original: None,
             saved: Saved {
                 list: vec![4, 1],
                 song: 4,
@@ -162,5 +167,27 @@ mod tests {
         assert!(Moves::between((&old.0, &old.1), (&new.0, &new.1)).is_none());
         let none = (Files::default(), Vec::new());
         assert!(Moves::between((&none.0, &none.1), (&new.0, &new.1)).is_none());
+    }
+
+    #[test]
+    fn removing_the_current_file_never_gives_its_place_to_another_song() {
+        let old = library(&[(1, 1), (2, 2), (3, 3)]);
+        for new in [
+            library(&[(1, 1), (3, 3)]),         // deleted during USB storage
+            library(&[(1, 1), (4, 2), (3, 3)]), // the only change is who owns id 2
+            library(&[(1, 3), (3, 1)]),         // a rebuild also moved the neighbours
+        ] {
+            let mut q = Queue::default();
+            assert!(q.play(&[1, 2, 3], 1, &old.0));
+            q.start_at(61_000);
+            q.rearm();
+            if let Some(m) = Moves::between((&old.0, &old.1), (&new.0, &new.1)) {
+                q.renumber(&m);
+            }
+            assert!(q.take_resume(&new.0));
+            assert_eq!(q.pending, ["/m/3"]);
+            assert_eq!(q.now(), Some(new.0.id["/m/3"]));
+            assert_eq!((q.position_ms(), q.take_seek()), (0, 0));
+        }
     }
 }
