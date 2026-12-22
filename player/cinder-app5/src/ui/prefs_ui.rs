@@ -7,6 +7,22 @@ use cinder_ui::set5::{self, SetHit};
 use cinder_ui::shuffle::ShuffleBy;
 
 impl Ui {
+    pub(super) fn open_settings(&mut self, to: Group) {
+        // The folders may have changed over USB since: read them again on the way in.
+        if matches!(
+            to,
+            Group::Look
+                | Group::Themes
+                | Group::ThemesNight
+                | Group::Colours
+                | Group::Adjust
+                | Group::AdjustNight
+        ) {
+            self.cmds.extend(settings::dir().map(Cmd::Looks));
+        }
+        self.go(Screen::Settings(to))
+    }
+
     /// Put the settings to use when one changed: size, toolbar, theme, sorting.
     pub(super) fn apply_prefs(&mut self) {
         let rev = settings::rev();
@@ -115,21 +131,7 @@ impl Ui {
             None => return ACT_NONE,
         };
         match acts[i] {
-            What::Open(to) => {
-                // The folders may have changed over USB since: read them again on the way in.
-                if matches!(
-                    to,
-                    Group::Look
-                        | Group::Themes
-                        | Group::ThemesNight
-                        | Group::Colours
-                        | Group::Adjust
-                        | Group::AdjustNight
-                ) {
-                    self.cmds.extend(settings::dir().map(Cmd::Looks));
-                }
-                self.go(Screen::Settings(to))
-            }
+            What::Open(to) => self.open_settings(to),
             What::NightTile if k == 0 => {
                 let save = settings::set("v5_theme_night", "");
                 self.cmds.extend(save.map(Cmd::Save));

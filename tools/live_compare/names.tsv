@@ -1,5 +1,13 @@
 # live shot	v0.5 preview (player/out/v5/cinder-<name>[-big|-huge].png)	v0.4 preview (player/out/<name>.png)	script that opens it on the live player (c = the player)
-# A blank v0.5 or v0.4 cell: that build has no preview of this screen yet.
+# A blank v0.5 or v0.4 cell: that build has no preview of this screen yet. Why, for v0.5 (12-22):
+#   not built, after v0.5.0: page-skins page-tapes page-licences page-installed sheet-moodSurprise
+#   no such sheet, the size is picked in Settings: sheet-size
+#   made of the running app's own state, so they can only be seen on the player: page-playback page-device
+#     page-language page-effects page-tone page-themesNight page-moodSettings page-moodStatus
+#     sheet-views sheet-addpl sheet-shuffleby sheet-moodShuffle page-preview page-pvPlay
+#     page-plCover page-remote
+#   need a network, a second device or a .cue file: page-pair page-pair-code page-airplay
+#     page-typeRadio np-radio page-cue
 np	np	now_playing_day	''
 lock	lock	lock_day	c.setState({locked:true})
 lib-songs	lib-songs	library_songs_day	c.go('lib'); c.setState({view:'songs'})

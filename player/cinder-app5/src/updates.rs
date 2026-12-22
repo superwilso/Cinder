@@ -183,7 +183,7 @@ pub fn rows(asking: bool) -> (Vec<Row>, Vec<What>) {
     );
     // The facts, under the switch: what is installed, which channel, when it last looked.
     put(
-        row(text("This player").into(), String::new(), Kind::Sec),
+        row(text("THIS PLAYER").into(), String::new(), Kind::Sec),
         What::Sec,
     );
     let info = |l: &str, v: String| row(text(l).into(), String::new(), Kind::Info(v));

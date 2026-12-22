@@ -3,11 +3,12 @@
 //! `queue.conf` and in its format.
 
 use crate::backend::Snapshot;
+use crate::moods::Mix;
 use crate::pages::find_album;
 use crate::prefs::Group;
 use crate::queue::Queue;
 use crate::resume::{self, Saved};
-use crate::{settings, sound};
+use crate::{settings, sound, wifi};
 use cinder_ui::i18n::text;
 use cinder_ui::icons;
 use cinder_ui::lib5::View;
@@ -16,10 +17,29 @@ use cinder_ui::shelf5::PINS;
 
 pub use cinder_ui::shelf5::CARRY;
 
+/// A page of its own, with nothing to look up before it opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Moods,
+    /// Play for…'s choices. A list it made is [`Place::PlayFor`].
+    PlayFor,
+    Fm,
+    UsbDac,
+    Books,
+    Receiver,
+}
+
 /// Somewhere to come back to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
+    /// A mood's songs, or the songs like one.
     Mix(crate::moods::Mix),
+    Spot(Spot),
+    Wifi(wifi::Page),
+    /// A folder of the Library's Folders, by its path.
+    Folder(String),
+    /// An audiobook, by its folder.
+    Book(String),
     /// The album's id, and its name where the id is unknown (0).
     Album(i64, String),
     Artist(String),
@@ -34,7 +54,8 @@ pub enum Place {
     Settings(Group),
     Sound(sound::Page),
     /// A Play for… list: made at this unix ms, for this many minutes. Each is its own place, so a
-    /// second one is set aside beside the first; it opens nothing and cannot be pinned.
+    /// second one is set aside beside the first; it opens nothing. The page it is made on is pinned as
+    /// [`Spot::PlayFor`].
     PlayFor {
         made: i64,
         mins: u32,
@@ -48,7 +69,8 @@ const VIEWS: [(&str, View); 5] = [
     ("playlists", View::Playlists),
     ("folders", View::Folders),
 ];
-const GROUPS: [(&str, Group); 10] = [
+/// Every page of Settings but the first start's.
+const GROUPS: [(&str, Group); 25] = [
     ("all", Group::All),
     ("look", Group::Look),
     ("playback", Group::Playback),
@@ -59,8 +81,42 @@ const GROUPS: [(&str, Group); 10] = [
     ("clock", Group::Clock),
     ("system", Group::System),
     ("about", Group::About),
+    ("device", Group::Device),
+    ("storage", Group::Storage),
+    ("language", Group::Language),
+    ("panel", Group::Quick),
+    ("power_menu", Group::Power2),
+    ("themes", Group::Themes),
+    ("themes_night", Group::ThemesNight),
+    ("colours", Group::Colours),
+    ("adjust", Group::Adjust),
+    ("adjust_night", Group::AdjustNight),
+    ("database", Group::Database),
+    ("visualiser", Group::Viz),
+    ("updates", Group::Updates),
+    ("zone", Group::Zone),
+    ("help", Group::Help),
 ];
-const SOUNDS: [(&str, sound::Page); 9] = [
+const SPOTS: [(&str, Spot); 6] = [
+    ("moods", Spot::Moods),
+    ("play_for", Spot::PlayFor),
+    ("fm", Spot::Fm),
+    ("usbdac", Spot::UsbDac),
+    ("books", Spot::Books),
+    ("receiver", Spot::Receiver),
+];
+/// Not a search's stations or a server's folder: both are gone by the next start.
+const WIFI: [(&str, wifi::Page); 8] = [
+    ("main", wifi::Page::Main),
+    ("networks", wifi::Page::Networks),
+    ("options", wifi::Page::Options),
+    ("airplay", wifi::Page::AirPlay),
+    ("phone", wifi::Page::Phone),
+    ("radio", wifi::Page::Radio),
+    ("speakers", wifi::Page::Speakers),
+    ("servers", wifi::Page::Servers),
+];
+const SOUNDS: [(&str, sound::Page); 10] = [
     ("main", sound::Page::Main),
     ("eqs", sound::Page::Eqs),
     ("eq", sound::Page::Eq),
@@ -68,6 +124,7 @@ const SOUNDS: [(&str, sound::Page); 9] = [
     ("more", sound::Page::More),
     ("dac", sound::Page::Dac),
     ("curve", sound::Page::Curve),
+    ("nc", sound::Page::Nc),
     ("scapes", sound::Page::Scapes),
     ("presets", sound::Page::Presets),
 ];
@@ -80,6 +137,21 @@ fn of<T: Copy>(all: &[(&str, T)], w: &str) -> Option<T> {
     all.iter().find(|o| o.0 == w).map(|o| o.1)
 }
 
+/// A name or path as a line of the file holds it.
+fn clean(s: &str) -> String {
+    s.replace(['|', '\n', '\r'], " ")
+}
+
+/// Where the library has this folder.
+pub fn folder_at(s: &Snapshot, path: &str) -> Option<usize> {
+    (s.library.folders.iter()).position(|f| clean(&f.path) == clean(path))
+}
+
+/// Which book of `Library::books` it is.
+pub fn book_at(s: &Snapshot, dir: &str) -> Option<usize> {
+    (s.library.books.iter()).position(|b| clean(&b.dir) == clean(dir))
+}
+
 /// How a pin looks.
 pub enum Face {
     /// The album's id, its gradient's name, and the song its cover is read from.
@@ -90,7 +162,6 @@ pub enum Face {
 impl Place {
     /// One line of a file. The words in it lose what would break the line.
     pub fn line(&self) -> String {
-        let clean = |s: &str| s.replace(['|', '\n', '\r'], " ");
         match self {
             Place::Album(id, name) => format!("album|{id}|{}", clean(name)),
             Place::Artist(name) => format!("artist|{}", clean(name)),
@@ -104,6 +175,10 @@ impl Place {
             Place::Settings(g) => format!("settings|{}", word(&GROUPS, g)),
             Place::Sound(p) => format!("sound|{}", word(&SOUNDS, p)),
             Place::Mix(m) => m.encode(),
+            Place::Spot(p) => format!("page|{}", word(&SPOTS, p)),
+            Place::Wifi(p) => format!("wifi|{}", word(&WIFI, p)),
+            Place::Folder(path) => format!("folder|{}", clean(path)),
+            Place::Book(dir) => format!("book|{}", clean(dir)),
             Place::PlayFor { made, mins } => format!("playfor|{made}|{mins}"),
         }
     }
@@ -125,6 +200,10 @@ impl Place {
             "bt" => Place::Bt,
             "settings" => Place::Settings(of(&GROUPS, at(1))?),
             "sound" => Place::Sound(of(&SOUNDS, at(1))?),
+            "page" => Place::Spot(of(&SPOTS, at(1))?),
+            "wifi" => Place::Wifi(of(&WIFI, at(1))?),
+            "folder" if !at(1).is_empty() => Place::Folder(at(1).into()),
+            "book" if !at(1).is_empty() => Place::Book(at(1).into()),
             "similar" => Place::Mix(crate::moods::Mix::Similar(id()?)),
             "mood" => Place::Mix(crate::moods::Mix::Ranked(
                 *cinder_core::moods::Mood::ALL.get(at(1).parse::<usize>().ok()?)?,
@@ -171,6 +250,9 @@ impl Place {
             (Place::Album(a, n), Place::Album(b, m)) => a == b && (*a != 0 || n == m),
             (Place::Playlist(a, _), Place::Playlist(b, _))
             | (Place::Moment(a, _), Place::Moment(b, _)) => a == b,
+            (Place::Folder(a), Place::Folder(b)) | (Place::Book(a), Place::Book(b)) => {
+                clean(a) == clean(b)
+            }
             _ => self == o,
         }
     }
@@ -229,7 +311,57 @@ impl Place {
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),
             Place::Sound(sound::Page::Scapes) => place(text("Soundscapes"), icons::waves),
             Place::Sound(p) => place(sound::title(*p), icons::eq),
-            Place::Mix(m) => place(m.title(), icons::note),
+            Place::Mix(m @ Mix::Ranked(mood)) => {
+                let icon = cinder_ui::set5::icon_of(crate::pages::MOOD_ICONS[*mood as usize]);
+                (m.title().into(), text("Mood").into(), Face::Icon(icon))
+            }
+            Place::Mix(m @ Mix::Similar(id)) => {
+                let song = s.song(*id).map_or_else(gone, |r| r.title.clone());
+                (m.title().into(), song, Face::Icon(icons::similar))
+            }
+            Place::Spot(p) => {
+                let (name, icon): (_, Icon) = match p {
+                    Spot::Moods => ("Moods", icons::noise),
+                    Spot::PlayFor => ("Play for…", icons::clock),
+                    Spot::Fm => ("FM radio", icons::radio),
+                    Spot::UsbDac => ("USB-DAC", icons::usb),
+                    Spot::Books => ("Audiobooks", icons::book),
+                    Spot::Receiver => ("Receiver", icons::headphones),
+                };
+                place(text(name), icon)
+            }
+            Place::Wifi(p) => {
+                let icon: Icon = match p {
+                    wifi::Page::AirPlay => icons::note,
+                    wifi::Page::Phone => icons::phone,
+                    wifi::Page::Radio => icons::radio,
+                    wifi::Page::Speakers => icons::speaker,
+                    wifi::Page::Servers => icons::server,
+                    _ => icons::wifi,
+                };
+                place(&wifi::title(*p), icon)
+            }
+            Place::Folder(path) => {
+                let last = || path.rsplit('/').next().unwrap_or_default().to_string();
+                let (name, what) = match folder_at(s, path) {
+                    Some(i) => (s.library.folders[i].name.clone(), text("Folders").into()),
+                    None => (last(), gone()),
+                };
+                (name, what, Face::Icon(icons::folder))
+            }
+            Place::Book(dir) => match book_at(s, dir).map(|i| &s.library.books[i]) {
+                Some(b) => {
+                    let face = match b.chapters.first() {
+                        Some(c) => Face::Cover(c.album_id, c.art.clone(), Some(c.object_id)),
+                        None => Face::Icon(icons::book),
+                    };
+                    (b.title.clone(), text("Audiobook").into(), face)
+                }
+                None => {
+                    let last = dir.rsplit('/').next().unwrap_or_default().to_string();
+                    (last, gone(), Face::Icon(icons::book))
+                }
+            },
             Place::PlayFor { mins, .. } => {
                 let time = crate::play_for::words(*mins);
                 place(
@@ -404,6 +536,12 @@ mod tests {
             Place::Bt,
             Place::Settings(Group::Controls),
             Place::Sound(sound::Page::Tone),
+            Place::Mix(Mix::Ranked(cinder_core::moods::Mood::Calm)),
+            Place::Mix(Mix::Similar(7)),
+            Place::Spot(Spot::Moods),
+            Place::Wifi(wifi::Page::Radio),
+            Place::Folder("/contents/MUSIC/A".into()),
+            Place::Book("/contents/Books/B".into()),
             Place::PlayFor {
                 made: 1_766_000_000_000,
                 mins: 45,
@@ -419,6 +557,10 @@ mod tests {
             "moment|3|-1",
             "artist|",
             "fm|97.3",
+            "page|",
+            "wifi|stations",
+            "folder|",
+            "settings|",
             "playfor|5|0",
             "playfor|x|30",
         ] {

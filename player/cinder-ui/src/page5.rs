@@ -556,8 +556,9 @@ pub fn hit(p: &Page, l: &Laid, x: i32, y: i32) -> Option<PageHit> {
     {
         return Some(PageHit::Chip(i));
     }
-    let sub_y = l.title.len() as i32 * l.lh;
-    if p.links && x >= SIDE + cover_size(p) && (sub_y - 6..l.sub_end).contains(&cy) {
+    // 52 px for a finger at least, into the title above it: that one does nothing.
+    let sub_y = (l.title.len() as i32 * l.lh - 6).min(l.sub_end - 52);
+    if p.links && x >= SIDE + cover_size(p) && (sub_y..l.sub_end).contains(&cy) {
         return Some(PageHit::Sub);
     }
     let i = l

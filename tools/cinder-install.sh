@@ -683,8 +683,16 @@ if adb wait-for-device >/dev/null 2>&1; then
     # good install (2026-09-16). "Not seen yet" is the warning below, not a failure.
     PID_BACK="$(adb shell 'ps 2>/dev/null | grep /system/vendor/cinder/bin/cinder-home | grep -v grep | awk "{print \$2}" | head -1' 2>/dev/null | tr -d '\r' || true)"
     want="$(md5sum "$BIN" | cut -d' ' -f1)"
-    got="$(adb shell "md5sum $INSTALL_PATH" 2>/dev/null | cut -d' ' -f1 | tr -d '\r' || true)"
-    [ "$got" = "$want" ] || die "the player has a different cinder-home ('${got:-none}', wanted $want) — run this again"
+    # No answer is adb dropping again, not a different file: it failed a good install on 12-22.
+    got=
+    for _ in 1 2 3 4 5; do
+        adb wait-for-device >/dev/null 2>&1 || true
+        got="$(adb shell "md5sum $INSTALL_PATH" 2>/dev/null | cut -d' ' -f1 | tr -d '\r' || true)"
+        [ -z "$got" ] || break
+        sleep 2
+    done
+    [ -n "$got" ] || die "the player did not answer, so the installed file is not checked — look with: $0 --status"
+    [ "$got" = "$want" ] || die "the player has a different cinder-home ($got, wanted $want) — run this again"
     if [ -n "$PID_BACK" ]; then ok "cinder-home running (pid $PID_BACK)"
     else warn "cinder-home not seen yet — check: $0 --status"; fi
 else

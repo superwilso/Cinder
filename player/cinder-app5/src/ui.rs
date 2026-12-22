@@ -1389,6 +1389,8 @@ impl Ui {
     fn back(&mut self) {
         (self.screen, self.page_scroll, self.sheet) =
             self.trail.pop().unwrap_or((Screen::NowPlaying, 0, None));
+        // The Shelf comes up again as it opens, not with its crosses still on.
+        self.shelf_edit = false;
         match &self.screen {
             Screen::Page(Kind::Info(id)) => self.cmds.push(Cmd::Info(*id)),
             Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
@@ -3016,3 +3018,5 @@ mod glue_tests;
 mod play_for_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod touch_tests;

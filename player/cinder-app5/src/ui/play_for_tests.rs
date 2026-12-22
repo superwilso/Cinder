@@ -419,7 +419,11 @@ fn a_held_album_comes_first_and_the_item_sheet_still_works() {
     let album: Vec<i64> = u.play_for.first.as_ref().unwrap().2.clone();
     u.draw(&s);
     assert!(!u.page.songs.is_empty() && u.page.songs.iter().all(|id| album.contains(id)));
-    assert_eq!(u.here(), None, "it cannot be pinned");
+    assert_eq!(
+        u.here(),
+        Some(crate::shelf::Place::Spot(crate::shelf::Spot::PlayFor)),
+        "the page is pinned, never the list on it"
+    );
     // Back is the Library; Open on the same row is that album's page.
     u.back();
     assert_eq!(u.screen, Screen::Library);

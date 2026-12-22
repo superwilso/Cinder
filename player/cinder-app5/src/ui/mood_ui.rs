@@ -212,6 +212,18 @@ mod tests {
             save(&mut u, "related");
             assert_eq!(u.page.songs.len(), 10);
             assert!(!u.page.songs.contains(&1));
+            // The page, a mood and a song's likenesses are each pinned, and come back.
+            for to in [
+                Kind::Moods,
+                Kind::Mix(Mix::Ranked(Mood::Calm)),
+                Kind::Mix(Mix::Similar(1)),
+            ] {
+                u.go(Screen::Page(to.clone()));
+                let pin = u.here().unwrap();
+                u.go(Screen::NowPlaying);
+                u.open_place(pin);
+                assert_eq!(u.screen, Screen::Page(to));
+            }
             u.go(Screen::Settings(Group::Moods));
             save(&mut u, "settings");
             let mix = Mix::Ranked(Mood::Calm);

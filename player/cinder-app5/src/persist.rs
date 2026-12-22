@@ -56,10 +56,12 @@ impl Keep {
 
     pub fn update(&mut self, q: &Queue, paused: bool) {
         let [seq, pos, shelf] = &mut self.files;
-        if q.rev != self.rev {
+        // A start without the card finds only some of the saved songs, or none. What it found is
+        // no edit to save over the list; the next song or a change to Up Next is.
+        let short = q.short == Some(q.rev);
+        if q.rev != self.rev && !short {
             self.rev = q.rev;
-            // A boot without the card can resolve none of the saved songs. Clear keeps
-            // the playing song, so an empty list is never an edit to save over that file.
+            // Clear keeps the playing song, so an empty list is never an edit either.
             if !q.list.is_empty() {
                 seq.set(resume::encode(q));
             }
@@ -71,7 +73,7 @@ impl Keep {
         // Keep v0.4's five-second interval for flash, saving immediately on pause.
         if paused || self.at.elapsed().as_secs() >= 5 {
             self.at = Instant::now();
-            if let Some(song) = q.now() {
+            if let Some(song) = q.now().filter(|_| !short) {
                 let mut body = resume::encode_pos(song, q.position_ms());
                 q.file_keys.append(&mut body, &[song], &[]);
                 pos.set(body);

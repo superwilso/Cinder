@@ -1,7 +1,8 @@
 //! The Shelf: what is on it, and its taps.
 
 use super::*;
-use crate::shelf::{self, Face, Place};
+use crate::shelf::{self, Face, Place, Spot};
+use crate::{bt, sound, wifi};
 use cinder_ui::shelf5::{self, ShelfHit, PIN_W};
 
 /// What is on the Shelf, in words the sheet borrows.
@@ -96,28 +97,44 @@ pub(super) fn draw(
 }
 
 impl Ui {
-    /// The place the screen is, to pin; None where there is nothing to come back to.
+    /// The place the screen is, to pin; None where there is nothing to come back to: something
+    /// half typed, a playlist's unsaved rules, the drives with the computer.
     pub(super) fn here(&self) -> Option<Place> {
-        Some(match &self.screen {
+        let place = match &self.screen {
             Screen::NowPlaying => Place::Moment(self.snap.now_id?, self.snap.now_ms() as i32),
             Screen::UpNext => Place::UpNext,
             Screen::Lyrics => Place::Lyrics,
+            Screen::Bt(bt::Page::Receiver) => Place::Spot(Spot::Receiver),
             Screen::Bt(_) => Place::Bt,
-            Screen::Sound(crate::sound::Page::Nc) => return None,
             Screen::Sound(p) => Place::Sound(*p),
             Screen::Settings(g) => Place::Settings(*g),
             Screen::EditList(id) => Place::Playlist(*id, list_name(&self.snap, *id)),
-            Screen::Search
-            | Screen::Name(_)
-            | Screen::Rules
-            | Screen::Usb
-            | Screen::Wifi(_)
-            | Screen::Fm
-            | Screen::UsbDac
-            | Screen::Books
-            | Screen::Page(Kind::PlayFor | Kind::Mix(_)) => return None,
-            Screen::Library | Screen::Page(_) => return self.source(),
-        })
+            Screen::Fm => Place::Spot(Spot::Fm),
+            Screen::UsbDac => Place::Spot(Spot::UsbDac),
+            Screen::Books => Place::Spot(Spot::Books),
+            Screen::Wifi(wifi::Page::Stations) => Place::Wifi(wifi::Page::Radio),
+            Screen::Wifi(wifi::Page::Folder(_)) => Place::Wifi(wifi::Page::Servers),
+            Screen::Wifi(p) => Place::Wifi(*p),
+            Screen::Page(Kind::Moods) => Place::Spot(Spot::Moods),
+            Screen::Page(Kind::PlayFor) => Place::Spot(Spot::PlayFor),
+            Screen::Page(Kind::Book(i)) => {
+                Place::Book(self.snap.library.books.get(*i)?.dir.clone())
+            }
+            Screen::Library if self.lib.view == View::Folders && self.lib.folder.is_some() => {
+                Place::Folder(
+                    self.snap
+                        .library
+                        .folders
+                        .get(self.lib.folder?)?
+                        .path
+                        .clone(),
+                )
+            }
+            Screen::Search | Screen::Name(_) | Screen::Rules | Screen::Usb => return None,
+            Screen::Library | Screen::Page(_) => self.source()?,
+        };
+        // Never offer a pin the file could not bring back: it would take a slot and show nothing.
+        Place::parse(&place.line()).map(|_| place)
     }
 
     /// The list a tap on this screen starts.
@@ -228,7 +245,11 @@ impl Ui {
             Place::Album(id, name) => pages::find_album(&self.snap, *id, name).is_none(),
             Place::Artist(name) => !self.snap.library.artists.iter().any(|a| a.name == *name),
             Place::Playlist(id, _) => !self.snap.playlists.iter().any(|l| l.id == *id),
-            Place::Moment(id, _) => self.snap.song(*id).is_none(),
+            Place::Moment(id, _) | Place::Mix(crate::moods::Mix::Similar(id)) => {
+                self.snap.song(*id).is_none()
+            }
+            Place::Folder(path) => shelf::folder_at(&self.snap, path).is_none(),
+            Place::Book(dir) => shelf::book_at(&self.snap, dir).is_none(),
             _ => false,
         };
         if gone {
@@ -252,12 +273,46 @@ impl Ui {
             }
             Place::UpNext => self.go_none(Screen::UpNext),
             Place::Lyrics => self.go_none(Screen::Lyrics),
-            Place::Bt => self.open_bt(crate::bt::Page::Main),
-            Place::Settings(g) => self.go_none(Screen::Settings(g)),
+            Place::Bt => self.open_bt(bt::Page::Main),
+            Place::Wifi(p) => self.open_wifi(p),
+            Place::Spot(Spot::Fm) => self.open_fm(),
+            Place::Spot(Spot::UsbDac) => self.open_usbdac(),
+            Place::Spot(Spot::Books) => self.open_books(),
+            Place::Spot(Spot::Receiver) => self.open_bt(bt::Page::Receiver),
+            Place::Spot(Spot::PlayFor) => {
+                self.open_play_for(None);
+                ACT_NONE
+            }
+            Place::Mix(m) if crate::moods::enabled() && !self.snap.moods.is_empty() => {
+                self.go_none(Screen::Page(Kind::Mix(m)))
+            }
+            // Moods off, or nothing analysed: its settings say what to do.
+            Place::Spot(Spot::Moods) | Place::Mix(_) => {
+                self.open_moods();
+                ACT_NONE
+            }
+            Place::Book(dir) => match shelf::book_at(&self.snap, &dir) {
+                Some(i) => self.go_none(Screen::Page(Kind::Book(i))),
+                None => ACT_NONE,
+            },
+            Place::Folder(path) => {
+                let at = shelf::folder_at(&self.snap, &path);
+                let act = self.open_folders();
+                self.lib.folder = at;
+                act
+            }
+            // The page is there only while Sony's NC earphones are in.
+            Place::Sound(sound::Page::Nc) if !crate::sound_pages::nc_in() => {
+                self.go_none(Screen::Sound(sound::Page::Main))
+            }
+            Place::Settings(g) => {
+                self.open_settings(g);
+                ACT_NONE
+            }
             Place::Sound(page) => self.go_none(Screen::Sound(page)),
             Place::Moment(id, ms) => self.play_moment(id, ms),
             // It is never pinned, so nothing opens it.
-            Place::PlayFor { .. } | Place::Mix(_) => ACT_NONE,
+            Place::PlayFor { .. } => ACT_NONE,
         };
         self.sheet = None;
         act

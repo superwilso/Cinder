@@ -684,7 +684,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             // Upgrade any complete lists. The others keep their original text.
             let can_save = parked.iter().any(|p| p.original.is_none());
             let mut saved = paths.read(&seq, &pos);
-            let some = !saved.list.is_empty();
+            let songs = saved.list.len();
             saved.fit(&s.files);
             // The screen says what ▶ will play.
             if let Some(path) = saved
@@ -708,8 +708,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if can_save {
                 q.shelf_rev += 1;
             }
-            if some {
+            if songs > 0 {
+                let short = saved.list.len() < songs;
                 q.restore(saved);
+                q.short = short.then_some(q.rev);
             }
         }
         Cmd::Persist => {

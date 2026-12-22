@@ -1170,8 +1170,8 @@ pub(crate) mod tests {
         )
     }
 
-    // Start with two internal tracks and a queue whose songs are all on an absent card.
-    // A shutdown without any new playback should leave the old list and time alone.
+    // Start with two internal tracks and a queue whose songs are all on an absent card, then one
+    // where only some are. A shutdown without any new playback leaves the old list and time alone.
     #[test]
     fn a_boot_without_the_card_keeps_the_list_until_another_is_played() {
         let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -1185,23 +1185,23 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (seq, pos) = (dir.join("queue.conf"), dir.join("resume.conf"));
         let shelf = dir.join("shelf5.conf");
-        let (list, bookmark) = ("ctx=9001,9002\nidx=1\n", "track=9002\npos=61000\n");
-        let parked = format!("now=search\n\nplace=upnext\n{list}{bookmark}");
-        std::fs::write(&shelf, &parked).unwrap();
-        std::fs::write(&seq, list).unwrap();
-        std::fs::write(&pos, bookmark).unwrap();
+        let bookmark = "track=9002\npos=61000\n";
         let c = |p: &std::path::Path| std::ffi::CString::new(p.to_str().unwrap()).unwrap();
-        assert!(unsafe { cinder_resume_load(c(&seq).as_ptr(), c(&pos).as_ptr()) } >= 0);
-        // Wait for the queued restore to complete before the shell flushes on power-off.
-        let mark = u8::from(latest().battery == 0);
-        cinder_set_battery(i32::from(mark));
-        wait_for(|s| s.battery == mark);
-        cinder_resume_flush();
-        assert_eq!(std::fs::read_to_string(&shelf).unwrap(), parked);
-        let kept = (
-            std::fs::read_to_string(&seq).unwrap(),
-            std::fs::read_to_string(&pos).unwrap(),
-        );
+        for list in ["ctx=9001,9002\nidx=1\n", "ctx=9001,1,9002,2\nidx=2\n"] {
+            let parked = format!("now=search\n\nplace=upnext\n{list}{bookmark}");
+            std::fs::write(&shelf, &parked).unwrap();
+            std::fs::write(&seq, list).unwrap();
+            std::fs::write(&pos, bookmark).unwrap();
+            assert!(unsafe { cinder_resume_load(c(&seq).as_ptr(), c(&pos).as_ptr()) } >= 0);
+            // Wait for the queued restore to complete before the shell flushes on power-off.
+            let mark = u8::from(latest().battery == 0);
+            cinder_set_battery(i32::from(mark));
+            wait_for(|s| s.battery == mark);
+            cinder_resume_flush();
+            assert_eq!(std::fs::read_to_string(&shelf).unwrap(), parked);
+            assert_eq!(std::fs::read_to_string(&seq).unwrap(), list);
+            assert_eq!(std::fs::read_to_string(&pos).unwrap(), bookmark);
+        }
         assert!(queue().play(&[2, 1], 0, &s.files));
         cinder_resume_flush();
         let replacement = resume::parse(
@@ -1212,7 +1212,6 @@ pub(crate) mod tests {
         *KEEP.lock().unwrap() = None;
         std::fs::remove_dir_all(dir).unwrap();
         std::fs::remove_file(good.to_str().unwrap()).unwrap();
-        assert_eq!((kept.0.as_str(), kept.1.as_str()), (list, bookmark));
         assert_eq!(replacement.list, [2, 1]);
         assert_eq!((replacement.song, replacement.pos_ms), (2, 0));
     }

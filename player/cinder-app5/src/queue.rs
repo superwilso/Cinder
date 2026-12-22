@@ -66,6 +66,9 @@ pub struct Queue {
     pub parked: Vec<Parked>,
     /// Bumped when `src` or `parked` change.
     pub shelf_rev: u64,
+    /// The `rev` of a restored list that lost songs: their card is out, or a file is gone. While
+    /// it is still the current one the saved list and place stay as they are on disk.
+    pub short: Option<u64>,
     /// Settings ▸ Keep Up Next on the Shelf, off.
     pub no_park: bool,
     /// Where in the song the shell starts the list it is about to take.
@@ -94,7 +97,7 @@ pub struct Queue {
     service_uri: String,
     /// The last time sample taken, (position, length) in ms.
     last_sample: Option<(i32, i32)>,
-    /// The song changed: a sample equal to `last_sample` is still the old song's.
+    /// The song changed, and no sample since is surely its own (`current_sample`).
     waiting_for_time: bool,
     playing: bool,
     seed: u64,
@@ -121,13 +124,16 @@ impl Queue {
     }
 
     /// Until Play hands the restored list to the service, its paused clock belongs
-    /// to the previous list. A pause just after a skip can freeze the old callback
-    /// too. In that case accept the first changed sample, even for equal durations.
+    /// to the previous list. A pause just before a skip freezes the old song's clock
+    /// too, a little past the last sample: the same length and no earlier is still that
+    /// one. Once playing, accept the first changed sample, even for equal durations.
     fn current_sample(&mut self, cur: i32, total: i32, playing: bool) -> bool {
         if self.resume && !playing {
             return false;
         }
-        if self.waiting_for_time && self.last_sample == Some((cur, total)) {
+        let old =
+            |(at, length): (i32, i32)| total == length && (cur == at || (!playing && cur > at));
+        if self.waiting_for_time && self.last_sample.is_some_and(old) {
             return false;
         }
         self.waiting_for_time = false;
@@ -859,6 +865,29 @@ mod tests {
         assert_eq!((back.pending.len(), back.pending[0].as_str()), (3, "/m/1"));
         back.started(1, &f);
         assert_eq!(back.idx, 0);
+    }
+
+    /// Pause and ▷ inside one second: the old song's clock had moved on since the last report,
+    /// so the next song took it for its own, showed it and saved it as its place.
+    #[test]
+    fn a_skip_while_paused_never_takes_the_old_songs_clock() {
+        let mut f = files(3);
+        f.id = f.path.iter().map(|(id, p)| (p.clone(), *id)).collect();
+        let mut q = Queue::default();
+        assert!(q.play(&[1, 2, 3], 0, &f));
+        q.service_track(&f.path[&1], &f);
+        assert!(q.position(7_000, 181_626, true, &f, &[]));
+        q.service_track(&f.path[&2], &f);
+        for _ in 0..3 {
+            assert!(!q.position(7_459, 181_626, false, &f, &[]));
+            assert_eq!(q.position_ms(), 0);
+        }
+        // Its own clock counts: another length, or the same one from the top.
+        assert!(q.position(0, 235_226, false, &f, &[]));
+        q.service_track(&f.path[&3], &f);
+        assert!(!q.position(300, 235_226, false, &f, &[]));
+        assert!(q.position(1_000, 235_226, true, &f, &[]));
+        assert_eq!(q.position_ms(), 1_000);
     }
 
     /// ▷ before the first ▶ after a restart: the service holds nothing, so the list goes over

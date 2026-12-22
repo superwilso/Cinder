@@ -39,52 +39,29 @@ jobs:
       contents: write   # the payload is on a draft release, which a read-only token cannot see
     outputs:
       version: ${{ steps.v.outputs.version }}
-      commit: ${{ steps.verified.outputs.commit }}
     steps:
-      # Match tools/edge.sh's ancestry check on GitHub too. A new push can
-      # advance main while the maintainer's machine builds both payloads.
-      - name: Verify the payload commit belongs to main
-        id: verified
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" != refs/heads/main || ! "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Run edge on main with a full commit SHA"
-            exit 1
-          fi
-          commit="$GITHUB_SHA"
-          if [[ "$REQUESTED" != "$GITHUB_SHA" ]]; then
-            commit="$(gh api "repos/$GITHUB_REPOSITORY/compare/$REQUESTED...$GITHUB_SHA" --jq .merge_base_commit.sha)"
-            if [[ "$commit" != "$REQUESTED" ]]; then
-              echo "::error::The requested commit is outside main's history"
-              exit 1
-            fi
-          fi
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          ref: ${{ steps.verified.outputs.commit }}
           persist-credentials: false
       - name: Fetch the payload and check it is this commit's, intact
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.verified.outputs.commit }}
+          REQUESTED: ${{ inputs.sha }}
         run: |
           gh release download edge-payload -R "$GITHUB_REPOSITORY" -p edge-payload.tar.gz
           mkdir p && tar -xzf edge-payload.tar.gz -C p
-          got="$(cat p/EDGE_COMMIT)"
-          [ "$got" = "$SHA" ] || { echo "the uploaded payload is for $got, not $SHA — run tools/edge.sh again"; exit 1; }
+          # Every job builds the commit this run was started on, and no other: a commit named by an
+          # input could be one that was never on main.
+          for c in "$REQUESTED" "$(cat p/EDGE_COMMIT)"; do
+              [ "$c" = "$GITHUB_SHA" ] || { echo "::error::the payload is for $c but main is at $GITHUB_SHA. Run tools/edge.sh again"; exit 1; }
+          done
           ( cd p && sha256sum -c --quiet SHA256SUMS )
           bash tools/check_arm_payload.sh p/stable
           bash tools/check_arm_payload.sh p/dev
       - id: v
-        env:
-          SHA: ${{ steps.verified.outputs.commit }}
         run: |
           base="$(sed -n 's/^version = "\(.*\)"/\1/p' installer/Cargo.toml | head -1)"
-          echo "version=$base-edge.${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "version=$base-edge.${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       # Both channels; the installers embed both and the person installing picks one.
       - uses: actions/upload-artifact@v7
         with:
@@ -102,7 +79,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.payload.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -134,7 +110,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.payload.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -166,7 +141,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.payload.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -210,8 +184,6 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.payload.outputs.commit }}
       - uses: actions/download-artifact@v8
         with:
           pattern: cinder-installer-*
@@ -226,7 +198,7 @@ jobs:
       - name: Replace the edge downloads
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.payload.outputs.commit }}
+          SHA: ${{ github.sha }}
           VER: ${{ needs.payload.outputs.version }}
         run: |
           subject="$(git log -1 --format=%s "$SHA")"

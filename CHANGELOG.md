@@ -32,6 +32,15 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   Play and Shuffle, then Play next and Play later under them, in place of the + that had to be held
   to play next. A playlist's Edit (or a smart one's Rules) stands under its name, and a mood's Save
   beside its length. *Device-verified 12-22, except Rules.*
+- **Pin more pages to the Shelf, in v0.5.** Moods, a mood's songs, Similar songs, Play for…, FM, USB-DAC,
+  the Bluetooth receiver, Audiobooks and a single book, a folder, Noise cancelling and every Wi-Fi
+  page can be pinned. Settings pages such as Theme, Storage and Updates said "Pinned" but kept
+  an empty pin that took one of the six places. *Device-verified 12-22 for Moods, a mood and Storage.*
+- **Play answers after you seek while paused (v0.4 and v0.5).** Pause, move the bar, and press Play
+  within about three seconds: the press did nothing, because the jump looked like music playing.
+  *Device-verified 12-22.*
+- **A song skipped to while paused starts at 0:00, in v0.5.** Pausing and pressing ▷ within a second
+  gave the new song the old one's time on screen and in the saved place. *Device-verified 12-22.*
 - **Long page names stay clear of the clock, in v0.5.** In themes that centre the name, "Similar
   songs" at Huge was drawn over the clock. *Host-tested, device-unverified.*
 - **v0.5's screens checked against their design.** Bluetooth and Wi-Fi show devices and networks as
@@ -54,7 +63,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   - Up Next and lists on the Shelf saved by v0.5 follow the same files when a library rebuild
     changes their song numbers, even while Cinder is closed.
   - If the current song disappears during USB storage, the next song starts at the beginning.
-  - Starting without the SD card keeps an all-card queue on disk until you choose another list.
+  - Starting without the SD card keeps the saved queue and place in v0.5, whether all of its songs
+    are on the card or only some, until you play the next song or change Up Next.
   - Bookmarks, smart playlists and likes whose file could not be read are not written over.
 - **Deleting an album keeps songs another album shares** (Flint's shared folders). Before, the other
   album lost them too. *Host-tested, device-unverified.*

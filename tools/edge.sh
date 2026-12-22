@@ -30,12 +30,12 @@ SHA="$(git rev-parse HEAD)"
 SHORT="${SHA:0:7}"
 
 # The workflow builds from a checkout of THIS commit, so the payload must come from exactly it
-# (no uncommitted edits) and the commit must already be on GitHub. A dry run uploads nothing, so
-# it builds whatever the tree holds.
+# (no uncommitted edits) and the commit must be the newest on GitHub's main: the workflow builds
+# what main holds when it starts. A dry run uploads nothing, so it builds whatever the tree holds.
+on_main() { [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SHA" ]; }
 if [ -z "$DRY" ]; then
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes — commit or stash them first"
-    git fetch -q origin main
-    git merge-base --is-ancestor "$SHA" origin/main || die "$SHORT is not on origin/main — push it first"
+    on_main || die "$SHORT is not the newest commit on GitHub's main — push it, or pull, first"
 fi
 
 WORK="$(mktemp -d)"
@@ -67,6 +67,8 @@ if [ -n "$DRY" ]; then
     echo "edge: dry run — nothing uploaded; the payload is at $WORK/edge-payload.tar.gz"
     exit 0
 fi
+
+on_main || die "main moved on during the build — run this again on the new commit"
 
 # The transport: a draft release, so the public edge page only ever lists installers.
 if ! gh release view edge-payload >/dev/null 2>&1; then

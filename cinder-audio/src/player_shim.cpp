@@ -215,7 +215,7 @@ void* pump_main(void*) {
     return nullptr;
 }
 
-// When this shim last sent Pause or Stop; 0 after a Play. See play_motion.h.
+// When this shim last sent Pause or Stop, or a seek while paused; 0 after a Play. See play_motion.h.
 std::atomic<long long> g_halted_at_ms{0};
 // When it last sent Play; 0 after a Pause or Stop.
 std::atomic<long long> g_started_at_ms{0};
@@ -786,6 +786,8 @@ static int seek_now(int ms) {
     const bool resume = cinder_audio_is_playing() != 0 || (started != 0 && t0 - started < PLAY_MOTION_MS);
     if (resume) change_state(pl::playstate_t::Pause);
     long long t1 = now_ms_();
+    // Paused, and staying so: the jump this makes is not the song playing (play_motion.h).
+    if (!resume && started == 0) g_halted_at_ms.store(t1, std::memory_order_relaxed);
     int rc = cinder_audio_seek_ms_origin(0, ms);
     long long t2 = now_ms_();
     if (resume) change_state(pl::playstate_t::Play);

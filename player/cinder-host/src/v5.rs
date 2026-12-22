@@ -1952,7 +1952,7 @@ fn settings(
     let facts = |last: &str| {
         vec![
             auto.clone(),
-            row("This player", "", Kind::Sec),
+            row("THIS PLAYER", "", Kind::Sec),
             row("Installed", "", Kind::Info("0.5.0".into())),
             row("Channel", "", Kind::Info("Stable".into())),
             row("Last checked", "", Kind::Info(last.into())),

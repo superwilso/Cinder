@@ -3,7 +3,7 @@
 use super::*;
 
 /// Draw, and leave the cover requests out of what a tap asked for.
-fn draw(u: &mut Ui, s: &Arc<Snapshot>) {
+pub(super) fn draw(u: &mut Ui, s: &Arc<Snapshot>) {
     u.draw(s);
     u.cmds
         .retain(|c| !matches!(c, Cmd::Want(_) | Cmd::Extra(_)));
@@ -21,7 +21,7 @@ const BIG: np5::Shown = np5::Shown {
 };
 
 /// The tests' taps are at Big's coordinates.
-fn test_ui() -> Ui {
+pub(super) fn test_ui() -> Ui {
     let mut u = Ui::new(None, Default::default());
     u.size = Size::Big;
     // The settings are the process's: the tests that use them say so (`settings::fresh`).
@@ -1133,6 +1133,13 @@ fn the_shelf_pins_opens_and_carries_on() {
     let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
     u.tap(x, y);
     assert!(u.q().parked.is_empty() && u.shelf_edit);
+    // Left in Edit from a page it opened: Back brings it up plain.
+    u.sheet = Some(Sheet::Shelf);
+    u.go(Screen::Lyrics);
+    u.shelf_edit = true;
+    u.back();
+    assert!(u.sheet == Some(Sheet::Shelf) && !u.shelf_edit);
+    u.shelf_edit = true;
     let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
     assert_eq!(u.hold(x, y), None, "editing");
     u.tap(x, y);
@@ -2522,4 +2529,115 @@ fn a_queued_songs_sheet_moves_or_removes_it() {
         u.acts_now().contains(&Act::PlayNext),
         "not queued: adds as before"
     );
+}
+
+/// Every page with something to come back to can be pinned, and its pin opens that page. Settings'
+/// pages under the ten main ones used to say "Pinned" and keep a blank line that took a slot.
+#[test]
+fn every_page_can_be_pinned_and_its_pin_opens_it() {
+    use crate::prefs::Group;
+    use crate::shelf::Place;
+    use crate::{bt, moods::Mix, sound, wifi};
+    let _one = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let song = lib.songs[0].object_id;
+    let folder = lib.folders.iter().position(|f| f.parent.is_some()).unwrap();
+    assert!(!lib.books.is_empty());
+    let files = crate::backend::Files {
+        path: (lib.songs.iter())
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    let groups = [
+        Group::All,
+        Group::Look,
+        Group::Playback,
+        Group::Library,
+        Group::Moods,
+        Group::Controls,
+        Group::Power,
+        Group::Clock,
+        Group::System,
+        Group::About,
+        Group::Device,
+        Group::Storage,
+        Group::Language,
+        Group::Quick,
+        Group::Power2,
+        Group::Themes,
+        Group::ThemesNight,
+        Group::Colours,
+        Group::Adjust,
+        Group::AdjustNight,
+        Group::Database,
+        Group::Viz,
+        Group::Updates,
+        Group::Zone,
+        Group::Help,
+    ];
+    let pages = [
+        Screen::Fm,
+        Screen::UsbDac,
+        Screen::Books,
+        Screen::Bt(bt::Page::Receiver),
+        Screen::Page(Kind::PlayFor),
+        Screen::Page(Kind::Book(0)),
+        Screen::Sound(sound::Page::Scapes),
+        Screen::Wifi(wifi::Page::Main),
+        Screen::Wifi(wifi::Page::Networks),
+        Screen::Wifi(wifi::Page::Options),
+        Screen::Wifi(wifi::Page::AirPlay),
+        Screen::Wifi(wifi::Page::Phone),
+        Screen::Wifi(wifi::Page::Radio),
+        Screen::Wifi(wifi::Page::Speakers),
+        Screen::Wifi(wifi::Page::Servers),
+    ];
+    // Out and back through the file's own words.
+    let reopen = |u: &mut Ui| {
+        let p = u.here().expect("a pin is offered");
+        assert!(!p.name(&s).is_empty());
+        let p = Place::parse(&p.line()).unwrap();
+        u.go(Screen::NowPlaying);
+        u.open_place(p);
+    };
+    for to in groups.map(Screen::Settings).into_iter().chain(pages) {
+        u.go(Screen::NowPlaying);
+        u.go(to.clone());
+        reopen(&mut u);
+        assert_eq!(u.screen, to);
+    }
+    // A folder comes back to itself, not to the top.
+    u.go(Screen::NowPlaying);
+    u.open_folders();
+    u.lib.folder = Some(folder);
+    reopen(&mut u);
+    let at = (&u.screen, u.lib.view, u.lib.folder);
+    assert_eq!(at, (&Screen::Library, View::Folders, Some(folder)));
+    // With nothing analysed, a mood's pin leads to what to do about it.
+    for to in [
+        Kind::Moods,
+        Kind::Mix(Mix::Ranked(cinder_core::moods::Mood::Calm)),
+        Kind::Mix(Mix::Similar(song)),
+    ] {
+        u.go(Screen::NowPlaying);
+        u.go(Screen::Page(to));
+        reopen(&mut u);
+        assert_eq!(u.screen, Screen::Settings(Group::Moods));
+    }
+    // Nothing to come back to.
+    for to in [Screen::Usb, Screen::Rules, Screen::Settings(Group::Welcome)] {
+        u.go(Screen::NowPlaying);
+        u.go(to);
+        assert_eq!(u.here(), None);
+    }
 }
