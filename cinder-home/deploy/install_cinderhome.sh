@@ -914,26 +914,29 @@ fi
 
 # 1g7) Low-latency USB DAC: the `llusbdac` component. The PC installer downloads cinder-llusbdac's
 #      release to the top of the drive; this copies it in only if it is that exact file (the same
-#      SHA-256 installer/src/llusbdac.rs pins), because cinder-msc loads it into the kernel.
+#      SHA-256 installer/src/llusbdac.rs pins), because cinder-msc loads it into the kernel. An
+#      install that did not bring the file (a package copied over by hand) keeps the one already
+#      in place when that is the pinned one: until 12-22 it deleted it, and the switch went with it.
+# >>> llusbdac
 LLUSBDAC_SHA256="e4b8dadf582d1f5563a1c33714cd599b07914b801c61aff5e1374185eb36bb92"
 LLUSBDAC_KO=$VENDOR/lib/modules/llusbdac.ko
 LLUSBDAC_IN=0
 if [ "$WANT_LLUSBDAC" = 1 ]; then
-    if [ -z "$LLUSBDAC_SHA256" ] || [ "$(vt_sha /contents/llusbdac.ko)" != "$LLUSBDAC_SHA256" ]; then
-        echo "WARN: llusbdac selected but /contents/llusbdac.ko is missing or not the released file — not installed."
+    "$BB" mkdir -p "$VENDOR/lib/modules" 2>/dev/null
+    "$BB" chmod 755 "$VENDOR/lib/modules" 2>/dev/null
+    if [ "$(vt_sha /contents/llusbdac.ko)" = "$LLUSBDAC_SHA256" ] && btaac_put /contents/llusbdac.ko "$LLUSBDAC_KO"; then
+        LLUSBDAC_IN=1
+        echo "llusbdac: installed (Settings ▸ USB-DAC ▸ Low latency)"
+    elif [ "$(vt_sha "$LLUSBDAC_KO")" = "$LLUSBDAC_SHA256" ]; then
+        LLUSBDAC_IN=1
+        echo "llusbdac: already in place"
     else
-        "$BB" mkdir -p "$VENDOR/lib/modules" 2>/dev/null
-        "$BB" chmod 755 "$VENDOR/lib/modules" 2>/dev/null
-        if btaac_put /contents/llusbdac.ko "$LLUSBDAC_KO"; then
-            LLUSBDAC_IN=1
-            echo "llusbdac: installed (Settings ▸ USB-DAC ▸ Low latency)"
-        else
-            echo "WARN: llusbdac — the module did not copy whole; not installed."
-        fi
+        echo "WARN: llusbdac selected but /contents/llusbdac.ko is missing, not the released file, or did not copy whole — not installed."
     fi
 fi
 [ "$LLUSBDAC_IN" = 0 ] && "$BB" rm -f "$LLUSBDAC_KO" 2>/dev/null
 "$BB" rm -f /contents/llusbdac.ko 2>/dev/null
+# <<< llusbdac
 
 # 1g8) Wi-Fi: the `wifi` component (wifi/, GPL-2.0). Fourteen files into $VENDOR/wifi — four kernel
 #      modules, wpa_supplicant, wpa_cli, iw, curl and its CA list, shairport-sync, openssl, and three

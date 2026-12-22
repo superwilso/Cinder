@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# test_migrate.sh — two blocks of install_cinderhome.sh, and the uninstaller, on the host.
+# test_migrate.sh — three blocks of install_cinderhome.sh, and the uninstaller, on the host.
 #
 #   stock-appcfg  the .appcfg.real backup. The owner's player carried one that named Cinder's own
 #                 launcher (2026-09-22 to 10-24), so every restore "restored" Cinder.
 #   migrate       step 4b: an install from before 2026-10-24 lives in Wampy's folder,
 #                 /system/vendor/unknown321. Cinder's files leave it, Wampy's stay.
+#   llusbdac      the low-latency module: an install that did not bring it keeps a good one.
 #
 # Same shape as test_install_mounts.sh: the lines between the installer's `# >>> NAME` and
 # `# <<< NAME` fences run as they are, with /system pointed into a scratch root and $BB the host.
@@ -79,6 +80,32 @@ check "…and a folder of anything else stays, said in the log" "$(grep -c 'left
 
 fresh; old_install; echo "$OLD_CFG" | sed "s#/system/#$R/system/#" > "$(APP)"; run migrate
 check "the .appcfg still on the old launcher: nothing removed" "$(ls "$(O)/bin" | wc -l)" 7
+
+echo "the low-latency USB DAC module"
+KO() { echo "$R/system/vendor/cinder/lib/modules/llusbdac.ko"; }
+module() {  # module <WANT> <pinned file's body> — the block, its pin moved to a file made here
+  { echo "BB=; VENDOR=$R/system/vendor/cinder; WANT_LLUSBDAC=$1"
+    grep '^vt_sha()' "$HERE/deploy/install_cinderhome.sh"
+    awk '/^btaac_put\(\) \{/ {f=1} f; f && /^\}/ {exit}' "$HERE/deploy/install_cinderhome.sh"
+    block llusbdac | sed -e "s#/contents/#$R/contents/#g" \
+      -e "s#^LLUSBDAC_SHA256=.*#LLUSBDAC_SHA256=$(printf %s "$2" | sha256sum | cut -d' ' -f1)#"; } > "$T/run.sh"
+  sed -i 's#"\$BB" #command #g' "$T/run.sh"
+  sh "$T/run.sh" > "$R/out" 2>&1
+}
+have() { cat "$(KO)" 2>/dev/null || echo none; }
+place() { mkdir -p "$(dirname "$(KO)")" "$R/contents"; [ -z "$1" ] || printf %s "$1" > "$(KO)"; [ -z "$2" ] || printf %s "$2" > "$R/contents/llusbdac.ko"; }
+fresh; place "" good; module 1 good
+check "staged: it goes in" "$(have)" good
+check "…and the staged copy is cleared" "$([ -e "$R/contents/llusbdac.ko" ] && echo left || echo gone)" gone
+fresh; place good ""; module 1 good
+check "not staged, the pinned one in place: it stays" "$(have)" good
+fresh; place good bad; module 1 good
+check "a wrong file staged: the pinned one in place stays" "$(have)" good
+fresh; place old ""; module 1 good
+check "not staged, another version in place: it goes" "$(have)" none
+check "…and the log says so" "$(grep -c '^WARN: llusbdac' "$R/out")" 1
+fresh; place good ""; module 0 good
+check "unticked: it goes" "$(have)" none
 
 echo "the uninstaller"
 uninstall() {  # the uninstaller with /system, /data and /contents in the scratch root

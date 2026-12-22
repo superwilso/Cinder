@@ -429,6 +429,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   builds do not have it yet. *Device-verified on the headphone jack.*
 - **A seek straight after Play lands.** For about a second after a song started, dragging the bar moved the
   bar and not the music. *Device-verified.*
+- **An install no longer removes the low-latency USB DAC.** A package copied over by hand does not carry
+  the module, and the install deleted the one already there, so the Low latency switch disappeared while
+  the option stayed on. The install now keeps it when it is the right version. *Host-tested.*
 - **Next works before the first Play after a start.** The list waits in Cinder until the first ▶, so ▷
   pressed before it did nothing. It now starts the next song. *Device-verified, in v0.4 and v0.5.*
 

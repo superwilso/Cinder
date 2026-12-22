@@ -1657,6 +1657,7 @@ Use v0.5 all day and note the clock time and the song when something is wrong. E
 | 72.45 | Clock and battery in one place, v0.5 | Go between Now Playing, the Library, USB-DAC and Settings. | The clock and battery do not move up or down. | **Pass 12-22**, Big: same height and right edge on Now Playing, Songs and USB-DAC. |
 | 72.46 | Places at both sizes, v0.5 | Open Places at Big, then at Huge, in Cinder's look and one shared theme. | Tiles, words and icons are larger at Huge, and no word is cut. | **Part pass 12-22**, Big. Open: Huge, a shared theme. |
 | 72.47 | Search order, v0.5 | Library ▸ Search: type two letters, then an artist's name, then a song title. | The closest names are first. Typing stays quick. | **Pass 12-22** for two letters, 5,155 songs: names starting with them came first, 52 ms at most. |
+| 72.48 | Low latency after a hand-made install | USB-DAC ▸ Low latency on, Start, play from a computer to wired headphones. | The switch is there; sound plays with a short delay; Stop puts the normal USB-DAC back. | **Part pass 12-22:** the 12-11 install came without the module and deleted the one in place, so the switch was gone. Fixed in the install script (host test). Released module put back by hand (SHA-256 matches), switch on the page after a restart. **Open:** Start with it on, first time on Cinder's own kernel. |
 
 ### v0.5 rows still open, by what they need (12-22)
 
