@@ -7,9 +7,9 @@ use super::*;
 pub(super) enum Act {
     PlayNext,
     AddUp,
-    /// For a song already in Up Next: move that row to next, in place of a second copy.
+    /// In Up Next, on a song still to come: move that row to next, in place of a second copy.
     MoveNext,
-    /// For a song already in Up Next: take that row out.
+    /// In Up Next, on a song still to come: take that row out.
     RemoveUp,
     Like,
     Info,
@@ -24,8 +24,8 @@ pub(super) enum Act {
 }
 
 /// The song sheet's rows for song `id` (0 or unknown: the playing file is not in the library).
-/// `queued`: the song is still to come in Up Next, so the sheet moves or removes that row
-/// instead of adding a second copy (owner, 12-21).
+/// `queued`: the sheet was opened in Up Next on a song still to come, so it moves or removes that
+/// row instead of adding a second copy (owner, 12-21).
 // ponytail: Output joins with their screens.
 pub(super) fn acts(s: &Snapshot, id: i64, queued: bool) -> Vec<Act> {
     if s.song(id).is_none() {
@@ -120,8 +120,12 @@ pub(super) fn act_sub(s: &Snapshot, id: i64, a: Act, offer: Option<&glue_ui::Off
 impl Ui {
     pub(super) fn open_actions(&mut self, id: i64) {
         self.about = id;
-        let at = self.q().next().iter().position(|x| *x == id);
-        self.up_at = at;
+        // Only Up Next's own sheet moves or removes the row: after a library shuffle every song
+        // is queued, and each page's sheet lost Play next and Add to Up Next (owner, 12-22).
+        self.up_at = match self.screen {
+            Screen::UpNext => self.q().next().iter().position(|x| *x == id),
+            _ => None,
+        };
         self.offer = self.offer_for(id);
         self.sheet = Some(Sheet::Actions);
     }

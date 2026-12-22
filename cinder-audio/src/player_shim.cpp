@@ -770,6 +770,9 @@ static int seek_now(int ms) {
     // targets 20 s / 30 s / 150 s, forwards and backwards, three for three, and zero "Bad
     // parameter" in logcat. Suspend()/Resume() — the engine-level pause — does NOT work; it has to
     // be the transport-level ChangePlayState.
+    // Nor does SetPartialMode(ms, -1), tried 2026-12-22: it returns in 2 ms and the position reads
+    // `ms`, but the sound plays on from where it was, the position stands still and the next seeks
+    // are refused.
     //
     // Only resume if we interrupted something: seeking inside a PAUSED track must leave it paused.
     // Timed in three parts, because "seek feels slow" has three possible owners and they need

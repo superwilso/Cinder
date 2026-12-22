@@ -238,7 +238,7 @@ pub struct Ui {
     rail_letter: Option<u8>,
     /// The song the sheet is about.
     about: i64,
-    /// Its first row still to come in Up Next, when it is queued (`song_ui::acts`).
+    /// Its first row still to come, when the sheet was opened in Up Next (`song_ui::acts`).
     up_at: Option<usize>,
     /// The collection the item sheet is about.
     item: item_ui::Held,

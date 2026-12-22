@@ -36,6 +36,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   the Bluetooth receiver, Audiobooks and a single book, a folder, Noise cancelling and every Wi-Fi
   page can be pinned. Settings pages such as Theme, Storage and Updates said "Pinned" but kept
   an empty pin that took one of the six places. *Device-verified 12-22 for Moods, a mood and Storage.*
+- **v0.5 uses about 13 MB less memory.** Memory it no longer needs goes back to the system when the
+  screen goes off. *Device-verified 12-22: 64.5 MB before, 51.7 after.*
 - **Play answers after you seek while paused (v0.4 and v0.5).** Pause, move the bar, and press Play
   within about three seconds: the press did nothing, because the jump looked like music playing.
   *Device-verified 12-22.*
@@ -169,8 +171,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **Choice sheets grow at Huge.** The Size, Shuffle by, View and Preview length sheets now use the
   taller Huge rows the song menu already had (92 px instead of 80), as far as the screen allows.
   Sort keeps its compact rows so seven choices and the direction fit. *Host-tested.*
-- **Up Next's song menu moves a queued song instead of copying it.** For a song still to come, the
-  menu offers *Move to next* and *Remove from Up Next* in place of *Play next* and *Add to Up Next*.
+- **Up Next's song menu moves a queued song instead of copying it.** Inside Up Next, the menu of a song
+  still to come offers *Move to next* and *Remove from Up Next*. Every other page keeps *Play next*
+  and *Add to Up Next*.
   Tapping a played song still plays it again, now with a "Playing again" message and the header
   *Playing again* while it plays. *Keep with next* says where the link holds ("Kept with next: This
   album"), and it and *Go to artist* have their own icons (a chain, a person). *Play next* and *Add to

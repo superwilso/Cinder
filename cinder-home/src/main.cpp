@@ -874,7 +874,29 @@ void mem_log(const char* why) {
     clog_(m);
 }
 
+#ifdef CINDER_APP5
+// v0.5 frees far more than it keeps (library build, cover decodes), and malloc held on to it: 13.7 MB
+// of a 44 MB heap ten minutes after a start (2026-12-22). Handed back 2 s after the screen goes
+// off, where the few ms it takes cannot drop a frame.
+void mem_trim_tick() {
+    static long long at = 0;
+    static bool lit = true;
+    if (lit && !g_screen_on) at = now_ms() + 2000;
+    lit = g_screen_on;
+    if (lit || at == 0 || now_ms() < at) return;
+    at = 0;
+    const long long t0 = now_ms();
+    malloc_trim(0);
+    char m[64];
+    std::snprintf(m, sizeof m, "mem: free pages handed back in %lld ms", now_ms() - t0);
+    clog_(m);
+}
+#endif
+
 void mem_log_tick() {
+#ifdef CINDER_APP5
+    mem_trim_tick();
+#endif
     static long long next = 0;
     const long long now = now_ms();
     if (now < next) return;

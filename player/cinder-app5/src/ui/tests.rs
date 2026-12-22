@@ -2491,8 +2491,8 @@ fn lib_at(u: &Ui, want: LibHit) -> (i32, i32) {
         .unwrap_or_else(|| panic!("nothing answers {want:?}"))
 }
 
-/// A song still to come in Up Next: its sheet moves or removes that row instead of adding a
-/// second copy; elsewhere a song not queued still offers Play next and Add to Up Next.
+/// In Up Next a song still to come moves or leaves its row instead of adding a second copy; on
+/// every other page the same song offers Play next and Add to Up Next.
 #[test]
 fn a_queued_songs_sheet_moves_or_removes_it() {
     let _turn = crate::settings::fresh();
@@ -2511,6 +2511,12 @@ fn a_queued_songs_sheet_moves_or_removes_it() {
         ..Snapshot::default()
     });
     u.q().list = ids[..4].to_vec();
+    u.screen = Screen::Library;
+    u.open_actions(ids[3]);
+    let acts = u.acts_now();
+    assert!(acts.contains(&Act::PlayNext) && acts.contains(&Act::AddUp));
+    assert!(!acts.contains(&Act::MoveNext) && !acts.contains(&Act::RemoveUp));
+    u.screen = Screen::UpNext;
     u.open_actions(ids[3]);
     let acts = u.acts_now();
     assert!(acts.contains(&Act::MoveNext) && acts.contains(&Act::RemoveUp));
