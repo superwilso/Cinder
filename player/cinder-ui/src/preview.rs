@@ -284,7 +284,7 @@ pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
         tile("Sound", "DSEE HX · VPT", icons::eq),
         tile("Bluetooth", "WH-1000XM5 · LDAC", icons::bt),
         tile("Wi-Fi", "Home network", icons::wifi),
-        tile("Settings", "Look · playback · system", icons::settings),
+        tile("Settings", "Look, playback", icons::settings),
         tile("Folders", "", icons::folder),
         tile("FM radio", "", icons::radio),
         tile("Soundscapes", "", icons::waves),

@@ -11,7 +11,7 @@ use crate::np5::Size;
 use crate::parts5::{chip, Chip};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, sty};
+use crate::widgets::{center_in, fill_rect, sty};
 
 /// What the readout shows.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,7 +55,7 @@ struct Geo {
 fn geo(size: Size) -> Geo {
     let (btn_h, font) = match size {
         Size::Big => (44, 124.0),
-        Size::Huge => (52, 112.0),
+        Size::Huge => (52, 124.0),
     };
     let freq = 8 + btn_h + 8 + (font * 0.72) as i32;
     let status = freq + 28;
@@ -123,13 +123,17 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, (y, _): (i32, i3
         let ink = chip(c, t, x, y + 8, w, g.btn_h, s);
         let st = sty(Family::Sans, Weight::SemiBold, 21.0, ink, 0.0);
         let base = (y + 8 + g.btn_h / 2) as f32 + st.size * 0.35;
-        center(c, f, (x + w / 2) as f32, base, word, &st);
+        center_in(c, f, (x, w), base, word, &st);
     }
 
     let col = if v.on { t.ink } else { t.faint };
     let big = sty(Family::Sans, Weight::Light, g.font, col, -0.02);
     let mhz = format!("{}.{}", v.khz / 1000, v.khz % 1000 / 100);
-    text::draw(c, f, SIDE as f32, (y + g.freq) as f32, &mhz, &big);
+    let unit = sty(Family::Sans, Weight::Regular, 26.0, t.dim, 0.0);
+    let (w, uw) = (text::measure(f, &mhz, &big), text::measure(f, "MHz", &unit));
+    let x = ((W as f32 - w - 10.0 - uw) / 2.0).max(SIDE as f32);
+    let end = text::draw(c, f, x, (y + g.freq) as f32, &mhz, &big);
+    text::draw(c, f, end + 10.0, (y + g.freq) as f32, "MHz", &unit);
     let word = match (v.on, v.stereo) {
         (false, _) => tr("OFF"),
         (_, true) => tr("STEREO"),

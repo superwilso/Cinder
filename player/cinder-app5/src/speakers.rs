@@ -12,6 +12,7 @@ use crate::ui::{self, Ui};
 use crate::{backend, queue, settings};
 use cinder_core::cast::{self, Cmd, Speaker};
 use cinder_ui::i18n::text;
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -211,7 +212,7 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
                 let sub = cinder_ui::ui_format!("{model}, not answering", model = model);
                 (sub, "Forget", Do::Forget(name.clone()))
             };
-            let card = Kind::Card(Glyph::Speaker, text(word).to_string());
+            let card = Kind::Card(Glyph::Speaker, text(word).to_string(), here);
             out.push((row(name, &sub, card), Some(d)));
         }
         if s.phase == Phase::On {
@@ -226,9 +227,8 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
         };
         out.push((row(note, "", Kind::Note), None));
         if !s.searching {
-            let sub = text("Sonos, Chromecast and DLNA speakers");
             out.push((
-                row(text("Look again"), sub, Kind::Act(false)),
+                row(text("Look again"), "", Kind::Button(Chip::Off)),
                 Some(Do::Search),
             ));
         }

@@ -326,7 +326,6 @@ void input_pump() {
                             if (g_screen_auto_off) screen_auto_wake();
                         }
                         g_touch_down = false; g_touch_start_x = -1; g_touch_start_y = -1;
-                        g_touch_saw_pos = false;
                         g_drag_active = false; g_drag_vel = 0.0f;
                         g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
     g_shelfswipe_active = false; g_shelfswipe_tested = false;
@@ -341,8 +340,12 @@ void input_pump() {
                         // exactly the "tap to wake also presses the button underneath" report
                         // (2026-08-17). The latch clears on the real lift, so the NEXT touch works
                         // normally.
-                        g_touch_wake_swallow = true;
-                        continue;
+                        //
+                        // Only a finger ON the glass sets it, and its lift is looked for below with
+                        // the panel dark too. Any event used to set it, lifts included, so after a
+                        // touch that woke nothing (Hold on, or the screen off by Power) the first
+                        // tap after the next wake was lost.
+                        if (type == EV_ABS_ || (type == EV_KEY_ && val)) g_touch_wake_swallow = true;
                     }
                     // Still inside the contact that woke the panel: drop everything until it lifts.
                     if (g_touch_wake_swallow) {
@@ -364,6 +367,7 @@ void input_pump() {
                         }
                         continue;
                     }
+                    if (!g_screen_on) continue;
                     // Live touch = activity, so the idle blank holds off — but NOT while Hold is
                     // engaged: those contacts are pocket noise (nav ignores them anyway), and
                     // letting them count would keep the Lock screen lit in a pocket indefinitely.

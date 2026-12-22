@@ -32,6 +32,16 @@ static void* bt_xmit() {
     return g_bt_xmit;
 }
 
+// Tell the transmitter whether there is anything to send, which is what makes it open its socket.
+// Under a guard, on the thread with the live framework.
+static void bt_set_source(bool on) {
+    enum { VIDX_SetCurrentSource = 12 };
+    void* x = bt_xmit();
+    if (!x) return;
+    typedef int (*fnb)(void*, const bool*);
+    ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &on);
+}
+
 // Last answer we LOGGED, so the transition is reported once rather than on every press. It is not
 // a cache — nothing reads it to make a decision (see bt_abs_volume_supported).
 static int g_bt_abs_vol = -1;
@@ -307,7 +317,7 @@ static void apply_bt_volume(bool up) {
 // AVRCP. Nothing here tries to make them agree. What it does is make each one come back to the
 // level THAT output was last left at, whenever the output changes.
 //
-// The jack half is easy — its level is a number we own, and `bt_resync_volume` re-asserts it on the
+// The jack half is easy — its level is a number we own, and `volume_resync` re-asserts it on the
 // disconnect edge (see refresh_bt_route).
 //
 // The Bluetooth half cannot be done the obvious way. `SetCurrentVolume` is inert on this hardware

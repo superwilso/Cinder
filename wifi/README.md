@@ -50,7 +50,7 @@ Everything lives in `/system/vendor/cinder/wifi`. Nothing loads at boot. Cinder'
   `/etc/resolv.conf` already points at).
 - `off` runs [`device/wifi-down.sh`](device/wifi-down.sh): the radio off; the modules stay loaded.
 - `on` first reads `/contents/cinder_wifi.txt` if it is there, saves each network in it, and
-  deletes the file. One network a line, `#` starts a comment:
+  deletes the file once all of it was saved (a line it could not use keeps the file). One network a line, `#` starts a comment:
   `Name | password` (WPA2/WPA3; no password: open), `Name | username | password` (enterprise),
   `Name | username | password | example.ac.uk` (enterprise, the server's certificate checked
   against that domain).

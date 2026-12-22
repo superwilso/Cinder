@@ -28,6 +28,14 @@ SAVED=${CINDER_BOOT_SAVED:-/contents/cinder_boot_original.img}
 NEW=${CINDER_BOOT_NEW:-/contents/.cinder_boot_new.img}
 say() { echo "kernel: $*"; }
 
+# The saved original is still what was saved: it sits on the drive a PC writes to. One saved before
+# there was a sum (2026-12-22) has none to check.
+sum() { "$BB" cksum < "$SAVED" 2>/dev/null; }
+saved_ok() {
+    [ -s "$SAVED" ] && [ "$(whose "$SAVED")" = sony ] || return 1
+    [ ! -s "$SAVED.sum" ] || [ "$(cat "$SAVED.sum")" = "$(sum)" ] || { say "$SAVED has changed since it was saved"; return 1; }
+}
+
 # The bootimg partition: MediaTek's table names it; failing that, p8 if it is the 16 MiB it should be.
 part() {
     if [ -n "${CINDER_BOOT_DEV:-}" ]; then echo "$CINDER_BOOT_DEV"; return; fi
@@ -74,6 +82,7 @@ install() {
     [ "$cur" != none ] || { say "$P does not hold a boot image this understands — nothing changed"; return 1; }
     if [ "$cur" = sony ] && [ ! -s "$SAVED" ]; then
         if "$HELPER" copy "$P" "$SAVED" && "$HELPER" same "$P" "$SAVED"; then
+            sum > "$SAVED.sum"
             sync
             say "saved the original boot image as $SAVED"
         else
@@ -82,7 +91,7 @@ install() {
             return 1
         fi
     fi
-    if [ ! -s "$SAVED" ] || [ "$(whose "$SAVED")" != sony ]; then
+    if ! saved_ok; then
         say "no saved original boot image at $SAVED, so there would be no way back — nothing changed"
         return 1
     fi
@@ -115,7 +124,7 @@ remove() {
     P="$(part)"
     [ -n "$P" ] || { say "the boot partition was not found — nothing changed"; return 1; }
     [ "$(whose "$P")" = cinder ] || { say "Cinder's kernel is not in place — nothing to do"; return 0; }
-    if [ ! -s "$SAVED" ] || [ "$(whose "$SAVED")" != sony ]; then
+    if ! saved_ok; then
         say "Cinder's kernel stays: no saved original at $SAVED. Sony's firmware installer or cinder-rescue puts Sony's back"
         return 1
     fi

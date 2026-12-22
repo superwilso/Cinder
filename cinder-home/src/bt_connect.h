@@ -440,12 +440,11 @@ void refresh_bt_route() {
     } else {
         // 3.5 mm: the jack becomes live again. Its level lives in the ALSA codec master, which
         // nothing on the Bluetooth path touches, so this is a verify-and-repair rather than a
-        // change — bt_resync_volume compares hardware against the UI and only writes on a
+        // change — the resync compares hardware against the UI and only writes on a
         // mismatch. It used to run on the CONNECT edge, which is the one moment the jack is not
         // the output; the disconnect edge is when it matters.
         bt_vol_walk_stop();
-        run_guarded("jack: restore the 3.5 mm level", 8,
-                    []() { bt_resync_volume("bt disconnect"); });
+        volume_resync_soon("bt disconnect");
     }
 
     // ── RECONNECT EDGE: re-assert everything a re-opened output can have reset ────────────────

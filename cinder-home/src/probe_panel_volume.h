@@ -649,7 +649,7 @@ static int avls_job() {
         // Say plainly whose number that is. Sony's cached level and Cinder's UI level are two
         // different things (that is the whole finding in §7b), so this restore returns the mixer to
         // SONY's remembered value, which may not be where Cinder had it. Cinder's own
-        // `bt_resync_volume` corrects it on the next screen wake, jack edge or BT disconnect.
+        // `volume_resync` corrects it on the next screen wake, jack edge or BT disconnect.
         clog_("avls: NOTE — that restore is Sony's remembered level, not Cinder's UI level. If they "
               "differ, Cinder resyncs on the next screen wake / jack edge / BT disconnect.");
     }

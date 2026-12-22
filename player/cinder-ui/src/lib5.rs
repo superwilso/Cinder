@@ -287,7 +287,7 @@ impl State {
 /// orders sort the whole library (4,944 songs on the reference player).
 #[derive(Default)]
 pub struct Order {
-    key: Option<([usize; 3], usize, State)>,
+    key: Option<([usize; 3], [usize; 3], State)>,
     pub rows: Vec<usize>,
 }
 
@@ -309,7 +309,9 @@ impl Order {
         };
         let lists = playlists.as_ptr() as usize;
         let ptrs = [lib as *const Library as usize, lists, likes];
-        let key = (ptrs, lib.songs.len(), k);
+        // The counts too: a new library can land where the old one was.
+        let counts = [lib.songs.len(), lib.album_count(), lib.artists.len()];
+        let key = (ptrs, counts, k);
         if self.key != Some(key) {
             self.rows = build(src, st);
             self.key = Some(key);
@@ -722,7 +724,7 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
 pub fn n_songs(n: usize) -> String {
     match n {
         1 => crate::i18n::text("1 song").to_string(),
-        n => crate::ui_format!("{n} songs", n = n),
+        n => crate::ui_format!("{n} songs", n = crate::library::group_thousands(n)),
     }
 }
 
@@ -872,14 +874,23 @@ pub fn hit(
 
 /// Makes the square cover just drawn at (x, y) round: the corners go back to the page colour.
 /// Artists are round everywhere.
+///
+/// Each row is walked in from both ends to the circle and no further. Measuring every pixel of twenty
+/// covers a frame made a fling through Artists stutter (50 to 100 ms a frame on the player, 12-22).
 pub(crate) fn round_corners(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
     let r = size as f32 / 2.0;
     for py in 0..size {
-        for px in 0..size {
-            let (dx, dy) = (px as f32 + 0.5 - r, py as f32 + 0.5 - r);
+        let dy = py as f32 + 0.5 - r;
+        for px in 0..(size + 1) / 2 {
+            let dx = px as f32 + 0.5 - r;
             let out = (dx * dx + dy * dy).sqrt() - r + 0.5;
-            if out > 0.0 {
-                c.blend(x + px, y + py, t.bg, (out.min(1.0) * 255.0) as u8);
+            if out <= 0.0 {
+                break;
+            }
+            let a = (out.min(1.0) * 255.0) as u8;
+            c.blend(x + px, y + py, t.bg, a);
+            if size - 1 - px != px {
+                c.blend(x + size - 1 - px, y + py, t.bg, a);
             }
         }
     }
@@ -1402,6 +1413,9 @@ pub fn clock_w(size: Size) -> i32 {
     }
 }
 
+/// Clear space between a header's title and the clock.
+const TITLE_GAP: i32 = 12;
+
 /// A header's title from `x`, `room` px kept after it. Returns where it ends. A long one steps down
 /// in size before it loses its end.
 pub fn title(
@@ -1414,7 +1428,7 @@ pub fn title(
     room: i32,
 ) -> f32 {
     let g = geo(size);
-    let w = (W as i32 - clock_w(size) - x - room) as f32;
+    let w = (W as i32 - clock_w(size) - TITLE_GAP - x - room) as f32;
     let look = crate::look::active();
     let upper =
         look.title_case == crate::look::CaseV::Upper || look.header == crate::look::HeaderV::Caps;
@@ -1429,12 +1443,18 @@ pub fn title(
     }
     let base = ((g.top + g.head_h / 2) as f32 + st.size * 0.36).round();
     let words = fit(f, words, &st, w);
-    // `header = center`: about the screen's middle (a page header; the caret header keeps its place).
+    // `header = center` is for a page's header; the caret header keeps its place.
     let x = match look.header == crate::look::HeaderV::Center && x == BACK_W {
-        true => ((W as f32 - text::measure(f, &words, &st)) / 2.0).max(x as f32),
+        true => centred(text::measure(f, &words, &st), x as f32, w),
         false => x as f32,
     };
     text::draw(c, f, x, base, &words, &st)
+}
+
+/// Where words `wide` px long start: about the screen's middle, or as near to it as they get
+/// inside the `room` px from `left`.
+fn centred(wide: f32, left: f32, room: f32) -> f32 {
+    ((W as f32 - wide) / 2.0).min(left + room - wide).max(left)
 }
 
 /// A page's header: the way back, and its name.
@@ -1549,6 +1569,15 @@ mod tests {
         l
     }
 
+    /// "Similar songs" at Huge was centred over the clock.
+    #[test]
+    fn a_centred_title_stops_before_the_clock() {
+        let (left, room) = (60.0, 250.0); // up to 310
+        assert_eq!(centred(100.0, left, room), 190.0, "short: the middle");
+        assert_eq!(centred(230.0, left, room), 80.0, "long: ends at 310");
+        assert_eq!(centred(250.0, left, room), 60.0, "full: starts after Back");
+    }
+
     /// Every tap lands on what the screen drew there, at both sizes and in every view.
     #[test]
     fn taps_land_on_what_is_drawn() {
@@ -1613,7 +1642,7 @@ mod tests {
     fn shuffle_counts_its_view() {
         assert_eq!(
             shuffle_count(View::Songs, 1519).as_deref(),
-            Some("1519 songs")
+            Some("1,519 songs")
         );
         assert_eq!(shuffle_count(View::Albums, 1).as_deref(), Some("1 album"));
         assert_eq!(

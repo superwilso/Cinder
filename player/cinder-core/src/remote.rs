@@ -188,7 +188,6 @@ pub struct LibraryApi {
 pub enum Api {
     Full(fn(&str, &str) -> Option<String>),
     Library(std::net::Ipv4Addr, LibraryApi),
-    Transport(std::net::Ipv4Addr, fn() -> String),
 }
 
 /// A fresh code without rebinding the listener or forgetting paired phones.
@@ -217,7 +216,7 @@ pub fn start_with(
     }
     let bind = match api {
         Api::Full(_) => std::net::Ipv4Addr::UNSPECIFIED,
-        Api::Transport(ip, _) | Api::Library(ip, _) => ip,
+        Api::Library(ip, _) => ip,
     };
     let mut listener = None;
     for port in 8080..8090u16 {
@@ -675,8 +674,6 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
         return match api {
             Api::Library(_, api) => get(&mut c, &path, &query, api.read),
             Api::Full(read) => get(&mut c, &path, &query, read),
-            Api::Transport(_, now) if path == "/api/now" => json(&mut c, &now()),
-            Api::Transport(..) => refuse(&mut c, "404 Not Found", "Not found"),
         };
     }
     // Anything that acts needs the header a cross-site form cannot send.
@@ -729,9 +726,6 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
         s.library.push_back(action);
         drop(s);
         return done(&mut c);
-    }
-    if matches!(api, Api::Transport(..)) {
-        return refuse(&mut c, "404 Not Found", "Not found");
     }
     if req.method == "PUT" {
         if let Some(name) = path.strip_prefix("/api/upload/") {
@@ -1049,12 +1043,7 @@ mod tests {
     #[test]
     fn an_idle_connection_holds_nobody_up() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let port = start_with(
-            "123456",
-            || "".into(),
-            Api::Transport(std::net::Ipv4Addr::LOCALHOST, String::new),
-        )
-        .unwrap();
+        let port = start_with("123456", || "".into(), Api::Full(|_, _| None)).unwrap();
         let idle = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let t0 = Instant::now();
         let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();

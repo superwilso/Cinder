@@ -193,7 +193,7 @@ pub fn sheet_foot(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
         W as f32 / 2.0,
         (CLOSE_TOP + 39) as f32,
         crate::i18n::text(close),
-        &sty(Family::Sans, Weight::Bold, crate::scale::ROW, t.ink, 0.0),
+        &sty(Family::Sans, Weight::Bold, 22.0, t.ink, 0.0),
     );
 }
 

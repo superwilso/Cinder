@@ -104,9 +104,20 @@ impl Ui {
             file,
             pos_ms: pos_ms / 1000 * 1000,
         };
-        self.cmds
-            .extend(books::add_mark(m).map(|(p, body)| Cmd::Write(p, body)));
-        self.say(cinder_ui::i18n::text("Bookmarked"));
+        match books::add_mark(m) {
+            Ok(file) => {
+                self.cmds.extend(file.map(|(p, body)| Cmd::Write(p, body)));
+                self.say(cinder_ui::i18n::text("Bookmarked"));
+            }
+            Err(e) => self.unsaved("bookmark", &e),
+        }
+    }
+
+    fn unsaved(&mut self, what: &str, e: &std::io::Error) {
+        eprintln!("cinder-app5: {what}: {e}");
+        self.say(cinder_ui::i18n::text(
+            "Not saved: the storage is busy or full",
+        ));
     }
 
     /// A tap on line `i` of a book page; `del` is on a bookmark's ×.
@@ -120,10 +131,10 @@ impl Ui {
         let book = self.snap.library.books.get(*b);
         match tap {
             Tap::Chapter(n) => return self.play_book(*b, n, 0),
-            Tap::Mark(m) if del => {
-                let (p, body) = books::remove_mark(&m);
-                self.cmds.push(Cmd::Write(p, body));
-            }
+            Tap::Mark(m) if del => match books::remove_mark(&m) {
+                Ok((p, body)) => self.cmds.push(Cmd::Write(p, body)),
+                Err(e) => self.unsaved("bookmark", &e),
+            },
             Tap::Mark(m) => {
                 let n = book.and_then(|k| k.paths.iter().position(|p| *p == m.file));
                 return n.map_or(ACT_NONE, |n| self.play_book(*b, n, m.pos_ms));
@@ -178,7 +189,7 @@ mod tests {
         let (rows, acts) = books::rows(&s.library);
         let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
         let i = acts.iter().position(|a| *a == Do::Book(1)).unwrap();
-        assert!(matches!(rows[i].kind, RowKind::Nav(_)));
+        assert!(matches!(rows[i].kind, RowKind::Heard(_)));
         u.page_scroll = l.row_y(i).unwrap().0.min(l.max_scroll(u.size));
         let (size, at) = (u.size, u.page_scroll);
         let (x, y) = (0..480)

@@ -5,6 +5,7 @@
 
 use crate::backend::Snapshot;
 use cinder_ui::model::PlaylistRow;
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Kind, Row};
 use cinder_ui::views::{self, SavedView};
 use std::path::Path;
@@ -14,8 +15,15 @@ pub const PATH: &str = "/contents/cinder_views.conf";
 
 /// The views in the file; none when it is missing, as parsed (a bad line is skipped there).
 pub fn load(path: &Path) -> Vec<SavedView> {
-    let body = std::fs::read(path).unwrap_or_default();
-    views::parse(&String::from_utf8_lossy(&body))
+    read(path).unwrap_or_default()
+}
+
+fn read(path: &Path) -> std::io::Result<Vec<SavedView>> {
+    match std::fs::read(path) {
+        Ok(body) => Ok(views::parse(&String::from_utf8_lossy(&body))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// The songs `v` holds, in its order, with the stars and plays as they are now.
@@ -54,13 +62,13 @@ pub fn refresh(s: &mut Snapshot, all: &[SavedView]) {
 
 /// Keep `v` in the file: in place of the view `old` (by id) or as a new one. The file is read
 /// again first, so a view a PC tool or v0.4 added since is kept. Gives the views now and the name
-/// `v` ended up with (made unique).
+/// `v` ended up with (made unique). A file that cannot be read is left as it is.
 pub fn save(
     path: &Path,
     mut v: SavedView,
     old: Option<i64>,
 ) -> std::io::Result<(Vec<SavedView>, String)> {
-    let mut all = load(path);
+    let mut all = read(path)?;
     let at = old.and_then(|id| all.iter().position(|x| x.id() == id));
     if at.is_none() && all.len() >= views::MAX_VIEWS {
         return Err(std::io::Error::other("too many smart playlists"));
@@ -198,8 +206,8 @@ pub fn rows(d: &Draft) -> (Vec<Row>, Vec<Do>) {
         };
         out.push((row("Name", "", Kind::Nav(name.to_string())), Do::Name));
     }
-    out.push((row("Play", "", Kind::Act(false)), Do::Play));
-    out.push((row("Save", "", Kind::Act(false)), Do::Save));
+    out.push((row("Play", "", Kind::Button(Chip::On)), Do::Play));
+    out.push((row("Save", "", Kind::Button(Chip::Off)), Do::Save));
     out.into_iter().unzip()
 }
 
@@ -346,6 +354,29 @@ mod tests {
         // Bad values are Any, not an error.
         std::fs::write(&path, "[Odd]\nadded=soon\nrating=x\nsort=?\n").unwrap();
         assert_eq!(load(&path), [SavedView::new("Odd")]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A read that failed is not an empty file: saving one playlist must not drop the others.
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_written_over() {
+        let dir = std::env::temp_dir().join(format!("app5-smart-unread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("views.conf");
+        let view = |name: &str| SavedView {
+            name: name.into(),
+            ..Default::default()
+        };
+        assert_eq!(save(&file, view("One"), None).unwrap().0.len(), 1);
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |m| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        if std::fs::read(&file).is_err() {
+            assert!(save(&file, view("Two"), None).is_err());
+        }
+        mode(0o644);
+        assert_eq!(load(&file).len(), 1, "One is still there");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

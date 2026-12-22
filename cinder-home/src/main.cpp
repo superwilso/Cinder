@@ -467,77 +467,6 @@ static bool g_ipc_dead = false;
 long long now_ms();                  // defined with the touch state, far below
 volatile int g_ipc_poisoned = 0;     // transport_tick drops its backlog on this
 
-// ── THREE GUARDS, BECAUSE THERE ARE THREE KINDS OF CALL ──────────────────────────────────────
-//
-// Everything above is written about Sony IPC, and all of it is right about Sony IPC. But the same
-// `run_guarded` had been reached for whenever a call might be slow, and four of its call sites are
-// not Sony IPC at all: two `system()` shell-outs, a `statvfs`, and `cinder_db_open`. Wrapping those
-// in the IPC guard was wrong in both directions at once:
-//
-//   * OUTWARDS — a slow mount set `g_ipc_dead`, so a filesystem operation cost the user audio and
-//     Bluetooth for the rest of the boot. Nothing about a `system()` overrunning says anything
-//     about the state of a Sony client.
-//   * INWARDS — once `g_ipc_dead` was set by anything at all, `run_guarded` refused *everything*,
-//     including the `/contents` reclaim. So one recovered transport timeout meant a cable plugged
-//     in later left the library missing, the art grey and the scrobbler writing to an unlinked
-//     inode, with no way back but a reboot. The user-visible shape of that is "I plugged it into
-//     my PC and all my music vanished", reached from a timeout the guard had HANDLED.
-//
-// And a third problem underneath both: **a siglongjmp does not run destructors.** That is survivable
-// for a Sony client because we then refuse to touch it again. It is not survivable for
-// `cinder_db_open`, which holds `cell().lock().unwrap()` — a std::sync::Mutex — across the SQLite
-// open, the library build, the playlist store and the likes import. Unwinding past that MutexGuard
-// leaves the mutex locked with no owner, for the life of the process; the next frame calls into
-// cinder-ffi, blocks forever, and the frame watchdog eventually kills us anyway — two watchdog
-// cycles later, with `g_ipc_dead` set as a red herring and the wrong thread's stack in the log.
-//
-// So the question a call site must answer is not "might this be slow" but:
-//
-//   **if this call is abandoned mid-flight, what does it leave behind?**
-//
-//   GUARD_IPC    A half-built container inside a closed Sony client. Recoverable exactly once, by
-//                never calling in again — that is `g_ipc_dead`, and it is what the note above
-//                describes. `run_guarded()`, the default, 125 call sites.
-//   GUARD_LOCAL  Nothing. A pure read that owns no lock, no child and no global state, so it can be
-//                dropped where it stands and the process carries on unharmed. `run_guarded_local()`.
-//   GUARD_FATAL  Something that outlives the call and cannot be repaired — a held Rust mutex, an
-//                unreaped forked child, the SIGINT/SIGQUIT dispositions `system()` swaps out and
-//                restores on return. There is no safe unwind, so we do not attempt one:
-//                `run_watchdog_only()` arms the watchdog and lets a genuine hang fall through
-//                fault_handler's un-guarded path — log, latch the bad-boot counter, `_exit(42)`,
-//                escape ladder. That is a worse outcome than a skipped subsystem and a better one
-//                than a silent freeze, and it is the outcome the ladder was built to absorb.
-//
-// The rule this is an instance of is one the project already writes down about the escape ladder —
-// *an escape must depend on less than what it rescues* — applied one level down:
-// **a guard must not be able to break more than the call it is guarding.**
-//
-// NOTE ON THE RETRY PATHS. Making the DB open fatal-on-hang does not cost the graceful degradation
-// at its call site, because that path is fed by the RETURN CODE, not by the timeout: a missing
-// /contents makes `cinder_db_open` return non-zero promptly and the caller backs off and retries,
-// exactly as before. The watchdog is only reached by a genuine hang, which the retry loop could
-// never have helped with anyway.
-enum GuardKind {
-    GUARD_IPC = 0,   // Sony IPC — a recovery ends Sony IPC for the boot
-    GUARD_LOCAL,     // owns nothing that outlives the call — recover and carry on
-    GUARD_FATAL,     // owns something a longjmp would leak — never unwound
-};
-
-static int run_guarded_ex(const char* what, unsigned timeout, void (*fn)(), GuardKind kind);
-
-// The three names the call sites use. `run_guarded` keeps its meaning and its 125 callers.
-int run_guarded(const char* what, unsigned timeout, void (*fn)()) {
-    return run_guarded_ex(what, timeout, fn, GUARD_IPC);
-}
-// Local work that can be abandoned where it stands.
-static int run_guarded_local(const char* what, unsigned timeout, void (*fn)()) {
-    return run_guarded_ex(what, timeout, fn, GUARD_LOCAL);
-}
-// Local work that CANNOT. Returns fn()'s completion only; a hang does not return at all.
-static int run_watchdog_only(const char* what, unsigned timeout, void (*fn)()) {
-    return run_guarded_ex(what, timeout, fn, GUARD_FATAL);
-}
-
 static void ipc_died(const char* what) {
     // A call was abandoned mid-flight, so something of the client's is half-built. There is no
     // repair and no waiting it out — see g_ipc_dead. Everything Sony is off from here.
@@ -564,85 +493,7 @@ static void ipc_died(const char* what) {
     fsync(2);   // the most important line this path prints — see log_fault
 }
 
-#include "slow_call.h"
-static int run_guarded_ex(const char* what, unsigned timeout, void (*fn)(), GuardKind kind) {
-    const SlowCall timed(what);
-    // ONLY Sony IPC is refused after a Sony IPC death. A local mount or a statvfs has nothing to do
-    // with the state of a Sony client, and refusing them here is what left /contents unmountable.
-    if (kind == GUARD_IPC && g_ipc_dead) {
-        // Throttled at the PRINT, not the caller: this is reached from the frame loop, so an
-        // unthrottled line here is a flash write per frame for the rest of the boot.
-        static long long last_said = 0;
-        const long long n = now_ms();
-        if (n - last_said > 10000) {
-            last_said = n;
-            char m[176];
-            std::snprintf(m, sizeof m,
-                          "guard: Sony IPC is DEAD for this boot after an unwound call — skipping "
-                          "'%s' (and everything else). UI stays up; restart to get audio back.",
-                          what);
-            clog_(m);
-        }
-        return -1;
-    }
-    static const char* seen[64];
-    static int nseen = 0;
-    bool first = true;
-    for (int i = 0; i < nseen; ++i)
-        if (seen[i] == what) { first = false; break; }
-    if (first) {
-        if (nseen < (int)(sizeof seen / sizeof *seen)) seen[nseen++] = what;
-        clog_(what);
-    }
-    unsigned prev = alarm(0);     // pause + capture the outer watchdog's remaining time
-
-    // ── GUARD_FATAL: watchdog, no unwind ──────────────────────────────────────────────────────
-    // No sigsetjmp and no g_in_guard, deliberately. If this call hangs, fault_handler finds
-    // g_in_guard == 0, takes its un-guarded-hang path, names the call from g_unguarded_what,
-    // latches the bad-boot counter and _exit(42)s into the escape ladder. Attempting to unwind
-    // here is what would leave a Rust mutex locked with no owner or a forked child unreaped.
-    if (kind == GUARD_FATAL) {
-        g_unguarded_what = what;
-        alarm(timeout);
-        fn();
-        alarm(0);
-        g_unguarded_what = nullptr;
-        if (prev) alarm(prev);
-        return 0;
-    }
-
-    g_guard_owner = pthread_self();  // only THIS thread may siglongjmp back to the buffer below
-    g_in_guard = 1;
-    if (sigsetjmp(g_guard_jb, 1) == 0) {
-        alarm(timeout);
-        fn();
-        alarm(0);
-        g_in_guard = 0;
-        if (prev) alarm(prev);    // resume the outer watchdog
-        return 0;
-    }
-    // returned here via siglongjmp from fault_handler — always name the recovered call (the
-    // fault dump itself can't know the label)
-    g_in_guard = 0;
-    alarm(0);
-    if (prev) alarm(prev);
-
-    // ── GUARD_LOCAL: recovered, and that is the end of it ─────────────────────────────────────
-    // The call owned nothing that outlives it, so there is nothing to poison and nothing to
-    // refuse afterwards. Say what was dropped and carry on.
-    if (kind == GUARD_LOCAL) {
-        char lm[256];
-        std::snprintf(lm, sizeof lm,
-                      "GUARD RECOVERED (local): %s — abandoned; it owns no state that outlives the "
-                      "call, so Sony IPC is untouched and this is retried on its normal schedule.",
-                      what);
-        clog_(lm);
-        return -1;
-    }
-
-    ipc_died(what);
-    return -1;
-}
+#include "guard.h"
 
 bool g_bt_on_restored = false;      // did the settings file actually carry a bt_on? (default is ON)
 bool g_bt_restore_pending = false;  // deferred_up asked for the radio; the frame loop does it
@@ -905,8 +756,8 @@ namespace fbsync { void start(); }  // defined below (before socsusp); the fb ea
 extern bool g_np_poll_now;  // defined with the pump state: force the next now-playing poll (see below)
 extern bool g_house_due;    // defined with the pump state: run the ~1 Hz housekeeping on the next frame
 void sync_volume_from_hw(); // defined below (volume backend); seeds the UI level from the mixer
-void bt_resync_volume(const char* why); // ditto — re-asserts the UI level if the mixer drifted
-void volume_forget_last_write();  // defined below: drop the write-dedupe (see bt_resync_volume)
+void volume_resync_soon(const char* why); // ditto — re-asserts the UI level if the mixer drifted
+void volume_forget_last_write();  // defined below: drop the write-dedupe (see volume_resync)
 void volume_limit_forget_cap();   // defined below: re-ask Sony for the AVLS threshold
 void apply_volume();        // defined below (volume backend); writes the UI level to the mixer
 
@@ -926,7 +777,7 @@ void apply_volume();        // defined below (volume backend); writes the UI lev
 // limit ON above the cap should bring the level down immediately — that is the entire point of a
 // limiter — and turning it OFF should give the headroom straight back.
 //
-// The dedupe has to go with it, for the same reason bt_resync_volume drops it: the UI level has
+// The dedupe has to go with it, for the same reason volume_resync drops it: the UI level has
 // not changed, only what we are allowed to do with it, so `level == g_vol_written` would be true
 // and the write would be skipped.
 void volume_limit_tick() {
@@ -1090,35 +941,7 @@ static const char* DB_LIVE     = "/db/MTPDB.dat";
 static const char* DB_GOOD     = "/db/MTPDB.cinder-good";
 static const char* DB_GOOD_TMP = "/db/MTPDB.cinder-good.tmp";
 
-// Byte copy + fsync. Returns false on any short write, so a full /db can never be mistaken for a
-// good snapshot — the whole value of the copy is that it is complete.
-static bool db_copy(const char* src, const char* dst, bool in_place) {
-    FILE* in = std::fopen(src, "rb");
-    if (!in) return false;
-    // IN PLACE for a restore. Sony's services may still hold the live store open; rewriting the
-    // same inode is what makes them see the restored bytes instead of quietly keeping the broken
-    // ones until something reopens the path.
-    FILE* out = std::fopen(dst, in_place ? "r+b" : "wb");
-    if (!out && in_place) out = std::fopen(dst, "wb");
-    if (!out) { std::fclose(in); return false; }
-    char buf[64 * 1024];
-    bool ok = true;
-    size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, in)) > 0) {
-        if (std::fwrite(buf, 1, n, out) != n) { ok = false; break; }
-    }
-    if (ok && std::ferror(in)) ok = false;
-    std::fflush(out);
-    if (ok) {
-        const long len = std::ftell(out);
-        if (in_place && len >= 0) ok = (::ftruncate(fileno(out), len) == 0);
-        if (ok) ok = (::fsync(fileno(out)) == 0);
-    }
-    std::fclose(out);
-    std::fclose(in);
-    if (!ok) ::unlink(dst);
-    return ok;
-}
+#include "db_copy.h"
 
 static bool db_mtime(const char* p, time_t* out, off_t* size) {
     struct stat st{};
@@ -1257,27 +1080,36 @@ static CodecStandby g_codec{cinder_codec_set_standby, clog_};
 static void codec_wake_async() { g_codec.start(0); }
 
 static volatile bool g_reload_busy = false;
+static pthread_mutex_t g_reload_mu = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool g_reload_again = false;   // asked again mid-build: the store moved again
 
 static void* library_reload_thread(void*) {
     sigset_t sa; sigemptyset(&sa); sigaddset(&sa, SIGALRM);
     pthread_sigmask(SIG_BLOCK, &sa, nullptr);
     setpriority(PRIO_PROCESS, 0, 10);
-    do {
-        g_reload_again = false;
+    for (;;) {
         const long long t0 = now_ms();
         const int rc = db_open_guarded(DB_LIVE);
         char m[96];
         std::snprintf(m, sizeof m, "library: reloaded in the background in %lld ms (rc=%d)", now_ms() - t0, rc);
         clog_(m);
-    } while (g_reload_again);
-    g_reload_busy = false;
-    return nullptr;
+        // Under the lock, so a request between "was it asked again?" and "done" is not lost.
+        pthread_mutex_lock(&g_reload_mu);
+        const bool again = g_reload_again;
+        g_reload_again = false;
+        if (!again) g_reload_busy = false;
+        pthread_mutex_unlock(&g_reload_mu);
+        if (!again) return nullptr;
+    }
 }
 
 static void library_reload_async() {
-    if (g_reload_busy) { g_reload_again = true; return; }
+    pthread_mutex_lock(&g_reload_mu);
+    const bool running = g_reload_busy;
+    if (running) g_reload_again = true;
     g_reload_busy = true;
+    pthread_mutex_unlock(&g_reload_mu);
+    if (running) return;
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
@@ -2104,7 +1936,12 @@ void exit_usb_msc() {
     // helper does them in the one order that is safe — media released BEFORE the remount, so the
     // host and the kernel never hold the same vfat at once. It also falls back to mounting
     // /contents itself, because init's mount_msc1 is `oneshot` and will not re-run within a boot.
-    int rc = std::system("/system/vendor/cinder/bin/cinder-msc off");
+    // Un-abandonable, and with time of its own: under the 10 s guard around this function a slow
+    // remount was jumped out of mid-system(), and the storage screen stayed until a restart.
+    static int rc;
+    run_watchdog_only("usb-msc: remount", 60, []() {
+        rc = std::system("/system/vendor/cinder/bin/cinder-msc off");
+    });
     if (rc != 0) {
         char m[128];
         std::snprintf(m, sizeof m, "usb-msc: cinder-msc off rc=%d", rc);
@@ -2795,34 +2632,34 @@ static void amb_spawn(void* (*fn)(void*)) {
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_attr_setstacksize(&at, 128 * 1024);   // an ss_state is 6 KB; nothing deep below it
     pthread_t th;
+    // Alive from here, not from the thread's first line: a second start, or music asking for the
+    // output, could look in between and see nothing running.
+    const bool jack = fn == amb_jack_thread;
+    if (jack) g_amb_alive = 1; else g_amb_bt_alive = g_ldac_alive = 1;
     if (pthread_create(&th, &at, fn, nullptr) != 0) {
         clog_("soundscape: pthread_create FAILED");
-        if (fn == amb_jack_thread) g_amb_run = 0;
-        else { g_amb_bt_run = 0; g_ldac_run = 0; }
+        if (jack) g_amb_run = g_amb_alive = 0;
+        else g_amb_bt_run = g_ldac_run = g_amb_bt_alive = g_ldac_alive = 0;
     }
     pthread_attr_destroy(&at);
 }
 
 // A Sony call from here may already be under a guard — ambient_yield_for_music runs inside
-// play_pending_sequence's — and the guard's jump buffer does not nest. Under one, call straight
+// play_pending_sequence's. Under one, call straight
 // through (that guard covers it); otherwise take our own.
 static void amb_guarded(const char* what, void (*fn)()) {
     if (g_in_guard) fn();
     else run_guarded(what, 6, fn);
 }
 
-// SetCurrentSource on the framework thread, as ldac_start does.
-static bool g_amb_source_want = false;
+// SetCurrentSource on the framework thread, as ldac_start does: soundscapes, radio and AirPlay.
+static void amb_guarded_source(const char* what, bool on) {
+    static bool want;   // the guard takes a plain function
+    want = on;
+    amb_guarded(what, []() { bt_set_source(want); });
+}
 static void amb_bt_source(bool on) {
-    g_amb_source_want = on;
-    amb_guarded("soundscape: SetCurrentSource", []() {
-        enum { VIDX_SetCurrentSource = 12 };
-        void* x = bt_xmit();
-        if (!x) return;
-        bool v = g_amb_source_want;
-        typedef int (*fnb)(void*, const bool*);
-        ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &v);
-    });
+    amb_guarded_source("soundscape: SetCurrentSource", on);
     g_amb_bt_source_held = on;
 }
 
@@ -3281,6 +3118,7 @@ void* render_driver(void*) {
                     }
                 }
             }
+            fm_bt_tick();
             // The bridge has let go of the capture, so Sony's renderer can have it.
             if (g_uac_want_jack && !g_ldac_alive) {
                 g_uac_want_jack = false;
@@ -3611,7 +3449,7 @@ void* render_driver(void*) {
         fm_job_tick();
         player_worker_tick();
         rx_move_tick();
-        jack_edge_poll();
+        volume_resync_poll();
         // Sleep ▸ End of song: per frame, because the pause has to land inside the last ~150 ms.
         stop_after_tick();
 
@@ -3688,7 +3526,7 @@ void* render_driver(void*) {
             run_guarded("pump: poll now-playing", 8, poll_now_playing);
             // Track info > ALBUM SOUND: a new album may have brought its preset (or put the
             // sound from before back). The FFI raised profile_apply during the poll; applied here,
-            // outside its guard, since guards do not nest. One call that returns 0 otherwise.
+            // outside its guard. One call that returns 0 otherwise.
             HK_MARK();
             apply_profile_if_switched("album sound");
             HK_MARK();
@@ -4065,7 +3903,7 @@ void* render_driver(void*) {
                 } else if (now_ms() - auto_off_at >= kIdleLockMs) {
                     g_screen_auto_off = false;
                     auto_off_at = 0;
-                    touch_set_sleep(1);
+                    g_touch_sleep.ask(1);
                     clog_("screen: dark for 5 min after the idle timeout -> locked (touch asleep; "
                           "Power wakes it)");
                 }
@@ -4194,7 +4032,8 @@ void* render_driver(void*) {
                     g_msc_watch_exit = false;
                 }
             } else if (usb_data_host() && !dev_skip_auto_msc() && !cinder_get_usb_dac()
-                       && !g_msc_user_off && !g_reload_busy && !g_ipc_dead) {
+                       && !g_msc_user_off && !g_reload_busy && !g_ipc_dead && !g_wifi_updating) {
+                // Nor while an update downloads or unpacks: it writes to the drive this hands over.
                 // Not with Sony's IPC dead: the guard refuses the hand-over, so the screen came up
                 // once a second over a drive the PC never got. The restart brings this back.
                 // USB-DAC EXCLUDES auto-MSC, and that is why plain DAC mode never worked.

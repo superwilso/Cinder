@@ -241,7 +241,10 @@ pub fn write_payload(
 /// read-back costs a few hundred milliseconds over a whole install and turns that into an error
 /// message before anything is triggered.
 pub(crate) fn write_verified(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    fs::write(path, bytes)?;
+    let mut f = fs::File::create(path)?;
+    io::Write::write_all(&mut f, bytes)?;
+    f.sync_all()?; // to the player itself: the restart that follows does not wait for the PC
+    drop(f);
     let back = fs::read(path)?;
     if back.len() != bytes.len() || back != bytes {
         return Err(io::Error::other(format!(

@@ -12,7 +12,7 @@ use crate::set5::Glyph;
 use crate::slots::Rect;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, disc, fill_rect, fit, right, sty};
+use crate::widgets::{center_in, disc, fill_rect, fit, right, shrink, sty};
 
 const SEC_H: i32 = 48;
 /// A thumb-sized row under the artwork.
@@ -296,7 +296,7 @@ fn track_h(size: Size) -> i32 {
 }
 
 /// `s` on at most `n` lines, the last one cut.
-fn lines(f: &FontSet, s: &str, st: &text::TextStyle, w: f32, n: usize) -> Vec<String> {
+pub(crate) fn lines(f: &FontSet, s: &str, st: &text::TextStyle, w: f32, n: usize) -> Vec<String> {
     let all = crate::track_info::wrap(f, s, st, w);
     if all.len() <= n {
         return all;
@@ -634,20 +634,21 @@ pub fn render<'a>(
         let y = sy(l.title.len() as i32 * lh) + (16.0 + px * 0.35) as i32;
         (y, W as i32 - SIDE)
     };
+    // A rule is ours, so it is read whole; an artist's name is cut like any other.
+    let sub = if p.smart {
+        shrink(f, p.sub, &sub, (end - tx) as f32)
+    } else {
+        sub
+    };
     let s = fit(f, p.sub, &sub, (end - tx) as f32);
     text::draw(c, f, tx as f32, y as f32, &s, &sub);
     let mono = sty(Family::Mono, Weight::Regular, 17.0, t.dim, 0.04);
     let fy = sy(l.facts_y);
     for (i, s) in p.facts.iter().enumerate() {
         let base = (fy + i as i32 * l.facts_lh + (l.facts_lh - 20) / 2 + 15) as f32;
-        text::draw(
-            c,
-            f,
-            tx as f32,
-            base,
-            &fit(f, s, &mono, (W as i32 - SIDE - tx) as f32),
-            &mono,
-        );
+        let w = (W as i32 - SIDE - tx) as f32;
+        let mono = shrink(f, s, &mono, w);
+        text::draw(c, f, tx as f32, base, &fit(f, s, &mono, w), &mono);
     }
     if let Some(n) = p.stars {
         for i in 0..5 {
@@ -671,12 +672,9 @@ pub fn render<'a>(
             crate::parts5::icon_word(c, f, (x, y, w, h), icon, &chip.word, st, (8, 8));
             continue;
         }
-        // A word wider than its button is set smaller, never cut: no label may truncate.
-        let mut st = chip_st(g, ink);
-        let room = (w - 8) as f32;
-        st.size *= (room / text::measure(f, &chip.word, &st)).min(1.0);
+        let st = chip_st(g, ink);
         let base = (y + h / 2) as f32 + st.size * 0.35;
-        center(c, f, (x + w / 2) as f32, base, &chip.word, &st);
+        center_in(c, f, (x + 4, w - 8), base, &chip.word, &st);
     }
     if p.bare && l.foot > 0 {
         crate::parts5::row_rule(c, t, 0, sy(l.foot) + 15, W as i32);
@@ -850,12 +848,9 @@ fn item<'a>(
             let (bx, bw, by) = (SIDE, W as i32 - 2 * SIDE, y + 12);
             let r = crate::look::active().radius.min(DELETE_H / 2);
             crate::look::stroke_round(c, bx, by, bw, DELETE_H, r, t.acc, 1);
-            // A word wider than the button is set smaller, never cut.
-            let mut st = chip_st(g, t.ink);
-            st.color = t.acc;
-            st.size *= ((bw - 16) as f32 / text::measure(f, words, &st)).min(1.0);
+            let st = chip_st(g, t.acc);
             let base = (by + DELETE_H / 2) as f32 + st.size * 0.35;
-            center(c, f, (bx + bw / 2) as f32, base, words, &st);
+            center_in(c, f, (bx + 8, bw - 16), base, words, &st);
         }
         Item::Stats(cells) => {
             let (vs, ls) = (
@@ -867,6 +862,7 @@ fn item<'a>(
             for (i, (v, l)) in cells.iter().enumerate() {
                 let x = (SIDE + i as i32 * (cw + 8)) as f32;
                 let base = y + 14 + (vs.size * 0.95) as i32;
+                let vs = shrink(f, v, &vs, cw as f32);
                 text::draw(c, f, x, base as f32, &fit(f, v, &vs, cw as f32), &vs);
                 let l = crate::i18n::text(l);
                 text::draw(c, f, x, (base + 18) as f32, &fit(f, l, &ls, cw as f32), &ls);

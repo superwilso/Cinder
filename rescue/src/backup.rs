@@ -85,6 +85,18 @@ pub fn regions(addr: u64, len: u64) -> Vec<Region> {
         .collect()
 }
 
+/// A backup with no manifest reaches at least the last partition (wbrt's stop 400 MB into it).
+/// Hashing a shorter file would call it a good backup from then on.
+pub fn check_whole(len: u64) -> Result<(), String> {
+    let (_, last, _) = TABLE[TABLE.len() - 1];
+    if len < last {
+        return Err(format!(
+            "{len} bytes, and a whole backup has at least {last}: it was cut short"
+        ));
+    }
+    Ok(())
+}
+
 /// Check the MBR and MediaTek EBR chain in the first 5 MiB of an image against `TABLE`.
 /// The MBR holds p2-p4 at absolute sectors and points at the first EBR; each EBR holds three
 /// partitions relative to itself, and its fourth entry links the next EBR relative to the first.
@@ -367,6 +379,12 @@ mod tests {
         assert_eq!(check_layout(&b), Ok(()));
         b[0x80000 + 446 + 8] ^= 1; // nudge p5 (protect_s) by a sector
         assert!(check_layout(&b).unwrap_err().contains("p5 (protect_s)"));
+    }
+
+    #[test]
+    fn a_cut_short_backup_is_not_whole() {
+        assert!(check_whole(0x92f80000 + (400 << 20)).is_ok());
+        assert!(check_whole(1 << 30).unwrap_err().contains("cut short"));
     }
 
     #[test]

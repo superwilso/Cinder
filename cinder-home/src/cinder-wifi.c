@@ -347,9 +347,12 @@ static void import_file(void)
         else bad++;
     }
     memset(text, 0, sizeof text);
-    unlink(IMPORT);
+    /* Kept when anything in it was not taken: deleting it lost those passwords. */
+    int all = !bad && n < sizeof text - 1;
+    if (all) unlink(IMPORT);
     if (saved) { char out[256]; wpa_cli("reconfigure", out, sizeof out); }
-    printf("cinder_wifi.txt: %d network(s) saved%s, file deleted\n", saved, bad ? ", some lines not usable" : "");
+    printf("cinder_wifi.txt: %d network(s) saved, %s\n", saved,
+           all ? "file deleted" : bad ? "some lines not usable, file kept" : "too long, file kept");
 }
 
 /* Forget the network the player is on; with none, every saved one. */

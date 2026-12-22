@@ -315,8 +315,11 @@ pub fn parse_http_date(v: &str) -> Option<i64> {
     ];
     let mon = it.next()?;
     let m = MON.iter().position(|x| *x == mon)? as i32 + 1;
-    let y: i32 = it.next()?.parse().ok()?;
-    let mut hms = it.next()?.split(':').map(|x| x.parse::<i64>().ok());
+    let y = it.next()?.parse::<u16>().ok()?.into();
+    let mut hms = it
+        .next()?
+        .split(':')
+        .map(|x| x.parse::<u8>().ok().map(i64::from));
     let (h, mi, s) = (hms.next()??, hms.next()??, hms.next()??);
     Some(cinder_ui::clockset::days_from_civil(y, m, d) * 86400 + h * 3600 + mi * 60 + s)
 }
@@ -803,7 +806,8 @@ fn put(req: &Request, r: &mut impl BufRead, c: &mut TcpStream, root: &Path, path
         return false;
     };
     let got = match fs::File::create(&part) {
-        Ok(mut f) => body(req, r, &mut f).filter(|_| f.flush().is_ok()),
+        // Synced before it takes the old song's place: a power cut must not leave neither.
+        Ok(mut f) => body(req, r, &mut f).filter(|_| f.sync_all().is_ok()),
         Err(_) => {
             reply(c, "403 Forbidden", &[], b"");
             return discard(req, r);
@@ -840,6 +844,13 @@ fn put(req: &Request, r: &mut impl BufRead, c: &mut TcpStream, root: &Path, path
         b"",
     );
     true
+}
+
+/// One file or folder, whatever its name's case: FAT finds `A.flac` as `a.flac`.
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let at = |p: &Path| fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    at(a).is_some_and(|x| at(b) == Some(x))
 }
 
 fn move_or_copy(
@@ -883,13 +894,25 @@ fn move_or_copy(
             "404 Not Found"
         };
     }
-    if from == to {
+    // Onto itself, or a folder and something in it (the drive's own top included): what is in the
+    // way is deleted below, and here that holds the thing being moved.
+    let holds = |a: &Path, b: &Path| b.ancestors().skip(1).any(|up| same_file(up, a));
+    if from == to || holds(to, from) || holds(from, to) {
         return "403 Forbidden";
+    }
+    // Only the name's case changes: nothing is in the way.
+    let same = same_file(from, to);
+    if !is_move && (same || from.is_dir()) {
+        return if same {
+            "403 Forbidden"
+        } else {
+            "501 Not Implemented" // ponytail: folder COPY; Explorer and Flint copy files
+        };
     }
     if !to.parent().is_some_and(Path::is_dir) {
         return "409 Conflict";
     }
-    let existed = to.exists();
+    let existed = !same && to.exists();
     if existed {
         if !overwrite {
             return "412 Precondition Failed";
@@ -905,8 +928,6 @@ fn move_or_copy(
     }
     let done = if is_move {
         fs::rename(from, to).is_ok()
-    } else if from.is_dir() {
-        return "501 Not Implemented"; // ponytail: folder COPY; Explorer and Flint copy files
     } else {
         let part = to.with_file_name(format!(
             ".{}{PART}",
@@ -1080,6 +1101,64 @@ mod usb_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On the player's FAT drives `a.flac` and `A.flac` are one file, so a rename that only changes
+    /// case finds its target "there": deleting that first deleted the song. Two names of one file
+    /// (a hard link) stand in for it here.
+    #[test]
+    fn a_move_never_deletes_what_it_moves() {
+        let d = std::env::temp_dir().join(format!("cinder-drive-move-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("MUSIC/Album")).unwrap();
+        fs::create_dir_all(d.join("MUSIC/Other")).unwrap();
+        let (a, b) = (d.join("MUSIC/a.flac"), d.join("MUSIC/A.flac"));
+        fs::write(&a, "song").unwrap();
+        fs::hard_link(&a, &b).unwrap();
+        for overwrite in [true, false] {
+            assert_eq!(move_or_copy(true, &a, &b, overwrite, false), "201 Created");
+            assert_eq!(fs::read(&b).unwrap(), b"song");
+            assert_eq!(
+                fs::read(&a).unwrap(),
+                b"song",
+                "the one file has both names"
+            );
+        }
+        // Onto the drive itself, or a folder the song is in: nothing is removed.
+        let song = d.join("MUSIC/Album/x.flac");
+        fs::write(&song, "x").unwrap();
+        for to in [d.clone(), d.join("MUSIC"), d.join("MUSIC/Album")] {
+            assert_eq!(move_or_copy(true, &song, &to, true, false), "403 Forbidden");
+            assert_eq!(fs::read(&song).unwrap(), b"x");
+        }
+        let album = d.join("MUSIC/Album");
+        assert_eq!(
+            move_or_copy(true, &album, &album.join("in"), true, false),
+            "403 Forbidden"
+        );
+        // A folder copy is refused before the folder in its place is touched.
+        fs::write(d.join("MUSIC/Other/y.flac"), "y").unwrap();
+        assert_eq!(
+            move_or_copy(false, &album, &d.join("MUSIC/Other"), true, false),
+            "501 Not Implemented"
+        );
+        assert!(d.join("MUSIC/Other/y.flac").exists());
+        // A real move over another song still replaces it.
+        let old = d.join("MUSIC/old.flac");
+        fs::write(&old, "old").unwrap();
+        assert_eq!(
+            move_or_copy(true, &song, &old, false, false),
+            "412 Precondition Failed"
+        );
+        assert_eq!(
+            move_or_copy(true, &song, &old, true, false),
+            "204 No Content"
+        );
+        assert_eq!(
+            (fs::read(&old).unwrap(), song.exists()),
+            (b"x".to_vec(), false)
+        );
+        fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn paths_codes_and_dates() {

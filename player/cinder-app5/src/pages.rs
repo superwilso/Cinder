@@ -367,7 +367,7 @@ fn book(s: &Snapshot, i: usize) -> Built {
     };
     b.title = k.title.clone();
     b.sub = k.author.clone();
-    b.facts = vec![books::facts(k)];
+    b.facts = books::facts(k);
     b.songs = k.chapters.iter().map(|c| c.object_id).collect();
     if let Some(c) = k.chapters.first() {
         (b.album, b.art) = (c.album_id, c.art.clone());

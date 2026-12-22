@@ -719,7 +719,7 @@ impl Library {
                 },
             })
             .collect();
-        let album_groups = data::ALBUM_GROUPS
+        let mut album_groups: Vec<ArtistGroup> = data::ALBUM_GROUPS
             .iter()
             .map(|g| ArtistGroup {
                 artist: g.artist.into(),
@@ -756,6 +756,14 @@ impl Library {
                     .collect(),
             })
             .collect();
+        // Each album's songs its own: one number on two albums is one file on both.
+        let albums = album_groups.iter_mut().flat_map(|g| &mut g.albums);
+        for (n, t) in albums
+            .enumerate()
+            .flat_map(|(n, a)| a.track_list.iter_mut().map(move |t| (n, t)))
+        {
+            t.object_id += 1000 * n as i64;
+        }
         let artists = data::ARTISTS
             .iter()
             .map(|a| ArtistRow {

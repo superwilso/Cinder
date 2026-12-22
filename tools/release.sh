@@ -362,6 +362,9 @@ PAYLOAD_FILES=(
     cinder-home/dist/stable/cinder-guard.sh
     cinder-home/dist/stable/cinder-preload.sh
     cinder-home/dist/stable/cinder-fastboot.sh
+    cinder-home/dist/stable/cinder-bootimg
+    cinder-home/dist/stable/cinder-kernel.sh
+    cinder-home/dist/stable/cinder-kernel
     cinder-home/dist/stable/libcinder_aac.so
     cinder-home/dist/stable/libfdk-aac-enc.so
     cinder-home/dist/stable/libcinder_atrac.so

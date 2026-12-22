@@ -212,10 +212,11 @@ fn the_plus_in_playlists_makes_a_plain_one() {
         .step_by(8)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            cinder_ui::keyboard::hit(u.typed.page, x, y) == Some(cinder_ui::keyboard::Key::Done)
+            cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y)
+                == Some(cinder_ui::keyboard::Key::Done)
         })
         .unwrap();
-    u.tap(done.0, done.1 + type5::DY);
+    u.tap(done.0, done.1);
     assert_eq!(u.screen, Screen::Library, "until it is saved");
     let mut s = Snapshot::clone(&s);
     s.made = (1, -5);
@@ -591,12 +592,12 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     u.tap(240, pick(0).unwrap());
     assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
     let key = |u: &mut Ui, want: cinder_ui::keyboard::Key| {
-        let at = (468..740)
+        let at = (468..800)
             .step_by(8)
             .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
-            .find(|&(x, y)| cinder_ui::keyboard::hit(u.typed.page, x, y) == Some(want))
+            .find(|&(x, y)| cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y) == Some(want))
             .unwrap();
-        u.tap(at.0, at.1 + type5::DY);
+        u.tap(at.0, at.1);
     };
     use cinder_ui::keyboard::Key;
     key(&mut u, Key::Done);
@@ -949,7 +950,15 @@ fn bluetooth_opens_searches_and_answers() {
             .find(|&y| cinder_ui::set5::hit(u.size, &rows, &l, u.page_scroll, 240, y) == want);
         u.tap(240, y.unwrap())
     };
-    assert_eq!(tap(&mut u, Page::Main, bt::Do::Open(Page::Pair)), 31);
+    // Its tiles are pages; with nothing paired there is nothing to forget.
+    let tiles = [Page::Pair, Page::Quality, Page::Receiver];
+    assert_eq!(bt::tiles(), tiles);
+    let (rows, _) = u.bt_rows(Page::Main);
+    let l = cinder_ui::set5::lay(&u.fonts, &u.theme, u.size, &rows);
+    let first = Some(cinder_ui::set5::SetHit::Opt(1, 0));
+    let y =
+        (44..710).find(|&y| cinder_ui::set5::hit(u.size, &rows, &l, u.page_scroll, 60, y) == first);
+    assert_eq!(u.tap(60, y.unwrap()), 31, "Pair new looks at once");
     assert_eq!(bt::cinder_get_bt_scanning(), 1);
     draw(&mut u, &s);
     unsafe { bt::cinder_bt_found_add(c"Speaker".as_ptr(), std::ptr::null()) };
@@ -2186,15 +2195,15 @@ fn a_preset_is_named_loaded_and_deleted() {
     assert_eq!(u.screen, Screen::Name(Naming::Sound(true)));
     assert_eq!(u.typed.text, "Preset 1");
     u.typed.text = "Bass".into();
-    let done = (468..740)
+    let done = (468..800)
         .step_by(8)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let k = cinder_ui::keyboard::hit(u.typed.page, x, y);
+            let k = cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y);
             k == Some(cinder_ui::keyboard::Key::Done)
         });
     let (x, y) = done.unwrap();
-    u.tap(x, y + type5::DY);
+    u.tap(x, y);
     assert_eq!(u.screen, Screen::Sound(Page::Presets));
     assert_eq!(word(), "Bass");
     // A change is a sound of its own; the tile brings the saved one back.

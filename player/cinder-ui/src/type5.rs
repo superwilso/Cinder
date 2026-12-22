@@ -1,10 +1,11 @@
 //! v0.5's typing screens: Search (the Library's, while its option is on) and naming a playlist.
-//! One field in the header's place, v0.4's keyboard under it, and for Search the results between.
+//! One field in the header's place, the keyboard under it, and for Search the results between.
 //! Dragging the results puts the keyboard away; tapping the field brings it back.
 
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
-use crate::keyboard::{self, Key};
+use crate::keyboard::Key;
+use crate::keyboard5;
 use crate::lib5::{self, LibHit, Playing, SIDE};
 use crate::model::Library;
 use crate::np5::Size;
@@ -37,9 +38,9 @@ pub enum TypeHit {
 }
 
 /// Where the keys' panel starts: a little above the first row.
-const KEYS: i32 = keyboard::KEYS_TOP + DY - 8;
-/// v0.4 kept a bar under the keys; here they reach the foot of the screen.
-pub const DY: i32 = 60;
+fn keys_top(size: Size) -> i32 {
+    keyboard5::top(size) - 8
+}
 
 /// Where the results start: under the return bar when a theme puts it up top, which only shows
 /// while the keys are down.
@@ -50,7 +51,7 @@ fn list_top(size: Size, keys: bool) -> i32 {
 
 fn list_bottom(size: Size, keys: bool) -> i32 {
     if keys {
-        KEYS
+        keys_top(size)
     } else {
         lib5::ret_top(size)
     }
@@ -127,8 +128,8 @@ pub fn results(lib: &Library, q: &str) -> Vec<Hit> {
 
 pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> Option<TypeHit> {
     let g = lib5::geo(size);
-    if w.keys && y >= KEYS {
-        return keyboard::hit(w.page, x, y - DY).map(TypeHit::Key);
+    if w.keys && y >= keys_top(size) {
+        return keyboard5::hit(size, w.page, x, y).map(TypeHit::Key);
     }
     if !w.keys && lib5::on_bar(size, list_top(size, false), y) {
         return Some(match lib5::return_hit(size, x) {
@@ -186,10 +187,11 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
     }
 }
 
-fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, w: &Typed) {
-    crate::look::clear_page(c, t, KEYS, H as i32 - KEYS);
-    fill_rect(c, 0, KEYS, W as i32, 1, t.line);
-    keyboard::keys(c, t, f, w.page, w.shift, DY);
+fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed) {
+    let top = keys_top(size);
+    crate::look::clear_page(c, t, top, H as i32 - top);
+    fill_rect(c, 0, top, W as i32, 1, t.line);
+    keyboard5::draw(c, t, f, size, w.page, w.shift);
 }
 
 /// Naming something: a field, what it is for, a line on what Done does, and the keyboard.
@@ -217,9 +219,12 @@ pub fn name(
         &st,
     );
     let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-    let note = fit(f, note, &st, (W as i32 - 2 * SIDE) as f32);
-    text::draw(c, f, SIDE as f32, y + 40.0, &note, &st);
-    keys(c, t, f, w);
+    let lines = crate::track_info::wrap(f, note, &st, (W as i32 - 2 * SIDE) as f32);
+    for (i, l) in lines.iter().enumerate() {
+        let y = y + 40.0 + i as f32 * (st.size * 1.3).round();
+        text::draw(c, f, SIDE as f32, y, l, &st);
+    }
+    keys(c, t, f, size, w);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -320,7 +325,7 @@ pub fn search(
     field(c, t, f, size, w, crate::i18n::text("Search"));
     fill_rect(c, 0, list_top(size, true) - 1, W as i32, 1, t.line);
     if w.keys {
-        keys(c, t, f, w);
+        keys(c, t, f, size, w);
     } else {
         crate::parts5::return_bar(c, t, f, thumbs, size, lt, now);
     }
@@ -351,12 +356,12 @@ mod tests {
             assert_eq!(at(&w, 200, g.top + 20), Some(TypeHit::Field));
             assert_eq!(at(&w, 440, g.top + 20), Some(TypeHit::Clear));
             assert_eq!(at(&w, 200, top + HEAD + 5), Some(TypeHit::Row(0)));
-            let (x, y, kw, kh) = keyboard::key_rect(0, 0, 0).unwrap();
+            let (x, y, kw, kh) = keyboard5::key_rect(size, 0, 0, 0).unwrap();
             let q = Some(TypeHit::Key(Key::Char('q')));
-            assert_eq!(at(&w, x + kw / 2, y + kh / 2 + DY), q);
+            assert_eq!(at(&w, x + kw / 2, y + kh / 2), q);
             let song = rows.iter().position(|h| matches!(h, Hit::Song(_))).unwrap();
             let y = row_y(size, true, &rows, song) + 5;
-            if y < KEYS {
+            if y < keys_top(size) {
                 assert_eq!(at(&w, 470, y), Some(TypeHit::More(song)));
             }
             w.keys = false;

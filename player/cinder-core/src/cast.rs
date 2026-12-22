@@ -52,7 +52,7 @@ pub fn unescape(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let Some(end) = rest.find(';').filter(|&e| e <= 10) else {
+        let Some(end) = rest.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -236,7 +236,7 @@ fn dechunk(b: &[u8]) -> Vec<u8> {
             .and_then(|s| usize::from_str_radix(s.split(';').next()?.trim(), 16).ok())
             .unwrap_or(0);
         at += nl + 2;
-        if size == 0 || at + size > b.len() {
+        if size == 0 || size > b.len().saturating_sub(at) {
             break;
         }
         out.extend_from_slice(&b[at..at + size]);
@@ -600,20 +600,6 @@ fn serve_file(mut c: TcpStream, token: &str, files: &RwLock<Vec<Served>>) {
     }
 }
 
-fn random_token() -> String {
-    let mut b = [0u8; 12];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
-    if b == [0; 12] {
-        // No /dev/urandom (a host test): the clock is unguessable enough off the player.
-        let n = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(1);
-        b[..12].copy_from_slice(&n.to_le_bytes()[..12]);
-    }
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// The player's own address on the way to `url`'s host (no packet is sent: a UDP connect only
 /// picks the route).
 pub fn own_ip_towards(url: &str) -> Result<IpAddr, String> {
@@ -821,7 +807,11 @@ pub fn start(sp: Speaker, mut songs: Vec<Song>, start: usize, start_ms: i64) -> 
     let ip = own_ip_towards(&sp.av)?;
     let listener = TcpListener::bind((ip, 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let token = random_token();
+    let token: String = (crate::http_head::random(12)
+        .ok_or("no random numbers")?
+        .iter())
+    .map(|x| format!("{x:02x}"))
+    .collect();
     let mut served = Vec::new();
     register(&mut served, &mut songs);
     let files = Arc::new(RwLock::new(served));
@@ -1383,6 +1373,9 @@ mod tests {
             dechunk(b"4\r\nWiki\r\n6\r\npedia \r\n0\r\n\r\n"),
             b"Wikipedia "
         );
+        // A size as large as a number goes adds up to less than nothing.
+        let max = format!("4\r\nWiki\r\n{:X}\r\npedia\r\n", usize::MAX);
+        assert_eq!(dechunk(max.as_bytes()), b"Wiki");
     }
 
     /// #67: a queue played to its end keeps its speaker for the next songs picked, and Wi-Fi up

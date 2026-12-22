@@ -191,14 +191,6 @@ pub fn rows() -> (Vec<Row>, Vec<Do>) {
         let saved = list.contains(&k);
         let word = text(["Save station", "Remove station"][saved as usize]);
         put(word, Kind::Button(Chip::Off), Do::Save);
-        if !list.is_empty() {
-            let now = list.iter().position(|&x| x == k).filter(|_| s.playing);
-            let pick = Kind::Pick(
-                list.iter().map(|&k| mhz(k)).collect(),
-                now.unwrap_or(usize::MAX),
-            );
-            put(text("Stations"), pick, Do::Preset);
-        }
         let (word, chip) = if s.scanning {
             let n = s.scan_pct;
             (format!("{} {n} %", text("Scanning\u{2026}")), Chip::Asking)
@@ -217,6 +209,14 @@ pub fn rows() -> (Vec<Row>, Vec<Do>) {
                 (text("Record").to_string(), Chip::Off)
             };
             put(&word, Kind::Button(chip), Do::Record);
+        }
+        if !list.is_empty() {
+            let now = list.iter().position(|&x| x == k).filter(|_| s.playing);
+            let pick = Kind::Pick(
+                list.iter().map(|&k| mhz(k)).collect(),
+                now.unwrap_or(usize::MAX),
+            );
+            put(text("Stations"), pick, Do::Preset);
         }
         if !s.antenna {
             let note = text("No aerial. Plug in wired headphones: their cable is the FM aerial.");
@@ -441,12 +441,12 @@ mod tests {
         assert_eq!(stations(), [91_000, 98_300, 106_200], "low to high");
         cinder_fm_report_playing(1);
         let (r, acts) = rows();
-        let Kind::Pick(words, sel) = &r[3].kind else {
+        let Kind::Pick(words, sel) = &r[4].kind else {
             panic!("the stations are a Pick")
         };
         assert_eq!(words, &["91.0", "98.3", "106.2"], "no empty slots");
         assert_eq!(*sel, 1, "the one being played");
-        assert_eq!(acts[3], Do::Preset);
+        assert_eq!(acts[4], Do::Preset);
         cinder_fm_report_rec(-5);
         assert_eq!(with(|s| s.rec_secs), -1);
     }
@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(khz(), 91_000);
         assert_eq!(choose(Do::Scan, 0, None), Some(ACT_SCAN));
         cinder_fm_report_scan_progress(40);
-        assert!(rows().0[4].label.contains("40 %"));
+        assert!(rows().0[3].label.contains("40 %"));
         assert_eq!(choose(Do::Steps, 0, None), None);
         assert_eq!(choose(Do::Tuner, 0, Some(TunerHit::Power)), None);
         assert_eq!(choose(Do::Scan, 0, None), Some(ACT_SCAN), "cancels");

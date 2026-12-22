@@ -1,0 +1,166 @@
+//! A rebuilt Sony database gives the same files new ids, while Up Next, the lists set aside, the
+//! history and the pins hold ids. Left alone they would name, and play, other songs. As the new
+//! library comes in, each id moves to its file's new one, and a song whose file is gone leaves.
+// ponytail: only while Cinder runs. A database rebuilt under stock or v0.4 still renumbers the
+// saved list unseen; closing that needs the file paths in queue.conf (or Cinder's own index).
+
+use super::Queue;
+use crate::backend::Files;
+use crate::moods::Mix;
+use crate::shelf::Place;
+use cinder_ui::model::SongRow;
+use std::collections::HashMap;
+
+/// Where each id of the old library went.
+pub struct Moves {
+    songs: HashMap<i64, i64>,
+    albums: HashMap<i64, i64>,
+}
+
+impl Moves {
+    /// None: every file still here kept its id (Cinder's own index, or nothing was rebuilt).
+    pub fn between(old: (&Files, &[SongRow]), new: (&Files, &[SongRow])) -> Option<Moves> {
+        let to = |p: &String| new.0.id.get(p).copied();
+        if old
+            .0
+            .path
+            .iter()
+            .all(|(id, p)| to(p).is_none_or(|n| n == *id))
+        {
+            return None;
+        }
+        let songs: HashMap<i64, i64> = (old.0.path.iter())
+            .filter_map(|(id, p)| Some((*id, to(p)?)))
+            .collect();
+        let album = |s: &SongRow| {
+            let row = new.0.song.get(songs.get(&s.object_id)?)?;
+            Some((s.album_id, new.1.get(*row)?.album_id))
+        };
+        let albums = old.1.iter().filter_map(album).collect();
+        Some(Moves { songs, albums })
+    }
+
+    /// The same songs in the same order; the place follows the one it was on.
+    fn list(&self, list: &mut Vec<i64>, idx: &mut usize) {
+        let here = |i: &&i64| self.songs.contains_key(i);
+        *idx = list.iter().take(*idx).filter(here).count();
+        self.ids(list);
+        *idx = (*idx).min(list.len().saturating_sub(1));
+    }
+
+    fn ids(&self, list: &mut Vec<i64>) {
+        *list = list
+            .iter()
+            .filter_map(|i| self.songs.get(i).copied())
+            .collect();
+    }
+
+    /// An id with nothing behind it any more becomes 0, which no song or album has.
+    pub fn place(&self, p: &mut Place) {
+        let (from, to) = match p {
+            Place::Album(id, _) => (id, &self.albums),
+            Place::Moment(id, _) | Place::Mix(Mix::Similar(id)) => (id, &self.songs),
+            _ => return,
+        };
+        *from = to.get(from).copied().unwrap_or(0);
+    }
+}
+
+impl Queue {
+    pub fn renumber(&mut self, m: &Moves) {
+        m.list(&mut self.list, &mut self.idx);
+        m.ids(&mut self.hist);
+        if let Some(pre) = &mut self.unshuffled {
+            m.ids(pre);
+        }
+        if let Some(p) = &mut self.src {
+            m.place(p);
+        }
+        for p in &mut self.parked {
+            m.place(&mut p.place);
+            m.list(&mut p.saved.list, &mut p.saved.idx);
+            if let Some(pre) = &mut p.saved.unshuffled {
+                m.ids(pre);
+            }
+            p.saved.song = m.songs.get(&p.saved.song).copied().unwrap_or(0);
+            p.saved.glue.clear();
+        }
+        self.parked.retain(|p| !p.saved.list.is_empty());
+        // Worked out from the old ids: made again from the new library, or not worth keeping.
+        self.keys.clear();
+        self.glue.clear();
+        (self.again, self.undo) = (None, None);
+        self.rev += 1;
+        self.shelf_rev += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::resume::Saved;
+    use crate::shelf::Parked;
+
+    /// A library whose file `/m/k` has the id `ids[k]`, two songs to an album.
+    fn library(ids: &[(i64, i64)]) -> (Files, Vec<SongRow>) {
+        let mut f = Files::default();
+        let mut rows = Vec::new();
+        for (row, (file, id)) in ids.iter().enumerate() {
+            f.path.insert(*id, format!("/m/{file}"));
+            f.id.insert(format!("/m/{file}"), *id);
+            f.song.insert(*id, row);
+            rows.push(SongRow {
+                object_id: *id,
+                album_id: id * 10,
+                ..Default::default()
+            });
+        }
+        (f, rows)
+    }
+
+    #[test]
+    fn a_rebuilt_database_keeps_up_next_on_its_songs() {
+        let old = library(&[(1, 1), (2, 2), (3, 3), (4, 4)]);
+        // File 1 is gone; the others moved round, so every old id but 1 names another song now.
+        let new = library(&[(2, 4), (3, 2), (4, 3)]);
+        let m = Moves::between((&old.0, &old.1), (&new.0, &new.1)).unwrap();
+        let mut q = Queue::default();
+        assert!(q.play(&[1, 2, 3, 4], 2, &old.0));
+        q.hist = vec![1, 4];
+        q.src = Some(Place::Album(30, "Three".into()));
+        q.parked = vec![Parked {
+            place: Place::Moment(1, 5),
+            saved: Saved {
+                list: vec![4, 1],
+                song: 4,
+                ..Default::default()
+            },
+        }];
+        let rev = (q.rev, q.shelf_rev);
+        q.renumber(&m);
+        assert_eq!(
+            (&q.list[..], q.idx),
+            (&[4, 2, 3][..], 1),
+            "files 2, 3, 4; on 3"
+        );
+        assert_eq!(new.0.path[&q.now().unwrap()], "/m/3");
+        assert_eq!(q.hist, [3]);
+        assert_eq!(q.src, Some(Place::Album(20, "Three".into())));
+        assert_eq!(q.parked[0].place, Place::Moment(0, 5));
+        assert_eq!(
+            (&q.parked[0].saved.list[..], q.parked[0].saved.song),
+            (&[3][..], 3)
+        );
+        assert!(q.rev > rev.0 && q.shelf_rev > rev.1, "both are saved again");
+    }
+
+    #[test]
+    fn a_library_that_kept_its_ids_moves_nothing() {
+        let old = library(&[(1, 1), (2, 2)]);
+        // A song came, another left: no id changed hands.
+        let new = library(&[(2, 2), (3, 3)]);
+        assert!(Moves::between((&old.0, &old.1), (&new.0, &new.1)).is_none());
+        let none = (Files::default(), Vec::new());
+        assert!(Moves::between((&none.0, &none.1), (&new.0, &new.1)).is_none());
+    }
+}

@@ -336,11 +336,17 @@ pub fn rows() -> Vec<(Row, Do)> {
         );
     } else {
         let names = names(&all);
-        let mut tiles: Vec<(String, String)> = (0..all.len())
-            .map(|i| (shown_name(&names, i), crate::sound::describe(&all[i].0)))
+        let mut tiles: Vec<cinder_ui::set5::Tile> = (0..all.len())
+            .map(|i| {
+                (
+                    None,
+                    shown_name(&names, i),
+                    crate::sound::describe(&all[i].0),
+                )
+            })
             .collect();
         if at.is_none() {
-            tiles.push((text("As it is now").into(), text("Not saved").into()));
+            tiles.push((None, text("As it is now").into(), text("Not saved").into()));
         }
         let on = at.unwrap_or(tiles.len() - 1);
         put("", "", Kind::Tiles(tiles, Some(on)), Some(Act::Load));

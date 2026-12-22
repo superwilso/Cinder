@@ -108,6 +108,19 @@ pub fn index_move() {
     }
 }
 pub const INDEX_ROOTS: [&str; 2] = ["/contents/MUSIC", "/contents_ext/MUSIC"];
+/// `root` with its last folder's name as the drive spells it: "Music" opens as "MUSIC" there, but
+/// the paths must be the ones MTPDB has.
+fn on_disk(root: &str) -> String {
+    let as_is = || root.to_string();
+    let Some((dir, name)) = root.rsplit_once('/') else {
+        return as_is();
+    };
+    let names = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut names = names.filter_map(|e| e.file_name().into_string().ok());
+    names
+        .find(|n| n.eq_ignore_ascii_case(name))
+        .map_or_else(as_is, |n| format!("{dir}/{n}"))
+}
 /// `own_index` in cinder_advanced.conf: the Library's songs come from the index.
 pub static OWN_INDEX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// A scan added, changed or removed something: the shell rebuilds the Library (own_index only).
@@ -151,7 +164,8 @@ pub fn index_scan(db: Option<String>) -> bool {
             .collect();
         index_move();
         let c = cinder_db::index::open(INDEX_PATH)?;
-        let rep = cinder_db::index::scan(&c, &INDEX_ROOTS, &ids)?;
+        let roots = INDEX_ROOTS.map(on_disk);
+        let rep = cinder_db::index::scan(&c, &roots.each_ref().map(|r| r.as_str()), &ids)?;
         let (tr, al, ar) = cinder_db::index::counts(&c)?;
         let dis = cinder_db::index::disagreements(&c, &tracks)?;
         eprintln!(

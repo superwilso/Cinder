@@ -10,7 +10,7 @@ use crate::kit::{self, Row};
 use crate::parts5::Chip;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
+use crate::widgets::{center_in, fill_rect, fit, hline, shrink, stroke_rect, sty};
 
 pub(crate) mod grid;
 pub mod viz;
@@ -127,8 +127,8 @@ pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str,
     );
     fill_rect(c, ax, y + 10, 1, TOAST_H - 20, t.bg);
     let act = sty(Family::Sans, Weight::Bold, 19.0, t.bg, 0.0);
-    let action = fit(f, action, &act, (TOAST_ACT - TOAST_PAD) as f32);
-    center(c, f, (ax + TOAST_ACT / 2) as f32, base, &action, &act);
+    let pad = TOAST_PAD / 2;
+    center_in(c, f, (ax + pad, TOAST_ACT - 2 * pad), base, action, &act);
 }
 
 /// A tap on [`toast_with`]'s action, for the same `bot`.
@@ -307,9 +307,13 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
     let l = lay(grid::grid(size), total);
     let g = l.g;
     // Three columns leave a tile 138 px: 24 px cuts "Bluetooth"; the board's 20 fits.
-    let name_px = if g.tile_cols == 3 { 22.0 } else { 27.0 };
+    let (row_px, sub_px) = match size {
+        Size::Big => (25.0, 21.0),
+        Size::Huge => (28.0, 24.0),
+    };
+    let name_px = if g.tile_cols == 3 { 22.0 } else { row_px + 2.0 };
     let nst = sty(Family::Sans, Weight::Bold, name_px, t.ink, 0.0);
-    let sst = sty(Family::Sans, Weight::Regular, 21.0, t.dim, 0.0);
+    let sst = sty(Family::Sans, Weight::Regular, sub_px, t.dim, 0.0);
     c.set_clip_y(TILE_TOP, CLOSE_TOP);
     for (i, &Tile { name, sub, icon }) in tiles.iter().enumerate().take(l.tiles) {
         let (x, ty) = tile_at(&l, i);
@@ -336,6 +340,7 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
         let name = fit(f, crate::i18n::text(name), &nst, tw as f32);
         text::draw(c, f, tx as f32, (ty + ny) as f32, &name, &nst);
         if g.sub {
+            let sst = shrink(f, sub, &sst, tw as f32);
             let s = fit(f, sub, &sst, tw as f32);
             text::draw(c, f, tx as f32, (ty + sy) as f32, &s, &sst);
         }
@@ -343,14 +348,21 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
     if l.tiles > 0 {
         hline(c, l.list_top - scroll, t.line);
     }
-    let lst = sty(Family::Sans, Weight::SemiBold, 25.0, t.ink, 0.0);
+    let lst = sty(Family::Sans, Weight::SemiBold, row_px, t.ink, 0.0);
     for j in 0..total - l.tiles {
         let (x, ly) = li_at(&l, j);
         let ly = ly - scroll;
         let i = l.tiles + j;
-        let name = tiles[i].name;
-        let s = fit(f, crate::i18n::text(name), &lst, (g.list_w() - 24) as f32);
-        text::draw(c, f, (x + 12) as f32, (ly + l.lh / 2 + 7) as f32, &s, &lst);
+        let (name, mid) = (crate::i18n::text(tiles[i].name), (ly + l.lh / 2) as f32);
+        let icon = tiles[i].icon.filter(|_| g.icon != IconAt::Hidden);
+        if let Some(icon) = icon {
+            icon(c, (x + 22) as f32, mid, 26.0, t.dim);
+        }
+        let tx = if icon.is_some() { 46 } else { 12 };
+        let room = (g.list_w() - tx - 4) as f32;
+        let lst = shrink(f, name, &lst, room);
+        let s = fit(f, name, &lst, room);
+        text::draw(c, f, (x + tx) as f32, mid + 7.0, &s, &lst);
         crate::parts5::row_rule(c, t, x, ly + l.lh - 1, g.list_w());
     }
     c.clear_clip();
@@ -568,15 +580,8 @@ pub fn sort(
         let state = if on { Chip::On } else { Chip::Off };
         let ink = crate::parts5::chip(c, t, x, y + 16, w, SEG_H, state);
         let st = sty(Family::Sans, Weight::SemiBold, 21.0, ink, 0.0);
-        let s = fit(f, crate::i18n::text(d), &st, (w - 16) as f32);
-        center(
-            c,
-            f,
-            (x + w / 2) as f32,
-            (y + 16 + SEG_H / 2 + 7) as f32,
-            &s,
-            &st,
-        );
+        let base = (y + 16 + SEG_H / 2 + 7) as f32;
+        center_in(c, f, (x + 8, w - 16), base, crate::i18n::text(d), &st);
     }
 }
 
@@ -640,7 +645,9 @@ pub(crate) fn switch_row(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: 
     let room = (W as i32 - 2 * SIDE - kit::SWITCH_W - 16) as f32;
     let s = fit(f, crate::i18n::text(r.label), &word, room);
     text::draw(c, f, SIDE as f32, (y + 36) as f32, &s, &word);
-    let s = fit(f, crate::i18n::text(r.sub), &sub, room);
+    let words = crate::i18n::text(r.sub);
+    let sub = shrink(f, words, &sub, room);
+    let s = fit(f, words, &sub, room);
     text::draw(c, f, SIDE as f32, (y + 62) as f32, &s, &sub);
     match r.on {
         Some(on) => kit::switch(

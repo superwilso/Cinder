@@ -5599,6 +5599,7 @@ impl App {
                     }
                     if self.opt(Opt::DeleteMusic) && crate::chrome::header_action_hit(x, y) {
                         let ids = album.track_list.iter().map(|s| s.object_id).collect();
+                        let ids = crate::delete::only_here(&self.lib, ids);
                         self.ask_delete(ids, true);
                         return vec![];
                     }

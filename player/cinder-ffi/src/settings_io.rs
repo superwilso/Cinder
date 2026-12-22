@@ -236,11 +236,15 @@ pub(crate) fn save_settings(r: &mut Render) {
         return;
     }
     if let Some(path) = r.settings_path.clone() {
-        let _ = write_atomic(&path, &body);
+        let saved = write_atomic(&path, &body);
         if let Some(m) = settings_mirror(&path) {
             let _ = write_atomic(m, &body);
         }
-        r.last_saved_body = body;
+        // A write that failed is tried again at the next save point.
+        match saved {
+            Ok(()) => r.last_saved_body = body,
+            Err(e) => eprintln!("cinder-ffi: settings not saved: {e}"),
+        }
     }
 }
 

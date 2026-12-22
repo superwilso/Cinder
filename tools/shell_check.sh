@@ -62,6 +62,7 @@ done
 # ── 2. lint ─────────────────────────────────────────────────────────────
 if ! command -v shellcheck >/dev/null 2>&1; then
     echo "  SKIP  shellcheck not installed (pip install shellcheck-py==$PINNED_MAJOR_MINOR.0.1)"
+    [ -z "${CI:-}" ] || { echo "  FAIL  and this is CI, where a skipped lint reads as a clean one"; fail=1; }
 else
     have=$(shellcheck --version | awk '/^version:/ {print $2}')
     case "$have" in

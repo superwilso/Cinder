@@ -225,7 +225,9 @@ fn dump(da: &[u8], out: &str, addr: u64, len: u64) -> Result<(), String> {
         }
         Ok(())
     });
-    file.flush().map_err(|e| format!("{out}: {e}"))?;
+    file.flush()
+        .and_then(|()| file.get_ref().sync_all())
+        .map_err(|e| format!("{out}: {e}"))?;
     if let Err(e) = res {
         // Every byte in the file passed its checksum, so the rest can go to a second file.
         return Err(format!(
@@ -271,6 +273,9 @@ fn verify(path: &str) -> Result<(), String> {
         )
         .map_err(|e| format!("{path}: {e}"))?;
         backup::check_layout(&head)?;
+        if m.is_none() {
+            backup::check_whole(len).map_err(|e| format!("{path}: {e}"))?;
+        }
         sayln!("Partition table: an NW-A50-series layout");
     }
     sayln!("Reading {path} back ({} MiB)", len >> 20);

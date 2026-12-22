@@ -11,6 +11,7 @@
 
 use crate::playlists::{gone, moved_to};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Mutex;
 
 pub const PATHS: &[&str] = &[
     crate::likes::INTERNAL_LIKED_PATH,
@@ -34,10 +35,18 @@ struct Kept {
     title: String,
 }
 
+/// The files whose last read failed: what this run holds of them is not all they hold, so they are
+/// not written until a read works. (A file that is not there is an empty list, not a failure.)
+static UNREAD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 /// Skips a torn or unknown line rather than failing: this is a list made by hand.
-fn read(file: &str) -> Vec<Kept> {
+fn read(file: &str) -> std::io::Result<Vec<Kept>> {
+    let body = match std::fs::read(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        b => b.unwrap_or_default(),
+    };
     let mut out: Vec<Kept> = Vec::new();
-    for line in std::fs::read_to_string(file).unwrap_or_default().lines() {
+    for line in String::from_utf8_lossy(&body).lines() {
         let mut f = line.split('\t');
         let (first, rest) = (
             f.next().unwrap_or("").trim(),
@@ -56,7 +65,7 @@ fn read(file: &str) -> Vec<Kept> {
             });
         }
     }
-    out
+    Ok(out)
 }
 
 /// The id a like has while its song is not in the library. Only compared within one run, and
@@ -75,7 +84,19 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
     let by_path: HashMap<&str, i64> = songs.iter().map(|s| (s.path, s.id)).collect();
     let mut by_name: Option<HashMap<String, Vec<&str>>> = None;
     let (mut liked, mut stale) = (BTreeSet::new(), false);
-    for k in files.iter().flat_map(|f| read(f)) {
+    let kept = files.iter().flat_map(|f| {
+        let got = read(f);
+        let mut unread = UNREAD.lock().unwrap();
+        match &got {
+            Ok(_) => unread.remove(*f),
+            Err(e) => {
+                eprintln!("cinder: likes not read from {f}: {e}");
+                unread.insert(f.to_string())
+            }
+        };
+        got.unwrap_or_default()
+    });
+    for k in kept {
         if k.path.is_empty() {
             stale |= ids.contains(&k.id);
             liked.insert(k.id);
@@ -111,7 +132,7 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
 pub fn save<'a>(files: &[&str], liked: &BTreeSet<i64>, song: impl Fn(i64) -> Option<Song<'a>>) {
     let away: HashMap<i64, Kept> = files
         .iter()
-        .flat_map(|f| read(f))
+        .flat_map(|f| read(f).unwrap_or_default())
         .filter(|k| !k.path.is_empty())
         .map(|k| (parked(&k.path), k))
         .collect();
@@ -135,6 +156,10 @@ pub fn save<'a>(files: &[&str], liked: &BTreeSet<i64>, song: impl Fn(i64) -> Opt
         }
     }
     for file in files {
+        if UNREAD.lock().unwrap().contains(*file) || read(file).is_err() {
+            eprintln!("cinder: likes not written to {file}: it could not be read");
+            continue;
+        }
         if std::path::Path::new(file)
             .parent()
             .is_some_and(|d| d.exists())
@@ -201,6 +226,34 @@ mod tests {
     }
 
     /// The bug this file is for: the database is rebuilt, every id moves, no like does.
+    /// One bad byte, or a read that fails, is not an empty list: the next like must not be the
+    /// only one left.
+    #[test]
+    fn a_list_that_could_not_be_read_is_not_written_over() {
+        let d = Dir::new("unread");
+        let songs = [song(1, "/a", "A"), song(2, "/b", "B")];
+        let find = |id: i64| songs.iter().find(|s| s.id == id).copied();
+        let odd = d.at("cinder_liked.conf");
+        std::fs::write(&odd, b"1\n#\t/a\tBj\xf6rk\tA\n").unwrap();
+        assert_eq!(load(&[&odd], &songs).0, BTreeSet::from([1]));
+        // Unreadable as the library opens, readable again when a song is liked.
+        std::fs::remove_file(&odd).unwrap();
+        std::fs::create_dir(&odd).unwrap();
+        let (mut liked, _) = load(&[&odd], &songs);
+        std::fs::remove_dir(&odd).unwrap();
+        std::fs::write(&odd, "1\n#\t/a\tX\tA\n").unwrap();
+        liked.insert(2);
+        save(&[&odd], &liked, find);
+        assert_eq!(
+            load(&[&odd], &songs).0,
+            BTreeSet::from([1]),
+            "left as it was"
+        );
+        // Read since, so it is written again.
+        save(&[&odd], &BTreeSet::from([1, 2]), find);
+        assert_eq!(load(&[&odd], &songs).0, BTreeSet::from([1, 2]));
+    }
+
     #[test]
     fn likes_follow_their_files_when_ids_are_dealt_again() {
         let d = Dir::new("rebuild");

@@ -4638,7 +4638,7 @@ fn big_view() {
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("--v5") => v5::previews(),
+        Some("--v5") => v5::previews(std::env::args().nth(2).as_deref()),
         Some("--big") => big_view(),
         Some("--cut") => {
             let pct = std::env::args()
@@ -4835,6 +4835,18 @@ fn main() {
             }
             std::fs::create_dir_all(&out).expect("create OUT");
             std::process::exit(site::run(&themes, &palettes, &out));
+        }
+        Some("--audit5") => {
+            let (cut, bad): (Vec<_>, Vec<_>) = v5::audit()
+                .into_iter()
+                .partition(|(_, w)| w.starts_with("cut"));
+            for (name, what) in cut.iter().chain(&bad) {
+                println!("{name}: {what}");
+            }
+            if !bad.is_empty() {
+                eprintln!("audit5: {} problem(s)", bad.len());
+                std::process::exit(1);
+            }
         }
         Some("--check5") => {
             let diff = compare(&read_golden(GOLDEN5), &v5::hashes());

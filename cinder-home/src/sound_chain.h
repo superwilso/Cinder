@@ -162,6 +162,7 @@ static void apply_balance(int pos) {
     clog_(m);
 }
 
+#include "driver_read.h"
 #include "firmware.h"   // Walkman One or stock; Walkman One 3.02's sound library and Clear Bass
 
 // Does this firmware have ClearAudio+? Sony's own answer: `DmpFeature::IsFeaturedClearAudioPlus`,
@@ -577,11 +578,22 @@ void sync_volume_from_hw() {
 // VERIFY-FIRST is what makes this safe to call often: read the mixer back and only write when it
 // disagrees with the UI. A resync can therefore never fight a level the user just set, and costs
 // one read when everything is already in step.
-void bt_resync_volume(const char* why) {
-    if (!g_vol_read) load_vol_cfg();
-    if (!g_vol.valid) return;
-    long hw = read_volume_hw();
-    if (hw < 0) return;
+//
+// The read waits for the driver, which keeps its lock for most of a second after a plug or a wake
+// (driver_read.h), so it is asked for here and compared in volume_resync_poll() once it is back.
+static DriverRead g_vol_hw{[]() { return (int)read_volume_hw(); }};
+static const char* g_vol_resync_why = nullptr;   // a check is wanted, or its read is out
+static bool g_vol_resync_asked = false;
+static bool g_vol_line_out_off = false;   // line out ended with the plug: write the lowered level too
+
+void volume_resync_soon(const char* why) {
+    if (!g_vol_read) load_vol_cfg();   // here, not on the reading thread
+    g_vol_resync_why = why;
+    g_vol_resync_asked = false;   // a read already out may be from before this
+}
+
+static void volume_resync(const char* why, long hw) {
+    if (!g_vol.valid || hw < 0) return;
     int have = volume_hw_to_level(hw);
     int want = cinder_get_volume();
     if (have == want) return;   // already in step — nothing to do
@@ -605,6 +617,18 @@ void bt_resync_volume(const char* why) {
     apply_volume();
 }
 
+// Every pass of the frame loop.
+static void volume_resync_poll() {
+    if (!g_vol_resync_why) return;
+    if (!g_vol_resync_asked) { g_vol_resync_asked = g_vol_hw.ask(); return; }
+    if (g_vol_hw.busy()) return;
+    if (g_vol_line_out_off) run_guarded("jack: line out off", 4, apply_volume);
+    g_vol_line_out_off = false;
+    run_guarded("volume: resync the 3.5 mm level", 8,
+                []() { volume_resync(g_vol_resync_why, g_vol_hw.last()); });
+    g_vol_resync_why = nullptr;
+}
+
 // Apply the UI's 0..120 volume level to the device via the configured backend (1:1 with the
 // default amixer 'master volume' 0..120; rescaled only for a conf-overridden range). No-op if
 // unconfigured. Called guarded (system()/sysfs write). Read-on-first-use.
@@ -621,7 +645,7 @@ int  g_vol_svc_want = -1, g_vol_svc_sent = -1;   // Sony's copy of the jack leve
 
 // Forget what we last wrote, so the next apply_volume() actually writes.
 //
-// The dedupe in apply_volume() is a claim about the HARDWARE, made from memory. `bt_resync_volume`
+// The dedupe in apply_volume() is a claim about the HARDWARE, made from memory. `volume_resync`
 // is the one caller that has just disproved that claim by reading the mixer back, so it drops the
 // cache rather than arguing with it. Same shape as fx_cache_drop() for the effect chain.
 void volume_forget_last_write() { g_vol_written = -1; }
@@ -767,7 +791,7 @@ void apply_volume() {
 // SONY'S VOLUME SERVICE KEEPS ITS OWN COPY OF THE JACK LEVEL, and writes it back to the mixer on a
 // screen wake and on every route change (RE_volume_service.md §7: mixer set to 40 behind its back,
 // the service later put its 63 back). The owner's log, 2026-11-09: after every Bluetooth disconnect
-// and every wake the mixer read 58 against Cinder's 37-40, and bt_resync_volume put it right a
+// and every wake the mixer read 58 against Cinder's 37-40, and volume_resync put it right a
 // fraction of a second later — a jump at the jack each time. So once a level has SETTLED (not on
 // every step of a rocker ramp: the service runs amixer for each call) the service is told it too.
 // Jack only: on Bluetooth the service's SetVolume is a stub and its jack copy is not the one live.

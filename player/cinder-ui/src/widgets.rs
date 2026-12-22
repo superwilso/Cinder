@@ -53,6 +53,9 @@ pub fn stroke_rect(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, col: Rgb888, 
 
 /// Filled circle of diameter `d` centred on (`cx`, `cy`) — the EQ, Tone and DAC EQ knobs.
 pub fn disc(c: &mut Canvas, cx: i32, cy: i32, d: u32, col: Rgb888) {
+    if crate::chrome::is_v5() {
+        return crate::smooth::disc(c, col, (cx as f32, cy as f32), d as f32 / 2.0);
+    }
     embedded_graphics::primitives::Circle::with_center(Point::new(cx, cy), d)
         .into_styled(PrimitiveStyle::with_fill(col))
         .draw(c)
@@ -156,6 +159,33 @@ pub fn center(c: &mut Canvas, f: &FontSet, cx: f32, baseline: f32, s: &str, st: 
     let s = fit(f, s, st, half * 2.0);
     let w = text::measure(f, &s, st);
     text::draw(c, f, cx - w / 2.0, baseline, &s, st);
+}
+
+/// `st` set smaller where `s` is wider than `w`, down to three quarters: our own words (a button, a
+/// count, a rule) are read whole. Longer still, it keeps its size and [`fit`] cuts it.
+pub fn shrink(f: &FontSet, s: &str, st: &TextStyle, w: f32) -> TextStyle {
+    // A pixel of slack: letters do not shrink by exactly the same share.
+    let k = ((w - 1.0) / text::measure(f, s, st)).min(1.0);
+    TextStyle {
+        size: st.size * if k < 0.75 { 1.0 } else { k },
+        ..*st
+    }
+}
+
+/// `s` in the middle of its box (left, width), smaller before it is cut. Unlike [`center`], a box
+/// at the panel's side keeps its whole width.
+pub fn center_in(
+    c: &mut Canvas,
+    f: &FontSet,
+    (x, w): (i32, i32),
+    baseline: f32,
+    s: &str,
+    st: &TextStyle,
+) {
+    let st = shrink(f, s, st, w as f32);
+    let s = fit(f, s, &st, w as f32);
+    let left = x as f32 + (w as f32 - text::measure(f, &s, &st)) / 2.0;
+    text::draw(c, f, left, baseline, &s, &st);
 }
 
 /// Truncate `s` (with a trailing ellipsis) so it fits within `max_w` px.

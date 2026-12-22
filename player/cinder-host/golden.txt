@@ -61,7 +61,7 @@ a8f666d85249f9c4 library_playlists_band_hidden_day
 ab50b1bfca8564e6 artist_songs_open_day
 60c05b721484a16d album_rated_day
 0e78e9de4db21d25 album_delete_day
-7e40e71df5791ca9 artist_played_day
+73cd73be8b2cc7a1 artist_played_day
 e18902c71758ef25 library_playlists_smart_day
 0c5de0315f7e1ece playlist_page_smart_day
 67a2188614529b81 playlist_cover_day
@@ -184,7 +184,7 @@ c351dba29361e872 artist_night
 2744253c359064a0 artist_songs_open_night
 aa7b11823760dd57 album_rated_night
 bd8ee7b960c421e0 album_delete_night
-66b41bf1fc5f7151 artist_played_night
+1b4f801a0c31a3f7 artist_played_night
 c8f7fffc5dec8bc1 library_playlists_smart_night
 e6fe54042cb0c761 playlist_page_smart_night
 d3593ba93371e9a8 playlist_cover_night

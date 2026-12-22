@@ -9,6 +9,7 @@
 
 use crate::{settings, words};
 use cinder_ui::i18n::text;
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::wifi::{self as w, Network, Security, State, Status};
 use std::ffi::c_char;
@@ -251,14 +252,17 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                     _ if !s.status.note.is_empty() => s.status.note.clone(),
                     _ => text("Not joined").to_string(),
                 };
-                let kind = Kind::Card(Glyph::Wifi, text("Networks").to_string());
+                let here = s.status.state == State::Connected;
+                let kind = Kind::Card(Glyph::Wifi, text("Networks").to_string(), here);
                 put(&name, &sub, kind, Do::Open(Page::Networks));
                 let tiles = TILES.map(|t| match t {
                     Page::Phone => (
+                        Some(Glyph::Phone),
                         text("Phone").to_string(),
                         text(if crate::phone::enabled() { "On" } else { "Off" }).to_string(),
                     ),
                     Page::AirPlay => (
+                        Some(Glyph::Note),
                         title(t).to_string(),
                         text(if crate::airplay::cinder_wifi_airplay() != 0 {
                             "On"
@@ -268,13 +272,26 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                         .to_string(),
                     ),
                     // Its full name does not fit a tile at Huge; under Wi-Fi it is clear.
-                    Page::Radio => (text("Radio").to_string(), crate::radio::tile_sub()),
-                    Page::Speakers => (title(t).to_string(), crate::speakers::tile_sub()),
+                    Page::Radio => (
+                        Some(Glyph::Radio),
+                        text("Radio").to_string(),
+                        crate::radio::tile_sub(),
+                    ),
+                    Page::Speakers => (
+                        Some(Glyph::Speaker),
+                        title(t).to_string(),
+                        crate::speakers::tile_sub(),
+                    ),
                     // "Media servers" is cut off at Huge in a tile; the page's title has room.
-                    Page::Servers => (text("Servers").to_string(), crate::servers::tile_sub()),
+                    Page::Servers => (
+                        Some(Glyph::Server),
+                        text("Servers").to_string(),
+                        crate::servers::tile_sub(),
+                    ),
                     _ => (
+                        Some(Glyph::Gear),
                         text("Options").to_string(),
-                        text("Join at start").to_string(),
+                        text("Art, lyrics, plays").to_string(),
                     ),
                 });
                 put("", "", Kind::Tiles(tiles.into(), None), Do::Tile);
@@ -308,7 +325,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 };
                 let g = if locked { Glyph::Lock } else { Glyph::Wifi };
                 let d = if up { Do::Forget(i) } else { Do::Join(i) };
-                put(&n.name(), &sub, Kind::Card(g, action.to_string()), d);
+                put(&n.name(), &sub, Kind::Card(g, action.to_string(), up), d);
             }
             if s.networks.is_empty() {
                 let note = if s.scanning {
@@ -318,14 +335,10 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 };
                 put(note, "", Kind::Note, Do::Nothing);
             }
-            let (word, sub) = if s.scanning {
-                (text("Looking…"), "")
-            } else {
-                (text("Look again"), text("Scan for networks"))
-            };
-            put(word, sub, Kind::Act(false), Do::Scan);
-            let sub = text("For a network that does not show its name");
-            put(text("Add by name"), sub, Kind::Act(false), Do::AddByName);
+            let word = text(["Look again", "Looking…"][s.scanning as usize]);
+            put(word, "", Kind::Button(Chip::Off), Do::Scan);
+            let word = text("Add by name");
+            put(word, "", Kind::Button(Chip::Off), Do::AddByName);
         }
         Page::AirPlay => {
             let on = crate::airplay::cinder_wifi_airplay() != 0;
@@ -795,7 +808,7 @@ mod tests {
         assert_eq!((r.act, r.ask), (0, Ask::Password(b"ab".to_vec())));
         assert_eq!(
             rows(Page::Networks, None).0[0].kind,
-            Kind::Card(Glyph::Lock, "Join".into())
+            Kind::Card(Glyph::Lock, "Join".into(), false)
         );
         assert_eq!(join(b"ab".to_vec(), "secret".into()), ACT_JOIN);
         let n = unsafe { cinder_take_wifi_join(buf.as_mut_ptr(), 128) };
@@ -810,7 +823,7 @@ mod tests {
         assert!(rows(Page::Networks, None)
             .0
             .iter()
-            .all(|r| r.kind != Kind::Card(Glyph::Wifi, "Join".into())));
+            .all(|r| r.kind != Kind::Card(Glyph::Wifi, "Join".into(), false)));
         assert_eq!(tile_sub(), "Off");
         reset();
     }

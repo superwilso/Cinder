@@ -221,7 +221,7 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
             put(
                 text("Equalizers"),
                 text("Ten bands, tone, DAC EQ, Clear Bass, volume curve"),
-                nav(),
+                Kind::Nav(preset_name()),
                 Do::Open(Page::Eqs),
             );
             if ca {

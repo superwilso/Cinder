@@ -7,6 +7,7 @@
 use cinder_core::net;
 use cinder_ui::i18n::text;
 use cinder_ui::netradio::{self, Found, State, Station, Status};
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -133,19 +134,25 @@ pub(crate) fn row(label: &str, sub: &str, kind: Kind) -> Row {
 
 /// The saved stations.
 pub fn rows() -> Vec<(Row, Option<Do>)> {
-    use cinder_ui::parts5::Chip;
     if crate::wifi::offline() {
         let note = row(text("Join a Wi-Fi network first"), "", Kind::Note);
         return vec![(note, None)];
     }
-    let mut out = vec![(
-        row(text("Find a station"), "", Kind::Button(Chip::On)),
-        Some(Do::Find),
-    )];
+    let mut out = vec![
+        (
+            row(text("Find a station"), "", Kind::Button(Chip::On)),
+            Some(Do::Find),
+        ),
+        (
+            row(text("Add an address"), "", Kind::Button(Chip::Off)),
+            Some(Do::AddAddress),
+        ),
+    ];
     with(|s| {
         for (i, st) in s.stations.iter().enumerate() {
-            let word = text(["Play", "Stop"][on_air(s, &st.url) as usize]);
-            let card = Kind::Card(Glyph::Radio, word.to_string());
+            let on = on_air(s, &st.url);
+            let word = text(["Play", "Stop"][on as usize]);
+            let card = Kind::Card(Glyph::Radio, word.to_string(), on);
             let sub = line(s, &st.url, &host(&st.url));
             out.push((row(&st.name, &sub, card), Some(Do::Station(i))));
         }
@@ -154,11 +161,6 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
             out.push((row(note, "", Kind::Note), None));
         }
     });
-    let sub = text("A stream's link, as its station gives it");
-    out.push((
-        row(text("Add an address"), sub, Kind::Act(false)),
-        Some(Do::AddAddress),
-    ));
     let note =
         text("The list is cinder_radio.txt on the player's drive. Edit or remove stations there.");
     out.push((row(note, "", Kind::Note), None));
@@ -179,7 +181,7 @@ pub fn found_rows() -> Vec<(Row, Option<Do>)> {
         for (i, f) in s.found.iter().enumerate() {
             let kept = s.stations.iter().any(|st| st.url == f.url);
             let word = text(["Save", "Saved"][kept as usize]);
-            let card = Kind::Card(Glyph::Radio, word.to_string());
+            let card = Kind::Card(Glyph::Radio, word.to_string(), on_air(s, &f.url));
             out.push((
                 row(&f.name, &line(s, &f.url, &f.sub), card),
                 Some(Do::Found(i)),
@@ -194,7 +196,7 @@ pub fn found_rows() -> Vec<(Row, Option<Do>)> {
         out.push((row(&note, "", Kind::Note), None));
     });
     out.push((
-        row(text("Search again"), "", Kind::Act(false)),
+        row(text("Search again"), "", Kind::Button(Chip::Off)),
         Some(Do::Find),
     ));
     out
@@ -436,10 +438,10 @@ mod tests {
         assert_eq!(now(), (Some("B".into()), "X - Y".into()));
         let r = rows();
         assert_eq!(
-            (r[1].0.sub.as_str(), r[2].0.sub.as_str()),
+            (r[2].0.sub.as_str(), r[3].0.sub.as_str()),
             ("a.com", "X - Y")
         );
-        assert_eq!(r[2].0.kind, Kind::Card(Glyph::Radio, "Stop".into()));
+        assert_eq!(r[3].0.kind, Kind::Card(Glyph::Radio, "Stop".into(), true));
         // Next and back go round the saved ones.
         assert_eq!(step(1), Some(ACT_PLAY));
         assert_eq!(take().0, 0);
@@ -448,7 +450,7 @@ mod tests {
         assert_eq!(choose(Do::Station(1), true), Then::Act(ACT_STOP));
         // It failed: the card says why.
         unsafe { cinder_set_radio_status(c"state=off\nnote=No answer\n".as_ptr()) };
-        assert_eq!(rows()[2].0.sub, "No answer");
+        assert_eq!(rows()[3].0.sub, "No answer");
         reset();
         assert_eq!(step(1), None, "nothing plays");
     }
@@ -478,7 +480,7 @@ mod tests {
         );
         assert_eq!(
             found_rows()[1].0.kind,
-            Kind::Card(Glyph::Radio, "Saved".into())
+            Kind::Card(Glyph::Radio, "Saved".into(), true)
         );
         let body = std::fs::read_to_string(file()).unwrap();
         assert!(body.starts_with("# mine\n") && body.ends_with("Jazz | http://j.com/3\n"));

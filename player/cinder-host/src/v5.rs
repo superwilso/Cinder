@@ -7,13 +7,14 @@ mod moods;
 mod play_for;
 use cinder_ui::now_playing::NowPlaying;
 use cinder_ui::np5;
+use cinder_ui::parts5::Chip;
 use cinder_ui::preview::{self, stat, stat_busy};
 use cinder_ui::theme::Theme;
 
 /// `--v5`: each theme folder in `cinder-ui/themes`, refused with its reasons or drawn as the kit
-/// sheet, day and night.
-pub fn previews() {
-    draw(|_| true);
+/// sheet, day and night. `--v5 cinder` draws that one alone.
+pub fn previews(only: Option<&str>) {
+    draw(|id| only.is_none_or(|o| o == id));
 }
 
 /// The name and pixel hash of each of Cinder's own previews: what a change to the theme code must
@@ -105,7 +106,35 @@ const PREVIEW: [(&str, &str); 6] = [
 /// The hashes being taken; None: the previews are written as PNGs.
 static HASHES: std::sync::Mutex<Option<Vec<(String, u64)>>> = std::sync::Mutex::new(None);
 
+/// `--audit5`: what is wrong with the text of each preview so far. None: not auditing.
+static FAULTS: std::sync::Mutex<Option<Vec<(String, String)>>> = std::sync::Mutex::new(None);
+
+/// Every preview of Cinder's own theme with text past the panel's side or over other text, as
+/// (preview, problem). Words cut short start with "cut": a long name is meant to be, ours are not.
+pub fn audit() -> Vec<(String, String)> {
+    std::env::remove_var("CINDER_FONT_DIR");
+    cinder_ui::text::set_scale_pct(100);
+    *FAULTS.lock().unwrap() = Some(Vec::new());
+    cinder_ui::canvas::audit_new_canvases(true);
+    draw(|id| id == "cinder");
+    cinder_ui::canvas::audit_new_canvases(false);
+    FAULTS.lock().unwrap().take().unwrap_or_default()
+}
+
 fn save_png(c: &Canvas, name: &str) {
+    if let Some(out) = &mut *FAULTS.lock().unwrap() {
+        let mut say = |what: String| out.push((name.to_string(), what));
+        if c.oob_x() > 0 {
+            say(format!("{} px past the side", c.oob_x()));
+        }
+        for (a, b, px) in c.text_collisions() {
+            say(format!("{a:?} runs into {b:?} ({px} px)"));
+        }
+        for run in c.text_runs().iter().filter(|r| r.ends_with('\u{2026}')) {
+            say(format!("cut {run:?}"));
+        }
+        return;
+    }
     match &mut *HASHES.lock().unwrap() {
         Some(got) => got.push((name.to_string(), pixel_hash(c))),
         None => super::save_png(c, name),
@@ -366,10 +395,13 @@ fn draw(want: impl Fn(&str) -> bool) {
                     sheet5::song_actions(&mut a, &t, &f, z, "SONG", np.title, &rows);
                     save_png(&a, &format!("v5/{id}-song-menu-{zn}"));
                 }
-                save_png(
-                    &preview::draw(&f, &d, &tokens, shot(3)),
-                    &format!("v5/{id}-np-places"),
-                );
+                for (huge, zn) in [(false, "np-places"), (true, "np-places-huge")] {
+                    let shot = preview::Shot { huge, ..shot(3) };
+                    save_png(
+                        &preview::draw(&f, &d, &tokens, shot),
+                        &format!("v5/{id}-{zn}"),
+                    );
+                }
                 let mut so = base();
                 sheet5::sort(
                     &mut so,
@@ -1007,11 +1039,7 @@ fn settings(
     let look = [
         row("Brightness", "", Kind::Steps(5, 3)),
         row("Theme", "Layout, type and shapes", nav("Cinder")),
-        row(
-            "Colours",
-            "The theme’s own, or any palette, and the accent",
-            nav("Theme’s own"),
-        ),
+        row("Colours", "Palette and accent", nav("Theme’s own")),
         row(
             "Day or night",
             "Auto turns Night on by the clock",
@@ -1138,10 +1166,11 @@ fn settings(
         row("CLOCK", "", Kind::Sec),
         row("Hour", "", two(10, 1, 24)),
         row("Minute", "", two(42, 1, 60)),
+        row("Set the clock", "", Kind::Button(Chip::Off)),
         row(
-            "Set the clock",
             "Writes it to the clock chip, so it keeps the time with the player off",
-            Kind::Act(false),
+            "",
+            Kind::Note,
         ),
         row(
             "Set from the internet",
@@ -1211,10 +1240,11 @@ fn settings(
             "412 albums, 236 artists",
             Kind::Hero(Glyph::Library),
         ),
+        row("Rebuild", "", Kind::Button(Chip::Off)),
         row(
-            "Rebuild",
             "Reads every file again. About two minutes for 5,000 songs",
-            Kind::Act(false),
+            "",
+            Kind::Note,
         ),
         row("Player", "", Kind::Bar("3,190 songs".into(), vec![64])),
         row("SD card", "", Kind::Bar("1,795 songs".into(), vec![36])),
@@ -1227,7 +1257,7 @@ fn settings(
             "",
             Kind::Bar("FLAC 82, MP3 15, other 3 %".into(), vec![82, 15, 3]),
         ),
-        row("Use as USB storage", "", Kind::Act(false)),
+        row("Use as USB storage", "", Kind::Button(Chip::Off)),
         row(
             "When a cable is in",
             "From a computer. A charger only charges",
@@ -1241,7 +1271,7 @@ fn settings(
             "Music is paused while the computer has the drives",
             Kind::Hero(Glyph::Usb),
         ),
-        row("Disconnect", "", Kind::Act(false)),
+        row("Disconnect", "", Kind::Button(Chip::On)),
     ];
     let system = [
         row("Language", "", nav("English")),
@@ -1249,8 +1279,8 @@ fn settings(
         row("Device", "Battery, temperatures, storage", nav("")),
         row("About", "", nav("")),
         row("Updates", "", nav("Cinder 0.5.1 is ready")),
-        row("Restart", "", Kind::Act(false)),
-        row("Power off", "", Kind::Act(false)),
+        row("Restart", "", Kind::Button(Chip::Off)),
+        row("Power off", "", Kind::Button(Chip::Off)),
         row(
             "Boot to stock",
             "Restarts into Sony’s player once",
@@ -1263,6 +1293,7 @@ fn settings(
         ),
     ];
     let library = [
+        row("Database", "", nav("4,985 songs")),
         row(
             "Swipe a row",
             "Right adds to Up Next, left plays it next. Swapped turns them round",
@@ -1288,64 +1319,69 @@ fn settings(
             "Adds Delete to Song info and Album info",
             Kind::Toggle(true),
         ),
-        row("Database", "", nav("4,985 songs")),
     ];
+    let card = |g, action: &str| Kind::Card(g, action.to_string(), false);
+    let live = |g, action: &str| Kind::Card(g, action.to_string(), true);
+    let tiles = |all: &[(Glyph, &str, &str)]| {
+        let own = |t: &(Glyph, &str, &str)| (Some(t.0), t.1.to_string(), t.2.to_string());
+        row("", "", Kind::Tiles(all.iter().map(own).collect(), None))
+    };
     let bt = [
         row("Bluetooth", "", Kind::Toggle(true)),
-        row("PAIRED DEVICES", "", Kind::Sec),
-        row("WH-1000XM5", "Connected. Tap to disconnect", nav("On")),
-        row("Car audio", "Headphones", nav("")),
-        row("MORE", "", Kind::Sec),
-        row("Pair a new device", "Put it in pairing mode first", nav("")),
-        row("Sound quality", "Now LDAC", nav("")),
-        row("Forget a device", "", nav("")),
+        row(
+            "WH-1000XM5",
+            "Connected, LDAC 990",
+            live(Glyph::Headphones, "Disconnect"),
+        ),
+        row(
+            "Car audio",
+            "Headphones",
+            card(Glyph::Headphones, "Connect"),
+        ),
+        tiles(&[
+            (Glyph::Plus, "Pair new", "Or touch NFC"),
+            (Glyph::Noise, "Quality", "Codec and volume"),
+            (Glyph::Phone, "Receiver", "A phone plays here"),
+            (Glyph::Close, "Forget", "A paired device"),
+        ]),
+        row(
+            "Debug log",
+            "Record the radio's traffic for a bug report",
+            Kind::Toggle(false),
+        ),
     ];
-    let card = |g, action: &str| Kind::Card(g, action.to_string());
     let wifi = [
         row("Wi-Fi", "", Kind::Toggle(true)),
         row(
             "Home network",
             "Joined, strong",
-            card(Glyph::Wifi, "Networks"),
+            live(Glyph::Wifi, "Networks"),
         ),
-        row(
-            "",
-            "",
-            Kind::Tiles(
-                vec![
-                    ("Radio".into(), "6 saved".into()),
-                    ("Servers".into(), "2 found".into()),
-                    ("Speakers".into(), "Living Room".into()),
-                    ("Options".into(), "Join at start".into()),
-                ],
-                None,
-            ),
-        ),
+        tiles(&[
+            (Glyph::Note, "AirPlay", "Off"),
+            (Glyph::Phone, "Phone", "Off"),
+            (Glyph::Radio, "Radio", "6 saved"),
+            (Glyph::Server, "Servers", "2 found"),
+            (Glyph::Speaker, "Speakers", "Living Room"),
+            (Glyph::Gear, "Options", "Art, lyrics, plays"),
+        ]),
     ];
     // Internet radio, a search's answer, and Speakers, as `cinder-app5`'s radio and speakers build
     // them.
     let note = |w: &str| row(w, "", Kind::Note);
     let netradio = [
-        row(
-            "Find a station",
-            "",
-            Kind::Button(cinder_ui::parts5::Chip::On),
-        ),
+        row("Find a station", "", Kind::Button(Chip::On)),
+        row("Add an address", "", Kind::Button(Chip::Off)),
         row(
             "Radio Paradise",
             "Radiohead - Weird Fishes",
-            card(Glyph::Radio, "Stop"),
+            live(Glyph::Radio, "Stop"),
         ),
         row("FIP", "icecast.radiofrance.fr", card(Glyph::Radio, "Play")),
         row(
             "SomaFM Groove Salad",
             "ice2.somafm.com",
             card(Glyph::Radio, "Play"),
-        ),
-        row(
-            "Add an address",
-            "A stream's link, as its station gives it",
-            Kind::Act(false),
         ),
         note("The list is cinder_radio.txt on the player's drive. Edit or remove stations there."),
     ];
@@ -1362,22 +1398,22 @@ fn settings(
             card(Glyph::Radio, "Saved"),
         ),
         note("Tap a station to play it. Save keeps it in Internet radio."),
-        row("Search again", "", Kind::Act(false)),
+        row("Search again", "", Kind::Button(Chip::Off)),
     ];
     // Media servers: the list, none found, and a folder, as `cinder-app5`'s servers build them.
     let servers = [
-        row("NAS", "", card(Glyph::Wifi, "Open")),
-        row("Living room PC", "", card(Glyph::Wifi, "Open")),
-        row("Look again", "", Kind::Act(false)),
+        row("NAS", "", card(Glyph::Server, "Open")),
+        row("Living room PC", "", card(Glyph::Server, "Open")),
+        row("Look again", "", Kind::Button(Chip::Off)),
     ];
     let servers_none = [
         row(
             "No media servers found",
             "The player looks for DLNA servers on this Wi-Fi network",
-            Kind::Hero(Glyph::Wifi),
+            Kind::Hero(Glyph::Server),
         ),
         note("Check the server is on, and on the same network as the player."),
-        row("Look again", "", Kind::Button(cinder_ui::parts5::Chip::On)),
+        row("Look again", "", Kind::Button(Chip::On)),
     ];
     let server_folder = [
         row(
@@ -1389,7 +1425,7 @@ fn settings(
         row(
             "First Light",
             "The Harbour, Tides",
-            card(Glyph::Note, "Stop"),
+            live(Glyph::Note, "Stop"),
         ),
         row(
             "Long Way Round",
@@ -1407,7 +1443,7 @@ fn settings(
         row(
             "Living Room",
             "Playing, volume 22",
-            card(Glyph::Speaker, "Stop"),
+            live(Glyph::Speaker, "Stop"),
         ),
         row("Kitchen", "Sonos One", card(Glyph::Speaker, "Play here")),
         row(
@@ -1421,15 +1457,10 @@ fn settings(
             Kind::Act(false),
         ),
         note("Up Next plays on the speaker. The volume buttons set its volume."),
-        row(
-            "Look again",
-            "Sonos, Chromecast and DLNA speakers",
-            Kind::Act(false),
-        ),
+        row("Look again", "", Kind::Button(Chip::Off)),
     ];
     // USB-DAC: the panel, Output, Low latency and the main button, as `cinder-app5`'s usbdac builds.
     let dac = |on: bool, title: &str, sub: &str, line: &str, bt: bool| {
-        use cinder_ui::parts5::Chip;
         let panel = cinder_ui::dac5::Panel {
             on,
             title: title.into(),
@@ -1482,7 +1513,6 @@ fn settings(
     // The Bluetooth receiver, as `cinder-app5`'s receiver builds it: the switch, one card (or the
     // pairing question), the codec and the way to Sony's own.
     let receiver = |on: bool, card: &[(&str, &str)], pair: bool| {
-        use cinder_ui::parts5::Chip;
         let mut r = vec![row(
             "Receiver",
             "A phone or PC plays through the jack. Your music pauses",
@@ -1546,33 +1576,24 @@ fn settings(
         let pick = |w: &[&str], at| words(w, at);
         let scan_row = match scan {
             Some(n) => row(&format!("Scanning\u{2026} {n} %"), "", {
-                Kind::Button(cinder_ui::parts5::Chip::Asking)
+                Kind::Button(Chip::Asking)
             }),
-            None => row(
-                "Scan the band",
-                "",
-                Kind::Button(cinder_ui::parts5::Chip::Off),
-            ),
+            None => row("Scan the band", "", Kind::Button(Chip::Off)),
         };
         let mut rows = vec![
             row("", "", Kind::Tuner(tuner)),
             row("", "", pick(&steps, usize::MAX)),
-            row(
-                "Remove station",
-                "",
-                Kind::Button(cinder_ui::parts5::Chip::Off),
-            ),
-            row(
-                "Stations",
-                "",
-                pick(&slots, if on { 4 } else { usize::MAX }),
-            ),
+            row("Remove station", "", Kind::Button(Chip::Off)),
             scan_row,
         ];
         if rec {
-            let chip = cinder_ui::parts5::Chip::Off;
-            rows.push(row("Record", "", Kind::Button(chip)));
+            rows.push(row("Record", "", Kind::Button(Chip::Off)));
         }
+        rows.push(row(
+            "Stations",
+            "",
+            pick(&slots, if on { 4 } else { usize::MAX }),
+        ));
         rows
     };
     // Audiobooks, as `cinder-app5`'s books builds it: one book in progress, one not started.
@@ -1581,18 +1602,18 @@ fn settings(
         row(
             "The Dispossessed",
             "Chapter 3 of 6, 42 min left",
-            Kind::Nav(String::new()),
+            Kind::Heard(42),
         ),
         row(
             "The Left Hand of Darkness",
             "Not started, 6 chapters",
-            Kind::Nav(String::new()),
+            Kind::Heard(0),
         ),
         row("TOLKIEN \u{b7} THE LORD OF THE RINGS", "", Kind::Sec),
         row(
             "1. The Fellowship of the Ring",
             "Finished, 22 chapters",
-            Kind::Nav(String::new()),
+            Kind::Heard(100),
         ),
         row("Each book keeps its place.", "", Kind::Note),
     ];
@@ -1620,32 +1641,41 @@ fn settings(
         ),
     ];
     let networks = [
-        row("Home network", "Joined", card(Glyph::Wifi, "Forget")),
+        row("Home network", "Joined", live(Glyph::Wifi, "Forget")),
         row("Cafe guest", "Open", card(Glyph::Wifi, "Join")),
         row(
             "A neighbour with a very long network name",
             "Locked",
             card(Glyph::Lock, "Join"),
         ),
-        row("Look again", "Scan for networks", Kind::Act(false)),
+        row("Look again", "", Kind::Button(Chip::Off)),
+        row("Add by name", "", Kind::Button(Chip::Off)),
+    ];
+    let wifi_options = [
         row(
-            "Add by name",
-            "For a network that does not show its name",
-            Kind::Act(false),
+            "Join at start",
+            "Turns Wi-Fi on and joins when the player starts",
+            Kind::Toggle(true),
+        ),
+        row("Send plays", "ListenBrainz or Last.fm", Kind::Toggle(true)),
+        row(
+            "Fetch missing lyrics",
+            "From LRCLIB, saved beside the song",
+            Kind::Toggle(false),
+        ),
+        row(
+            "Fetch missing album art",
+            "From MusicBrainz, saved as cover.jpg",
+            Kind::Toggle(false),
         ),
     ];
-    let wifi_options = [row(
-        "Join at start",
-        "Turns Wi-Fi on and joins when the player starts",
-        Kind::Toggle(true),
-    )];
     let slide = |lo, hi, v, w: &str| Kind::Slider(lo, hi, v, w.to_string());
     let sound = [
         row("Presets", "Save a sound, compare two", nav("Train")),
         row(
             "Equalizers",
             "Ten bands, tone, DAC EQ, Clear Bass, volume curve",
-            nav(""),
+            nav("Rock"),
         ),
         row(
             "ClearAudio+",
@@ -1799,7 +1829,7 @@ fn settings(
     ];
     // Sound ▸ Presets (`cinder-app5/src/presets.rs`): one in use, and none yet.
     let tiles = |all: &[(&str, &str)], on| {
-        let own = |t: &(&str, &str)| (t.0.to_string(), t.1.to_string());
+        let own = |t: &(&str, &str)| (None, t.0.to_string(), t.1.to_string());
         row("", "", Kind::Tiles(all.iter().map(own).collect(), on))
     };
     let button = |label: &str, chip| row(label, "", Kind::Button(chip));
@@ -1841,7 +1871,7 @@ fn settings(
             &[("Train", "ClearAudio+"), ("As it is now", "Not saved")],
             Some(1),
         ),
-        button("Save this sound", cinder_ui::parts5::Chip::On),
+        button("Save this sound", Chip::On),
     ];
     presets_new.extend(side(0, "B starts as A, to change one thing and compare"));
     let mut presets_none = vec![
@@ -1850,7 +1880,7 @@ fn settings(
             "A preset keeps your sound settings under one name",
             Kind::Hero(Glyph::Sound),
         ),
-        button("Save this sound", cinder_ui::parts5::Chip::On),
+        button("Save this sound", Chip::On),
     ];
     presets_none.extend(side(0, "They are the same now"));
     let quality = [
@@ -1907,8 +1937,8 @@ fn settings(
             words(&["Title", "Plays", "Played", "Rating", "Added"], 4),
         ),
         row("Name", "", nav("Smart playlist")),
-        row("Play", "", Kind::Act(false)),
-        row("Save", "", Kind::Act(false)),
+        row("Play", "", Kind::Button(Chip::On)),
+        row("Save", "", Kind::Button(Chip::Off)),
     ];
     // System ▸ Updates, one state each (cinder-app5/src/updates.rs), and Clock ▸ Time zone.
     let hero = |l: &str, s: &str| row(l, s, Kind::Hero(Glyph::System));
@@ -1917,7 +1947,7 @@ fn settings(
         "Looks for a newer Cinder each time the player joins a network",
         Kind::Toggle(false),
     );
-    let btn = |l: &str, c: cinder_ui::parts5::Chip| row(l, "", Kind::Button(c));
+    let btn = |l: &str, c: Chip| row(l, "", Kind::Button(c));
     use cinder_ui::parts5::Chip::{Asking, Off, On};
     let facts = |last: &str| {
         vec![
@@ -2027,7 +2057,8 @@ fn settings(
     ];
     let about = [
         hero("Cinder 0.5.0-dev", "Build 7be7bdd"),
-        row("Songs", "", Kind::Info("4985".into())),
+        row("Installed on", "", Kind::Info("Sony stock".into())),
+        row("Songs", "", Kind::Info("4,985".into())),
     ];
     let tag = if bar { "huge" } else { "big" };
     for (name, title, rows) in [
@@ -2319,16 +2350,18 @@ fn themes(
     c.buf.copy_from_slice(&np_c.buf);
     theme5::trial(&mut c, t, f, size, "Paper Soft", 12);
     save_png(&c, &format!("v5/{id}-trial-{tag}"));
-    if size == np5::Size::Big {
+    {
         let mut c = Canvas::new();
         c.buf.copy_from_slice(&np_c.buf);
-        let rows: Vec<Row> = [
+        let info = |label: &str| row(label, "", Kind::Info(String::new()));
+        let mut rows: Vec<Row> = [
             "line 3: `row` wants rule | card | plain | mono, got `cards`",
             "colours: day.faint on day.bg: contrast 1.9, needs 3.0",
             "cinder_themes/neon-grid/theme.conf",
         ]
-        .map(note)
+        .map(info)
         .into();
+        rows[2].sub = "Fix it on a computer".into();
         let l = set5::lay_tight(f, t, size, &rows);
         cinder_ui::sheet5::rows(
             &mut c,
@@ -2339,7 +2372,7 @@ fn themes(
             &rows,
             &l,
         );
-        save_png(&c, &format!("v5/{id}-refused"));
+        save_png(&c, &format!("v5/{id}-refused-{tag}"));
     }
 }
 
@@ -2421,8 +2454,9 @@ fn overlays(
         },
     ];
     let power = [
-        row("Power off", Kind::Act(false)),
-        row("Restart", Kind::Act(false)),
+        row("Power off", Kind::Choice(cinder_ui::set5::Glyph::Power)),
+        row("Restart", Kind::Choice(cinder_ui::set5::Glyph::System)),
+        row("Screen off", Kind::Choice(cinder_ui::set5::Glyph::Night)),
     ];
     let huge = size == np5::Size::Huge;
     let tag = if huge { "huge" } else { "big" };
@@ -2440,7 +2474,7 @@ fn overlays(
     let ask_row = |label: &str, sub: &str, g| cinder_ui::set5::Row {
         label: label.into(),
         sub: sub.into(),
-        kind: Kind::Entry(String::new(), g),
+        kind: Kind::Choice(g),
     };
     let ask = [
         ask_row(

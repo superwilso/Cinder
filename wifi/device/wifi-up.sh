@@ -46,6 +46,13 @@ busybox ifconfig wlan0 up || { say "wlan0 would not come up"; exit 1; }
     || "$D/wpa_supplicant" -B -D nl80211 -i wlan0 -c "$CONF" >/dev/null   # CONF names RUN/ctrl
 # Nothing saved yet: up for Select network to scan, nothing to join.
 grep -q 'network=' "$CONF" || { say "up: no saved network"; exit 0; }
+# One DHCP client: joining another network runs this again with the last one still asking, and
+# wifi-down.sh knows only the newest pid.
+dhcp() {
+    [ -f "$RUN/udhcpc.pid" ] && kill "$(cat "$RUN/udhcpc.pid")" 2>/dev/null
+    busybox udhcpc -i wlan0 -b -p "$RUN/udhcpc.pid" -t 8 -s "$D/dhcp.sh" >/dev/null 2>&1
+}
+
 # 60 s, not 30: on 2026-11-11 a player at -69 dBm needed 36.6 s from interface up to link ready
 # (five 2 s scans, 5 s apart, before wpa_supplicant tried the network at all), so 30 s said "did
 # not join" seconds before it joined. The same player joined in 7 s an hour later: why some joins
@@ -57,7 +64,7 @@ done
 # A join that comes later still needs an address: wpa_supplicant keeps trying after this gives up,
 # and a player that joined at 40 s sat "connected" with no address (11-10). udhcpc -b keeps asking.
 [ $i -lt 60 ] || {
-    busybox udhcpc -i wlan0 -b -p "$RUN/udhcpc.pid" -t 8 -s "$D/dhcp.sh" >/dev/null 2>&1
+    dhcp
     say "did not join a network in 60 s"; exit 1
 }
 
@@ -66,7 +73,7 @@ done
 # (2026-11-05); the battery saving itself is not yet measured.
 "$D/iw" dev wlan0 set power_save on 2>/dev/null
 
-busybox udhcpc -i wlan0 -b -p "$RUN/udhcpc.pid" -t 8 -s "$D/dhcp.sh" >/dev/null 2>&1
+dhcp
 i=0; while ! busybox ifconfig wlan0 | grep -q 'inet addr' && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
 busybox ifconfig wlan0 | grep -q 'inet addr' || { say "joined, but no address from DHCP"; exit 1; }
 say "up: $(busybox ifconfig wlan0 | busybox sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p') on $(busybox cat /sys/class/net/wlan0/address)"

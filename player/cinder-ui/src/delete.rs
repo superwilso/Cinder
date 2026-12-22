@@ -16,6 +16,18 @@ const LEFTOVER: [&str; 17] = [
     "sfv", "md5", "ini", "db",
 ];
 
+/// The songs a deleted album takes: not one whose file another album lists too (an album Flint
+/// synced as shared, `flint-shared.tsv`), which would lose it as well.
+pub fn only_here(lib: &crate::Library, mut ids: Vec<i64>) -> Vec<i64> {
+    let albums = lib.albums_flat();
+    let homes = |id| {
+        let has = |a: &&&crate::model::AlbumRow| a.track_list.iter().any(|t| t.object_id == id);
+        albums.iter().filter(has).count()
+    };
+    ids.retain(|&id| homes(id) < 2);
+    ids
+}
+
 fn under_root<'a>(p: &Path, roots: &[&'a str]) -> Option<&'a str> {
     if p.components().any(|c| c == Component::ParentDir) {
         return None;
@@ -123,6 +135,22 @@ pub fn failed_words(ok: u32, failed: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The demo library, with one song of its first album listed by its second too.
+    #[test]
+    fn an_album_keeps_the_file_another_album_shares() {
+        let mut lib = crate::Library::sample();
+        let mut albums = lib.album_groups.iter_mut().flat_map(|g| &mut g.albums);
+        let (a, b) = (albums.next().unwrap(), albums.next().unwrap());
+        let song = |id| crate::model::SongRow {
+            object_id: id,
+            ..Default::default()
+        };
+        a.track_list = vec![song(901), song(902)];
+        b.track_list = vec![song(902), song(903)];
+        assert_eq!(only_here(&lib, vec![901, 902]), [901]);
+        assert_eq!(only_here(&lib, vec![903]), [903]);
+    }
     use std::fs;
 
     #[test]

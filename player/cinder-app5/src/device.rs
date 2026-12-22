@@ -256,9 +256,9 @@ pub unsafe extern "C" fn cinder_set_battery_detail(
 ) {
     let mut v = data();
     v.pct = pct.clamp(0, 100) as u8;
-    v.status = crate::cstr(status);
-    v.health = crate::cstr(health);
-    (v.mv, v.chg, v.raw) = (mv, (chg_state, chg_fault), crate::cstr(raw));
+    v.status = crate::words(status);
+    v.health = crate::words(health);
+    (v.mv, v.chg, v.raw) = (mv, (chg_state, chg_fault), crate::words(raw));
 }
 
 #[no_mangle]
@@ -278,7 +278,7 @@ pub unsafe extern "C" fn cinder_set_device_cpu(
 ) {
     let mut v = data();
     v.cpu = (khz, max_khz, online, total);
-    v.gov = crate::cstr(gov);
+    v.gov = crate::words(gov);
 }
 
 #[no_mangle]
@@ -301,7 +301,7 @@ pub extern "C" fn cinder_set_device_storage(
 pub unsafe extern "C" fn cinder_set_device_system(uptime_s: libc::c_int, kernel: *const c_char) {
     let mut v = data();
     v.uptime = uptime_s;
-    v.kernel = crate::cstr(kernel);
+    v.kernel = crate::words(kernel);
 }
 
 /// The music mount's usage label ("12.4 / 58 GB").
@@ -310,7 +310,7 @@ pub unsafe extern "C" fn cinder_set_device_system(uptime_s: libc::c_int, kernel:
 /// `label` is NULL or a C string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_storage(label: *const c_char) {
-    data().storage = crate::cstr(label);
+    data().storage = crate::words(label);
 }
 
 #[no_mangle]

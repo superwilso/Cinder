@@ -15,6 +15,11 @@ fn p(cx: f32, cy: f32, s: f32, x: f32, y: f32) -> Point {
     )
 }
 
+/// [`p`] before it is rounded to a whole pixel.
+fn pf(cx: f32, cy: f32, s: f32, (x, y): (f32, f32)) -> (f32, f32) {
+    (cx + (x - 12.0) / 24.0 * s, cy + (y - 12.0) / 24.0 * s)
+}
+
 fn stroke_w(s: f32) -> u32 {
     // v0.5 draws every icon at the live player's 2 units of 24; v0.4 keeps 1.7.
     let units = if crate::chrome::is_v5() { 2.0 } else { 1.7 };
@@ -22,6 +27,10 @@ fn stroke_w(s: f32) -> u32 {
 }
 
 fn polyline(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, w: u32, pts: &[(f32, f32)]) {
+    if crate::chrome::is_v5() {
+        let pts: Vec<_> = pts.iter().map(|&q| pf(cx, cy, s, q)).collect();
+        return crate::smooth::stroke(c, col, w as i32, &pts);
+    }
     for win in pts.windows(2) {
         Line::new(
             p(cx, cy, s, win[0].0, win[0].1),
@@ -34,6 +43,10 @@ fn polyline(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, w: u32, pts: 
 }
 
 fn polygon(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, pts: &[(f32, f32)]) {
+    if crate::chrome::is_v5() {
+        let pts: Vec<_> = pts.iter().map(|&q| pf(cx, cy, s, q)).collect();
+        return crate::smooth::fill(c, col, &pts);
+    }
     for i in 1..pts.len().saturating_sub(1) {
         Triangle::new(
             p(cx, cy, s, pts[0].0, pts[0].1),
@@ -73,6 +86,9 @@ fn vbox(
 }
 
 pub(crate) fn disc(c: &mut Canvas, cx: i32, cy: i32, d: i32, col: Rgb888) {
+    if crate::chrome::is_v5() {
+        return crate::smooth::disc(c, col, (cx as f32, cy as f32), d as f32 / 2.0);
+    }
     embedded_graphics::primitives::Circle::new(Point::new(cx - d / 2, cy - d / 2), d as u32)
         .into_styled(PrimitiveStyle::with_fill(col))
         .draw(c)
@@ -219,14 +235,49 @@ pub fn queue(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polyline(c, cx, cy, s, col, w, &[(4.0, 6.0), (20.0, 6.0)]);
     polyline(c, cx, cy, s, col, w, &[(4.0, 12.0), (14.0, 12.0)]);
     polyline(c, cx, cy, s, col, w, &[(4.0, 18.0), (11.0, 18.0)]);
-    polygon(
-        c,
-        cx,
-        cy,
-        s,
-        col,
-        &[(16.5, 14.8), (21.0, 17.5), (16.5, 20.2)],
-    );
+    queue_arrow(c, cx, cy, s, col, 17.5);
+}
+
+/// The queue icons' arrow, its middle at `y`: filled in v0.4, a chevron in v0.5.
+fn queue_arrow(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888, y: f32) {
+    let tip = [(16.5, y - 2.7), (21.0, y), (16.5, y + 2.7)];
+    if crate::chrome::is_v5() {
+        let tip = [(17.0, y - 3.5), (20.5, y), (17.0, y + 3.5)];
+        polyline(c, cx, cy, s, col, stroke_w(s), &tip);
+    } else {
+        polygon(c, cx, cy, s, col, &tip);
+    }
+}
+
+/// The keyboard's shift.
+pub fn shift(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let shape = [
+        (12.0, 4.0),
+        (20.0, 12.0),
+        (16.0, 12.0),
+        (16.0, 20.0),
+        (8.0, 20.0),
+        (8.0, 12.0),
+        (4.0, 12.0),
+        (12.0, 4.0),
+    ];
+    polyline(c, cx, cy, s, col, stroke_w(s), &shape);
+}
+
+/// The keyboard's delete.
+pub fn backspace(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let w = stroke_w(s);
+    let shape = [
+        (8.0, 5.0),
+        (21.0, 5.0),
+        (21.0, 19.0),
+        (8.0, 19.0),
+        (2.0, 12.0),
+        (8.0, 5.0),
+    ];
+    polyline(c, cx, cy, s, col, w, &shape);
+    polyline(c, cx, cy, s, col, w, &[(11.0, 9.0), (17.0, 15.0)]);
+    polyline(c, cx, cy, s, col, w, &[(17.0, 9.0), (11.0, 15.0)]);
 }
 
 /// Play next: `queue` with its arrow on the top line, where the song goes in.
@@ -236,7 +287,7 @@ pub fn queue_next(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polyline(c, cx, cy, s, col, w, &[(4.0, 6.0), (11.0, 6.0)]);
     polyline(c, cx, cy, s, col, w, &[(4.0, 12.0), (14.0, 12.0)]);
     polyline(c, cx, cy, s, col, w, &[(4.0, 18.0), (20.0, 18.0)]);
-    polygon(c, cx, cy, s, col, &[(16.5, 3.8), (21.0, 6.5), (16.5, 9.2)]);
+    queue_arrow(c, cx, cy, s, col, 6.5);
 }
 
 /// Edit.
@@ -517,6 +568,10 @@ fn circle_stroke(
     col: Rgb888,
     w: u32,
 ) {
+    if crate::chrome::is_v5() {
+        let at = pf(cx, cy, s, (x, y));
+        return crate::smooth::ring(c, col, w as i32, at, r / 24.0 * s);
+    }
     let center = p(cx, cy, s, x, y);
     let d = ((r * 2.0 / 24.0 * s).round() as u32).max(2);
     embedded_graphics::primitives::Circle::with_center(center, d)
@@ -526,6 +581,10 @@ fn circle_stroke(
 }
 
 fn vdisc(c: &mut Canvas, cx: f32, cy: f32, s: f32, x: f32, y: f32, r: f32, col: Rgb888) {
+    if crate::chrome::is_v5() {
+        let at = pf(cx, cy, s, (x, y));
+        return crate::smooth::disc(c, col, at, (r / 24.0 * s).max(1.0));
+    }
     let ctr = p(cx, cy, s, x, y);
     let d = ((r * 2.0 / 24.0 * s).round() as i32).max(2);
     disc(c, ctr.x, ctr.y, d, col);
@@ -629,6 +688,49 @@ pub fn usb(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     vdisc(c, cx, cy, s, 7.5, 8.0, 1.3, col);
     vbox(c, cx, cy, s, col, w, 15.4, 5.0, 2.4, 2.4, false);
     vdisc(c, cx, cy, s, 12.0, 19.0, 1.6, col);
+}
+
+// The live player's ICON paths usb, server and hp, for v0.5's cards and tiles.
+
+/// A computer: its screen on a foot. USB storage and USB-DAC.
+pub fn monitor(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    vbox(c, cx, cy, s, col, w, 3.0, 5.0, 18.0, 12.0, false);
+    polyline(c, cx, cy, s, col, w, &[(8.0, 21.0), (16.0, 21.0)]);
+    polyline(c, cx, cy, s, col, w, &[(12.0, 17.0), (12.0, 21.0)]);
+}
+
+/// A media server: two boxes in a rack, each with its light.
+pub fn server(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    for y in [4.0, 14.0] {
+        vbox(c, cx, cy, s, col, w, 4.0, y, 16.0, 6.0, false);
+        vdisc(c, cx, cy, s, 8.0, y + 3.0, 1.0, col);
+    }
+}
+
+pub fn headphones(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    let mut band = vec![(4.0, 14.0)];
+    band.extend(arc_pts(12.0, 12.0, 8.0, 180.0, 360.0));
+    band.push((20.0, 14.0));
+    polyline(c, cx, cy, s, col, w, &band);
+    vbox(c, cx, cy, s, col, w, 4.0, 14.0, 3.0, 6.0, false);
+    vbox(c, cx, cy, s, col, w, 17.0, 14.0, 3.0, 6.0, false);
+}
+
+/// A closed padlock: a network that wants its password.
+pub fn padlock(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    vbox(c, cx, cy, s, col, w, 6.0, 11.0, 12.0, 10.0, false);
+    let mut bow = vec![(8.0, 11.0)];
+    bow.extend(arc_pts(12.0, 7.0, 4.0, 180.0, 360.0));
+    bow.push((16.0, 11.0));
+    polyline(c, cx, cy, s, col, w, &bow);
 }
 
 pub fn rx(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {

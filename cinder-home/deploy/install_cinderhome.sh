@@ -375,6 +375,10 @@ fi
 "$BB" mkdir -p "$BIN" 2>/dev/null
 "$BB" chmod 755 "$VENDOR" "$BIN" 2>/dev/null
 
+# whole SRC COPY: the copy is there and is SRC, byte for byte. A full /system leaves a file cut
+# short, which is not empty, and a cut-short helper would go in setuid root.
+whole() { [ -s "$2" ] && "$BB" cmp -s "$1" "$2"; }
+
 # 1) install the cinder-home binary ATOMICALLY (write temp -> verify -> mv). A truncated binary
 #    must never become the live one. (busybox cp is flaky -> use cat>.)
 "$BB" cat "$SRC" > "$BIN/cinder-home.tmp" 2>/dev/null
@@ -400,6 +404,10 @@ if [ "$sz" -ge 0 ] && [ "$srcsz" -ge 0 ] && [ "$sz" != "$srcsz" ]; then
     "$BB" rm -f "$BIN/cinder-home.tmp" 2>/dev/null; sync; cleanup_mounts; exit 0
 fi
 [ "$sz" -lt 0 ] && echo "WARN: size unmeasurable even via busybox; file is non-empty (-s passed) — proceeding; bad-boot counter is the net."
+if ! whole "$SRC" "$BIN/cinder-home.tmp"; then
+    echo "ERROR: the staged binary is not the one on the drive. ABORT (no .appcfg change)."
+    "$BB" rm -f "$BIN/cinder-home.tmp" 2>/dev/null; sync; cleanup_mounts; exit 0
+fi
 "$BB" chmod 0755 "$BIN/cinder-home.tmp"
 "$BB" mv -f "$BIN/cinder-home.tmp" "$BIN/cinder-home"
 echo "installed binary: $BIN/cinder-home ($sz bytes)"
@@ -412,13 +420,13 @@ if [ "$WANT_UMOUNT" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-umount" 2>/dev/null
 elif [ -s "$SRC_UMOUNT" ]; then
     "$BB" cat "$SRC_UMOUNT" > "$BIN/cinder-umount.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-umount.tmp" ]; then
+    if whole "$SRC_UMOUNT" "$BIN/cinder-umount.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-umount.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-umount.tmp"
         "$BB" mv -f "$BIN/cinder-umount.tmp" "$BIN/cinder-umount"
         echo "installed setuid helper: $BIN/cinder-umount ($("$BB" wc -c < "$BIN/cinder-umount" 2>/dev/null | "$BB" tr -cd '0-9') bytes, mode $("$BB" stat -c %a "$BIN/cinder-umount" 2>/dev/null))"
     else
-        echo "WARN: cinder-umount stage empty — MSC will use the fallback path."
+        echo "WARN: cinder-umount stage empty or cut short — MSC will use the fallback path."
         "$BB" rm -f "$BIN/cinder-umount.tmp" 2>/dev/null
     fi
 else
@@ -439,13 +447,13 @@ if [ "$WANT_POWER" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-power" 2>/dev/null
 elif [ -s "$SRC_POWER" ]; then
     "$BB" cat "$SRC_POWER" > "$BIN/cinder-power.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-power.tmp" ]; then
+    if whole "$SRC_POWER" "$BIN/cinder-power.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-power.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-power.tmp"
         "$BB" mv -f "$BIN/cinder-power.tmp" "$BIN/cinder-power"
         echo "installed setuid helper: $BIN/cinder-power ($("$BB" wc -c < "$BIN/cinder-power" 2>/dev/null | "$BB" tr -cd '0-9') bytes, mode $("$BB" stat -c %a "$BIN/cinder-power" 2>/dev/null))"
     else
-        echo "WARN: cinder-power stage empty — Power off / Restart will not work."
+        echo "WARN: cinder-power stage empty or cut short — Power off / Restart will not work."
         "$BB" rm -f "$BIN/cinder-power.tmp" 2>/dev/null
     fi
 else
@@ -460,13 +468,13 @@ if [ "$WANT_MSC" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-msc" 2>/dev/null
 elif [ -s "$SRC_MSC" ]; then
     "$BB" cat "$SRC_MSC" > "$BIN/cinder-msc.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-msc.tmp" ]; then
+    if whole "$SRC_MSC" "$BIN/cinder-msc.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-msc.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-msc.tmp"
         "$BB" mv -f "$BIN/cinder-msc.tmp" "$BIN/cinder-msc"
         echo "installed setuid helper: $BIN/cinder-msc ($("$BB" wc -c < "$BIN/cinder-msc" 2>/dev/null | "$BB" tr -cd '0-9') bytes, mode $("$BB" stat -c %a "$BIN/cinder-msc" 2>/dev/null))"
     else
-        echo "WARN: cinder-msc stage empty — USB mass storage will not work."
+        echo "WARN: cinder-msc stage empty or cut short — USB mass storage will not work."
         "$BB" rm -f "$BIN/cinder-msc.tmp" 2>/dev/null
     fi
 else
@@ -483,13 +491,13 @@ if [ "$WANT_CLOCK" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-clock" 2>/dev/null
 elif [ -s "$SRC_CLOCK" ]; then
     "$BB" cat "$SRC_CLOCK" > "$BIN/cinder-clock.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-clock.tmp" ]; then
+    if whole "$SRC_CLOCK" "$BIN/cinder-clock.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-clock.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-clock.tmp"
         "$BB" mv -f "$BIN/cinder-clock.tmp" "$BIN/cinder-clock"
         echo "installed setuid helper: $BIN/cinder-clock ($("$BB" wc -c < "$BIN/cinder-clock" 2>/dev/null | "$BB" tr -cd '0-9') bytes, mode $("$BB" stat -c %a "$BIN/cinder-clock" 2>/dev/null))"
     else
-        echo "WARN: cinder-clock stage empty — the clock cannot be set."
+        echo "WARN: cinder-clock stage empty or cut short — the clock cannot be set."
         "$BB" rm -f "$BIN/cinder-clock.tmp" 2>/dev/null
     fi
 else
@@ -507,13 +515,13 @@ if [ "$WANT_FM" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-fm" 2>/dev/null
 elif [ -s "$SRC_FM" ]; then
     "$BB" cat "$SRC_FM" > "$BIN/cinder-fm.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-fm.tmp" ]; then
+    if whole "$SRC_FM" "$BIN/cinder-fm.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-fm.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-fm.tmp"
         "$BB" mv -f "$BIN/cinder-fm.tmp" "$BIN/cinder-fm"
         echo "installed setuid helper: $BIN/cinder-fm ($("$BB" wc -c < "$BIN/cinder-fm" 2>/dev/null | "$BB" tr -cd '0-9') bytes, mode $("$BB" stat -c %a "$BIN/cinder-fm" 2>/dev/null))"
     else
-        echo "WARN: cinder-fm stage empty — FM meter/fast scan unavailable."
+        echo "WARN: cinder-fm stage empty or cut short — FM meter/fast scan unavailable."
         "$BB" rm -f "$BIN/cinder-fm.tmp" 2>/dev/null
     fi
 else
@@ -527,13 +535,13 @@ fi
 #      Non-fatal: without it the stock curve stays, which is what the device does today.
 if [ -s "$SRC_VOLTABLE" ]; then
     "$BB" cat "$SRC_VOLTABLE" > "$BIN/cinder-voltable.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-voltable.tmp" ]; then
+    if whole "$SRC_VOLTABLE" "$BIN/cinder-voltable.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-voltable.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-voltable.tmp"
         "$BB" mv -f "$BIN/cinder-voltable.tmp" "$BIN/cinder-voltable"
         echo "installed setuid helper: $BIN/cinder-voltable (mode $("$BB" stat -c %a "$BIN/cinder-voltable" 2>/dev/null))"
     else
-        echo "WARN: cinder-voltable stage empty — the stock volume curve stays."
+        echo "WARN: cinder-voltable stage empty or cut short — the stock volume curve stays."
         "$BB" rm -f "$BIN/cinder-voltable.tmp" 2>/dev/null
     fi
 else
@@ -619,13 +627,13 @@ if [ "$WANT_BATTERY" != 1 ]; then
     "$BB" rm -f "$BIN/cinder-battery" 2>/dev/null
 elif [ -s "$SRC_BATTERY" ]; then
     "$BB" cat "$SRC_BATTERY" > "$BIN/cinder-battery.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-battery.tmp" ]; then
+    if whole "$SRC_BATTERY" "$BIN/cinder-battery.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-battery.tmp" 2>/dev/null
         "$BB" chmod 4755 "$BIN/cinder-battery.tmp"
         "$BB" mv -f "$BIN/cinder-battery.tmp" "$BIN/cinder-battery"
         echo "installed setuid helper: $BIN/cinder-battery (mode $("$BB" stat -c %a "$BIN/cinder-battery" 2>/dev/null))"
     else
-        echo "WARN: cinder-battery stage empty — no charger detail on the battery screen."
+        echo "WARN: cinder-battery stage empty or cut short — no charger detail on the battery screen."
         "$BB" rm -f "$BIN/cinder-battery.tmp" 2>/dev/null
     fi
 else
@@ -643,7 +651,7 @@ fi
 #     backup — so variants never stack and a revert is exact. Wholly non-fatal.
 if [ -s "$SRC_SIGNATURE" ]; then
     "$BB" cat "$SRC_SIGNATURE" > "$BIN/cinder-signature.sh.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-signature.sh.tmp" ]; then
+    if whole "$SRC_SIGNATURE" "$BIN/cinder-signature.sh.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-signature.sh.tmp" 2>/dev/null
         "$BB" chmod 755 "$BIN/cinder-signature.sh.tmp"
         "$BB" mv -f "$BIN/cinder-signature.sh.tmp" "$BIN/cinder-signature.sh"
@@ -653,7 +661,7 @@ if [ -s "$SRC_SIGNATURE" ]; then
         sh "$BIN/cinder-signature.sh" set "$WANT_SIGNATURE" || \
             echo "WARN: signature '$WANT_SIGNATURE' not applied — audio HAL left as found."
     else
-        echo "WARN: cinder-signature.sh stage empty — signature left as found."
+        echo "WARN: cinder-signature.sh stage empty or cut short — signature left as found."
         "$BB" rm -f "$BIN/cinder-signature.sh.tmp" 2>/dev/null
     fi
 elif [ "$WANT_SIGNATURE" != stock ]; then
@@ -666,7 +674,7 @@ fi
 #     leave the file alone. Wholly non-fatal. See analysis/RE_clear_bass.md section 6.
 if [ -s "$SRC_CHAIN" ]; then
     "$BB" cat "$SRC_CHAIN" > "$BIN/cinder-chain.sh.tmp" 2>/dev/null
-    if [ -s "$BIN/cinder-chain.sh.tmp" ]; then
+    if whole "$SRC_CHAIN" "$BIN/cinder-chain.sh.tmp"; then
         "$BB" chown 0:0 "$BIN/cinder-chain.sh.tmp" 2>/dev/null
         "$BB" chmod 755 "$BIN/cinder-chain.sh.tmp"
         "$BB" mv -f "$BIN/cinder-chain.sh.tmp" "$BIN/cinder-chain.sh"
@@ -675,7 +683,7 @@ if [ -s "$SRC_CHAIN" ]; then
         sh "$BIN/cinder-chain.sh" set "$WANT_CHAIN" || \
             echo "WARN: chain '$WANT_CHAIN' not applied — sound library left as found."
     else
-        echo "WARN: cinder-chain.sh stage empty — effect chain left as found."
+        echo "WARN: cinder-chain.sh stage empty or cut short — effect chain left as found."
         "$BB" rm -f "$BIN/cinder-chain.sh.tmp" 2>/dev/null
     fi
 elif [ "$WANT_CHAIN" != default ]; then

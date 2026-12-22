@@ -56,6 +56,8 @@ impl Ui {
     pub(super) fn leave_usb_storage(&mut self) -> i32 {
         usb::hold(false);
         self.back();
+        // The shell draws this frame, then takes the drives back: 1.8 s with nothing moving (12-22).
+        self.say(cinder_ui::i18n::text("Getting your music ready…"));
         usb::ACT_EXIT
     }
 }
@@ -169,5 +171,9 @@ mod tests {
         assert_eq!(u.screen, Screen::Usb);
         assert_eq!(u.input(BTN_BACK), usb::ACT_EXIT);
         assert_eq!(u.screen, Screen::NowPlaying);
+        assert!(
+            u.toast.is_some(),
+            "the wait after Disconnect says what it is"
+        );
     }
 }

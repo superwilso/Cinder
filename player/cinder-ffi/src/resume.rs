@@ -19,8 +19,9 @@ pub(crate) fn save_resume(r: &mut Render) {
     if body == r.resume_last_body {
         return;
     }
-    let _ = std::fs::write(&path, &body);
-    r.resume_last_body = body;
+    if write_atomic(&path, &body).is_ok() {
+        r.resume_last_body = body;
+    }
 }
 
 // Persist "what was playing and where in it", rate-limited. `force` bypasses the timer for the
@@ -47,8 +48,9 @@ pub(crate) fn save_resume_pos(r: &mut Render, force: bool) {
     if body == r.resume_pos_last {
         return;
     }
-    let _ = std::fs::write(&path, &body);
-    r.resume_pos_last = body;
+    if write_atomic(&path, &body).is_ok() {
+        r.resume_pos_last = body;
+    }
 }
 
 /// Restore the play sequence and the play position saved by the previous run,
@@ -118,7 +120,9 @@ pub extern "C" fn cinder_resume_load(
     // every saved track) still starts persisting the moment the user plays something.
     r.resume_path = Some(seq_path);
     r.resume_pos_path = Some(pos_path);
-    r.resume_last_body = seq_body;
+    // The list as it is now (none) counts as saved: one whose songs are all missing (the card is
+    // out, the library did not open) stays in the file until there is a new one to write.
+    r.resume_last_body = r.app.playback_encode();
     r.resume_pos_last = pos_body;
 
     // Resolve ids → tracks in ONE QUERY FOR BOTH LISTS. A track that has left the library since
@@ -169,6 +173,7 @@ pub extern "C" fn cinder_resume_load(
         pre,
         pick.as_ref().map(song_row_of),
     );
+    r.resume_last_body = seq_body;
     // Glued songs stay glued after a reboot (Up Next's shuffle reads these pairs).
     r.app.set_glue_pairs(
         glue.as_chunks::<2>()

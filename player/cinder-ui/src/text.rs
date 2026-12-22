@@ -866,6 +866,7 @@ pub fn cmap_is_sane(b: &[u8]) -> bool {
     true
 }
 
+#[derive(Clone, Copy)]
 pub struct TextStyle {
     pub fam: Family,
     pub weight: Weight,

@@ -81,6 +81,9 @@ struct State {
     places: Store,
     marks: Vec<Mark>,
     marks_path: String,
+    /// `marks` holds what the file does. Until it was read it may only look empty (the drive was
+    /// at a computer), and a mark written then would be the only one left.
+    marks_read: bool,
     /// The file and place a play began with, and when: see [`core::holds_back`].
     hold: Option<(String, i64, Instant)>,
     /// When the place was last recorded, and when it last changed.
@@ -91,15 +94,37 @@ struct State {
 impl State {
     fn open(dir: &str) -> State {
         let marks_path = format!("{dir}/{MARKS}");
-        let body = std::fs::read_to_string(&marks_path).unwrap_or_default();
-        State {
+        let mut s = State {
             places: Store::open(format!("{dir}/cinder_books.tsv")),
-            marks: parse_marks(&body),
+            marks: Vec::new(),
             marks_path,
+            marks_read: false,
             hold: None,
             recorded: None,
             changed: Instant::now(),
+        };
+        let _ = s.read_marks();
+        s
+    }
+
+    /// Read the marks if they were not yet. No file is no marks, and is looked for again.
+    fn read_marks(&mut self) -> std::io::Result<()> {
+        if self.marks_read {
+            return Ok(());
         }
+        match std::fs::read_to_string(&self.marks_path) {
+            Ok(body) => (self.marks, self.marks_read) = (parse_marks(&body), true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// The marks file's new text, for the backend to write.
+    fn marks_file(&mut self) -> (String, String) {
+        self.marks_read = true;
+        REV.fetch_add(1, Ordering::SeqCst);
+        (self.marks_path.clone(), serialize_marks(&self.marks))
     }
 }
 
@@ -180,14 +205,28 @@ pub fn sub(b: &BookRow) -> String {
 }
 
 /// The page's line under the author: how many chapters, and how much is left.
-pub fn facts(b: &BookRow) -> String {
+pub fn facts(b: &BookRow) -> Vec<String> {
     let (ch, pos, done) = place(b);
-    let n = n_chapters(b.chapters.len());
+    let mut out = vec![n_chapters(b.chapters.len())];
     match left_secs(b, ch, pos).filter(|_| !done) {
-        Some(s) => ui_format!("{n}, {left} left", n = n, left = fmt_total(s)),
-        None if done => ui_format!("{n}, finished", n = n),
-        None => n,
+        Some(s) => out.push(ui_format!("{left} left", left = fmt_total(s))),
+        None if done => out.push(text("Finished").to_string()),
+        None => {}
     }
+    out
+}
+
+/// How much of the book is heard, 0 to 100: by time, or by chapter when a length is not known.
+fn heard(b: &BookRow) -> u8 {
+    let (ch, pos, done) = place(b);
+    if done || !started(b) {
+        return if done { 100 } else { 0 };
+    }
+    let (left, all) = match (left_secs(b, ch, pos), left_secs(b, 0, 0)) {
+        (Some(left), Some(all)) if all > 0 => (left as u64, all as u64),
+        _ => ((b.chapters.len() - ch) as u64, b.chapters.len() as u64),
+    };
+    (100 - (left * 100 / all).min(100)) as u8
 }
 
 /// The word a chapter's row ends with: heard, how far in, or how long.
@@ -216,29 +255,33 @@ pub fn clock(ms: i64) -> String {
 
 /// `b`'s marks, in book order.
 pub fn marks_of(b: &BookRow) -> Vec<Mark> {
-    let mut v: Vec<Mark> = with(|s| s.marks.iter().filter(|m| m.dir == b.dir).cloned().collect());
+    let mut v: Vec<Mark> = with(|s| {
+        let _ = s.read_marks();
+        s.marks.iter().filter(|m| m.dir == b.dir).cloned().collect()
+    });
     v.retain(|m| b.paths.contains(&m.file));
     v.sort_by_key(|m| (b.paths.iter().position(|p| *p == m.file), m.pos_ms));
     v
 }
 
 /// Keep a mark, and the marks file's new text for the backend to write; `None` when it is there.
-pub fn add_mark(m: Mark) -> Option<(String, String)> {
+/// An error: the file cannot be read, so nothing may be written over it.
+pub fn add_mark(m: Mark) -> std::io::Result<Option<(String, String)>> {
     with(|s| {
+        s.read_marks()?;
         if s.marks.contains(&m) {
-            return None;
+            return Ok(None);
         }
         s.marks.push(m);
-        REV.fetch_add(1, Ordering::SeqCst);
-        Some((s.marks_path.clone(), serialize_marks(&s.marks)))
+        Ok(Some(s.marks_file()))
     })
 }
 
-pub fn remove_mark(m: &Mark) -> (String, String) {
+pub fn remove_mark(m: &Mark) -> std::io::Result<(String, String)> {
     with(|s| {
+        s.read_marks()?;
         s.marks.retain(|x| x != m);
-        REV.fetch_add(1, Ordering::SeqCst);
-        (s.marks_path.clone(), serialize_marks(&s.marks))
+        Ok(s.marks_file())
     })
 }
 
@@ -378,7 +421,7 @@ pub fn rows(lib: &Library) -> (Vec<Row>, Vec<Do>) {
             }
         }
         out.push((
-            row(&b.list_title(), &sub(b), Kind::Nav(String::new())),
+            row(&b.list_title(), &sub(b), Kind::Heard(heard(b))),
             Do::Book(i),
         ));
     }
@@ -428,6 +471,33 @@ mod tests {
             books: vec![b],
             ..Default::default()
         }
+    }
+
+    /// A marks file that could not be read is not an empty one: the next mark must not replace it.
+    #[test]
+    fn a_mark_made_after_a_failed_read_keeps_the_ones_on_the_drive() {
+        let _turn = crate::settings::fresh();
+        let dir = fresh("unread");
+        let b = book();
+        let at = |i: usize| Mark {
+            dir: b.dir.clone(),
+            file: b.paths[i].clone(),
+            pos_ms: 1000,
+        };
+        // The drive is away as the state opens: the read fails, though not with "no such file".
+        let file = format!("{dir}/{MARKS}");
+        std::fs::create_dir(&file).unwrap();
+        reset(&dir);
+        assert!(
+            add_mark(at(0)).is_err(),
+            "nothing is written over what cannot be read"
+        );
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, serialize_marks(&[at(1)])).unwrap();
+        let (_, body) = add_mark(at(2)).unwrap().unwrap();
+        assert_eq!(parse_marks(&body), [at(1), at(2)]);
+        let (_, body) = remove_mark(&at(1)).unwrap();
+        assert_eq!(parse_marks(&body), [at(2)]);
     }
 
     #[test]
@@ -493,8 +563,8 @@ mod tests {
             file: b.paths[1].clone(),
             pos_ms: 760_000,
         };
-        let (path, body) = add_mark(m.clone()).unwrap();
-        assert!(add_mark(m.clone()).is_none(), "once");
+        let (path, body) = add_mark(m.clone()).unwrap().unwrap();
+        assert!(add_mark(m.clone()).unwrap().is_none(), "once");
         std::fs::write(&path, body).unwrap();
         assert_eq!(
             parse_marks(&std::fs::read_to_string(&path).unwrap()),
@@ -502,7 +572,7 @@ mod tests {
         );
         reset(&dir);
         assert_eq!(marks_of(&b), std::slice::from_ref(&m));
-        let (_, body) = remove_mark(&m);
+        let (_, body) = remove_mark(&m).unwrap();
         assert!(parse_marks(&body).is_empty());
         assert_eq!(clock(760_000), "12:40");
     }

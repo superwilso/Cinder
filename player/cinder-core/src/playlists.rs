@@ -494,12 +494,14 @@ pub fn safe_stem(name: &str) -> String {
 
 fn unique_stem(name: &str, taken: &BTreeSet<String>) -> String {
     let base = safe_stem(name);
-    if !taken.contains(&base) {
+    // FAT does not tell `road` from `Road`: writing one replaces the other.
+    let taken = |s: &str| (taken.iter()).any(|t| t.to_lowercase() == s.to_lowercase());
+    if !taken(&base) {
         return base;
     }
     for n in 2..1000 {
         let candidate = format!("{base} {n}");
-        if !taken.contains(&candidate) {
+        if !taken(&candidate) {
             return candidate;
         }
     }
@@ -600,11 +602,9 @@ impl Playlist {
 }
 
 fn parse_file(path: &Path) -> Option<Playlist> {
-    let body = fs::read_to_string(path).unwrap_or_else(|_| {
-        fs::read(path)
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default()
-    });
+    // An `.m3u` from Windows can start with a mark or be in Windows' own letters. Read as broken
+    // UTF-8, the first edit wrote every such path back broken.
+    let body = crate::lyrics::decode(&fs::read(path).unwrap_or_default());
     if body.is_empty() {
         return None;
     }
@@ -930,6 +930,31 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// The player's drives are FAT: `road.m3u8` is `Road.m3u8`, and writing it replaced that list.
+    #[test]
+    fn a_name_that_differs_only_in_case_gets_its_own_file() {
+        let dir = Dir::new("case");
+        let mut store = Store::open(&dir.0);
+        store.create("Road").unwrap();
+        store.create("road").unwrap();
+        let mut files: Vec<String> = (store.lists.iter())
+            .map(|l| l.file.to_string_lossy().to_lowercase())
+            .collect();
+        files.dedup();
+        assert_eq!(files.len(), 2, "{files:?}");
+    }
+
+    #[test]
+    fn a_windows_m3u_reads_without_its_mark_and_in_its_own_letters() {
+        let dir = Dir::new("windows");
+        let bom = "\u{feff}#EXTM3U\n/contents/MUSIC/a.flac\n";
+        fs::write(dir.0.join("bom.m3u8"), bom).unwrap();
+        fs::write(dir.0.join("latin.m3u"), b"/contents/MUSIC/Bj\xf6rk.flac\n").unwrap();
+        let get = |n: &str| uris(&parse_file(&dir.0.join(n)).unwrap());
+        assert_eq!(get("bom.m3u8"), ["/contents/MUSIC/a.flac"]);
+        assert_eq!(get("latin.m3u"), ["/contents/MUSIC/Bj\u{f6}rk.flac"]);
     }
 
     #[test]

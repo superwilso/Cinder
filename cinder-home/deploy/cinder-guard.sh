@@ -126,7 +126,13 @@ if [ -s "$HAGO.real" ]; then
         _no_proof
         echo "trial $ID" > $TRIAL 2>/dev/null
         sync
-        _log "hagodaemon wrapper: first boot of this build - on trial until it has played audio"
+        if [ "`cat $TRIAL 2>/dev/null`" = "trial $ID" ]; then
+            _log "hagodaemon wrapper: first boot of this build - on trial until it has played audio"
+        else
+            # Every boot would be this wrapper's first, and it would never be put back.
+            _log "hagodaemon wrapper: its trial could not be written - putting Sony's binary back"
+            _hago_revert
+        fi
     elif [ -f "$PROOF/hago_ok" ]; then
         _no_proof; _gone "$TRIAL"
         if [ -n "$ID" ]; then

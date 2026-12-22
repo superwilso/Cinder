@@ -518,3 +518,7 @@ void touch_set_sleep(int slp) {
     if (touch_panel_service(!slp)) return;
     if (!slp) clog_("input: touch WAKE — no touch sleep node found (harmless: the held evdev grab keeps events flowing; screen-off tap-drop is handled in input_pump)");
 }
+
+// The same from the render loop, which must not wait for it.
+#include "latest_write.h"
+static LatestWrite g_touch_sleep{touch_set_sleep};

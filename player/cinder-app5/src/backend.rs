@@ -3,7 +3,7 @@
 //! sends a command (`send`), and reading state (`snapshot`) is a pointer clone.
 
 use crate::covers::{self, Want};
-use crate::queue::Queue;
+use crate::queue::{renumber::Moves, Queue};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -168,7 +168,7 @@ impl Files {
 
     /// The song a playlist's line names. `Db::tracks_by_filenames`' three steps, so a list reads
     /// the same after an edit as it did when the library opened: the path as written, a path
-    /// relative to somewhere, then the file's name alone.
+    /// relative to somewhere, then the file's name alone, if only one song has it.
     // ponytail: a miss reads every path; playlists are small and this runs on the backend thread.
     pub fn find(&self, uri: &str) -> Option<i64> {
         let clean = uri.replace('\\', "/").replace("%20", " ");
@@ -180,7 +180,10 @@ impl Files {
         let same = || self.path.iter().filter(|(_, p)| base(p) == name);
         let near = |p: &str| p.ends_with(&clean) || clean.ends_with(p);
         let first = same().filter(|(_, p)| near(p)).map(|(id, _)| *id).min();
-        first.or_else(|| same().map(|(id, _)| *id).min())
+        first.or_else(|| {
+            let mut one = same().map(|(id, _)| *id);
+            one.next().filter(|_| one.next().is_none())
+        })
     }
 }
 
@@ -391,6 +394,8 @@ struct Own {
     ready: bool,
     /// The playlist files are to be read again once the library being built is in.
     reread: bool,
+    /// Likes and stars given while it is being built.
+    late: crate::late::Late,
     alive: Arc<AtomicBool>,
     grid: Option<Sender<covers::GridWant>>,
     grid_keys: Arc<covers::GridKeys>,
@@ -414,6 +419,7 @@ impl Own {
             wanted: Default::default(),
             ready: false,
             reread: false,
+            late: Default::default(),
             alive: Default::default(),
             grid: None,
             grid_keys: Default::default(),
@@ -588,8 +594,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::Like(id) => {
             let liked = Arc::make_mut(&mut s.liked);
-            if !liked.remove(&id) {
+            let on = !liked.remove(&id);
+            if on {
                 liked.insert(id);
+            }
+            if let (LoadState::Loading, Some(path)) = (s.lib, s.files.path.get(&id)) {
+                own.late.liked.insert(path.clone(), on);
             }
             let song = |id| crate::likes_import::song(&s.library, &s.files, id);
             cinder_core::liked::save(cinder_core::liked::PATHS, &s.liked, song);
@@ -602,6 +612,9 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             Arc::make_mut(&mut s.rated).insert(id, st);
             // The store is read again each time, so a rating never writes over a newer file.
             if let Some(path) = s.files.path.get(&id) {
+                if s.lib == LoadState::Loading {
+                    own.late.stars.insert(path.clone(), stars);
+                }
                 let mut store = cinder_core::stats::Store::open(cinder_core::stats::PATH);
                 store.rate(path, stars);
                 if let Err(e) = store.flush() {
@@ -611,6 +624,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::List(e) => {
             let words = crate::lists::apply(&mut own.store, s, e);
+            // The library being built read the files before this edit.
+            own.reread |= s.lib == LoadState::Loading;
             // A picture just chosen for a cover has no thumbnail yet.
             let fresh: Vec<_> = crate::playlist_picture::all()
                 .into_iter()
@@ -854,9 +869,20 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.related = Default::default();
         }
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
-        Cmd::Library(Ok(b)) => {
+        Cmd::Library(Ok(mut b)) => {
+            let stars = std::mem::take(&mut own.late).apply(&b.files, &mut b.liked);
             s.library_rev += 1;
             s.album_art = Default::default();
+            let old = (&*s.files, &s.library.songs[..]);
+            let moves = Moves::between(old, (&b.files, &b.library.songs));
+            if let Some(m) = &moves {
+                eprintln!("cinder-app5: the library was renumbered: Up Next and the pins follow");
+                own.queue.lock().unwrap().renumber(m);
+                for w in crate::shelf::renumber(m) {
+                    // Behind the writes already waiting, as `named` does.
+                    let _ = own.tx.send(Cmd::Save(w));
+                }
+            }
             s.library = b.library;
             s.files = b.files;
             crate::moods::refresh(s, own.tx.clone());
@@ -874,6 +900,13 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
             own.thumbs();
             s.rated = Default::default();
+            for (id, rating) in stars {
+                let st = cinder_ui::model::TrackStat {
+                    rating,
+                    ..s.stat(id)
+                };
+                Arc::make_mut(&mut s.rated).insert(id, st);
+            }
             s.lib = LoadState::Ready;
             if std::mem::take(&mut own.reread) {
                 crate::lists::reread(&mut own.store, s, &own.path);
@@ -883,7 +916,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             own.named(s);
             own.listen_to(s, false);
         }
-        Cmd::Library(Err(rc)) => s.lib = LoadState::Failed(rc),
+        Cmd::Library(Err(rc)) => {
+            own.late = Default::default();
+            s.lib = LoadState::Failed(rc);
+        }
         #[cfg(test)]
         Cmd::Sleep(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
     }

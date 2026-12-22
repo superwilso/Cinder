@@ -850,8 +850,13 @@ static void fake_display_noop(void*, const void*) {}
 // Slot 13, recorded since the idle blank began locking after five minutes: the argument is the
 // only observable there is of "the touch panel was put to sleep".
 static void fake_touch_valid(void*, const bool* valid) {
-    Lock l; ensure();
-    trace_push(intern("display:SetTouchPanelValidate"), (long long)(valid && *valid ? 1 : 0));
+    int id;
+    {
+        Lock l; ensure();
+        id = intern("display:SetTouchPanelValidate");
+        trace_push(id, (long long)(valid && *valid ? 1 : 0));
+    }
+    cinder_harness_delay(id);
 }
 
 static void* fake_display_create(void) {

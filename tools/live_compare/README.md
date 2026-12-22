@@ -26,11 +26,15 @@ Everything goes under `player/out/`, which git ignores.
 2. Make Playwright 1.40 available once, outside the repo:
    `npm i --prefix ~/.cache/pw playwright@1.40 && npx --prefix ~/.cache/pw playwright install chromium`
 3. Render the previews, from `player/`:
-   `cargo run --release -p cinder-host` (v0.4), then `cargo run --release -p cinder-host -- --v5`.
+   `cargo run --release -p cinder-host` (v0.4), then `cargo run --release -p cinder-host -- --v5`
+   (`--v5 cinder` draws Cinder's own theme only, in seconds).
 4. Shoot the live player:
    `NODE_PATH=~/.cache/pw/node_modules node tools/live_compare/capture.js <folder>/PlayIt.dc.html`
 5. Pair them: `python3 tools/live_compare/pair.py`.
 
 Notes:
+- A bundled single-file copy of the design works too, once unpacked to one page with its own
+  `support.js`: the player is then drawn inside a frame, and the shot is that frame.
+- Four pages shoot at the same time; `capture.js` starts them itself.
 - v0.4's previews have one size, so the same v0.4 picture sits beside both Big and Huge.
 - A new screen on the board gets a row in `names.tsv`; a new v0.5 preview fills its cell.

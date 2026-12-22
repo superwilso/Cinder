@@ -153,7 +153,7 @@ fn server_rows(s: &Live) -> Vec<(Row, Option<Do>)> {
     }
     let mut out = Vec::new();
     for (i, sv) in s.servers.iter().enumerate() {
-        let card = Kind::Card(Glyph::Wifi, text("Open").to_string());
+        let card = Kind::Card(Glyph::Server, text("Open").to_string(), false);
         out.push((row(&sv.name, "", card), Some(Do::Server(i))));
     }
     if s.looking {
@@ -169,12 +169,12 @@ fn server_rows(s: &Live) -> Vec<(Row, Option<Do>)> {
             ),
             false => (text("The search failed"), s.note.as_str()),
         };
-        out.push((row(head, sub, Kind::Hero(Glyph::Wifi)), None));
+        out.push((row(head, sub, Kind::Hero(Glyph::Server)), None));
         let check = text("Check the server is on, and on the same network as the player.");
         out.push((row(check, "", Kind::Note), None));
         Kind::Button(Chip::On)
     } else {
-        Kind::Act(false)
+        Kind::Button(Chip::Off)
     };
     out.push((row(text("Look again"), "", again), Some(Do::Look)));
     out
@@ -213,13 +213,13 @@ fn folder_rows(s: &Live, depth: usize, on: Option<&str>) -> Vec<(Row, Option<Do>
             // Says so, and does nothing: no button.
             Entry::Song(song) if song.url.is_empty() => {
                 let sub = text("Not a format the player plays");
-                let card = Kind::Card(Glyph::Note, String::new());
+                let card = Kind::Card(Glyph::Note, String::new(), false);
                 out.push((row(&song.title, sub, card), None));
                 continue;
             }
             Entry::Folder { title, count, .. } => {
                 let sub = count.map(|n| cinder_ui::ui_format!("{n} items", n = n));
-                let card = Kind::Card(Glyph::Folder, text("Open").to_string());
+                let card = Kind::Card(Glyph::Folder, text("Open").to_string(), false);
                 row(title, &sub.unwrap_or_default(), card)
             }
             Entry::Song(song) => {
@@ -230,7 +230,7 @@ fn folder_rows(s: &Live, depth: usize, on: Option<&str>) -> Vec<(Row, Option<Do>
                     _ => format!("{}, {}", song.artist, song.album),
                 };
                 let word = text(["Play", "Stop"][here as usize]).to_string();
-                row(&song.title, &sub, Kind::Card(Glyph::Note, word))
+                row(&song.title, &sub, Kind::Card(Glyph::Note, word, here))
             }
         };
         out.push((r, Some(Do::Entry(depth, i))));
@@ -737,7 +737,10 @@ mod tests {
         // The one the player cannot play is skipped.
         unsafe { cinder_set_radio_status(c"state=off\nstation=-3\n".as_ptr()) };
         assert_eq!(take(), (5, "http://s/3".into()));
-        assert_eq!(rows(1)[3].0.kind, Kind::Card(Glyph::Note, "Stop".into()));
+        assert_eq!(
+            rows(1)[3].0.kind,
+            Kind::Card(Glyph::Note, "Stop".into(), true)
+        );
         // The pause key holds the stream; the next press goes on, with the link for a dead one.
         assert_eq!(carry(ui::ACT_PLAYPAUSE), 0);
         assert_eq!(take().0, 6);

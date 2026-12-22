@@ -1551,7 +1551,7 @@ fn count_caption(tab: Tab, lib: &Library) -> String {
 }
 
 /// 1842 -> "1,842".
-fn group_thousands(n: usize) -> String {
+pub fn group_thousands(n: usize) -> String {
     let s = n.to_string();
     let b = s.as_bytes();
     let mut out = String::new();

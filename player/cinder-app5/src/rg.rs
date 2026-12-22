@@ -90,7 +90,7 @@ pub fn sync(now: Option<&str>) {
 #[no_mangle]
 pub unsafe extern "C" fn cinder_replaygain_started(uri: *const libc::c_char) {
     if !uri.is_null() {
-        sync(Some(&crate::cstr(uri)));
+        sync(Some(&crate::words(uri)));
     }
 }
 

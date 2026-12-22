@@ -24,6 +24,7 @@ mod device;
 mod fetch;
 mod fm;
 mod glue;
+mod late;
 mod likes_import;
 mod lists;
 mod live;
@@ -164,13 +165,6 @@ fn with_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
     act
 }
 
-unsafe fn cstr(p: *const c_char) -> String {
-    if p.is_null() {
-        return String::new();
-    }
-    CStr::from_ptr(p).to_string_lossy().into_owned()
-}
-
 /// Open the panel and start the backend. 0 = ok, < 0 = error.
 #[no_mangle]
 pub extern "C" fn cinder_render_init() -> libc::c_int {
@@ -251,7 +245,7 @@ pub unsafe extern "C" fn cinder_set_now_playing_uri(
     if speakers::muted(playing != 0) {
         return 1;
     }
-    let uri = cstr(uri);
+    let uri = words(uri);
     rg::sync(Some(&uri));
     // A Preview clip is named on screen but is not Up Next's song (`preview.rs`).
     if !preview::holding() {
@@ -372,13 +366,13 @@ pub extern "C" fn cinder_set_battery(pct: libc::c_int) {
 /// `path` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
-    *DB_PATH.lock().unwrap() = Some(cstr(path));
+    *DB_PATH.lock().unwrap() = Some(words(path));
     backend().send(Cmd::LibLoading);
     // A reopen follows USB storage, where themes and palettes may have been copied.
     if let Some(dir) = settings::dir() {
         backend().send(Cmd::Looks(dir));
     }
-    let rc = match cinder_db::Db::open(&cstr(path)) {
+    let rc = match cinder_db::Db::open(&words(path)) {
         Err(e) => {
             eprintln!("cinder-app5: library store won't open: {e}");
             Err(-1)
@@ -410,7 +404,7 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 // The PC's liked list lands here, as v0.4 applies it, off the render loop.
                 let liked = likes_import::open(&lib, &files, cinder_core::liked::PATHS);
                 Ok(backend::Built {
-                    path: cstr(path),
+                    path: words(path),
                     playlists: lists,
                     store,
                     liked,
@@ -441,7 +435,7 @@ pub unsafe extern "C" fn cinder_db_content_signature(path: *const c_char) -> u64
     if path.is_null() {
         return 0;
     }
-    cinder_db::content_signature(&cstr(path)).unwrap_or(0)
+    cinder_db::content_signature(&words(path)).unwrap_or(0)
 }
 
 /// The songs of `r`'s album: by its id, or by its name where the id is unknown (v0.4's rule).
@@ -598,7 +592,7 @@ pub extern "C" fn cinder_quick_pull_open() -> libc::c_int {
 /// `s` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_toast(s: *const c_char) {
-    let words = cstr(s);
+    let words = words(s);
     if let Some(u) = ui().lock().unwrap().as_mut() {
         u.say(&words);
     }
@@ -610,7 +604,7 @@ pub unsafe extern "C" fn cinder_toast(s: *const c_char) {
 /// `s` is a NUL-terminated string or null.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_toast_key(s: *const c_char) {
-    let words = cstr(s);
+    let words = words(s);
     with_ui(|u| {
         u.say(cinder_ui::i18n::text(&words));
         0
@@ -686,7 +680,7 @@ fn resume_save(paused: bool) {
 /// The paths are NULL or NUL-terminated strings.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_resume_load(seq: *const c_char, pos: *const c_char) -> libc::c_int {
-    let (seq, pos) = (cstr(seq), cstr(pos));
+    let (seq, pos) = (words(seq), words(pos));
     if seq.is_empty() || pos.is_empty() {
         return -2;
     }
@@ -757,11 +751,11 @@ pub unsafe extern "C" fn cinder_scrobble_open(
     path: *const c_char,
     client: *const c_char,
 ) -> libc::c_int {
-    let client = match cstr(client) {
+    let client = match words(client) {
         c if c.is_empty() => "Cinder NW-A55".to_string(),
         c => c,
     };
-    backend().send(Cmd::Scrobble(cstr(path), client));
+    backend().send(Cmd::Scrobble(words(path), client));
     0
 }
 
@@ -873,7 +867,7 @@ pub extern "C" fn cinder_set_search_enabled(on: libc::c_int) {
 /// `uri` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_uri_undecodable(uri: *const c_char) -> libc::c_int {
-    backend().snapshot().files.undecodable.contains(&cstr(uri)) as libc::c_int
+    backend().snapshot().files.undecodable.contains(&words(uri)) as libc::c_int
 }
 
 /// A vertical drag in progress, px (positive shows later rows).

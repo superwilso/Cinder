@@ -376,7 +376,7 @@ pub unsafe extern "C" fn cinder_update_stage(note: *mut c_char, cap: libc::c_int
 #[no_mangle]
 pub unsafe extern "C" fn cinder_update_failed(note: *const c_char) {
     let mut s = st();
-    (s.phase, s.note) = (Phase::Failed, crate::cstr(note));
+    (s.phase, s.note) = (Phase::Failed, crate::words(note));
     drop(s);
     wifi::touch();
 }

@@ -316,7 +316,11 @@ pub(crate) fn draw(
     let shown: Vec<Line> = s.lines.iter().flatten().copied().collect();
     let (first, pitch) = match shown.len() {
         1 => (None, 0),
-        2 => (Some(mid - 4), 24),
+        // Two lines keep the space their own sizes ask for (Huge had them touching).
+        2 => {
+            let pitch = (g.ret_sub_px * 0.5 + g.ret_title_px * 0.55) as i32 + 4;
+            (Some(mid - 4), pitch.max(24))
+        }
         _ => (Some(mid - 14), 20),
     };
     for (i, line) in shown.iter().enumerate() {
@@ -351,7 +355,7 @@ pub(crate) fn draw(
     if let Some(x) = l.play {
         let px = x + (fr.cell - g.play) / 2;
         fill_rect(c, px, mid - g.play / 2, g.play, g.play, t.acc);
-        let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.4);
+        let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.5);
         if now.playing {
             icons::pause(c, pcx, mid as f32, ic, t.acc_ink);
         } else {

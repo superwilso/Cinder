@@ -60,6 +60,9 @@ rm "$T/saved.img"
 check "no saved original: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
 check "no saved original: remove refuses" "$(run remove >/dev/null; echo $?)" 1
 check "...and Cinder's image stays" "$("$H" same "$T/dev" "$T/want.img"; echo $?)" 0
+cp "$T/sony.img" "$T/saved.img"; printf 'x' | dd of="$T/saved.img" bs=1 seek=5000 conv=notrunc 2>/dev/null
+check "a saved original that changed on the drive is not written back" "$(run remove >/dev/null; echo $?)" 1
+rm "$T/saved.img.sum"
 cp "$T/want.img" "$T/saved.img"
 check "a saved image that is Cinder's own is not a way back" "$(run remove >/dev/null; echo $?)" 1
 head -c 16777216 /dev/zero > "$T/dev"

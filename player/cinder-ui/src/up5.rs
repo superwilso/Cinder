@@ -17,8 +17,12 @@ use crate::theme::Theme;
 use crate::widgets::{fill_rect, right, sty};
 
 const SEC_H: i32 = 48;
-const CHIP_H: i32 = 56;
-const CHIPS_H: i32 = CHIP_H + 12;
+fn chip_h(size: Size) -> i32 {
+    match size {
+        Size::Big => 56,
+        Size::Huge => 64,
+    }
+}
 /// The handle's and the cross's strips at a row's ends.
 const GRIP_W: i32 = 52;
 const CROSS_W: i32 = 64;
@@ -28,7 +32,7 @@ const HINT: &str =
     "Tap a song to keep it with the one above. Kept songs play together, in order, even on shuffle.";
 /// Three lines at Huge's sub size fit; the space is reserved whether or not they wrap.
 const HINT_LINES: usize = 3;
-const HINT_LEAD: i32 = 28;
+const HINT_LEAD: i32 = 32;
 const HINT_H: i32 = 34 + HINT_LINES as i32 * HINT_LEAD;
 
 /// What the screen shows. Ids; `row` finds a song (None: it left the library).
@@ -105,7 +109,7 @@ fn chips_top(size: Size) -> i32 {
 }
 
 pub fn list_top(size: Size) -> i32 {
-    chips_top(size) + CHIPS_H + lib5::geo(size).gap()
+    chips_top(size) + chip_h(size) + 12 + lib5::geo(size).gap()
 }
 
 impl Up<'_> {
@@ -234,7 +238,7 @@ impl Up<'_> {
         d.y = y;
         let mid = y - d.hold + self.row_h() / 2 - list_top(self.size) + self.scroll;
         let k = (mid - self.next_span().0).div_euclid(self.row_h());
-        d.to = k.clamp(0, self.next.len() as i32 - 1) as usize;
+        d.to = k.clamp(0, (self.next.len() as i32 - 1).max(0)) as usize;
         d
     }
 
@@ -530,10 +534,10 @@ pub fn render<'a>(
             (_, true) => Chip::Off,
             _ => Chip::Idle,
         };
-        let ink = crate::parts5::chip(c, t, x, cy, w, CHIP_H, state);
+        let ink = crate::parts5::chip(c, t, x, cy, w, chip_h(u.size), state);
         let st = sty(Family::Sans, Weight::SemiBold, g.chip_px, ink, 0.0);
-        let base = (cy + CHIP_H / 2) as f32 + g.chip_px * 0.35;
-        crate::widgets::center(c, f, (x + w / 2) as f32, base, &word, &st);
+        let base = (cy + chip_h(u.size) / 2) as f32 + g.chip_px * 0.35;
+        crate::widgets::center_in(c, f, (x, w), base, &word, &st);
     }
     fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
     crate::parts5::return_bar(c, t, f, thumbs, u.size, lt, now);

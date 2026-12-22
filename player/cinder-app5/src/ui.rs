@@ -1056,8 +1056,10 @@ impl Ui {
             ),
             Some(Sheet::Item) => Ui::draw_item(c, t, f, self.size, &self.item),
             Some(Sheet::Glue) => {
-                let title = s.song(self.about).map_or("", |r| r.title.as_str());
-                Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), title);
+                let name = |id| s.song(id).map_or("", |r| r.title.as_str());
+                let next = self.offer.as_ref().map_or("", |o| name(o.next()));
+                let title = format!("{} \u{2192} {next}", name(self.about));
+                Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), &title);
             }
             Some(Sheet::Moods) => mood_ui::draw(c, t, f, self.size),
             Some(Sheet::ShuffleBy) => {
@@ -1667,9 +1669,16 @@ impl Ui {
             return;
         }
         if let (Screen::Wifi(p), None) = (&self.screen, self.sheet) {
-            let (rows, _) = self.wifi_rows(*p);
-            let l = cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows);
-            self.page_scroll = (self.page_scroll + dy).clamp(0, l.max_scroll(self.size));
+            // The layout `draw` kept: a server's folder has 200 rows, and this runs for every step.
+            let max = match &self.laid {
+                Some((z, _, l)) if *z == self.size => l.max_scroll(*z),
+                _ => {
+                    let (rows, _) = self.wifi_rows(*p);
+                    cinder_ui::set5::lay(&self.fonts, &self.theme, self.size, &rows)
+                        .max_scroll(self.size)
+                }
+            };
+            self.page_scroll = (self.page_scroll + dy).clamp(0, max);
             self.dirty = true;
             return;
         }
@@ -2872,7 +2881,7 @@ fn tile_subs(s: &Snapshot, queue: &Queue) -> Vec<String> {
     if crate::wifi::installed() {
         subs.push(crate::wifi::tile_sub());
     }
-    subs.push(text("Look, playback, system").to_string());
+    subs.push(text("Look, playback").to_string());
     subs
 }
 

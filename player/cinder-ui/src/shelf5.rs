@@ -9,7 +9,7 @@ use crate::np5::Size;
 use crate::sheet5::{head, panel_with, Icon, CLOSE_TOP};
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, fit, hline, stroke_rect, sty};
+use crate::widgets::{center_in, fill_rect, fit, hline, shrink, stroke_rect, sty};
 
 pub const PINS: usize = 6;
 pub const CARRY: usize = 3;
@@ -203,8 +203,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
         let ink = crate::parts5::button(c, t, bx, by, EDIT_W, 52, false);
         let st = sty(Family::Sans, Weight::SemiBold, sub_px, ink, 0.0);
         let word = text(if s.edit { "Done" } else { "Edit" });
-        let word = fit(f, word, &st, (EDIT_W - 12) as f32);
-        center(c, f, (bx + EDIT_W / 2) as f32, (by + 33) as f32, &word, &st);
+        center_in(c, f, (bx + 6, EDIT_W - 12), (by + 33) as f32, word, &st);
     }
     let sec = sty(Family::Mono, Weight::Regular, 15.0, t.faint, 0.14);
     let name_st = sty(Family::Sans, Weight::SemiBold, name_px, t.ink, 0.0);
@@ -351,6 +350,7 @@ fn label(
         base += (st.size * 1.15).floor();
     }
     let kind = sty(Family::Sans, Weight::Regular, KIND_PX, t.dim, 0.0);
+    let kind = shrink(f, sub, &kind, (PIN_W - 2 * LABEL_PAD) as f32);
     let sub = fit(f, sub, &kind, (PIN_W - 2 * LABEL_PAD) as f32);
     text::draw(c, f, tx, (y + h - 12) as f32, &sub, &kind);
 }

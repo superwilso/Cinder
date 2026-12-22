@@ -321,6 +321,18 @@ pub fn unpin(i: usize) -> Vec<settings::Save> {
     }
 }
 
+/// The pins of a library whose ids moved (`queue/renumber.rs`): the ones to write.
+pub fn renumber(m: &crate::queue::renumber::Moves) -> Vec<settings::Save> {
+    let moved = |l: String| match Place::parse(&l) {
+        Some(mut p) => {
+            m.place(&mut p);
+            p.line()
+        }
+        None => l,
+    };
+    save(&kept().into_iter().map(moved).collect::<Vec<_>>())
+}
+
 // ---- Up Nexts set aside ----
 
 #[derive(Clone, Debug, PartialEq, Eq)]

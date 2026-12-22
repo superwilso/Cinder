@@ -193,6 +193,8 @@ static void* radio_thread(void*) {
         // Decoded PCM to the output: opened at the first frame's rate, reopened if the rate changes,
         // mono and multichannel down to stereo. False = stop (`note` says why).
         auto emit = [&](const short* pcm, int frames, int hz, int ch) -> bool {
+            // A broken header can say 0 Hz, and resampling from that never ends.
+            if (hz < 8000 || hz > 384000) return false;
             // Paused: the download waits unread, the output (and the codec or Bluetooth) is free.
             if (g_radio_paused && g_radio_run) {
                 if (opened) { radio_out_close(out); opened = false; }
@@ -385,15 +387,7 @@ static void* radio_thread(void*) {
 }
 
 static void radio_bt_source(bool on) {
-    g_radio_source_want = on;
-    amb_guarded("radio: SetCurrentSource", []() {
-        enum { VIDX_SetCurrentSource = 12 };
-        void* x = bt_xmit();
-        if (!x) return;
-        bool v = g_radio_source_want;
-        typedef int (*fnb)(void*, const bool*);
-        ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &v);
-    });
+    amb_guarded_source("radio: SetCurrentSource", on);
     g_radio_source_held = on;
 }
 
@@ -421,6 +415,8 @@ static void radio_play() {
 
 static void radio_start(int idx, const char* url) {
     radio_yield(nullptr);
+    // A stream that did not end in time still holds the buffers, and its end would stop this one.
+    if (g_radio_alive) { radio_say("off", "", "The output is in use"); return; }
     g_radio_paused = 0;
     g_radio_station = idx;
     if (::access(RADIO_CURL, X_OK) != 0) { radio_say("off", "", "Needs the Wi-Fi option"); return; }
@@ -455,9 +451,11 @@ static void radio_start(int idx, const char* url) {
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_attr_setstacksize(&at, 256 * 1024);   // the decoder's state is ~7 KB; frames are static
     pthread_t th;
+    g_radio_alive = 1;                 // from here, not from the thread's first line: see amb_spawn
+    if (g_radio_bt) g_ldac_alive = 1;
     if (pthread_create(&th, &at, radio_thread, nullptr) != 0) {
-        g_radio_run = 0;
-        if (g_radio_bt) { g_ldac_run = 0; radio_bt_source(false); }
+        g_radio_run = g_radio_alive = 0;
+        if (g_radio_bt) { g_ldac_run = g_ldac_alive = 0; radio_bt_source(false); }
         radio_say("off", "", "Could not start the player");
     }
     pthread_attr_destroy(&at);
@@ -700,7 +698,7 @@ static bool live_transport(int act) {
                 clog_(playing ? "live: Play/Pause -> stream paused" : "live: Play/Pause -> stream going on");
                 break;
             case CINDER_LIVE_AIRPLAY: clog_("live: Play/Pause -> AirPlay ended"); airplay_yield(); break;
-            case CINDER_LIVE_FM: clog_("live: Play/Pause -> FM off"); fm_off_now(); break;
+            case CINDER_LIVE_FM: clog_("live: Play/Pause -> FM off"); run_guarded("live: FM off", 8, fm_off_now); break;
             default: break;   // the receiver and the USB DAC: the other device has the transport
         }
     }
@@ -1238,7 +1236,7 @@ void carry_out(int act) {
             });
             break;
         case CINDER_ACT_RX_CHANGED:
-            // Guards its own steps, like apply_usb_dac: the jump buffer does not nest.
+            // Guards its own steps, like apply_usb_dac.
             apply_receiver();
             break;
         case CINDER_ACT_RX_CODEC_CHANGED:
@@ -1302,7 +1300,7 @@ void carry_out(int act) {
         case CINDER_ACT_ENTER_USB_MSC:
             // device-gated USB-mode switch (hands storage to the PC; disruptive — validate live).
             // 25 s budget: Stop IPC + the 5 s umount verify + recovery + the 3 s gadget-state
-            // settle all run under this ONE guard (run_guarded doesn't nest).
+            // settle all run under this ONE guard (run_guarded skips only what is inside it).
             // Entering by hand clears the refusal — asking for mass storage IS changing your mind,
             // and leaving the latch set would make the auto path stay dead after this session ends.
             g_msc_user_off = false;

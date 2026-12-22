@@ -28,18 +28,28 @@ const server = http.createServer((req, res) => {
 server.listen(0, '127.0.0.1', async () => {
   const url = `http://127.0.0.1:${server.address().port}/index`;
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 480, height: 800 } });
-  p.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
+  // Moods 4's standalone page draws the player inside a frame: a window big enough for full size, and
+  // the shot is that element. The board's own page is the player alone.
+  const framed = /id="?device/.test(html);
+  const jobs = ['Big', 'Huge'].flatMap((size) => rows.map(([name, , , js]) => [size, name, js]));
   let n = 0;
-  for (const size of ['Big', 'Huge']) for (const [name, , , js] of rows) {
+  const worker = async () => {
+   const p = await b.newPage({ viewport: framed ? { width: 1100, height: 900 } : { width: 480, height: 800 } });
+   p.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
+   for (let job; (job = jobs.shift());) {
+    const [size, name, js] = job;
     await p.goto(url);
     await p.waitForFunction(() => !!window.__c, null, { timeout: 8000 });
-    await p.evaluate((sz) => window.__c.setState({ sizeOverride: sz }), size);
+    await p.evaluate((sz) => window.__c.setState({ sizeOverride: sz, stack: [{ s: 'np' }] }), size);   // the standalone page opens on Moods
     try { await p.evaluate((js) => { const c = window.__c; return eval(js); }, js); } catch (e) { console.log(name, String(e).slice(0, 160)); }
     await p.waitForTimeout(600);
-    await p.screenshot({ path: path.join(out, `${name}-${size.toLowerCase()}.png`), clip: { x: 0, y: 0, width: 480, height: 800 } });
+    const file = path.join(out, `${name}-${size.toLowerCase()}.png`);
+    if (framed) await p.locator('#scale').screenshot({ path: file });
+    else await p.screenshot({ path: file, clip: { x: 0, y: 0, width: 480, height: 800 } });
     n++;
-  }
+   }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
   await b.close(); server.close();
   console.log(n + ' shots in ' + out);
 });

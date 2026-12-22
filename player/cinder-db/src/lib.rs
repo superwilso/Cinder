@@ -818,9 +818,10 @@ impl Db {
         }) {
             return Ok(v.into_iter().nth(pos));
         }
-        // No exact match: either the caller passed a bare basename (older callers did), or the
-        // track is under an unresolved root. Either way the single-candidate answer is still right.
-        Ok(v.into_iter().next())
+        // The track is under an unresolved root, or moved. Only when ONE song has the name: a
+        // playlist whose "01 Intro.flac" is gone must not play some other album's.
+        let only = v.len() == 1;
+        Ok(v.into_iter().next().filter(|_| only))
     }
 
     /// Resolve MANY filenames in ONE query — the batch form of `track_by_filename`.
@@ -908,8 +909,8 @@ impl Db {
                             || decoded.ends_with(&t.filename)
                     })
                 })
-                // Tier 3 — no exact match, so the first candidate is still the right answer.
-                .or(Some(0));
+                // Tier 3 — the only song with that name.
+                .or((idx.len() == 1).then_some(0));
             if let Some(pos) = hit {
                 out.insert(filename.to_string(), all[idx[pos]].clone());
             }
@@ -2024,6 +2025,10 @@ mod tests {
                 None => assert!(!batch.contains_key(*n), "{n}: batch invented a match"),
             }
         }
+        // Two songs have this name and neither is this one: gone, not the first of them.
+        let gone = "/contents/MUSIC/An Album That Left/harvest.flac";
+        assert!(d.track_by_filename(gone).unwrap().is_none());
+        assert!(d.tracks_by_filenames(&[gone]).unwrap().is_empty());
     }
 
     /// The batch object_id resolver must agree with the single one, including on ids that are not

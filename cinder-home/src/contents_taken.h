@@ -274,6 +274,13 @@ static long long upg_stamp() {
 static long long g_msc_upg = 0;   // as the session began
 
 void enter_usb_msc() {
+    if (g_wifi_updating) {
+        clog_("usb-msc: an update is being fetched to the drive - not entering");
+        const int back = cinder_input(CINDER_BTN_BACK);
+        if (back != CINDER_ACT_NONE && back != CINDER_ACT_EXIT_USB_MSC) carry_out(back);
+        cinder_toast("Wait for the update to finish");
+        return;
+    }
     clog_("usb-msc: entering (session log -> /tmp/cinder_msc.log, spliced back on exit)");
     g_msc_upg = upg_stamp();
     // For the PC: Flint's health card reads this line from cinderhome.log once the drive is up.
@@ -290,7 +297,7 @@ void enter_usb_msc() {
     // 1) release OUR storage users. Pause is NOT enough: a paused PlayerService keeps the
     //    current track's file open under /contents, which alone makes unmount_msc1 fail EBUSY.
     //    Stop + drop the pinned sequence so the service closes the media file. Called directly
-    //    (NOT via a nested run_guarded — the guard's jmp buffer doesn't nest): this whole
+    //    (no guard of its own): this whole
     //    function already runs under carry_out's "enter USB MSC" guard, which covers the IPC.
     set_transport(false);
     cinder_audio_release_sequence();
@@ -353,7 +360,10 @@ void enter_usb_msc() {
     //
     // Every previous fix here (trigger ordering, the enable-cycle, the exit remount) was aimed
     // downstream of that and could not have worked. As root it binds first time.
-    int rc = std::system("/system/vendor/cinder/bin/cinder-msc on");
+    static int rc;
+    run_watchdog_only("usb-msc: hand over", 60, []() {   // as in exit_usb_msc
+        rc = std::system("/system/vendor/cinder/bin/cinder-msc on");
+    });
     if (rc != 0) {
         char m[128];
         std::snprintf(m, sizeof m, "usb-msc: cinder-msc on FAILED rc=%d — not entering", rc);

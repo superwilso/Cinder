@@ -188,8 +188,8 @@ static void screen_auto_wake() {
     // blank does now — and if the user Power-blanked, woke with Power, and the panel is dark again
     // by the idle timer, re-validating here costs one call and closes the only window where a
     // stuck "invalid" could survive.
-    touch_set_sleep(0);
     apply_backlight();
+    g_touch_sleep.ask(0);   // after the backlight: both go through one Sony service, one at a time
     cinder_force_dirty();   // the render loop skipped painting while dark — repaint immediately
     apply_pump_interval();
     clog_("screen: woken by input");
@@ -201,21 +201,22 @@ void screen_toggle() {
     // Leave stage 1 FIRST, before the touch IPC: with the controller early-suspended that call took
     // 270 ms on device (2026-09-28), all of it spent in front of a black screen.
     if (g_screen_on) soc_suspend_leave_now("Power");
-    touch_set_sleep(g_screen_on ? 0 : 1);   // stock behaviour: TS sleeps with the panel (battery)
     // Drop any in-flight contact: the sleeping controller never sends its lift, and a stale
     // "down" would make the next touch classify as a drag from the old start point.
     g_touch_down = false; g_touch_start_x = -1; g_touch_start_y = -1; g_touch_saw_pos = false;
     apply_pump_interval();
     if (g_screen_on) {
         apply_backlight();
+        g_touch_sleep.ask(0);   // after the backlight, which goes through the same Sony service
         cinder_force_dirty();
         // Waking is the other moment the mixer can have drifted from the level the UI is about to
         // show — the panel comes back with a number on it, and that number had better be true.
         // Verify-first, so this costs one read when nothing has changed.
-        bt_resync_volume("screen wake");
+        volume_resync_soon("screen wake");
         return;
     }
     panel_dark();
+    g_touch_sleep.ask(1);   // stock behaviour: the touch panel sleeps with the screen (battery)
 }
 
 // ── SoC suspend-to-RAM ────────────────────────────────────────────────────────────────────────
@@ -279,12 +280,6 @@ namespace fbsync {
 const char kSleepNode[] = "/sys/power/wait_for_fb_sleep";
 const char kWakeNode[]  = "/sys/power/wait_for_fb_wake";
 
-// Best-effort view of the panel, published for whoever wants it. `g_fb_last_wake_ms` is a real
-// late-resume stamp straight from the kernel — strictly better than noticing a resume_count change
-// on the next 1 Hz tick, which is how socsusp currently finds out.
-volatile int  g_fb_awake      = 1;
-volatile long long g_fb_last_wake_ms = 0;
-
 // One open+read per call: these are sysfs show() handlers, so the blocking wait happens inside the
 // read and a fresh open is needed each time round.
 int read_blocking(const char* path, char* buf, size_t n) {
@@ -313,14 +308,11 @@ void* thread(void*) {
             clog_("fbsync: wait_for_fb_sleep unreadable — handshake off for this boot");
             return nullptr;
         }
-        g_fb_awake = 0;
 
         if (read_blocking(kWakeNode, buf, sizeof buf) < 0) {
             clog_("fbsync: wait_for_fb_wake unreadable — handshake off for this boot");
             return nullptr;
         }
-        g_fb_awake = 1;
-        g_fb_last_wake_ms = now_ms();
 
         // A node that answers instantly instead of blocking would turn this into a busy loop that
         // eats a core for the life of the process. Neither read is supposed to return quickly —
@@ -424,8 +416,7 @@ bool write_node(const char* path, const char* val) {
     FILE* f = std::fopen(path, "w");
     if (!f) return false;
     const bool ok = std::fputs(val, f) >= 0;
-    std::fclose(f);
-    return ok;
+    return std::fclose(f) == 0 && ok;   // the write happens at the close, and so does its refusal
 }
 
 long read_node_long(const char* path) {

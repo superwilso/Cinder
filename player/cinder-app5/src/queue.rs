@@ -5,8 +5,8 @@
 //! does slow work inside. PlayerService gets a list as file paths in [`Queue::pending`]. An edit is
 //! `owed` until the shell takes it ([`Queue::take_flush`]): handed over within a second while the
 //! song plays (the shell edits Sony's list in place), or, when that is refused, at the song's end.
-// ponytail: not kept across a restart yet (v0.4's resume files are its own until the switch-over),
-// and `glue` below is only v0.4's string: v0.5's joins are `links`.
+//! It is kept across a restart by `persist.rs`. `glue` below is only v0.4's string: v0.5's joins
+//! are `links`.
 
 use crate::backend::Files;
 use crate::glue;
@@ -620,8 +620,7 @@ impl Queue {
             .iter()
             .rposition(|x| !same(x))
             .map_or(0, |p| p + 1);
-        let b = self.list[self.idx + 1..]
-            .iter()
+        let b = (self.next().iter())
             .position(|x| !same(x))
             .map_or(self.list.len(), |p| self.idx + 1 + p);
         (a, b)
@@ -756,6 +755,7 @@ impl Queue {
 
 mod dealing;
 mod paused;
+pub mod renumber;
 mod window;
 
 #[cfg(test)]
@@ -1035,6 +1035,13 @@ mod tests {
         assert!(q.take_armed() && q.jump(0, &f));
         assert_eq!(q.pending, ["/m/2", "/m/3"]);
         assert!(q.hist.is_empty());
+        // The shell can name a playing time while the list is still empty.
+        let mut q = Queue {
+            repeat: REPEAT_ALBUM,
+            ..Default::default()
+        };
+        q.position(59_000, 60_000, true, &f, &[1, 2]);
+        assert!(!q.take_flush());
     }
 
     /// The playing song, tapped in another list: that list becomes Up Next from it, the song plays

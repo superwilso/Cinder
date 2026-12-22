@@ -22,7 +22,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 # A newer edge build replaces an older one, so an older run still going is wasted.
 concurrency:
@@ -35,6 +35,8 @@ env:
 jobs:
   payload:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the payload is on a draft release, which a read-only token cannot see
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:

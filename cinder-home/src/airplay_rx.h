@@ -31,7 +31,7 @@ static volatile sig_atomic_t g_ap_reader_alive = 0, g_ap_stop = 0;
 static volatile sig_atomic_t g_ap_want = 0;     // reader: audio is arriving, may I play it
 static volatile sig_atomic_t g_ap_granted = 0;  // tick: yes (route in g_ap_bt)
 static volatile sig_atomic_t g_ap_yielded = 0;  // someone else took the output: drop until silence
-static bool g_ap_bt = false, g_ap_source_held = false, g_ap_source_want = false;
+static bool g_ap_bt = false, g_ap_source_held = false;
 static long long g_ap_retry_at = 0;
 static std::string g_ap_note_sent = "-";
 // THE SENDER'S SONG. A build with metadata (`-M -g --metadata-pipename`) writes the song's title,
@@ -311,15 +311,7 @@ static void* airplay_reader(void*) {
 }
 
 static void airplay_bt_source(bool on) {
-    g_ap_source_want = on;
-    amb_guarded("airplay: SetCurrentSource", []() {
-        enum { VIDX_SetCurrentSource = 12 };
-        void* x = bt_xmit();
-        if (!x) return;
-        bool v = g_ap_source_want;
-        typedef int (*fnb)(void*, const bool*);
-        ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &v);
-    });
+    amb_guarded_source("airplay: SetCurrentSource", on);
     g_ap_source_held = on;
 }
 

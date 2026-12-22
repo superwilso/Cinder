@@ -28,7 +28,8 @@ impl Ui {
             }
             Kind::AlbumInfo(id, name) => {
                 let a = pages::find_album(&self.snap, *id, name)?;
-                let ids: Vec<i64> = a.track_list.iter().map(|t| t.object_id).collect();
+                let ids = a.track_list.iter().map(|t| t.object_id).collect();
+                let ids = cinder_ui::delete::only_here(&self.snap.library, ids);
                 (!ids.is_empty()).then(|| (ids, true, a.name.clone()))
             }
             _ => None,

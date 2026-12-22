@@ -66,7 +66,7 @@ const SYMBOLS: [&str; 3] = ["1234567890", "-_'&()!?,", ".:;/@#\""];
 const MORE: [&str; 3] = ["[]{}#%^*+=", "_\\|~<>$`", ".,?!'\"&"];
 
 /// How many keys row `r` has on `page` (row 2 counts its two wide keys, row 3 its three).
-fn row_len(page: u8, row: usize) -> usize {
+pub(crate) fn row_len(page: u8, row: usize) -> usize {
     match row {
         0 | 1 => chars_of(page, row).chars().count(),
         2 => chars_of(page, 2).chars().count() + 2,
@@ -272,18 +272,16 @@ pub fn render(
         &crate::kit::hint_style(t),
     );
 
-    keys(c, t, f, page, shift, 0);
+    keys(c, t, f, page, shift);
 }
 
-/// The keys alone, `dy` px lower, for a screen with its own field (v0.5's search).
-pub fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, page: u8, shift: bool, dy: i32) {
+fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, page: u8, shift: bool) {
     // ── the keys ─────────────────────────────────────────────────────────────────
     for row in 0..ROWS {
         for col in 0..row_len(page, row) {
             let Some((x, y, w, h)) = key_rect(page, row, col) else {
                 continue;
             };
-            let y = y + dy;
             let Some(key) = key_at(page, row, col) else {
                 continue;
             };
@@ -315,7 +313,7 @@ pub fn keys(c: &mut Canvas, t: &Theme, f: &FontSet, page: u8, shift: bool, dy: i
 }
 
 /// Label + whether it is a "wide" (word) key, which draws smaller and on a panel fill.
-fn label_of(key: Key, page: u8, shift: bool) -> (String, bool) {
+pub(crate) fn label_of(key: Key, page: u8, shift: bool) -> (String, bool) {
     match key {
         Key::Char(ch) => {
             let ch = if shift && page == 0 {

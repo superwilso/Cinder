@@ -275,7 +275,7 @@ pub fn lb_submit(log_path: &str, offset_s: i64, version: &str) -> Result<usize, 
             (code, _) => return Err(format!("ListenBrainz answered {code}")),
         }
         after = last;
-        let _ = std::fs::write(LB_STATE, format!("{after}\n"));
+        let _ = crate::write_atomic(LB_STATE, format!("{after}\n"));
         sent += batch.len();
     }
     let _ = std::fs::remove_file(&body);
@@ -423,7 +423,7 @@ pub fn lf_submit(log_path: &str, offset_s: i64) -> Result<usize, String> {
             (code, None) => return Err(format!("Last.fm answered {code}")),
         }
         after = last;
-        let _ = std::fs::write(LF_STATE, format!("{after}\n"));
+        let _ = crate::write_atomic(LF_STATE, format!("{after}\n"));
         sent += batch.len();
     }
     Ok(sent)
@@ -879,7 +879,9 @@ fn write_new(dest: &str, part: &str, body: &[u8]) -> Result<bool, String> {
     if Path::new(dest).exists() {
         return Ok(false);
     }
-    let put = std::fs::write(part, body).and_then(|_| std::fs::rename(part, dest));
+    let put = std::fs::File::create(part)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, body).and_then(|_| f.sync_all()))
+        .and_then(|_| std::fs::rename(part, dest));
     if put.is_err() {
         let _ = std::fs::remove_file(part);
     }
@@ -889,18 +891,6 @@ fn write_new(dest: &str, part: &str, body: &[u8]) -> Result<bool, String> {
 
 /// Look the song up on LRCLIB and write its .lrc beside it. Ok(true) = written, Ok(false) = LRCLIB
 /// has none, or the song already has an .lrc (no request is made then); remember either.
-pub fn fetch_lyrics(
-    track: &str,
-    artist: &str,
-    title: &str,
-    album: &str,
-    length_s: u32,
-    version: &str,
-) -> Result<bool, String> {
-    fetch_lyrics_with(&run_curl, track, artist, title, album, length_s, version)
-}
-
-/// [`fetch_lyrics`] over any [`Http`].
 pub fn fetch_lyrics_with(
     http: Http,
     track: &str,
@@ -1051,11 +1041,7 @@ pub fn image_ext(head: &[u8]) -> Option<&'static str> {
 
 /// Find the album on MusicBrainz and write its front cover (500 px) from the Cover Art Archive as
 /// `cover.jpg` (or .png) in `dir`. Ok(true) = written, Ok(false) = none to be had (remember the miss).
-pub fn fetch_cover(dir: &str, artist: &str, album: &str, version: &str) -> Result<bool, String> {
-    fetch_cover_with(&run_curl, dir, artist, album, version)
-}
-
-/// [`fetch_cover`] over any [`Http`]. A folder that already has a front cover (any name
+/// A folder that already has a front cover (any name
 /// `art_load::pick_folder_image` accepts) is left alone, with no request.
 pub fn fetch_cover_with(
     http: Http,

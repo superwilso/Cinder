@@ -26,12 +26,49 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **Moods and Song info, in v0.5, drawn as designed.** Moods is a page of its own with larger tiles,
   and a mood opens on its buttons and songs, with their total length. In Song info the stars stand
   beside the cover, facts share lines, ReplayGain is there, and Playlist replaces Artist: tap the
-  artist's name for their page. The buttons on every info page are lower. *Host-tested,
-  device-unverified.*
+  artist's name for their page. The buttons on every info page are lower.
+  *Device-verified 12-22.*
 - **Play next and Play later on every list, in v0.5.** Albums, artists, playlists and moods have
   Play and Shuffle, then Play next and Play later under them, in place of the + that had to be held
   to play next. A playlist's Edit (or a smart one's Rules) stands under its name, and a mood's Save
-  beside its length. *Host-tested, device-unverified.*
+  beside its length. *Device-verified 12-22, except Rules.*
+- **Long page names stay clear of the clock, in v0.5.** In themes that centre the name, "Similar
+  songs" at Huge was drawn over the clock. *Host-tested, device-unverified.*
+- **v0.5's screens checked against their design.** Bluetooth and Wi-Fi show devices and networks as
+  cards with a button, and tiles for the rest. Restart, Rebuild, Set the clock and the like are
+  buttons, not rows. Icons have smooth edges. The keyboard is as wide as the screen and grows at
+  Huge, as do Places and Up Next's buttons. Audiobooks show how much is heard, Colours shows each
+  palette's three colours, FM shows Scan and Record without scrolling, and the Power menu gains
+  Screen off. About says which firmware Cinder is installed on. *Host-tested, device-unverified.*
+- **Words that were cut short now fit, in v0.5.** "Rename", "Delete" and album lengths lost their
+  ends at Huge. They are drawn a little smaller or on two lines instead.
+  *Host-tested, device-unverified.*
+- **Faster wake and smoother Artists.** Pressing Power just as the player fell asleep could take over
+  a second, because the screen waited for the sound and touch drivers. Cinder now reads and switches
+  them on another thread. In v0.5, scrolling Artists no longer stutters on its round pictures, and
+  leaving USB storage says "Getting your music ready…". *Host-tested, device-unverified.*
+
+- **What you did last is kept, in more cases (v0.4 and v0.5).** *Host-tested, device-unverified.*
+  - A like, a rating or a playlist change made while the library is being read again is no longer
+    lost.
+  - A rebuilt library gives songs new numbers. In v0.5 Up Next and the Shelf now follow their songs.
+  - Starting with the SD card out no longer empties the saved list of songs in v0.4.
+  - Bookmarks, smart playlists and likes whose file could not be read are not written over.
+- **Deleting an album keeps songs another album shares** (Flint's shared folders). Before, the other
+  album lost them too. *Host-tested, device-unverified.*
+- **A playlist song that is gone stays gone.** With several songs called "01 Intro.flac", another
+  album's was played in its place. *Host-tested, device-unverified.*
+- **FM and Bluetooth.** Turning the radio off now also stops sending it to Bluetooth, and going back
+  to the headphone jack waits until the jack is free. *Device-unverified.*
+- **The first tap after a wake works.** After a touch on a screen that Power had turned off, the next
+  real tap was ignored. *Host-tested, device-unverified.*
+- **USB storage and updates.** USB storage waits while an update downloads, a slow hand-over can no
+  longer leave its screen stuck, and the player does not take the drive back while the computer
+  still holds it. *Device-unverified.*
+- **Safer installs.** Every helper is compared byte for byte before it is put in place, the saved
+  original kernel is checked before it is written back, and a cut-short backup is refused by
+  cinder-rescue. `cinder_wifi.txt` stays on the drive if a line in it could not be used.
+  *Host-tested.*
 
 - **Play for…, in v0.5.** Choose 15, 30 or 60 minutes, or any time from 5 minutes to 3 hours, and
   Cinder picks whole songs that come as close to it as they can. Open it from Places, or hold an

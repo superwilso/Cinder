@@ -3135,3 +3135,23 @@ fn undo_pickup_puts_the_list_back() {
     undo_pickup(&mut r);
     assert_eq!(r.app.context()[0].object_id, 7);
 }
+
+/// The card is out at start: none of the saved list's songs are in the library. The file keeps
+/// the list for when the card is back, until something else is played.
+#[test]
+fn a_saved_list_with_no_songs_in_the_library_is_not_written_over() {
+    let _global = global_render();
+    let dir = std::env::temp_dir().join(format!("resume-card-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (seq, pos) = (dir.join("seq"), dir.join("pos"));
+    std::fs::write(&seq, "ctx=9001,9002\nidx=1\n").unwrap();
+    std::fs::write(&pos, "track=9002\npos=5000\n").unwrap();
+    let c = |p: &std::path::Path| std::ffi::CString::new(p.to_str().unwrap()).unwrap();
+    *cell().lock().unwrap() = Some(active_zappin_uri_fixture());
+    assert_eq!(cinder_resume_load(c(&seq).as_ptr(), c(&pos).as_ptr()), 0);
+    save_resume(cell().lock().unwrap().as_mut().unwrap());
+    *cell().lock().unwrap() = None;
+    let kept = std::fs::read_to_string(&seq).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(kept.starts_with("ctx=9001,9002"), "{kept}");
+}

@@ -340,6 +340,17 @@ static int msc_off(void)
     static const char kVfat[] = "fmask=0000,dmask=0000,allow_utime=0022,codepage=437,"
                                 "iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro";
     char opts[256];
+    /* Never while the PC still has it: a drive the host has locked keeps its LUN, and two writers
+     * on one vfat is the corruption the order above exists to prevent. The app tries again. */
+    for (int i = 0; i < 20 && (node_is_bound(LUN0) || node_is_bound(LUN1)); ++i) {
+        write_node(LUN0, "\n");
+        write_node(LUN1, "\n");
+        usleep(100000);
+    }
+    if (!is_mounted("/contents") && node_is_bound(LUN0)) {
+        fprintf(stderr, "cinder-msc: the PC still holds the drive - not mounting it here\n");
+        return 1;
+    }
     if (!is_mounted("/contents")) {
         snprintf(opts, sizeof opts, "%s,discard", kVfat);   /* internal is mounted with discard */
         if (mount(INTERNAL, "/contents", "vfat", MS_NOEXEC | MS_NOATIME, opts) != 0)
@@ -349,7 +360,9 @@ static int msc_off(void)
      * block device for a moment after the LUN is cleared, and a missing SD library looks to the
      * user like their music vanished. Nothing mounts /contents_ext except a Sony service at boot,
      * so if we give up here it stays gone for the rest of the boot. */
-    if (!is_mounted("/contents_ext") && access(SDCARD, F_OK) == 0 && is_exfat(SDCARD)) {
+    if (node_is_bound(LUN1)) {
+        fprintf(stderr, "cinder-msc: the PC still holds the SD card - not mounting it here\n");
+    } else if (!is_mounted("/contents_ext") && access(SDCARD, F_OK) == 0 && is_exfat(SDCARD)) {
         remount_exfat_sd();   /* a vfat mount of an exFAT card can only fail — see is_exfat */
     } else {
         for (int i = 0; i < 12 && !is_mounted("/contents_ext"); ++i) {

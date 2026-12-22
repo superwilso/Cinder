@@ -51,8 +51,11 @@ mod tests {
         let i = acts.iter().position(|a| *a == bt::Do::Rx(d)).unwrap();
         let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
         let (y, h) = l.row_y(i).unwrap();
-        let x = k.map_or(240, |k| 60 + 120 * k as i32);
-        u.tap(x, set5::top(u.size) + y + h / 2)
+        let y = set5::top(u.size) + y + h / 2;
+        // Two buttons share a line: the row's own part of it.
+        let mine = |x: &i32| set5::hit(u.size, &rows, &l, 0, *x, y) == Some(set5::SetHit::Row(i));
+        let own = (240..480).chain(0..240).step_by(8).find(mine);
+        u.tap(k.map_or(own.unwrap_or(240), |k| 60 + 120 * k as i32), y)
     }
 
     fn hero(u: &Ui) -> String {
@@ -102,9 +105,7 @@ mod tests {
         status(3, c"", 4);
         let v = crate::live::view(&Default::default(), (cinder_ui::live::RECEIVER, true));
         assert_eq!((v.title.as_str(), v.badge.as_str()), ("From Phone", "LDAC"));
-        assert!(bt::rows(Page::Main, None)
-            .1
-            .contains(&bt::Do::Open(Page::Receiver)));
+        assert!(bt::tiles().contains(&Page::Receiver));
         // It stays on when the page is left, and a second a tap turns it off.
         u.back();
         assert_eq!(cinder_get_rx_on(), 1);

@@ -5,6 +5,7 @@
 use crate::prefs::What;
 use crate::settings;
 use cinder_ui::i18n::text;
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 
 pub const ACT_ENTER: i32 = 11;
@@ -45,7 +46,7 @@ pub fn rows() -> Vec<Row> {
             "Music is paused while the computer has the drives",
             Kind::Hero(Glyph::Usb),
         ),
-        row("Disconnect", "", Kind::Act(false)),
+        row("Disconnect", "", Kind::Button(Chip::On)),
     ]
 }
 
@@ -55,7 +56,7 @@ pub fn storage_rows() -> (Vec<Row>, Vec<What>) {
     let words = MODES.iter().map(|m| text(m.1).to_string()).collect();
     (
         vec![
-            row("Use as USB storage", "", Kind::Act(false)),
+            row("Use as USB storage", "", Kind::Button(Chip::Off)),
             row(
                 "When a cable is in",
                 "From a computer. A charger only charges",
@@ -72,13 +73,9 @@ pub fn ask_rows() -> Vec<Row> {
         row(
             "Use as USB storage",
             "Music pauses while the computer has the drives",
-            Kind::Entry(String::new(), Glyph::Usb),
+            Kind::Choice(Glyph::Usb),
         ),
-        row(
-            "Charge only",
-            "Keep listening",
-            Kind::Entry(String::new(), Glyph::Power),
-        ),
+        row("Charge only", "Keep listening", Kind::Choice(Glyph::Power)),
     ]
 }
 

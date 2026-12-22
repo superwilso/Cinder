@@ -36,7 +36,10 @@ fn quoted(rest: &str) -> String {
 
 /// `mm:ss:ff` (75 frames a second) in ms.
 fn msf(s: &str) -> Option<i64> {
-    let mut p = s.trim().split(':').map(|x| x.parse::<i64>().ok());
+    let mut p = s
+        .trim()
+        .split(':')
+        .map(|x| x.parse::<u32>().ok().map(i64::from));
     let (m, sec, f) = (p.next()??, p.next()??, p.next()??);
     (sec < 60 && f < 75).then_some((m * 60 + sec) * 1000 + f * 1000 / 75)
 }
@@ -243,6 +246,13 @@ FILE \"Kind of Blue.wav\" WAVE
             "the album's performer"
         );
         assert_eq!(s.entries[2].performer, "Miles Davis Sextet");
+    }
+
+    #[test]
+    fn a_time_no_disc_has_is_no_time() {
+        assert_eq!(msf("03:12:33"), Some(192_440));
+        assert_eq!(msf("00:-9223372036854775808:00"), None);
+        assert_eq!(msf("9223372036854775807:00:00"), None);
     }
 
     #[test]

@@ -90,12 +90,9 @@ pub fn title() -> &'static str {
     text("Receiver")
 }
 
-/// The Bluetooth page's row: its value says when it is on.
-pub fn entry() -> (&'static str, &'static str) {
-    (
-        text("A phone plays here"),
-        if on() { text("On") } else { "" },
-    )
+/// The line of the Bluetooth page's tile.
+pub fn tile_sub() -> &'static str {
+    ["A phone plays here", "On"][on() as usize]
 }
 
 /// What a tap on a row does.

@@ -24,6 +24,33 @@ static void fm_on_progress(int pct) {
     if (g_screen_on) cinder_render_tick();
 }
 
+// The radio goes back to the jack once the Bluetooth bridge's thread has let go of hw:0,1 (ldac_stop
+// only asks): started at once, AudioInPlayerService could find it busy and stay silent.
+static bool g_fm_want_jack = false;
+
+// Radio off: the bridge goes too, or it holds hw:0,1 and the transmitter for nobody.
+static void fm_bt_end() {
+    g_fm_want_jack = false;
+    if (!cinder_fm_bt_out()) return;
+    ldac_stop();
+    cinder_fm_report_bt_out(0);
+}
+
+// Every loop pass.
+static void fm_bt_tick() {
+    if (!g_fm_on || g_ldac_alive) return;
+    if (!g_fm_want_jack) {
+        if (!cinder_fm_bt_out()) return;
+        cinder_fm_report_bt_out(0);   // it ended by itself: no headphones, or they went
+    }
+    g_fm_want_jack = false;
+    clog_("fm-bt: the bridge has let go - radio back to the headphone jack");
+    run_guarded("loop: FM back to the jack", 8, []() {
+        const int rc = cinder_tuner_audio_start();
+        if (rc != 0) { char m[64]; std::snprintf(m, sizeof m, "fm-bt: audio start rc=%d", rc); clog_(m); }
+    });
+}
+
 static void fm_power_fn() {
     const bool want = cinder_fm_playing() != 0;
     if (want) {
@@ -62,6 +89,7 @@ static void fm_power_fn() {
         if (g_fm_on) cinder_fm_report_khz(cinder_tuner_get_khz());
     } else {
         fmrec_stop_now("Saved to FM Recordings");
+        fm_bt_end();
         cinder_tuner_stop();
         g_fm_on = false;
         cinder_fm_report_playing(0);
@@ -78,6 +106,7 @@ static void fm_power_fn() {
 static void fm_off_now() {
     if (!g_fm_on) return;
     fmrec_stop_now("Saved to FM Recordings");
+    fm_bt_end();
     cinder_tuner_stop();
     g_fm_on = false;
     cinder_fm_report_playing(0);
@@ -236,37 +265,17 @@ static int g_jack_last = -1;   // -1 = not yet observed
 
 // The plug TYPE without asking every second: it can only change with the jack switch, so it is read for
 // 3 s after a switch edge (the driver settles it after its debounce) and kept otherwise. Never waits for
-// the driver (jack_type.h): until a new answer lands, this is the old one.
-#include "jack_type.h"
-static JackType g_jack_type{cinder_codec_get_jack_se};
+// the driver (driver_read.h): until a new answer lands, this is the old one.
+static DriverRead g_jack_type{cinder_codec_get_jack_se};
 static int jack_se_cached() {
     static int seen_jack = -2;
     static long long reread_until = 0;
     const long long t = now_ms();
     if (g_jack_last != seen_jack) { seen_jack = g_jack_last; reread_until = t + 3000; }
-    if (g_jack_type.type() < 0 || t < reread_until) g_jack_type.ask();
-    return g_jack_type.type();
+    if (g_jack_type.last() < 0 || t < reread_until) g_jack_type.ask();
+    return g_jack_type.last();
 }
 
-// The volume after a jack edge (why: jack_watch_tick). It reads and writes the mixer, which waits for the
-// driver as the plug type does. With the screen lit it goes out from jack_edge_poll() once a read asked for
-// after the edge has come back: the driver is free then. Dark, it goes out at once and may wait unseen.
-static enum { EDGE_NONE, EDGE_SEEN, EDGE_ASKED } g_jack_edge = EDGE_NONE;
-static bool g_jack_line_out_off = false;   // line out ended at this edge: write the lowered level too
-
-static void jack_edge_volume() {
-    g_jack_edge = EDGE_NONE;
-    if (g_jack_line_out_off) run_guarded("jack: line out off", 4, apply_volume);
-    g_jack_line_out_off = false;
-    run_guarded("jack: resync the 3.5 mm level", 8,
-                []() { bt_resync_volume("jack change"); });
-}
-
-// Every pass of the frame loop.
-static void jack_edge_poll() {
-    if (g_jack_edge == EDGE_SEEN && g_jack_type.ask()) g_jack_edge = EDGE_ASKED;
-    else if (g_jack_edge == EDGE_ASKED && !g_jack_type.busy()) jack_edge_volume();
-}
 const char* const ANTENNA_SWITCH = "/sys/class/switch/cxd3778gf_antenna/state";
 static int g_antenna_last = -1;
 
@@ -376,7 +385,7 @@ void jack_watch_tick() {
     // 63 was Sony's remembered level, 94 was ours, and the drift sat there until a screen wake
     // 587 s into the boot happened to notice. This is also, almost certainly, the mechanism behind
     // the older "Bluetooth volume can become disconnected after it reconnects" report that
-    // `bt_resync_volume` was written for: same cause, a different route change.
+    // `volume_resync` was written for: same cause, a different route change.
     //
     // Verify-first, so it reads the mixer and only writes on a genuine mismatch — it cannot fight
     // a level the user just set, and costs one read when everything is already in step.
@@ -397,10 +406,9 @@ void jack_watch_tick() {
     if (prev != now) {
         if (cinder_line_out_jack_change()) {
             clog_("jack: line out off (the plug changed), volume lowered");
-            g_jack_line_out_off = true;
+            g_vol_line_out_off = true;
         }
-        if (g_screen_on) g_jack_edge = EDGE_SEEN;
-        else jack_edge_volume();
+        volume_resync_soon("jack change");
     }
 
     if (!cinder_jack_should_pause(prev, now)) return;   // see src/jack_edge.h
@@ -573,12 +581,12 @@ static void fm_btout_fn() {
         std::snprintf(m, sizeof m, "fm-bt: capture source RMS=%d (0 would be silence)", rms);
         clog_(m);
         fmbt_start();
+        g_fm_want_jack = !g_ldac_alive;
         cinder_fm_report_bt_out(g_ldac_alive ? 1 : 0);
         clog_(g_ldac_alive ? "fm-bt: bridging radio to Bluetooth" : "fm-bt: bridge failed to start");
     } else {
         ldac_stop();
-        cinder_tuner_audio_start();     // hand hw:0,1 back to the local path
+        g_fm_want_jack = true;          // fm_bt_tick hands hw:0,1 back to the local path
         cinder_fm_report_bt_out(0);
-        clog_("fm-bt: back to the headphone jack");
     }
 }

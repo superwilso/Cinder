@@ -50,7 +50,7 @@ impl Ui {
             None => return ACT_NONE,
         };
         match acts[i] {
-            bt::Do::Open(to) => self.open_bt(to),
+            bt::Do::Tile => self.open_bt(bt::tiles()[k]),
             bt::Do::Rx(d) => self.tap_receiver(i, d, k),
             // Forgetting cannot be taken back, so it asks.
             bt::Do::Forget(n) if self.asking != Some(n) || self.sure.is_none() => {

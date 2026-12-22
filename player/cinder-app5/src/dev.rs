@@ -107,7 +107,7 @@ pub unsafe extern "C" fn cinder_dev_find(
     cap: libc::c_int,
 ) -> libc::c_int {
     put(
-        &find_lines(&crate::backend().snapshot().library, &crate::cstr(what)),
+        &find_lines(&crate::backend().snapshot().library, &crate::words(what)),
         buf,
         cap,
     )
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn cinder_dev_play_album(
     play_album(
         &crate::backend().snapshot(),
         &mut crate::queue(),
-        &crate::cstr(what),
+        &crate::words(what),
         track,
     )
 }

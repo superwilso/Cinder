@@ -364,6 +364,7 @@ if [ "$MODE" = "flash" ]; then
   sync
   dst_sz="$(stat -c %s "$DEST")"
   [ "$src_sz" = "$dst_sz" ] || die "size mismatch after copy ($src_sz vs $dst_sz) — aborting before flash"
+  cmp -s "$UPG" "$DEST" || die "the copy on the player differs from $UPG — aborting before flash"
   ok "copied + verified ($dst_sz bytes)"
 
   umount "$MNT"; trap - EXIT; cleanup

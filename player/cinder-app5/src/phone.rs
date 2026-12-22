@@ -160,7 +160,7 @@ pub fn rows(asking: bool) -> (Vec<Row>, Vec<wifi::Do>) {
                 put(
                     &s.code,
                     text("Pairing code"),
-                    Kind::Card(Glyph::Lock, text("New code").into()),
+                    Kind::Card(Glyph::Lock, text("New code").into(), false),
                     Do::PhoneCode,
                 );
             }

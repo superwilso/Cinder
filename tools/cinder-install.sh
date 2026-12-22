@@ -120,6 +120,16 @@ require_adb() {
     [ "$(adb get-state 2>/dev/null)" = "device" ] || die "no adb device connected (run: adb devices)"
 }
 
+# `adb shell` exits 0 on this player whatever its command did, so a yes is a word, not a status.
+on_player() { [ "$(adb shell "$1 && echo yes" 2>/dev/null | tr -d '\r' | tail -n 1)" = yes ]; }
+
+# Run the swap script and say whether the new binary went in. The reboot at its end drops adb.
+run_swap() {
+    local said
+    said="$(adb shell "sh /data/local/tmp/_cinder_swap.sh" 2>&1 | tee /dev/stderr || true)"
+    [[ "$said" == *"[swap] installed: "* ]]
+}
+
 # Cut the launcher out of the installer heredoc. Same awk as cinder-home/tools/test_launcher.sh,
 # deliberately — if the two ever extracted differently, the launcher the tests exercise would not
 # be the launcher the device runs, and the tests would be worth nothing.
@@ -236,6 +246,8 @@ fi
 
 # 2. arm no-respawn so killing cinder-home doesn't trigger the supervisor
 touch "\$NORESPAWN"
+#    and take it away however this script ends, or a later crash would leave no Home app
+trap 'rm "\$NORESPAWN" 2>/dev/null' EXIT
 
 # 3. remount /system rw and install the HELPERS FIRST — before anything kills the app.
 #
@@ -380,6 +392,18 @@ if [ -f "\$LAUNCHER_STAGE" ]; then
 fi
 
 
+# 3c. copy the new binary beside the old one and compare them, while the app still runs: a full
+#     /system then costs nothing.
+echo "[swap] staging \$STAGE -> \$INSTALL_PATH.tmp"
+cp "\$STAGE" "\$INSTALL_PATH.tmp" || true   # the cmp decides, and cleans up
+if ! cmp "\$STAGE" "\$INSTALL_PATH.tmp"; then
+    rm "\$INSTALL_PATH.tmp" "\$NORESPAWN" 2>/dev/null
+    mount -o remount,ro /system 2>/dev/null || true
+    echo "[swap] FAIL: staged copy mismatch"
+    exit 1
+fi
+chmod 755 "\$INSTALL_PATH.tmp"
+
 # 4. kill cinder-home (launcher stays alive; appmgr won't reboot)
 #
 # THERE IS NO 'pidof' ON THIS DEVICE. It printed "pidof: not found" and every check below then
@@ -405,16 +429,7 @@ else
     echo "[swap] cinder-home not running (ok)"
 fi
 
-# 5. atomic swap: temp -> cmp -> mv
-echo "[swap] staging \$STAGE -> \$INSTALL_PATH.tmp"
-cp "\$STAGE" "\$INSTALL_PATH.tmp"
-if ! cmp "\$STAGE" "\$INSTALL_PATH.tmp"; then
-    rm "\$INSTALL_PATH.tmp" "\$NORESPAWN" 2>/dev/null
-    mount -o remount,ro /system 2>/dev/null || true
-    echo "[swap] FAIL: staged copy mismatch"
-    exit 1
-fi
-chmod 755 "\$INSTALL_PATH.tmp"
+# 5. the swap itself: 3c copied and compared it
 mv "\$INSTALL_PATH.tmp" "\$INSTALL_PATH"
 echo "[swap] installed: \$INSTALL_PATH"
 
@@ -432,13 +447,13 @@ SWAPEOF
 if [ "$MODE" = "rollback" ]; then
     require_adb
     info "rolling back to $BACKUP"
-    adb shell "[ -f $BACKUP ]" 2>/dev/null \
+    on_player "[ -f $BACKUP ]" \
         || die "no rollback binary at $BACKUP (nothing to roll back to — run a normal install first)"
     # Roll the LAUNCHER back too, when there is one to roll back to. A rollback is what you reach
     # for when the last install made the device worse, and since that install now also replaces the
     # recovery ladder, leaving the new ladder in place would undo half of what was asked for.
     # Staging the backup where the swap script already looks keeps this to one code path.
-    if adb shell "[ -f $LAUNCHER_BACKUP ]" 2>/dev/null; then
+    if on_player "[ -f $LAUNCHER_BACKUP ]"; then
         adb shell "cp $LAUNCHER_BACKUP $LAUNCHER_STAGE" 2>/dev/null \
             && info "staged the previous launcher for rollback"
     else
@@ -449,7 +464,7 @@ if [ "$MODE" = "rollback" ]; then
     push "$SWAP_SCRIPT" /data/local/tmp/_cinder_swap.sh
     adb shell "chmod 755 /data/local/tmp/_cinder_swap.sh"
     rm -f "$SWAP_SCRIPT"
-    adb shell "sh /data/local/tmp/_cinder_swap.sh" || die "rollback swap failed (see above)"
+    run_swap || die "rollback swap failed (see above)"
     ok "rollback complete — device rebooting to previous binary"
     exit 0
 fi
@@ -468,7 +483,7 @@ info "binary: $BIN ($BIN_SIZE bytes)"
 # 2. device + first-install check
 require_adb
 info "device: $(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
-adb shell "[ -f $INSTALL_PATH ]" 2>/dev/null \
+on_player "[ -f $INSTALL_PATH ]" \
     || die "cinder-home is NOT installed at $INSTALL_PATH.
 This script can only UPDATE an existing install (adb only exists once the
 dev channel is running). For the one-time first install, put the device in
@@ -636,7 +651,7 @@ info "cable pass: the next boot ignores the cable once (the launcher spends it)�
 adb shell "echo 1 > $CABLE_PASS; sync" >/dev/null 2>&1 || warn "could not set $CABLE_PASS — this boot will land on STOCK if a cable is attached"
 
 info "running swap on device…"
-adb shell "sh /data/local/tmp/_cinder_swap.sh" || die "swap failed (see above — rollback with: $0 --rollback)"
+run_swap || die "swap failed (see above — rollback with: $0 --rollback)"
 
 # device reboots here, adb connection drops — that's expected
 info "waiting for the device to come back…"
@@ -667,6 +682,9 @@ if adb wait-for-device >/dev/null 2>&1; then
     # nothing, and under `set -euo pipefail` that ended the script with rc=1 and no message after a
     # good install (2026-09-16). "Not seen yet" is the warning below, not a failure.
     PID_BACK="$(adb shell 'ps 2>/dev/null | grep /system/vendor/cinder/bin/cinder-home | grep -v grep | awk "{print \$2}" | head -1' 2>/dev/null | tr -d '\r' || true)"
+    want="$(md5sum "$BIN" | cut -d' ' -f1)"
+    got="$(adb shell "md5sum $INSTALL_PATH" 2>/dev/null | cut -d' ' -f1 | tr -d '\r' || true)"
+    [ "$got" = "$want" ] || die "the player has a different cinder-home ('${got:-none}', wanted $want) — run this again"
     if [ -n "$PID_BACK" ]; then ok "cinder-home running (pid $PID_BACK)"
     else warn "cinder-home not seen yet — check: $0 --status"; fi
 else

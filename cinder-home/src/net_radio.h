@@ -38,7 +38,6 @@ static volatile sig_atomic_t g_radio_run = 0;
 static volatile sig_atomic_t g_radio_paused = 0;
 static bool g_radio_bt = false;           // this play goes to Bluetooth (decided at start)
 static bool g_radio_source_held = false;  // we asked the transmitter for its source
-static bool g_radio_source_want = false;
 static pthread_mutex_t g_radio_mu = PTHREAD_MUTEX_INITIALIZER;
 static std::string g_radio_url, g_radio_status = "state=off\n";
 static int g_radio_station = -1;

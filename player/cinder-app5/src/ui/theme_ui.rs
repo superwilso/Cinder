@@ -131,17 +131,14 @@ impl Ui {
         let Some(r) = s.looks.refused.get(i) else {
             return (String::new(), Vec::new());
         };
-        let note = |label: String| Row {
+        let row = |label: String, sub: &str| Row {
             label,
-            sub: String::new(),
-            kind: Kind::Note,
+            sub: sub.into(),
+            kind: Kind::Info(String::new()),
         };
-        let mut rows: Vec<Row> = r.problems.iter().cloned().map(note).collect();
-        rows.push(note(format!(
-            "cinder_themes/{}/{}",
-            r.id,
-            cinder_ui::look::FILE_NAME
-        )));
+        let mut rows: Vec<Row> = r.problems.iter().map(|p| row(p.clone(), "")).collect();
+        let file = format!("cinder_themes/{}/{}", r.id, cinder_ui::look::FILE_NAME);
+        rows.push(row(file, cinder_ui::i18n::text("Fix it on a computer")));
         let title = cinder_ui::ui_format!("{name} did not load", name = r.name);
         (title, rows)
     }

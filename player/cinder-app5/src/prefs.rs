@@ -7,7 +7,10 @@ use crate::clock::Part;
 use crate::settings;
 use crate::viz as V;
 use cinder_ui::i18n::{text, Language};
+use cinder_ui::lib5::n_songs;
+use cinder_ui::library::group_thousands;
 use cinder_ui::np5::Tool;
+use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::theme::Accent;
 
@@ -86,6 +89,10 @@ pub enum What {
     Do(i32, bool),
     Version,
     Songs,
+    /// A line of small print under the row above.
+    Hint,
+    /// The firmware Cinder is installed over.
+    Base,
     /// The charge, and whether the cable is in.
     Battery,
     /// The installed languages, one chosen (`language`).
@@ -170,11 +177,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         Group::Look => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Theme", "Layout, type and shapes", Open(Group::Themes)),
-            (
-                "Colours",
-                "The theme’s own, or any palette, and the accent",
-                Open(Group::Colours),
-            ),
+            ("Colours", "Palette and accent", Open(Group::Colours)),
             ("Day or night", "Auto turns Night on by the clock", Theme),
             (
                 "Night starts",
@@ -317,6 +320,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::Library => &[
+            ("Database", "", Open(Group::Database)),
             (
                 "Swipe a row",
                 "Right adds to Up Next, left plays it next. Swapped turns them round",
@@ -351,7 +355,6 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 "Adds Delete to Song info and Album info",
                 Flag("delete_music", false, 0),
             ),
-            ("Database", "", Open(Group::Database)),
         ],
         Group::Controls => &[
             ("NOW PLAYING TOOLBAR", "", Sec),
@@ -442,10 +445,11 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("CLOCK", "", Sec),
             ("Hour", "", Time(Part::ClockH)),
             ("Minute", "", Time(Part::ClockM)),
+            ("Set the clock", "", Do(crate::clock::ACT_CLOCK_SET, false)),
             (
-                "Set the clock",
                 "Writes it to the clock chip, so it keeps the time with the player off",
-                Do(crate::clock::ACT_CLOCK_SET, false),
+                "",
+                Hint,
             ),
             ("Set from the internet", "", NetClock),
             ("Time zone", "", Open(Group::Zone)),
@@ -498,8 +502,13 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("Use Cinder’s theme", "", UseCinder),
             ("Power off", "", Do(ACT_POWER_OFF, false)),
             ("Restart", "", Do(ACT_RESTART, false)),
+            ("Screen off", "", Do(crate::ui::ACT_SLEEP, false)),
         ],
-        Group::About => &[("Cinder", "", Version), ("Songs", "", Songs)],
+        Group::About => &[
+            ("Cinder", "", Version),
+            ("Installed on", "", Base),
+            ("Songs", "", Songs),
+        ],
         // Shown once (`v5_intro`); Places ▸ Help ▸ First start opens it again.
         Group::Welcome => &[
             ("Size", "Change it any time in Settings", SizePick),
@@ -889,7 +898,7 @@ fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
     let lib = &s.library;
     let albums: usize = lib.album_groups.iter().map(|g| g.albums.len()).sum();
     let mut out = vec![Row {
-        label: cinder_ui::ui_format!("{n} songs", n = lib.songs.len()),
+        label: n_songs(lib.songs.len()),
         sub: cinder_ui::ui_format!(
             "{albums} albums, {artists} artists",
             albums = albums,
@@ -900,14 +909,20 @@ fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
     let mut acts = vec![Sec];
     out.push(Row {
         label: text("Rebuild").into(),
-        sub: if asking == Some(1) {
-            text("Tap again to do it").into()
-        } else {
-            text("Reads every file again. About two minutes for 5,000 songs").into()
-        },
-        kind: Kind::Act(asking == Some(1)),
+        sub: String::new(),
+        kind: Kind::Button(Chip::Off),
     });
+    if asking == Some(1) {
+        out[1].label = text("Tap again to do it").into();
+        out[1].kind = Kind::Button(Chip::Asking);
+    }
     acts.push(Do(ACT_RESCAN, true));
+    out.push(Row {
+        label: text("Reads every file again. About two minutes for 5,000 songs").into(),
+        sub: String::new(),
+        kind: Kind::Note,
+    });
+    acts.push(Sec);
     // Where they are: the card, and the rest is the player's.
     let card = s
         .files
@@ -925,7 +940,7 @@ fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
         out.push(Row {
             label: text(label).into(),
             sub: String::new(),
-            kind: Kind::Bar(cinder_ui::ui_format!("{n} songs", n = n), vec![share as u8]),
+            kind: Kind::Bar(n_songs(n), vec![share as u8]),
         });
         acts.push(Sec);
     }
@@ -984,10 +999,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
             Open(Group::Language) => Kind::Nav(language().name().to_string()),
             Open(Group::Zone) => Kind::Nav(crate::zone::summary()),
-            Open(Group::Database) => Kind::Nav(cinder_ui::ui_format!(
-                "{n} songs",
-                n = s.library.songs.len()
-            )),
+            Open(Group::Database) => Kind::Nav(n_songs(s.library.songs.len())),
             Open(Group::Updates) if !crate::wifi::installed() => continue,
             Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
             Update => continue, // only `updates.rs` builds this row
@@ -1025,7 +1037,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             // The colours bring an accent of their own: there is nothing to pick.
             What::Accent if chosen.tokens.accent.is_some() => continue,
             UseCinder if chosen.look.id == cinder_ui::palette::BUILTIN_ID => continue,
-            UseCinder => Kind::Act(false),
+            UseCinder => Kind::Choice(Glyph::Look),
             ThemeTile | NightTile | ColourTile | What::Adjust(..) => continue,
             What::Accent => Kind::Colours(
                 cinder_ui::theme::Accent::ALL
@@ -1052,15 +1064,31 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => continue,
             },
             Time(p) => crate::clock::row(p),
+            Do(act, _) if g == Group::Power2 => Kind::Choice(match act {
+                ACT_RESTART => Glyph::System,
+                crate::ui::ACT_SLEEP => Glyph::Night,
+                _ => Glyph::Power,
+            }),
+            Do(ACT_RESTART | ACT_POWER_OFF | crate::clock::ACT_CLOCK_SET, _) => {
+                Kind::Button([Chip::Off, Chip::Asking][(asking == Some(out.len())) as usize])
+            }
             Do(..) => Kind::Act(asking == Some(out.len())),
             Version => Kind::Hero(Glyph::System),
             Tip => Kind::Info(String::new()),
+            Hint => Kind::Note,
             SizePick => Kind::Pick(
                 ["Big", "Huge"].map(|w| text(w).to_string()).into(),
                 (size() == cinder_ui::np5::Size::Huge) as usize,
             ),
-            Start => Kind::Button(cinder_ui::parts5::Chip::On),
-            Songs => Kind::Info(s.library.songs.len().to_string()),
+            Start => Kind::Button(Chip::On),
+            Songs => Kind::Info(group_thousands(s.library.songs.len())),
+            Base => Kind::Info(
+                text(match cinder_core::net::base_firmware() {
+                    "WALKMAN ONE" => "Walkman One",
+                    _ => "Sony stock",
+                })
+                .to_string(),
+            ),
             Battery => Kind::Info(crate::device::battery_line(s.battery)),
             Lang => Kind::Pick(
                 installed().iter().map(|l| l.name().to_string()).collect(),
@@ -1120,6 +1148,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         }
         let label = match what {
             Version => format!("Cinder {}", crate::device::VERSION),
+            _ if kind == Kind::Button(Chip::Asking) => text("Tap again").to_string(),
             _ => text(label).to_string(),
         };
         out.push(Row { label, sub, kind });
@@ -1145,7 +1174,7 @@ fn welcome_hero(s: &Snapshot) -> Row {
             "Copy music to the player or the SD card over USB",
         ),
         _ => (
-            cinder_ui::ui_format!("Your music, {n} songs", n = n.to_string()),
+            cinder_ui::ui_format!("Your music, {n} songs", n = group_thousands(n)),
             "Found on the player and the SD card",
         ),
     };
@@ -1279,8 +1308,8 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             (saves, 0)
         }
         SizePick => (save("v5_size", ["big", "huge"][k.min(1)]), 0),
-        Sec | Update | Open(_) | OpenSound | Size | Version | Songs | Battery | ThemeTile
-        | NightTile | Tip | Start | ColourTile | VizStyle => (vec![], 0),
+        Sec | Update | Open(_) | OpenSound | Size | Version | Base | Songs | Battery
+        | ThemeTile | NightTile | Tip | Hint | Start | ColourTile | VizStyle => (vec![], 0),
     }
 }
 

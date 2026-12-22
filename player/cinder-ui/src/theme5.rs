@@ -10,7 +10,7 @@ use crate::look::PlayV;
 use crate::np5::{self, Size};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, disc, fill_rect, fit, stroke_rect, sty};
+use crate::widgets::{center, center_in, disc, fill_rect, fit, shrink, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
 /// One theme's tile: its day colours ([`at_night`] in Night), and the parts the tile shows.
@@ -225,14 +225,16 @@ pub fn swatch(
     name_px: f32,
 ) {
     let p = &s.look;
-    fill_rect(c, x, y, w, h, p.bg);
-    let st = sty(Family::Sans, Weight::SemiBold, name_px + 1.0, p.ink, 0.0);
+    fill_rect(c, x, y, w, h, t.panel);
+    // Its background, words and accent, side by side.
+    let part = (w - 32) / 3;
+    for (k, col) in [p.bg, p.ink, p.acc].into_iter().enumerate() {
+        fill_rect(c, x + 16 + k as i32 * part, y + 14, part, h - 68, col);
+    }
+    stroke_rect(c, x + 16, y + 14, part * 3, h - 68, t.line, 1);
+    let st = sty(Family::Sans, Weight::SemiBold, name_px + 3.0, t.ink, 0.0);
     let name = fit(f, &s.name, &st, (w - 32) as f32);
-    text::draw(c, f, (x + 16) as f32, (y + 22) as f32 + name_px, &name, &st);
-    let dim = sty(Family::Sans, Weight::Regular, name_px - 2.0, p.dim, 0.0);
-    text::draw(c, f, (x + 16) as f32, (y + 50) as f32 + name_px, "Aa", &dim);
-    fill_rect(c, x + 16, y + h - 26, w / 2, 8, p.acc);
-    fill_rect(c, x + 16 + w / 2 + 6, y + h - 26, w / 6, 8, p.line);
+    text::draw(c, f, (x + 16) as f32, (y + h - 20) as f32, &name, &st);
     if sel {
         stroke_rect(c, x, y, w, h, t.acc, 3);
     } else {
@@ -306,6 +308,7 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, lef
     text::draw(c, f, 24.0, (mid - 4) as f32, &fit(f, name, &st, room), &st);
     let st = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
     let words = crate::ui_format!("Goes back in {n} s", n = left);
+    let st = shrink(f, &words, &st, room);
     text::draw(
         c,
         f,
@@ -318,24 +321,10 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, lef
     let ink = crate::parts5::button(c, t, bx, by, bw, BUTTON_H, false);
     let st = sty(Family::Sans, Weight::SemiBold, bp, ink, 0.0);
     let base = (by + BUTTON_H / 2) as f32 + bp * 0.35;
-    center(
-        c,
-        f,
-        (bx + bw / 2) as f32,
-        base,
-        crate::i18n::text("Go back"),
-        &st,
-    );
+    center_in(c, f, (bx, bw), base, crate::i18n::text("Go back"), &st);
     let ink = crate::parts5::button(c, t, kx, by, kw, BUTTON_H, true);
     let st = sty(Family::Sans, Weight::Bold, bp, ink, 0.0);
-    center(
-        c,
-        f,
-        (kx + kw / 2) as f32,
-        base,
-        crate::i18n::text("Keep"),
-        &st,
-    );
+    center_in(c, f, (kx, kw), base, crate::i18n::text("Keep"), &st);
 }
 
 /// A tap at (x, y), when the bar is up: None = not on the bar.

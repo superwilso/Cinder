@@ -137,9 +137,8 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, sel: usize, over
         );
         let (ax, ay, aw, ah) = (x + 10, y + 8, TILE_W - 20, TILE_H - 8 - 26);
         if i == 0 {
-            // The cover: a plain picture.
-            fill_rect(c, ax + aw / 2 - 20, ay, 40, ah, t.line);
-            crate::widgets::disc(c, ax + aw / 2 - 8, ay + 12, 8, t.faint);
+            // The cover: a square of colour, as large as the tile has room for.
+            fill_rect(c, ax + (aw - ah) / 2, ay, ah, ah, t.acc);
         } else {
             styles::draw_any(
                 c,
@@ -170,15 +169,8 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, sel: usize, over
         } else {
             styles::name(i as u8 - 1)
         };
-        let s = fit(f, name, &word, (TILE_W - 12) as f32);
-        center(
-            c,
-            f,
-            (x + TILE_W / 2) as f32,
-            (y + TILE_H - 9) as f32,
-            &s,
-            &word,
-        );
+        let base = (y + TILE_H - 9) as f32;
+        center_in(c, f, (x + 6, TILE_W - 12), base, name, &word);
     }
     let y = rows_y();
     let rows = [

@@ -136,6 +136,9 @@ impl Save {
 
     fn write_with_mirror(&self, mirror: Option<&str>) -> std::io::Result<()> {
         use std::io::ErrorKind::NotFound;
+        // Read, change, write as one: the backend, the drive's own thread and a theme trial write.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         // If a boot used the mirror, a missing primary must not turn that whole file into
         // a single setting. Never overwrite an existing file we could not read.
         let (body, missing) = match std::fs::read_to_string(&self.file) {

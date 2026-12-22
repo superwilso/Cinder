@@ -457,7 +457,7 @@ fn sidecar(track_path: &str) -> Option<PathBuf> {
 
 /// Bytes to text. A BOM decides when there is one; otherwise UTF-8 when it is valid, and Windows-1252
 /// when it is not — the encoding older lyric tools on Windows wrote.
-fn decode(b: &[u8]) -> String {
+pub(crate) fn decode(b: &[u8]) -> String {
     if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
     }

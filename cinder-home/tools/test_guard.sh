@@ -84,6 +84,9 @@ check "a different build starts its own trial" "$(logged 'first boot of this bui
 boot
 check "…and is put back when it proves nothing" "$(which_hago)" sony
 
+fresh; wrapper; mkdir -p "$R/db/cinder-guard/hago_trial"; boot
+check "a trial that cannot be written: Sony's binary is back at once" "$(which_hago)" sony
+
 fresh; wrapper; echo "wrapper build one" > "$(HAGO).real"; boot; boot
 check "Sony's binary under both names: not treated as a wrapper" "$(logged 'hagodaemon wrapper')" 0
 

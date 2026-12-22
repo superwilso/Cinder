@@ -80,13 +80,15 @@ static void* fmbt_thread(void*) {
 static void fmbt_start() {
     ambient_yield_for_music();   // a soundscape playing on its own over Bluetooth holds the socket
     if (g_ldac_alive) { clog_("fm-bt: a bridge is already running"); return; }
-    g_ldac_run = 1;
+    // Alive from here, not from the thread's first line: fm_btout_fn asks as soon as this returns,
+    // and read "failed to start" from a bridge that was starting.
+    g_ldac_run = g_ldac_alive = 1;
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_t th;
     if (pthread_create(&th, &at, fmbt_thread, nullptr) != 0) {
-        g_ldac_run = 0;
+        g_ldac_run = g_ldac_alive = 0;
         clog_("fm-bt: pthread_create FAILED");
     }
     pthread_attr_destroy(&at);
@@ -107,26 +109,20 @@ static void ldac_start() {
     // Control plane on THIS thread: it is the one with the live framework, and it is three quick IPC
     // calls. The codec choice comes from Settings via apply_bt_codec, which also runs SetLdac — this
     // adds only the source declaration, which is what makes the service open its socket.
-    enum { VIDX_SetCurrentSource = 12 };
     apply_bt_codec();
     try {
-        void* x = bt_xmit();
-        if (x) {
-            bool t = true;
-            typedef int (*fnb)(void*, const bool*);
-            ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &t);
-            clog_("ldac: SetCurrentSource(true)");
-        }
+        bt_set_source(true);
+        clog_("ldac: SetCurrentSource(true)");
     } catch (...) { clog_("ldac: SetCurrentSource threw"); return; }
 
-    g_ldac_run = 1;
+    g_ldac_run = g_ldac_alive = 1;
     pthread_t th;
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);   // fire and forget; it self-reaps
     pthread_attr_setstacksize(&at, 256 * 1024);
     if (pthread_create(&th, &at, ldac_thread, nullptr) != 0) {
-        g_ldac_run = 0;
+        g_ldac_run = g_ldac_alive = 0;
         clog_("ldac: pthread_create FAILED");
     }
     pthread_attr_destroy(&at);
@@ -139,14 +135,8 @@ static void ldac_stop() {
     if (!g_ldac_alive) return;
     g_ldac_run = 0;
     clog_("ldac: stop requested");
-    enum { VIDX_SetCurrentSource = 12 };
     try {
-        void* x = bt_xmit();
-        if (x) {
-            bool f = false;
-            typedef int (*fnb)(void*, const bool*);
-            ((fnb)bt_slot(x, VIDX_SetCurrentSource))(x, &f);
-        }
+        bt_set_source(false);
     } catch (...) { clog_("ldac: SetCurrentSource(false) threw"); }
 }
 
@@ -168,8 +158,7 @@ void apply_usb_dac() {
     // owns the track. Stop + drop the pinned sequence, then ClosePlayer, which is documented to
     // release "SoundService's single Music track" — that is the thing standing in the way.
     //
-    // Called directly, not via a nested run_guarded: this already runs under carry_out's guard,
-    // and the guard's jmp buffer does not nest.
+    // Called directly: this already runs under carry_out's guard, which covers it.
     if (on) {
         set_transport(false);
         cinder_audio_release_sequence();
@@ -606,7 +595,7 @@ static void rx_move_tick() {
 }
 
 // Enter or leave, to match cinder_get_rx_on(). Idempotent. Called directly (not under one guard):
-// each Sony step carries its own, as in apply_usb_dac, because the guard's jump buffer does not nest.
+// each Sony step carries its own, as in apply_usb_dac.
 //
 // ClosePlayer takes 0.6 s and EnterFuncMode 0.5 s, and the screen stood still for both (12-21). So
 // they go to the player's thread and rx_move_tick() does the rest. `wait`: the caller needs the

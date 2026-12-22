@@ -155,8 +155,12 @@ if [ "$restored" = 1 ]; then
     #     the wrapper, Sony's boot script back, the guard and the shim gone. The script that put
     #     them there is the one that takes them away, and it is removed with the binaries below.
     #     Best-effort: every failure in there leaves a wrapper that only passes through.
+    KEEP=""   # what running this uninstaller again needs, when a step here did not work
     if [ -s "$BIN/cinder-preload.sh" ]; then
-        sh "$BIN/cinder-preload.sh" remove 2>&1 || echo "preload: could not be removed cleanly (see the line above)"
+        sh "$BIN/cinder-preload.sh" remove 2>&1 || {
+            echo "preload: could not be removed cleanly (see the line above)"
+            KEEP="$KEEP cinder-preload.sh"
+        }
     else
         echo "preload: not installed, nothing to remove"
     fi
@@ -172,7 +176,10 @@ if [ "$restored" = 1 ]; then
     #      Sony's firmware unchanged), and Sony's firmware installer or cinder-rescue puts Sony's back.
     if [ -s "$BIN/cinder-kernel.sh" ] && [ -x "$BIN/cinder-bootimg" ]; then
         BB="$BB" CINDER_BOOTIMG="$BIN/cinder-bootimg" sh "$BIN/cinder-kernel.sh" remove 2>&1 \
-            || echo "kernel: Cinder's kernel could not be taken out (see the line above)"
+            || {
+                echo "kernel: Cinder's kernel could not be taken out (see the line above)"
+                KEEP="$KEEP cinder-kernel.sh cinder-bootimg"
+            }
     fi
 
     # 1d. The switches of `bt-aac` (install_cinderhome.sh 1g4); its libraries go with the folder.
@@ -182,7 +189,15 @@ if [ "$restored" = 1 ]; then
     #    setuid-root helpers (which must not outlive the app they exist for), the libraries of
     #    1g3-1g6 and the volume tables of 1f3b. Sony's own /system/usr/share/audio_dac is never
     #    touched.
-    "$BB" rm -rf "$VENDOR" 2>/dev/null
+    if [ -z "$KEEP" ]; then
+        "$BB" rm -rf "$VENDOR" 2>/dev/null
+    else
+        for f in "$VENDOR"/*; do [ "$f" = "$BIN" ] || "$BB" rm -rf "$f" 2>/dev/null; done
+        for f in "$BIN"/*; do
+            case " $KEEP " in *" ${f##*/} "*) ;; *) "$BB" rm -rf "$f" 2>/dev/null ;; esac
+        done
+        echo "kept in $BIN, to try again:$KEEP"
+    fi
     # An install from before 2026-10-24 sits in Wampy's folder: Cinder's files by name, then the
     # folders only if that left them empty, so Wampy's own files stay.
     for f in cinder-home cinderhome-launch.sh cinder-umount cinder-gpunode cinder-power cinder-msc \

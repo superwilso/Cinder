@@ -148,6 +148,8 @@ drifted apart.
 |---|---|---|
 | Read a value from the renderer in an FFI getter | `read(\|r\| …)` (the default before init) | `player/cinder-ffi/src/lib.rs` |
 | Change the renderer from an FFI setter | `write(\|r\| …)`, or `repaint(\|r\| …)` to also draw a frame | `player/cinder-ffi/src/lib.rs` |
+| Make a word fit its button (v0.5): a little smaller first, then cut | `widgets::shrink`; centred in its own box, `widgets::center_in` | `player/cinder-ui/src/widgets.rs` |
+| Draw a line, ring, disc or shape with smooth edges | `smooth::{stroke, ring, disc, fill}` | `player/cinder-ui/src/smooth.rs` |
 | Add an on/off opt-in setting (off by default) | a variant in `Opt`; its save key, Settings row, default and Reset come with it | `player/cinder-ui/src/opt.rs` |
 | Step a Settings row through a choice enum, or parse its saved word | `crate::next_in(&ALL, x)`, `crate::from_token(&ALL, token, s)` | `player/cinder-ui/src/lib.rs` |
 | Draw a new screen | the kit's rows, strips (`strip`, `strip_ink`) and headers | `player/cinder-ui/src/kit.rs` |
@@ -169,6 +171,10 @@ drifted apart.
 | Read, write or name a whole sound (a preset, A/B, an album's) | `setup::SoundSetup`: `body(prefix)` writes its lines, `line(key, v)` reads one, `in_range`, `share_unfollowed`, `describe_setup` | `player/cinder-ui/src/setup.rs` |
 | Volume steps between the Bluetooth headphones' own | `bt_fine::substeps`, `step`, `shown` | `player/cinder-ui/src/bt_fine.rs` |
 | Change several settings at once, or drop some, in v0.5 | `settings::put(lines, gone)`; the lines under a prefix: `settings::group` | `player/cinder-app5/src/settings.rs` |
+| Run a Sony call that may hang or crash | `run_guarded(what, seconds, fn)`; one that must not be cut off: `run_watchdog_only`. They may stand inside each other | `cinder-home/src/guard.h` |
+| Tell the Bluetooth transmitter there is sound, or none | `bt_set_source(on)`; from the output code: `amb_guarded_source` | `cinder-home/src/bt_volume.h`, `main.cpp` |
+| The songs a deleted album may take | `delete::only_here(lib, ids)` | `player/cinder-ui/src/delete.rs` |
+| Follow songs through a rebuilt library | `queue::renumber::Moves::between(old, new)` | `player/cinder-app5/src/queue/renumber.rs` |
 | A monotonic clock in the shell | `now_ms()` | `cinder-home/src/main.cpp` |
 | Start the pst framework in a probe mode | `start_probe_framework()` | `cinder-home/src/probe.cpp` |
 | The Settings screen in a host preview | `sample_settings(page)`; write a PNG with `write_png` | `player/cinder-host/src/main.rs` |

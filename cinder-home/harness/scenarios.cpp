@@ -656,8 +656,13 @@ static void s_real_bt_tap_row(void) {
     cinder_harness_bt_set_radio(1);
     cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
     cinder_harness_tap_at(22000, 300, 764);   // Now Playing's Bluetooth button
-    cinder_harness_tap_at(23000, 240, 240);   // the connected headphones: hang up
-    cinder_harness_tap_at(27000, 240, 240);   // the same row, now idle: connect
+#ifdef CINDER_APP5
+    const int row = 200;   // v0.5's device card
+#else
+    const int row = 240;
+#endif
+    cinder_harness_tap_at(23000, 240, row);   // the connected headphones: hang up
+    cinder_harness_tap_at(27000, 240, row);   // the same row, now idle: connect
     cinder_harness_set_budget_ms(29000);
     cinder_harness_run();
 
@@ -1685,6 +1690,25 @@ static void s_wake_on_touch(void) {
     check(woke > 62000, "…and it is the second one");
 }
 
+// Dark by POWER: a touch does nothing at all, and Power lights the panel. The first tap after that
+// is a real one. It used to be swallowed as the end of the touch in the dark.
+static void s_tap_after_dark_touch(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_input", 10 /* SLEEP */);   // the stub UI's answer to Power
+    cinder_harness_key_at(10000, 116, 1); cinder_harness_key_at(10080, 116, 0);
+    cinder_harness_tap_at(12000, 240, 400);     // in the dark
+    cinder_harness_key_at(15000, 116, 1); cinder_harness_key_at(15080, 116, 0);
+    cinder_harness_tap_at(18000, 240, 400);
+    cinder_harness_set_budget_ms(25000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("cinder_tap", 0, 16000), 0,
+             "a touch on a panel Power turned off does nothing");
+    check_eq(cinder_harness_count_between("cinder_tap", 17000, 25000), 1,
+             "the first tap after Power lights it again acts");
+}
+
 // A contact becomes a tap; a vertical drag becomes a drag and a fling, not a tap. The distinction
 // is 26 px of travel, and getting it wrong means either a list you cannot scroll or a row that
 // fires every time you try to.
@@ -2702,6 +2726,7 @@ static void s_jack_plug_lit(void) {
     cinder_harness_script("cinder_codec_get_master_volume", 63);   // Sony's own idea of the level
     cinder_harness_script("cinder_codec_get_jack_se", 1);
     cinder_harness_script_delay("cinder_codec_get_jack_se", 700);
+    cinder_harness_script_delay("cinder_codec_get_master_volume", 700);   // the same lock
     cinder_harness_fs_write("/sys/class/switch/cxd3778gf_h2w/state", "0\n");
     cinder_harness_fs_write_at(30000, "/sys/class/switch/cxd3778gf_h2w/state", "1\n");
     cinder_harness_set_budget_ms(40000);
@@ -2714,6 +2739,32 @@ static void s_jack_plug_lit(void) {
     while (fixed < 36000 && cinder_harness_count_between("cinder_codec_set_master_volume", 30000, fixed) == 0) ++fixed;
     // The edge is seen within a second of the plug, and the driver holds its lock for 700 ms after that.
     check_range(fixed, 30700, 32000, "the level Sony put back is corrected as soon as the driver is done");
+}
+
+// Power pressed as the player falls asleep (12-22, 1.2 s of still screen): the driver sets the codec up again
+// after the panel is lit and keeps its lock meanwhile, and the volume check after a wake waited for it.
+static void s_wake_codec_busy(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_get_screen_off_s", 0);
+    cinder_harness_script("cinder_get_volume", 40);
+    cinder_harness_script("cinder_codec_get_master_volume", 63);   // drifted while it slept
+    cinder_harness_script_delay("cinder_codec_get_master_volume", 900);
+    cinder_harness_script_delay("display:SetTouchPanelValidate", 300);   // the touch chip's power-up
+    cinder_harness_script("cinder_input", 10 /* SLEEP: what the UI answers to Power */);
+    cinder_harness_key_at(20000, 116, 1);
+    cinder_harness_key_at(20100, 116, 0);
+    cinder_harness_key_at(30000, 116, 1);
+    cinder_harness_key_at(30100, 116, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+    const long long lit = cinder_harness_last_ms("display:SetTouchPanelValidate");   // the dark loop looks once a second here
+    int still = 0;   // tenths of a second with no frame at all
+    for (long long t = lit; t < lit + 1500; t += 100)
+        if (cinder_harness_count_between("cinder_render_tick", t, t + 99) == 0) ++still;
+    check_eq(still, 0, "the screen moves while the driver wakes the codec and the touch panel");
+    check_range(cinder_harness_count_between("cinder_codec_set_master_volume", lit + 800, lit + 1100), 1, 3,
+                "the level is put right as soon as the driver is done");
 }
 
 // The standby is written on its own thread now (codec_standby.h, a 0.3 s write that froze the screen,
@@ -3653,6 +3704,7 @@ static const Scenario kScenarios[] = {
     { "codec-bt-lit", s_codec_bt_lit, "on Bluetooth the codec goes to standby with the screen lit" },
     { "codec-jack-lit", s_codec_jack_lit, "…and on the jack a lit screen still keeps it awake" },
     { "jack-plug-lit", s_jack_plug_lit, "headphones going in do not freeze a lit screen" },
+    { "wake-codec-busy", s_wake_codec_busy, "waking the player does not wait for the sound driver" },
     { "codec-refused", s_codec_refused, "a standby the driver refuses is asked again" },
     { "prev-paused", s_prev_paused, "◁ from history while paused loads the song paused" },
     { "prev-playing", s_prev_playing, "…and while playing starts it, as before" },
@@ -3740,6 +3792,7 @@ static const Scenario kScenarios[] = {
     {"direct-sony",       s_direct_with_source_direct, "…and uses Sony's bypass where there is one"},
     {"stock-handback",    s_boot_to_stock_hands_the_eq_back, "Boot to stock gives Sony's EQ selector back to the six-band"},
     {"wake-on-touch",     s_wake_on_touch,           "a dark panel wakes on touch, without pressing anything"},
+    {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},
     {"touch-gestures",    s_touch_gestures,          "a tap is a tap and a drag is a drag"},
     {"button-codes",      s_button_codes,            "raw evdev codes decode to the right buttons"},
     {"volume-ramp",       s_volume_ramp,             "the rocker accelerates, stops on release, gives up when stuck"},

@@ -5,7 +5,9 @@
 use crate::{settings, words};
 use cinder_ui::bluetooth as names;
 use cinder_ui::i18n::text;
-use cinder_ui::set5::{Kind, Row};
+use cinder_ui::parts5::Chip;
+use cinder_ui::set5::{Glyph, Kind, Row};
+use cinder_ui::ui_format;
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -119,7 +121,6 @@ const ACT_DEBUG_LOG: i32 = 47;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Do {
     Nothing,
-    Open(Page),
     Switch,
     /// Connect the paired device, or hang up on it.
     Device(usize),
@@ -132,6 +133,8 @@ pub enum Do {
     Fine,
     Answer(bool),
     DebugLog,
+    /// One of [`tiles`].
+    Tile,
     /// A row of the Receiver page.
     Rx(crate::receiver::Do),
 }
@@ -159,6 +162,22 @@ pub fn on() -> bool {
     settings::flag("bt_on", true)
 }
 
+/// The pages under the Bluetooth page's tiles, in their order.
+pub fn tiles() -> Vec<Page> {
+    let mut all = vec![Page::Pair, Page::Quality, Page::Receiver, Page::Forget];
+    if with(|s| s.paired.is_empty()) {
+        all.pop();
+    }
+    all
+}
+
+/// The codec the headphones play with now, once the link says.
+fn codec_now() -> Option<String> {
+    let (raw, xq, none) = with(|s| (s.codec_now, s.xq, s.connected.is_empty()));
+    let xq = xq && settings::num("bt_codec", 0) as u8 != names::SBC_STD;
+    (raw > 0 && !none).then(|| names::link_codec_label(raw as u8, xq).to_string())
+}
+
 /// The codecs to choose from, as v0.4 orders them.
 fn codecs() -> Vec<u8> {
     let (aac, xq) = with(|s| (s.aac, s.xq));
@@ -175,53 +194,32 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         };
         out.push((row, d));
     };
-    let nav = |v: &str| Kind::Nav(v.to_string());
     match p {
         Page::Main => {
             put(text("Bluetooth"), "", Kind::Toggle(on()), Do::Switch);
             if on() {
                 let paired = with(|s| s.paired.clone());
-                if !paired.is_empty() {
-                    put(text("PAIRED DEVICES"), "", Kind::Sec, Do::Nothing);
-                }
                 for (i, d) in paired.iter().enumerate() {
-                    let sub = if d.connected {
-                        text("Connected. Tap to disconnect").to_string()
-                    } else if d.kind.is_empty() {
-                        text("Tap to connect").to_string()
-                    } else {
-                        d.kind.clone()
+                    let sub = match codec_now().filter(|_| d.connected) {
+                        Some(codec) => ui_format!("Connected, {codec}", codec = codec),
+                        None if d.connected => text("Connected").to_string(),
+                        None if d.kind.is_empty() => text("Paired").to_string(),
+                        None => d.kind.clone(),
                     };
-                    let kind = nav(if d.connected { text("On") } else { "" });
+                    let word = text(["Connect", "Disconnect"][d.connected as usize]);
+                    let kind = Kind::Card(Glyph::Headphones, word.to_string(), d.connected);
                     put(&d.name, &sub, kind, Do::Device(i));
                 }
-                put(text("MORE"), "", Kind::Sec, Do::Nothing);
-                put(
-                    text("Pair a new device"),
-                    text("Put it in pairing mode first"),
-                    nav(""),
-                    Do::Open(Page::Pair),
-                );
-                let sub = with(|s| (s.codec_now, s.xq, s.connected.is_empty()));
-                let xq = sub.1 && settings::num("bt_codec", 0) as u8 != names::SBC_STD;
-                let sub = match sub.0 {
-                    raw if raw > 0 && !sub.2 => {
-                        let codec = names::link_codec_label(raw as u8, xq);
-                        cinder_ui::ui_format!("Now {codec}", codec = codec)
-                    }
-                    _ => text("Codec, LDAC, headphone volume").to_string(),
-                };
-                let (hint, state) = crate::receiver::entry();
-                put(text("Receiver"), hint, nav(state), Do::Open(Page::Receiver));
-                put(
-                    text("Sound quality"),
-                    &sub,
-                    nav(""),
-                    Do::Open(Page::Quality),
-                );
-                if !paired.is_empty() {
-                    put(text("Forget a device"), "", nav(""), Do::Open(Page::Forget));
-                }
+                let tiles = tiles().into_iter().map(|p| {
+                    let (icon, name, sub) = match p {
+                        Page::Pair => (Glyph::Plus, "Pair new", "Or touch NFC"),
+                        Page::Quality => (Glyph::Noise, "Quality", "Codec and volume"),
+                        Page::Forget => (Glyph::Close, "Forget", "A paired device"),
+                        _ => (Glyph::Phone, "Receiver", crate::receiver::tile_sub()),
+                    };
+                    (Some(icon), text(name).to_string(), text(sub).to_string())
+                });
+                put("", "", Kind::Tiles(tiles.collect(), None), Do::Tile);
                 let rec = with(|s| s.debug_log);
                 let sub = if rec {
                     text("Recording · switch off to save it to the drive")
@@ -239,9 +237,11 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 text("Search again")
             };
             let sub = text("Put the headphones in pairing mode, close to the player");
-            put(state, sub, Kind::Act(false), Do::Scan);
+            put(state, "", Kind::Button(Chip::On), Do::Scan);
+            put(sub, "", Kind::Note, Do::Nothing);
             for (i, d) in found.iter().enumerate() {
-                put(&d.name, &d.kind, Kind::Act(false), Do::Pair(i));
+                let kind = Kind::Card(Glyph::Headphones, text("Pair").to_string(), false);
+                put(&d.name, &d.kind, kind, Do::Pair(i));
             }
         }
         Page::Quality => {
@@ -320,9 +320,12 @@ pub fn prompt_rows(p: &Prompt) -> (Vec<Row>, Vec<Do>) {
         rows.push((row(text("Code"), Kind::Info(code)), Do::Nothing));
     }
     if p.kind != 2 {
-        rows.push((row(text("Pair"), Kind::Act(false)), Do::Answer(true)));
+        rows.push((row(text("Pair"), Kind::Button(Chip::On)), Do::Answer(true)));
     }
-    rows.push((row(text("Cancel"), Kind::Act(false)), Do::Answer(false)));
+    rows.push((
+        row(text("Cancel"), Kind::Button(Chip::Off)),
+        Do::Answer(false),
+    ));
     rows.into_iter().unzip()
 }
 
@@ -342,7 +345,7 @@ pub fn choose(d: Do, k: usize) -> (Option<settings::Save>, i32) {
         settings::set(key, if now { "1" } else { "0" })
     };
     match d {
-        Do::Nothing | Do::Open(_) => (None, 0),
+        Do::Nothing | Do::Tile => (None, 0),
         Do::Switch => (flip("bt_on"), ACT_TOGGLE),
         Do::Device(i) => {
             let up = with(|s| s.paired.get(i).is_some_and(|d| d.connected));
