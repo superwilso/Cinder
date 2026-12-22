@@ -62,6 +62,8 @@ pub enum Kind {
     Theme(bool),
     /// `own`, or a palette's id (v0.5); a palette's id (v0.4).
     Colours,
+    /// `#1a2b3c`, or empty for none.
+    Colour,
     Palette,
     /// A file's name in this folder of the player's storage, or empty.
     File(&'static str),
@@ -405,6 +407,19 @@ fn look_v5(l: &mut List) {
     )
     .also = "palette";
     accent(l);
+    l.put(
+        "v5_accent",
+        "Your own accent",
+        "Any colour, in place of the six. Made lighter or darker where it could not be read",
+        Kind::Colour,
+        "",
+    );
+    l.switch(
+        "v5_accent_over",
+        "Use your accent everywhere",
+        "Also where a palette brings its own",
+        false,
+    );
     l.switch(
         "v5_top_bar",
         "Top bar",
@@ -1160,6 +1175,7 @@ impl Kind {
             Kind::Minutes => ("minutes", String::new()),
             Kind::Theme(empty) => ("theme", format!("\"empty\":{empty}")),
             Kind::Colours => ("colours", String::new()),
+            Kind::Colour => ("colour", String::new()),
             Kind::Palette => ("palette", String::new()),
             Kind::File(dir) => ("file", format!("\"dir\":{}", json_str(dir))),
         };

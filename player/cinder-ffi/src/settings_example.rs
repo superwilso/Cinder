@@ -95,7 +95,9 @@ fn the_settings_page_child() {
             Kind::Time => vec!["06:45".into()],
             Kind::Minutes => vec!["1290".into()],
             Kind::Palette | Kind::File(_) => vec!["some-name".into()],
-            Kind::Tools(_) | Kind::Theme(_) | Kind::Colours => panic!("{} is v0.5's", s.key),
+            Kind::Tools(_) | Kind::Theme(_) | Kind::Colours | Kind::Colour => {
+                panic!("{} is v0.5's", s.key)
+            }
         }
     };
     let start = saved("");

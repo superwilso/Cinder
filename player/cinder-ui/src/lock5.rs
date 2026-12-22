@@ -4,10 +4,12 @@
 use crate::art::Image;
 use crate::canvas::{Canvas, H, W};
 use crate::lib5::{self, Thumbs};
+use crate::now_playing::NowPlaying;
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, fit, sty};
+use embedded_graphics::pixelcolor::Rgb888;
 
 pub(crate) mod slots;
 pub use slots::Slots;
@@ -15,11 +17,11 @@ use slots::{Align, Placed};
 
 const EDGE: i32 = W as i32;
 
-/// The song on it. `cover` is the decoded cover and an id for it, kept scaled once.
+/// The song on it, and what a theme's own words there may say. `cover` is the decoded cover and an
+/// id for it, kept scaled once. `now.date` is [`date`]'s.
 pub struct Song<'a> {
-    pub title: &'a str,
-    pub artist: &'a str,
-    pub art: &'a str,
+    pub now: &'a NowPlaying<'a>,
+    pub place: crate::np5::Place<'a>,
     pub album: i64,
     pub cover: Option<(i64, &'a Image)>,
 }
@@ -74,43 +76,40 @@ fn band(c: &mut Canvas, t: &Theme, thumbs: &Thumbs, s: &Song, (x, y, w, h): (i32
         .cover
         .map(|(_, i)| i)
         .or_else(|| thumbs.get(&s.album).map(|a| &**a));
-    match (s.cover, img) {
-        (Some((id, img)), _) if w == h => crate::art::scaled_cached(c, t, x, y, id, img, w, op),
-        (None, _) if w == h => lib5::cover(c, t, thumbs, s.album, s.art, x, y, w),
-        (_, Some(img)) if img.w == img.h => {
-            // ponytail: scaled each frame it is drawn; the lock redraws about once a minute.
-            let sq = img.scaled_to(w as usize, w as usize);
-            let skip = ((w - h) / 2) as usize;
-            crate::art::draw_image_rows(c, t, x, y, &sq, op, skip..skip + h as usize);
+    crate::art::rounded(c, (x, y, w, h), |c| {
+        match (s.cover, img) {
+            (Some((id, img)), _) if w == h => crate::art::scaled_cached(c, t, x, y, id, img, w, op),
+            (None, _) if w == h => lib5::cover(c, t, thumbs, s.album, s.now.art, x, y, w),
+            (_, Some(img)) if img.w == img.h => {
+                // ponytail: scaled each frame it is drawn; the lock redraws about once a minute.
+                let sq = img.scaled_to(w as usize, w as usize);
+                let skip = ((w - h) / 2) as usize;
+                crate::art::draw_image_rows(c, t, x, y, &sq, op, skip..skip + h as usize);
+            }
+            _ => crate::art::block_cached(c, t, x, y, w, h, s.now.art, op),
         }
-        _ => crate::art::block_cached(c, t, x, y, w, h, s.art, op),
-    }
+        crate::np5::filter::apply(c, t, crate::look::active().filter, (x, y, w, h));
+    })
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn render(
-    c: &mut Canvas,
-    t: &Theme,
-    f: &FontSet,
-    thumbs: &Thumbs,
-    size: Size,
-    clock: &str,
-    date: &str,
-    s: &Song,
-) {
+/// The clock's letters: the size it was given, or what fits. Cut to "14:…" it would say nothing.
+fn clock_style(f: &FontSet, p: &Placed, clock: &str, ink: Rgb888) -> TextStyle {
+    let mut st = sty(Family::Mono, Weight::Light, p.size, ink, -0.02);
+    st.size *= ((p.w - 1) as f32 / text::measure(f, clock, &st).max(1.0)).min(1.0);
+    st
+}
+
+pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Size, s: &Song) {
+    let (np, clock, date) = (s.now, s.now.clock, s.now.date);
     let g = lib5::geo(size);
     let top = crate::chrome::BAR5_H;
     crate::look::clear_page(c, t, top, H as i32 - top);
     let l = slots::layout(slots::slots(size), g.title_px, g.sub_px);
     let px = |p: &Placed| p.size;
+    let own = &crate::look::active().sizes.lock_decor[usize::from(size == Size::Huge)];
+    own.boxes(c, t, false);
     if let Some(p) = &l.time {
-        put(
-            c,
-            f,
-            p,
-            clock,
-            &sty(Family::Mono, Weight::Light, px(p), t.ink, -0.02),
-        );
+        put(c, f, p, clock, &clock_style(f, p, clock, t.ink));
     }
     if let Some(p) = &l.date {
         put(
@@ -122,7 +121,7 @@ pub fn render(
         );
     }
     // Nothing playing: the time, the date and the hint alone.
-    if !s.title.is_empty() {
+    if !np.title.is_empty() {
         if let Some((x, y, w, h)) = l.cover {
             band(c, t, thumbs, s, (x, y, w, h));
         }
@@ -130,13 +129,13 @@ pub fn render(
         let mut title_foot = None;
         if let Some(p) = &l.title {
             let st = sty(Family::Sans, Weight::Bold, px(p), t.ink, 0.0);
-            let w = words(p, s.title, &st);
+            let w = words(p, np.title, &st);
             title_foot = Some(p.y + f.ink_reach(&w, &st).1);
             put(c, f, p, &w, &st);
         }
         if let Some(p) = &l.artist {
             let st = sty(Family::Sans, Weight::Regular, px(p), t.dim, 0.0);
-            let w = words(p, s.artist, &st);
+            let w = words(p, np.artist, &st);
             let mut p = *p;
             if let (true, Some(foot)) = (l.artist_own, title_foot) {
                 // Under the title's real ink, whatever the face or script, not a guessed 32 px.
@@ -145,7 +144,31 @@ pub fn render(
             put(c, f, &p, &w, &st);
         }
     }
+    own.boxes(c, t, true);
+    crate::np5::draw_own(c, t, f, own, np, s.place, false);
     let st = sty(Family::Sans, Weight::Regular, 19.0, t.faint, 0.0);
     let words = crate::i18n::text("Locked. Slide Hold to unlock");
     center(c, f, l.hint.0 as f32, l.hint.1 as f32, words, &st);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A clock too large for its place is drawn smaller, never cut to "14:…".
+    #[test]
+    fn an_oversized_clock_shrinks_to_its_place() {
+        let f = FontSet::load();
+        let p = slots::layout(&Slots::default(), 25.0, 21.0).time.unwrap();
+        let whole = clock_style(&f, &p, "14:32", Theme::day().ink);
+        assert_eq!(whole.size, p.size);
+        let big = Placed {
+            size: 160.0,
+            w: 300,
+            ..p
+        };
+        let st = clock_style(&f, &big, "14:32", Theme::day().ink);
+        assert_eq!(fit(&f, "14:32", &st, 300.0), "14:32");
+        assert!(st.size < 160.0);
+    }
 }

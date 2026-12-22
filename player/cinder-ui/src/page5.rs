@@ -209,7 +209,7 @@ pub fn hero(size: Size) -> i32 {
 fn title_st(t: &Theme, g: &lib5::Geo, p: &Page) -> text::TextStyle {
     let long = p.title.chars().count() > if p.size == Size::Huge { 22 } else { 34 };
     let px = g.title_px * if long { 0.82 } else { 1.0 };
-    sty(Family::Sans, Weight::ExtraBold, px, t.ink, 0.0)
+    sty(Family::Sans, crate::look::title_weight(), px, t.ink, 0.0)
 }
 
 /// An info fact's name and value: the live player's `sS`, three px under the second line.
@@ -605,16 +605,24 @@ pub fn render<'a>(
         crate::set5::draw_rows(c, t, f, p.size, p.above, rows, p.scroll, (tp, rt));
     } else if p.scroll < hero {
         match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
-            Some(img) => crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op()),
+            Some(img) => crate::art::rounded(c, (SIDE, sy(0), hero, hero), |c| {
+                crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op())
+            }),
             None if p.smart => smart_tile(c, t, SIDE, sy(0), hero),
             None => lib5::cover(c, t, thumbs, p.album, p.art, SIDE, sy(0), hero),
         }
         if p.round {
-            lib5::round_corners(c, t, SIDE, sy(0), hero);
+            lib5::round_corners(c, t.bg, SIDE, sy(0), hero);
         }
     }
     let tx = if p.bare { SIDE } else { text_x(p) };
-    let st = sty(Family::Sans, Weight::ExtraBold, l.title_px, t.ink, 0.0);
+    let st = sty(
+        Family::Sans,
+        crate::look::title_weight(),
+        l.title_px,
+        t.ink,
+        0.0,
+    );
     let lh = l.lh;
     for (i, s) in l.title.iter().enumerate() {
         let y = sy(i as i32 * lh) + (st.size * 0.95) as i32;
@@ -730,6 +738,7 @@ fn item<'a>(
     h: i32,
 ) {
     let line = |c: &mut Canvas| crate::parts5::row_rule(c, t, 0, y + h - 1, W as i32);
+    let face = crate::parts5::row_family();
     // A grown row keeps its text in the middle.
     let d = (h - g.row_h).max(0) / 2;
     let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
@@ -795,9 +804,10 @@ fn item<'a>(
             }
         }
         Item::Link(icon, name) => {
+            crate::parts5::row_back(c, t, y, h, false);
             let cy = (y + h / 2) as f32;
             crate::set5::glyph_px(c, *icon, (SIDE + 14) as f32, cy, 28.0, t.acc);
-            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
+            let st = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
             let base = cy + g.title_px * 0.35;
             let name = crate::i18n::text(name);
             text::draw(c, f, (SIDE + 44) as f32, base, name, &st);
@@ -805,8 +815,8 @@ fn item<'a>(
             line(c);
         }
         Item::Tile(icon, name, sub) => {
-            fill_rect(c, x0, y, w0, h, t.panel);
-            crate::widgets::stroke_rect(c, x0, y, w0, h, t.line, 1);
+            crate::parts5::tile(c, (x0, y, w0, h), t.panel);
+            crate::parts5::tile_edge(c, (x0, y, w0, h), t.line, 1);
             let (x, w) = (x0 + 16, (w0 - 32) as f32);
             crate::set5::glyph_px(c, *icon, (x + 15) as f32, (y + 32) as f32, 30.0, t.acc);
             let px = field_px(g);
@@ -818,7 +828,8 @@ fn item<'a>(
             text::draw(c, f, x as f32, base - px * 1.45, &name, &nst);
         }
         Item::Toggle(name, on) => {
-            let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
+            crate::parts5::row_back(c, t, y, h, false);
+            let tst = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
             let base = (y + h / 2) as f32 + g.title_px * 0.35;
             text::draw(c, f, SIDE as f32, base, crate::i18n::text(name), &tst);
             let (word, ink) = if *on { ("On", t.acc) } else { ("Off", t.dim) };
@@ -834,11 +845,12 @@ fn item<'a>(
             line(c);
         }
         Item::Album(id, name, sub) => {
+            crate::parts5::row_back(c, t, y, h, false);
             let cy = y + (h - g.cover) / 2;
             lib5::cover(c, t, thumbs, *id, name, SIDE, cy, g.cover);
             let x = g.text_x() as f32;
             let w = (W as i32 - SIDE) as f32 - x;
-            let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
+            let st = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
             let base = (y + d + g.title_base) as f32;
             text::draw(c, f, x, base, &fit(f, name, &st, w), &st);
             let base = (y + d + g.sub_base) as f32;

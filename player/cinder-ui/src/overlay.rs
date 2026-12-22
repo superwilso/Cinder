@@ -187,14 +187,21 @@ pub fn volume_trimmed(
     }
 }
 
+/// Where [`volume5`] and [`volume_minimal`] draw.
+pub fn volume_rects() -> [(i32, i32, i32, i32); 2] {
+    let bar = crate::chrome::STATUS_H;
+    [(20, bar + 11, W as i32 - 40, 66), (0, bar, W as i32, 3)]
+}
+
 /// v0.5's volume readout, the live player's: a 438 x 64 panel under the status bar with a 1 px
 /// edge, the speaker, an 8 px bar and the level in 20 px bold. `trim` is Bluetooth fine volume's
 /// half-decibels while it is on, said beside the level: one is too little to move the bar. v0.4 keeps [`volume_trimmed`].
 pub fn volume5(c: &mut Canvas, t: &Theme, f: &FontSet, level: u8, trim: Option<i8>) {
     c.begin_layer(); // drawn over the screen on purpose (see `Canvas::begin_layer`)
-    let (x0, y0, w, h) = (21, crate::chrome::STATUS_H + 12, W as i32 - 42, 64);
-    fill_rect(c, x0 - 1, y0 - 1, w + 2, h + 2, t.ctrl());
-    fill_rect(c, x0, y0, w, h, t.panel);
+    let edge = volume_rects()[0];
+    let (x0, y0, w, h) = (edge.0 + 1, edge.1 + 1, edge.2 - 2, edge.3 - 2);
+    crate::parts5::tile(c, edge, t.ctrl());
+    crate::parts5::tile(c, (x0, y0, w, h), t.panel);
     let mid = y0 + h / 2;
     let level = level.min(VOL_MAX);
     icons::sound(c, (x0 + 19 + 14) as f32, mid as f32, 28.0, t.acc);
@@ -229,11 +236,10 @@ pub fn volume5(c: &mut Canvas, t: &Theme, f: &FontSet, level: u8, trim: Option<i
 /// Bluetooth trim stay on Full, which is why Full is the default.
 pub fn volume_minimal(c: &mut Canvas, t: &Theme, level: u8) {
     c.begin_layer(); // drawn over the screen on purpose (see `Canvas::begin_layer`)
-    const BAR_H: i32 = 3;
-    let y = crate::chrome::STATUS_H;
-    fill_rect(c, 0, y, W as i32, BAR_H, t.line);
+    let (_, y, _, h) = volume_rects()[1];
+    fill_rect(c, 0, y, W as i32, h, t.line);
     let filled = W as i32 * i32::from(level.min(VOL_MAX)) / i32::from(VOL_MAX);
-    fill_rect(c, 0, y, filled, BAR_H, t.acc);
+    fill_rect(c, 0, y, filled, h, t.acc);
 }
 
 /// Confirmation toast: a bottom-centered pill with a one-line message (e.g. after swipe-to-queue).

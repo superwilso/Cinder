@@ -84,6 +84,7 @@ fn every_screen_draws_and_the_samples_differ() {
         let shot = |huge, night, sample| Shot {
             screen,
             huge,
+            crop: false,
             night,
             sample,
         };

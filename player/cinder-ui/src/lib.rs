@@ -9,6 +9,7 @@
 // the kit does; bundling them into structs would only move the same values around.
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
+pub mod accent5;
 pub mod advanced;
 pub mod alarm;
 pub mod art;
@@ -25,6 +26,7 @@ pub mod contract;
 pub mod dac5;
 pub mod dac_eq;
 pub mod data;
+pub(crate) mod decor;
 pub mod delete;
 pub mod device;
 pub mod display;

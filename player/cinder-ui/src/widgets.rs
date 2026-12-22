@@ -164,10 +164,18 @@ pub fn center(c: &mut Canvas, f: &FontSet, cx: f32, baseline: f32, s: &str, st: 
 /// `st` set smaller where `s` is wider than `w`, down to three quarters: our own words (a button, a
 /// count, a rule) are read whole. Longer still, it keeps its size and [`fit`] cuts it.
 pub fn shrink(f: &FontSet, s: &str, st: &TextStyle, w: f32) -> TextStyle {
-    // A pixel of slack: letters do not shrink by exactly the same share.
-    let k = ((w - 1.0) / text::measure(f, s, st)).min(1.0);
+    let fits = |size: f32| text::measure(f, s, &TextStyle { size, ..*st }) <= w;
+    if fits(st.size) {
+        return *st;
+    }
+    // Letters do not shrink by exactly the same share, so from there it goes down until it fits.
+    let least = st.size * 0.75;
+    let mut size = st.size * (w - 1.0) / text::measure(f, s, st);
+    while size >= least && !fits(size) {
+        size -= 0.25;
+    }
     TextStyle {
-        size: st.size * if k < 0.75 { 1.0 } else { k },
+        size: if size < least { st.size } else { size },
         ..*st
     }
 }

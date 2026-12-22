@@ -193,6 +193,7 @@ fn draw(want: impl Fn(&str) -> bool) {
             let shot = |screen| preview::Shot {
                 screen,
                 huge: bar,
+                crop: false,
                 night: false,
                 sample: 0,
             };
@@ -2269,7 +2270,23 @@ fn themes(
         kind,
     };
     let note = |s: &str| row(s, "", Kind::Note);
-    let pages: [(&str, &str, Vec<Row>); 2] = [
+    let site =
+        "To change every colour, the letters, the shapes and where things sit, use Cinder Themes \
+                in a computer’s browser: superwilso.github.io/cinder-themes";
+    let grid = cinder_ui::accent5::grid(&cinder_ui::theme::CINDER);
+    let pages: [(&str, &str, Vec<Row>); 3] = [
+        (
+            "accent",
+            "Accent",
+            vec![row(
+                "Your accent",
+                "Songs, buttons, switches and bars",
+                Kind::Accents(
+                    grid.iter().map(|&g| cinder_ui::theme::rgb(g)).collect(),
+                    Some(23),
+                ),
+            )],
+        ),
         (
             "themes",
             "Theme",
@@ -2281,6 +2298,7 @@ fn themes(
                     Kind::Nav("Cinder".into()),
                 ),
                 note("Copy theme folders to cinder_themes on the player: each holds a theme.conf."),
+                note(site),
             ],
         ),
         (
@@ -2289,13 +2307,20 @@ fn themes(
             vec![
                 row("", "", Kind::Swatches(tiles, 0)),
                 row(
+                    "This palette sets its own accent",
+                    "",
+                    Kind::Pick(vec!["Keep its own".into(), "Use mine".into()], 1),
+                ),
+                row(
                     "Accent",
-                    "For palettes that leave it to you",
+                    "The last dot opens every colour",
                     Kind::Colours(
-                        cinder_ui::theme::Accent::ALL
+                        (cinder_ui::theme::Accent::ALL
                             .map(|a| a.swatch(false))
-                            .into(),
-                        0,
+                            .into_iter())
+                        .chain([cinder_ui::theme::rgb(0xef6dc9)])
+                        .collect(),
+                        6,
                     ),
                 ),
                 row(
@@ -2304,6 +2329,7 @@ fn themes(
                     Kind::Info("neon.palette".into()),
                 ),
                 note("Copy .palette files to cinder_palettes on the player."),
+                note(site),
             ],
         ),
     ];
@@ -2320,7 +2346,15 @@ fn themes(
         progress: 0.4,
         up_new: 0,
     };
+    // The Accent page wears the colour picked on it.
+    let mine = grid[23];
+    let worn = cinder_ui::accent5::wear(&cinder_ui::theme::CINDER, mine);
+    let worn = Theme {
+        style: t.style,
+        ..worn.theme(false, Default::default())
+    };
     for (name, title, rows) in pages {
+        let t = if name == "accent" { &worn } else { t };
         let mut c = Canvas::new();
         c.fill(t.bg);
         cinder_ui::scale::set_big_bar(bar);
@@ -2353,7 +2387,7 @@ fn themes(
     }
     let mut c = Canvas::new();
     c.buf.copy_from_slice(&np_c.buf);
-    theme5::trial(&mut c, t, f, size, "Paper Soft", 12);
+    theme5::trial(&mut c, t, f, size, "Paper Soft", "Goes back in 12 s");
     save_png(&c, &format!("v5/{id}-trial-{tag}"));
     {
         let mut c = Canvas::new();
@@ -2673,23 +2707,18 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
     cinder_ui::chrome::status_bar5(&mut c, t, f, np.clock, np.badge, 100, None, Some(""));
     cinder_ui::chrome::set_no_clock(false);
     cinder_ui::scale::set_big_bar(false);
-    let song = lock5::Song {
-        title: np.title,
-        artist: np.artist,
+    let np = cinder_ui::now_playing::NowPlaying {
+        date: "Saturday 6 December",
         art: "kind",
+        ..*np
+    };
+    let song = lock5::Song {
+        now: &np,
+        place: Default::default(),
         album: 0,
         cover: None,
     };
-    lock5::render(
-        &mut c,
-        t,
-        f,
-        &Default::default(),
-        size,
-        np.clock,
-        "Saturday 6 December",
-        &song,
-    );
+    lock5::render(&mut c, t, f, &Default::default(), size, &song);
     save_png(&c, &format!("v5/{id}-charge-lock-{tag}"));
     set_charge(Charge::None, false);
 }

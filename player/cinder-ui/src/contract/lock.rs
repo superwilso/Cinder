@@ -40,6 +40,31 @@ pub(super) fn check(s: &Sizes, out: &mut Report) {
                 out.warn(&key, name, size, why);
             }
         }
+        // The theme's own lines may lie on anything but the words that say how to unlock, and a
+        // seek bar on no words at all: it strikes them through.
+        let (hx, hy, hw, hh) = (l.hint.0 - 130, l.hint.1 - 13, 260, 17);
+        for p in s.lock_decor[i].spots() {
+            let (x, y, w, h) = p.rect;
+            let on = x < hx + hw && hx < x + w && y < hy + hh - 2 && hy < y + h - 2;
+            if on && !crate::decor::BOXES.contains(&p.slot) {
+                let key = format!("layout.{size}.lock.{}", p.slot);
+                let why = "lies on the line that says how to unlock".to_string();
+                out.warn(&key, p.slot, size, why);
+            }
+            let struck = shown.iter().find(|&&(name, (a, b, c, d), _)| {
+                let over = x < a + c && a < x + w && y < b + d - 2 && b < y + h - 2;
+                over && !matches!(name, "cover" | "hint")
+            });
+            if let (Some((name, ..)), true) = (struck, crate::decor::BARS.contains(&p.slot)) {
+                let key = format!("layout.{size}.lock.{}", p.slot);
+                out.warn(
+                    &key,
+                    p.slot,
+                    size,
+                    format!("the seek bar lies on the {name}"),
+                );
+            }
+        }
     }
 }
 
@@ -103,6 +128,12 @@ mod tests {
         ])
         .unwrap();
         assert!(e.iter().any(|e| e.starts_with("refused:")), "{e:?}");
+        let e = lock(&[("bar.1", "24,742 432x50")]).unwrap();
+        assert!(e.len() == 1 && e[0].contains("how to unlock"), "{e:?}");
+        assert_eq!(lock(&[("bar.1", "24,742 432x20")]).unwrap().len(), 0);
+        let date = ("date", "240,756 size 20 align center");
+        let e = lock(&[date, ("bar.1", "24,742 432x20")]).unwrap();
+        assert!(e.len() == 1 && e[0].contains("lies on the date"), "{e:?}");
         let e = lock(&[("hint", "none")]).unwrap_err();
         assert!(e.contains("cannot be `none`"), "{e}");
     }

@@ -64,6 +64,8 @@ use embedded_graphics::pixelcolor::Rgb888;
 
 pub mod files;
 pub(crate) mod parts;
+mod pattern;
+pub(crate) mod shape;
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";
@@ -88,8 +90,8 @@ macro_rules! variants {
         impl $name {
             pub const ALL: &'static [$name] = &[$($name::$v),+];
             pub fn token(self) -> &'static str { match self { $($name::$v => $s),+ } }
-            fn parse(s: &str) -> Option<Self> { Self::ALL.iter().copied().find(|v| v.token() == s) }
-            fn words() -> String { Self::ALL.iter().map(|v| v.token()).collect::<Vec<_>>().join(" | ") }
+            pub(crate) fn parse(s: &str) -> Option<Self> { Self::ALL.iter().copied().find(|v| v.token() == s) }
+            pub(crate) fn words() -> String { Self::ALL.iter().map(|v| v.token()).collect::<Vec<_>>().join(" | ") }
         }
     };
 }
@@ -122,12 +124,31 @@ variants!(
 variants!(
     /// v0.5's seek bar: `line` an 8 px rail and a round thumb, `thin` a 3 px rail and an upright mark,
     /// `cells` 27 equal cells, `edge` a flush bar with no thumb.
-    RailV { Line = "line", Thin = "thin", Cells = "cells", Edge = "edge" }
+    /// `wave` the played part as a wave, `ticks` a ruler's marks, `dots` a row of dots.
+    RailV { Line = "line", Thin = "thin", Cells = "cells", Edge = "edge", Wave = "wave", Ticks = "ticks", Dots = "dots" }
 );
 variants!(
     /// v0.5's Now Playing toolbar: icons over words, icons alone, words in a round bar, words in
     /// capitals, or short bracketed words (`[LIB]`).
     ToolbarV { Labels = "labels", Icons = "icons", Pill = "pill", Caps = "caps", Text = "text" }
+);
+variants!(
+    /// The cover's outline: square corners (rounded by `shape.cover = n`), or one of these. A small cover
+    /// (a list row's) keeps corners, for a shape cut out of 64 px is no picture any more.
+    ShapeV { Corners = "corners", Circle = "circle", Arch = "arch", Hexagon = "hexagon", Ticket = "ticket", Slant = "slant", Diamond = "diamond" }
+);
+variants!(
+    /// What the cover on Now Playing and the lock is printed in: as it is, in greys, in the page's own two colours,
+    /// or in dots.
+    FilterV { None = "none", Mono = "mono", Duotone = "duotone", Halftone = "halftone" }
+);
+variants!(
+    /// A faint pattern on the page, in the colour of its lines.
+    PatternV { None = "none", Dots = "dots", Grid = "grid", Lines = "lines", Stars = "stars", Checks = "checks" }
+);
+variants!(
+    /// Behind Now Playing's title: a shadow, the accent printed a little off, or an outline.
+    EffectV { None = "none", Shadow = "shadow", Print = "print", Outline = "outline" }
 );
 variants!(
     /// The face of every text role.
@@ -183,8 +204,14 @@ pub struct DataLook {
     pub row_type: (f32, Weight),
     pub radius: i32,
     pub cover_radius: i32,
-    /// `shape.cover = circle`.
-    pub cover_circle: bool,
+    /// `shape.cover = circle` and the other words.
+    pub cover_shape: ShapeV,
+    /// `cover.filter`.
+    pub filter: FilterV,
+    /// `page.pattern`.
+    pub pattern: PatternV,
+    /// `type.title.effect`.
+    pub effect: EffectV,
     /// `day.bg.to` and `night.bg.to`, as `0xRRGGBB` before night's dim.
     pub bg_to: [Option<u32>; 2],
     /// `day.bg.split` and `night.bg.split`: the row a hard edge sits at.
@@ -233,7 +260,10 @@ impl Default for DataLook {
             row_type: (crate::scale::ROW, Weight::SemiBold),
             radius: 0,
             cover_radius: 0,
-            cover_circle: false,
+            cover_shape: ShapeV::Corners,
+            filter: FilterV::None,
+            pattern: PatternV::None,
+            effect: EffectV::None,
             bg_to: [None; 2],
             bg_split: [None; 2],
             parts: [PartLook::default(); 6],
@@ -264,7 +294,7 @@ impl Default for DataLook {
     }
 }
 
-fn weight(s: &str) -> Option<Weight> {
+pub(crate) fn weight(s: &str) -> Option<Weight> {
     Some(match s {
         "300" => Weight::Light,
         "400" => Weight::Regular,
@@ -321,7 +351,7 @@ impl DataLook {
             let line = if line.starts_with('#') {
                 ""
             } else {
-                line.split(" # ").next().unwrap_or("").trim()
+                uncomment(line).trim()
             };
             if line.is_empty() {
                 continue;
@@ -412,7 +442,12 @@ impl DataLook {
                     Ok(r) if (0..=RADIUS_MAX).contains(&r) => d.sheet_radius = r,
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
-                "shape.cover" if v == "circle" => d.cover_circle = true,
+                "shape.cover" if ShapeV::parse(v).is_some_and(|s| s != ShapeV::Corners) => {
+                    d.cover_shape = ShapeV::parse(v).unwrap_or_default()
+                }
+                "cover.filter" => pick!(d.filter, FilterV),
+                "page.pattern" => pick!(d.pattern, PatternV),
+                "type.title.effect" => pick!(d.effect, EffectV),
                 "shape.radius" | "shape.cover" => match v.parse::<i32>() {
                     Ok(r) if (0..=RADIUS_MAX).contains(&r) => {
                         *if k == "shape.radius" {
@@ -422,7 +457,10 @@ impl DataLook {
                         } = r
                     }
                     _ if k == "shape.cover" => {
-                        errs.push(bad("a whole number from 0 to 24, or circle"))
+                        errs.push(bad(&format!(
+                            "a whole number from 0 to 24, or {}",
+                            ShapeV::words().replace("corners | ", "")
+                        )))
                     }
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
@@ -519,17 +557,44 @@ impl DataLook {
                 errs.push("set `palette` or inline colours, not both".into());
             }
             // The palette parser and its readability rules, unchanged. Its id is never shown.
-            match Palette::parse("theme", &colours) {
-                Ok(p) => d.colours = Some(p.tokens),
-                Err(e) => errs.extend(e.into_iter().map(|e| format!("colours: {e}"))),
-            }
+            let (p, e) = Palette::parse_lenient("theme", &colours);
+            d.colours = Some(p.tokens);
+            errs.extend(e.into_iter().map(|e| format!("colours: {e}")));
         }
+        errs.extend(d.fade_problems());
         // The contract (T4): the numbers must still make a usable player.
         let found = crate::contract::report(&d.sizes);
         errs.extend(found.problems());
         d.warnings = found.warnings();
         d.marks = found.marks;
         (d, errs)
+    }
+
+    /// Words lie on the foot of the page too, so a fade's other end has to let them be read as well.
+    /// A hard split is left alone: there a theme places its parts by the side they suit.
+    fn fade_problems(&self) -> Vec<String> {
+        if self.bg_to == [None; 2] {
+            return Vec::new();
+        }
+        let own = self.own_tokens(&crate::palette::builtins()).0;
+        let mut out = Vec::new();
+        for (m, mode) in ["day", "night"].into_iter().enumerate() {
+            let (Some(to), None) = (self.bg_to[m], self.bg_split[m]) else {
+                continue;
+            };
+            let t = Tokens::theme(&own, m == 1, crate::theme::Accent::Amber);
+            let foot = crate::theme::rgb(to);
+            let f = [crate::palette::DAY, crate::palette::NIGHT][m];
+            for (what, ink, need) in [("ink", t.ink, f.ink), ("dim", t.dim, f.dim)] {
+                let got = crate::palette::contrast(ink, foot);
+                if got < need {
+                    out.push(format!(
+                        "colours: {mode}.{what} on {mode}.bg.to: contrast {got:.2}, needs at least {need:.2}"
+                    ));
+                }
+            }
+        }
+        out
     }
 
     /// The colours a theme brings: its own, or its palette's among `palettes`. Cinder's when it
@@ -603,6 +668,20 @@ pub fn cased(s: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// v0.5's weight of a row's name (`type.row`). The sizes are `size.*`: the px in the key is v0.4's.
+pub fn row_weight() -> Weight {
+    active().row_type.1
+}
+
+/// v0.5's weight of a title and a page's name (`type.title`). Cinder's 700 is drawn at the heaviest
+/// there, so a theme that says 700 stands as Cinder does.
+pub fn title_weight() -> Weight {
+    match active().title.1 {
+        Weight::Bold => Weight::ExtraBold,
+        w => w,
+    }
+}
+
 /// A box whose top corners are round (`r`), square below; `fill_rect` at `r == 0`.
 pub fn fill_round_top(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: i32, col: Rgb888) {
     let r = r.min(w / 2).min(h);
@@ -636,9 +715,12 @@ pub fn fill_round(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, r: i32, col: R
     if r <= 0 {
         return fill_rect(c, x, y, w, h, col);
     }
-    for dy in 0..h {
+    // The straight middle in one piece: a page of cards is drawn every frame.
+    fill_rect(c, x, y + r, w, h - 2 * r, col);
+    for dy in 0..r {
         let i = corner_inset(dy, h, r);
         fill_rect(c, x + i, y + dy, w - 2 * i, 1, col);
+        fill_rect(c, x + i, y + h - 1 - dy, w - 2 * i, 1, col);
     }
 }
 
@@ -661,7 +743,12 @@ pub fn stroke_round(
     let o = weight / 2;
     let (x, y, w, h, r) = (x - o, y - o, w + 2 * o, h + 2 * o, r + o);
     let (ir, ih) = ((r - weight).max(0), h - 2 * weight);
-    for dy in 0..h {
+    // The straight sides in one piece each; the ends row by row.
+    let end = r.max(weight).min(h / 2);
+    let m = h - 2 * end;
+    fill_rect(c, x, y + end, weight, m, col);
+    fill_rect(c, x + w - weight, y + end, weight, m, col);
+    for dy in (0..end).chain(end + m..h) {
         let o = corner_inset(dy, h, r);
         let idy = dy - weight;
         if idy < 0 || idy >= ih {
@@ -961,6 +1048,18 @@ pub struct Refused {
     pub problems: Vec<String>,
 }
 
+/// `line` without its comment, ` # ` and what follows. In `"quotes"` a # is one of the words.
+fn uncomment(line: &str) -> &str {
+    let cut = |from: usize| line[from..].find(" # ").map(|i| from + i);
+    let open = line.find('"');
+    let shut = open.and_then(|a| line[a + 1..].find('"').map(|b| a + 1 + b));
+    let at = match (cut(0), open, shut) {
+        (Some(i), Some(a), Some(b)) if a < i && i < b => cut(b),
+        (i, ..) => i,
+    };
+    at.map_or(line, |i| &line[..i])
+}
+
 /// What the theme folder holds, as (folder name, its `theme.conf` or why it could not be read),
 /// in any order: the ones that load, by id, and the ones that do not.
 pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook>, Vec<Refused>) {
@@ -975,7 +1074,7 @@ pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook
                 b.lines()
                     .filter_map(|l| l.split_once('='))
                     .find(|(k, _)| k.trim() == "name")
-                    .map(|(_, v)| v.split(" # ").next().unwrap_or("").trim().to_string())
+                    .map(|(_, v)| uncomment(v).trim().to_string())
             })
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| id.clone());
@@ -1094,4 +1193,4 @@ pub fn verdicts(ok: &[DataLook], bad: &[Refused]) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

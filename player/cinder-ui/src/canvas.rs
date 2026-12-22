@@ -129,6 +129,14 @@ impl Canvas {
         self.off_x = 0;
     }
 
+    /// `draw`, moved `dx` px across on top of any offset there is already.
+    pub(crate) fn shift(&mut self, dx: i32, draw: impl FnOnce(&mut Canvas)) {
+        let was = self.off_x;
+        self.off_x += dx;
+        draw(self);
+        self.off_x = was;
+    }
+
     /// Restrict drawing to rows `top..bottom` (screen coords). Pair with `clear_clip`.
     pub fn set_clip_y(&mut self, top: i32, bottom: i32) {
         self.clip_top = top.clamp(0, H as i32);

@@ -20,6 +20,14 @@ pub(super) fn check(s: &Sizes, out: &mut Report) {
                 out.warn(&format!("layout.{size}.places.{key}"), "places", size, why);
             }
         }
+        let below = crate::sheet5::places_below(g, crate::preview::places_tiles().len());
+        if below > 0 {
+            let why = format!(
+                "{below} of the places start under the edge of the screen; scrolling Places reaches them"
+            );
+            let slot = if g.tiles > 0 { "tiles" } else { "list" };
+            out.warn(&format!("layout.{size}.places.{slot}"), "places", size, why);
+        }
         let (h, needs) = (g.tile_h, g.tile_needs());
         if g.tiles > 0 && h < needs {
             let why = format!("a tile's icon and words need {needs} px; it is {h} px tall");
@@ -66,6 +74,11 @@ mod tests {
         let e = errs(&with(&[("big.places.tiles", "6 h72 iconsize 60")]).unwrap());
         assert_eq!(e.len(), 1);
         // Too small or too many columns never load, so the contract has nothing to refuse.
+        let e = errs(&with(&[("big.places.tiles", "9 cols 2 h160")]).unwrap());
+        assert!(
+            e.iter().any(|m| m.text.contains("scrolling Places")),
+            "{e:?}"
+        );
         assert!(with(&[("big.places.tiles", "6 h50")]).is_err());
         assert!(with(&[("big.places.tiles", "6 cols 4")]).is_err());
     }

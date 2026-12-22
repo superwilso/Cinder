@@ -247,7 +247,7 @@ the player pictures; Cinder's orange for the main action only; red and green for
 
 **One check, the same pixels:**
 - On every push, CI runs `cinder-host --check-theme` (T4), built from a pinned Cinder tag. Its speed
-  check (10 % over Cinder's own) compares medians of seven interleaved rounds (12-15; it had refused a fine theme
+  check (25 % over Cinder's own; 10 % until 12-22, before cards and round covers were drawn) compares medians of seven interleaved rounds (12-15; it had refused a fine theme
   once in 12 runs). It checks each theme and renders its preview PNGs. Palettes keep the flint-core checker.
 - `actions/deploy-pages` publishes the generated site.
 - The editor is `cinder-ui` built for `wasm32-unknown-unknown`. Its only dependencies are embedded-graphics

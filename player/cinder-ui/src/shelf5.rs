@@ -9,7 +9,7 @@ use crate::np5::Size;
 use crate::sheet5::{head, panel_with, Icon, CLOSE_TOP};
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center_in, fill_rect, fit, hline, shrink, stroke_rect, sty};
+use crate::widgets::{center_in, fill_rect, fit, hline, shrink, sty};
 
 pub const PINS: usize = 6;
 pub const CARRY: usize = 3;
@@ -239,7 +239,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
         if s.edit {
             icons::close(c, cx, cy, 26.0, t.acc);
         } else {
-            fill_rect(c, ax, mid - ACT / 2, ACT, ACT, t.acc);
+            crate::parts5::tile(c, (ax, mid - ACT / 2, ACT, ACT), t.acc);
             icons::play(c, cx, cy, 34.0, t.acc_ink);
         }
         if i + 1 < s.carry.len() {
@@ -285,25 +285,29 @@ fn pin(
     let st = sty(Family::Sans, Weight::Bold, px, t.ink, 0.0);
     let words = (p.title, p.sub);
     let lh = label_h(f, words, &st);
-    fill_rect(c, x, y, PIN_W, l.pin_h, t.bg);
-    // As wide as the pin where its height allows; the name covers its foot.
-    let e = PIN_W.min(l.pin_h);
-    let cx = x + (PIN_W - e) / 2;
-    let room = l.pin_h - lh;
-    match &p.face {
-        Face::Cover(_, _, Some(img)) if img.w == PIN_W as usize => {
-            let rows = 0..img.h.min(l.pin_h as usize);
-            crate::art::draw_image_rows(c, t, x, y, img, t.art_op(), rows);
+    // The pin is one picture: its cover and its foot share the box's corners.
+    let r = crate::look::active().radius;
+    crate::art::rounded_by(c, (x, y, PIN_W, l.pin_h), r, |c| {
+        fill_rect(c, x, y, PIN_W, l.pin_h, t.bg);
+        // As wide as the pin where its height allows; the name covers its foot.
+        let e = PIN_W.min(l.pin_h);
+        let cx = x + (PIN_W - e) / 2;
+        let room = l.pin_h - lh;
+        match &p.face {
+            Face::Cover(_, _, Some(img)) if img.w == PIN_W as usize => {
+                let rows = 0..img.h.min(l.pin_h as usize);
+                crate::art::draw_image_rows(c, t, x, y, img, t.art_op(), rows)
+            }
+            Face::Cover(album, art, _) => lib5::cover(c, t, thumbs, *album, art, cx, y, e),
+            Face::Icon(icon) => {
+                let (cx, cy) = ((x + PIN_W / 2) as f32, (y + room / 2 + 4) as f32);
+                icon(c, cx, cy, 40.0, t.acc);
+            }
         }
-        Face::Cover(album, art, _) => lib5::cover(c, t, thumbs, *album, art, cx, y, e),
-        Face::Icon(icon) => {
-            let (cx, cy) = ((x + PIN_W / 2) as f32, (y + room / 2 + 4) as f32);
-            icon(c, cx, cy, 40.0, t.acc);
-        }
-    }
-    fill_rect(c, x, y + room, PIN_W, lh, t.bg);
+        fill_rect(c, x, y + room, PIN_W, lh, t.bg);
+    });
     label(c, f, (x, y, l.pin_h), words, &st, t);
-    stroke_rect(c, x, y, PIN_W, l.pin_h, t.line, 1);
+    crate::parts5::tile_edge(c, (x, y, PIN_W, l.pin_h), t.line, 1);
     if edit {
         fill_rect(c, x + PIN_W - CROSS, y, CROSS, CROSS, t.bg);
         let (cx, cy) = (x + PIN_W - CROSS / 2, y + CROSS / 2);

@@ -89,6 +89,15 @@ impl Palette {
     /// Every problem is reported, not just the first: someone fixing a palette by copying it back
     /// and forth over USB should not have to discover its errors one round trip at a time.
     pub fn parse(id: &str, body: &str) -> Result<Palette, Vec<String>> {
+        match Palette::parse_lenient(id, body) {
+            (p, errs) if errs.is_empty() => Ok(p),
+            (_, errs) => Err(errs),
+        }
+    }
+
+    /// [`parse`](Self::parse), with whatever colours were good kept beside the problems: the theme
+    /// editor draws them, so a colour the player refuses is seen where it goes wrong.
+    pub(crate) fn parse_lenient(id: &str, body: &str) -> (Palette, Vec<String>) {
         let mut errs = Vec::new();
         if !valid_id(id) {
             errs.push(format!(
@@ -181,19 +190,16 @@ impl Palette {
                 ));
             }
         }
-        if !errs.is_empty() {
-            return Err(errs);
+        if errs.is_empty() {
+            errs = problems(&tokens);
         }
-        let problems = problems(&tokens);
-        if !problems.is_empty() {
-            return Err(problems);
-        }
-        Ok(Palette {
+        let palette = Palette {
             id: id.to_string(),
             name: name.unwrap_or_else(|| id.to_string()),
             tokens,
             added: 0,
-        })
+        };
+        (palette, errs)
     }
 }
 

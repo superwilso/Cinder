@@ -82,17 +82,20 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
                     &mut |c| np5::render(c, &t, f, &np, v, &np5::Tool::DEFAULT),
                 );
             }
-            let song = crate::lock5::Song {
-                title: np.title,
-                artist: np.artist,
+            let now = crate::now_playing::NowPlaying {
+                clock: "23:59",
+                date: "Mittwoch, 30. September",
                 art: "kind",
+                ..np
+            };
+            let song = crate::lock5::Song {
+                now: &now,
+                place: Default::default(),
                 album: 0,
                 cover: None,
             };
             audit(format!("Lock ({tag})"), &mut |c| {
-                let none = Default::default();
-                let date = "Mittwoch, 30. September";
-                crate::lock5::render(c, &t, f, &none, size, "23:59", date, &song)
+                crate::lock5::render(c, &t, f, &Default::default(), size, &song)
             });
         }
     }

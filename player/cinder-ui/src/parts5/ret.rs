@@ -354,7 +354,7 @@ pub(crate) fn draw(
     }
     if let Some(x) = l.play {
         let px = x + (fr.cell - g.play) / 2;
-        fill_rect(c, px, mid - g.play / 2, g.play, g.play, t.acc);
+        super::tile(c, (px, mid - g.play / 2, g.play, g.play), t.acc);
         let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.5);
         let sign = super::Sign::of(now.playing, now.ends);
         // The triangle's weight is at its left: 2 px over looks centred.

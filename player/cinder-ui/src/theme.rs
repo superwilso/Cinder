@@ -15,7 +15,7 @@
 use embedded_graphics::pixelcolor::Rgb888;
 
 #[inline]
-fn rgb(hex: u32) -> Rgb888 {
+pub fn rgb(hex: u32) -> Rgb888 {
     Rgb888::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 

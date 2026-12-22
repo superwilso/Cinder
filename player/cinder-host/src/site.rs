@@ -7,7 +7,7 @@ use super::*;
 use cinder_ui::json::json_str;
 use cinder_ui::look::{self, DataLook};
 use cinder_ui::palette::{self, Palette};
-use cinder_ui::preview::{self, Shot, SCREENS};
+use cinder_ui::preview::{self, Shot, GALLERY, SCREENS};
 use std::path::Path;
 
 /// The version Cinder is at: the app's own Cargo.toml says it.
@@ -62,6 +62,7 @@ fn gallery_follows_the_theme_cover_while_the_editor_keeps_its_column() {
     let shot = Shot {
         screen: 0,
         huge: false,
+        crop: false,
         night: false,
         sample: 0,
     };
@@ -156,12 +157,13 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
         // Cinder's own themes are drawn with the palettes that ship, whatever a shared file of the
         // same name says; the shared themes with the merged list.
         let tokens = t.d.own_tokens(if t.builtin { &shipped } else { &plain }).0;
-        for (screen, (sid, _)) in SCREENS.iter().enumerate() {
+        for (screen, (sid, _)) in SCREENS.iter().take(GALLERY).enumerate() {
             for (huge, size) in [(false, "big"), (true, "huge")] {
                 for (night, mode) in [(false, "day"), (true, "night")] {
                     let s = Shot {
                         screen,
                         huge,
+                        crop: false,
                         night,
                         sample: 0,
                     };
@@ -228,6 +230,7 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
                 let s = Shot {
                     screen,
                     huge: false,
+                    crop: false,
                     night,
                     sample: 0,
                 };
@@ -248,7 +251,11 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
     }
     let screens: Vec<String> = SCREENS
         .iter()
-        .map(|(id, name)| format!("{{\"id\":{},\"name\":{}}}", json_str(id), json_str(name)))
+        .enumerate()
+        .map(|(i, (id, name))| {
+            let (id, name, pictures) = (json_str(id), json_str(name), i < GALLERY);
+            format!("{{\"id\":{id},\"name\":{name},\"pictures\":{pictures}}}")
+        })
         .collect();
     let site = format!(
         "{{\"cinder\":{},\n\"screens\":[{}],\n\"themes\":[\n{}],\n\"palettes\":[\n{}]}}\n",

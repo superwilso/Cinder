@@ -152,6 +152,10 @@ drifted apart.
 | A − and + to step a number (v0.5) | `Kind::Step` in a Settings row; `step5::{opts, draw}` for the parts. Holding one repeats: `ui/step_ui.rs` | `player/cinder-ui/src/{set5,step5}.rs` |
 | Rank names against what was typed (v0.5) | `find5::close`; whole results: `find5::results` | `player/cinder-ui/src/find5.rs` |
 | Draw a line, ring, disc or shape with smooth edges | `smooth::{stroke, ring, disc, fill}` | `player/cinder-ui/src/smooth.rs` |
+| Draw a cover with the theme's corners or shape (v0.5) | `art::rounded`; one row of a shape: `look::shape::Row` | `player/cinder-ui/src/art.rs`, `player/cinder-ui/src/look/shape.rs` |
+| Draw a tile or a row's ground as the theme has it (v0.5) | `parts5::{tile, row_back}` | `player/cinder-ui/src/parts5.rs` |
+| Put an accent on that stays readable (v0.5) | `accent5::wear` | `player/cinder-ui/src/accent5.rs` |
+| Move what a closure draws sideways | `Canvas::shift` | `player/cinder-ui/src/canvas.rs` |
 | Add an on/off opt-in setting (off by default) | a variant in `Opt`; its save key, Settings row, default and Reset come with it | `player/cinder-ui/src/opt.rs` |
 | Step a Settings row through a choice enum, or parse its saved word | `crate::next_in(&ALL, x)`, `crate::from_token(&ALL, token, s)` | `player/cinder-ui/src/lib.rs` |
 | Draw a new screen | the kit's rows, strips (`strip`, `strip_ink`) and headers | `player/cinder-ui/src/kit.rs` |

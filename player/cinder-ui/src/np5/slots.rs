@@ -121,6 +121,33 @@ fn boxed<'a>(w: &mut impl Iterator<Item = &'a str>, want: &str) -> Result<Rect, 
     Ok((x, y, bw, bh))
 }
 
+/// The key that says whether Night has its own small cover.
+pub(crate) const NIGHT_COVER: &str = "np.night_cover";
+
+/// `parts` as Night's small cover leaves them: Cinder places the cover and the title itself, so
+/// they lead to the key that turns that off, and what it does not draw is not listed.
+pub(crate) fn at_night(g: &Geo, s: &Slots, v: super::Shown, parts: Vec<Spot>) -> Vec<Spot> {
+    let cinders = |slot, rect| Spot {
+        slot,
+        rect,
+        value: "small".into(),
+        edit: crate::slots::Edit::Style,
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    if !s.gone(super::none::PAGE) {
+        out.push(cinders("page", super::cover_rect_of(g, s, v)));
+    }
+    if !s.gone(super::none::TITLE) {
+        out.push(cinders("title", super::small_title(g, s, v)));
+    }
+    let drawn = |p: &Spot| {
+        matches!(p.slot, "like" | "rail" | "times" | "toolbar") || p.slot.starts_with("transport")
+    };
+    out.extend(parts.into_iter().filter(drawn));
+    out
+}
+
 /// Every part with a box that a slot places, with the line that puts it there. A part a theme
 /// took away (times none, no heart) has no box and is left out.
 pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {

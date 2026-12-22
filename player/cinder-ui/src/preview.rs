@@ -1,13 +1,14 @@
-//! The six screens a theme is shown on (the site's pictures, the editor, the host's goldens): Now
-//! Playing, Songs, an Album, Places, the Lock and an Equalizer, drawn as the app draws them with a
-//! given theme and colours, at Big or Huge, by day or night, with one of four sample songs. The
+//! The screens a theme is shown on (the site's pictures, the editor, the host's goldens): Now
+//! Playing, Songs, an Album, Places, the Lock and an Equalizer, and for the editor also a Settings
+//! page, the Shelf and the volume, so every choice a theme makes shows on one of them. Drawn as the app draws them with a
+//! given theme and colours, at Big, Huge or with the cropped cover, by day or night, with one of four sample songs. The
 //! one place this sample drawing lives.
 
 use crate::canvas::{Canvas, H, W};
 use crate::look::DataLook;
 use crate::model::{AlbumRow, Library};
 use crate::now_playing::NowPlaying;
-use crate::np5::{self, Size};
+use crate::np5::{self, Shown, Size};
 use crate::page5::{self, Chip, Item, Page, Spot};
 use crate::set5::{self, Glyph, Kind, Row};
 use crate::text::FontSet;
@@ -15,14 +16,20 @@ use crate::theme::{Accent, Theme, Tokens};
 use crate::{icons, lib5, lock5, sheet5};
 
 /// Id and name of each screen, in the order `Shot::screen` counts them.
-pub const SCREENS: [(&str, &str); 6] = [
+pub const SCREENS: [(&str, &str); 9] = [
     ("np", "Now Playing"),
     ("songs", "Songs"),
     ("album", "Album"),
     ("places", "Places"),
     ("lock", "Lock"),
     ("eq", "Equalizer"),
+    ("settings", "Settings"),
+    ("shelf", "Shelf"),
+    ("volume", "Volume"),
 ];
+
+/// How many of `SCREENS`, from the first, a theme's page on the site shows as pictures.
+pub const GALLERY: usize = 6;
 
 /// Title, artist, album and cover colours of each sample: a usual song, a long title, accents and
 /// a song with no cover (the grey the library draws for one).
@@ -58,6 +65,8 @@ const SAMPLES: [(&str, &str, &str, &str); 4] = [
 pub struct Shot {
     pub screen: usize,
     pub huge: bool,
+    /// Now Playing with the cropped cover (Big only): its own column of a theme's layout.
+    pub crop: bool,
     pub night: bool,
     pub sample: usize,
 }
@@ -272,6 +281,78 @@ pub fn eq_rows() -> Vec<Row> {
     rows
 }
 
+/// A Settings page's rows: a choice in words, switches both ways, a page and a level.
+pub fn settings_rows() -> Vec<Row> {
+    let row = |label: &str, sub: &str, kind| Row {
+        label: label.into(),
+        sub: sub.into(),
+        kind,
+    };
+    let sizes = ["Big", "Huge"].map(String::from).to_vec();
+    vec![
+        row("Size", "Text and buttons", Kind::Pick(sizes, 0)),
+        row(
+            "Top bar",
+            "Clock and battery above every page",
+            Kind::Toggle(false),
+        ),
+        row("Swipe to Places", "Down from the top", Kind::Toggle(true)),
+        row("Theme", "", Kind::Nav("Cinder".into())),
+        row("Brightness", "", Kind::Slider(0, 20, 13, "13".into())),
+    ]
+}
+
+/// A page of settings rows under `title`, with the return bar.
+fn rows_page(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    size: Size,
+    (title, rows): (&str, &[Row]),
+) {
+    crate::scale::set_big_bar(false);
+    let l = set5::lay(f, t, size, rows);
+    let now = playing(None, np.title, np.artist);
+    set5::render(c, t, f, &Default::default(), size, title, rows, &l, 0, &now);
+    stat(c, t, f, np, size);
+}
+
+/// Now Playing as a theme starts it: the choices of `look::NP_KEYS` it makes are on it.
+fn now_playing(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, d: &DataLook) {
+    // The middle of the sample cover's gradient stands in for the colour a real cover gives.
+    const COVER: embedded_graphics::pixelcolor::Rgb888 =
+        embedded_graphics::pixelcolor::Rgb888::new(0x8b, 0x3a, 0x1e);
+    let tinted = d.np[2].then(|| t.tinted(COVER));
+    let t = tinted.as_ref().unwrap_or(t);
+    if tinted.is_some() {
+        crate::look::clear_page(c, t, 0, H as i32);
+        bar(c, f, t, np);
+    }
+    let tools = np5::tools_of(&d.sizes);
+    let tools = tools.as_deref().unwrap_or(&np5::Tool::DEFAULT);
+    np5::render(c, t, f, np, v, tools);
+    np5::render_words(c, t, f, np, v, PLACE);
+    // A cover under the status bar (Big Art) gets the bar again on top.
+    if np5::cover_under_bar(v) {
+        bar(c, f, t, np);
+    }
+    if d.np[1] {
+        np5::render_count(c, t, f, v, np.elapsed, (3, 12));
+    }
+    if d.np[3] {
+        np5::render_line(c, t, f, v, "Atlas hands, atlas hands");
+    }
+    if d.np[6] {
+        let songs = [
+            ("Pictures", np.artist),
+            ("Shine", np.artist),
+            ("Butterfly Culture", np.artist),
+        ];
+        np5::render_next(c, t, f, v, d.np[3], &songs);
+    }
+}
+
 /// The places Places shows, in order: nine tiles, then the list.
 pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
     let tile = |name, sub, icon| sheet5::Tile {
@@ -298,26 +379,16 @@ pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
 /// The editor and the layout tests ask for an explicit column. Its parts use the same
 /// Big or Huge coordinates even when a theme starts with Crop on the player.
 pub fn draw(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
-    draw_column(f, d, tokens, shot, np5::Cover::BySize)
+    draw_column(f, d, tokens, shot)
 }
 
 /// A gallery visitor sees the cover the theme starts with on the player.
 pub fn gallery(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
-    let cover = if d.np[0] {
-        np5::Cover::Crop
-    } else {
-        np5::Cover::Whole
-    };
-    draw_column(f, d, tokens, shot, cover)
+    let crop = d.np[0];
+    draw_column(f, d, tokens, Shot { crop, ..shot })
 }
 
-fn draw_column(
-    f: &FontSet,
-    d: &DataLook,
-    tokens: &Tokens,
-    shot: Shot,
-    cover: np5::Cover,
-) -> Canvas {
+fn draw_column(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
     crate::look::set_active_if_new(d);
     crate::chrome::set_bare_bar(!lib5::top_bar());
     let size = if shot.huge { Size::Huge } else { Size::Big };
@@ -328,33 +399,29 @@ fn draw_column(
     crate::look::clear_page(&mut c, &t, 0, H as i32);
     bar(&mut c, f, &t, &np);
     // Night starts with the small cover, unless the theme has one already or asks for the big.
-    let small = shot.night && !d.np[5] && !np5::small_cover(&d.sizes);
-    let v = np5::Shown {
+    let small = shot.night && np5::small_at_night(d);
+    let cover = if shot.crop {
+        np5::Cover::Crop
+    } else {
+        np5::Cover::Whole
+    };
+    let v = Shown {
         small,
         ..np5::shown(size, cover)
     };
     match shot.screen {
-        0 | 3 => {
-            let tools = np5::tools_of(&d.sizes);
-            np5::render(
-                &mut c,
-                &t,
-                f,
-                &np,
-                v,
-                tools.as_deref().unwrap_or(&np5::Tool::DEFAULT),
-            );
-            // A cover under the status bar (Big Art) gets the bar again on top.
-            if np5::cover_under_bar(v) {
-                bar(&mut c, f, &t, &np);
-            }
-            // The sample queue used in Adjust and the host's Now Playing extras.
-            if d.np[1] {
-                np5::render_count(&mut c, &t, f, v, np.elapsed, (3, 12));
-            }
-            if shot.screen == 3 {
-                crate::scale::set_big_bar(false);
-                sheet5::places(&mut c, &t, f, size, &places_tiles(), 0);
+        0 | 3 | 7 | 8 => {
+            now_playing(&mut c, &t, f, &np, v, d);
+            crate::scale::set_big_bar(false);
+            match shot.screen {
+                3 => sheet5::places(&mut c, &t, f, size, &places_tiles(), 0),
+                7 => {
+                    let s = crate::shelf5::sample();
+                    crate::shelf5::render(&mut c, &t, f, &Default::default(), size, &s);
+                }
+                8 if d.np[4] => crate::overlay::volume_minimal(&mut c, &t, 64),
+                8 => crate::overlay::volume5(&mut c, &t, f, 64, None),
+                _ => {}
             }
         }
         1 => songs(&mut c, &t, f, &np, shot, size),
@@ -380,49 +447,32 @@ fn draw_column(
             crate::look::clear_page(&mut c, &t, 0, H as i32);
             bar(&mut c, f, &t, &np);
             crate::scale::set_big_bar(false);
+            let np = NowPlaying {
+                date: "Saturday 6 December",
+                ..np
+            };
             let song = lock5::Song {
-                title: np.title,
-                artist: np.artist,
-                art: np.art,
+                now: &np,
+                place: PLACE,
                 album: 0,
                 cover: None,
             };
-            let date = "Saturday 6 December";
-            lock5::render(
-                &mut c,
-                &t,
-                f,
-                &Default::default(),
-                size,
-                np.clock,
-                date,
-                &song,
-            );
+            lock5::render(&mut c, &t, f, &Default::default(), size, &song);
         }
-        _ => {
-            crate::scale::set_big_bar(false);
-            let rows = eq_rows();
-            let l = set5::lay(f, &t, size, &rows);
-            let now = playing(None, np.title, np.artist);
-            set5::render(
-                &mut c,
-                &t,
-                f,
-                &Default::default(),
-                size,
-                "Equalizer",
-                &rows,
-                &l,
-                0,
-                &now,
-            );
-            stat(&mut c, &t, f, &np, size);
-        }
+        6 => rows_page(&mut c, &t, f, &np, size, ("Settings", &settings_rows())),
+        _ => rows_page(&mut c, &t, f, &np, size, ("Equalizer", &eq_rows())),
     }
     crate::scale::set_big_bar(false);
     debug_assert_eq!((c.buf.len(), W, H), (W * H, 480, 800));
     c
 }
+
+/// Where the sample song is in Up Next.
+const PLACE: np5::Place = np5::Place {
+    n: 3,
+    count: 12,
+    next: "Box of Stones",
+};
 
 /// The Songs list with the first song playing. A sample other than the first renames every third.
 fn songs(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, shot: Shot, size: Size) {

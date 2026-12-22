@@ -287,9 +287,7 @@ pub(crate) fn song_row_liked(
     let l = lay(g, s, r.x, r.end != End::None, r.num.is_some());
     let (y, mid) = (r.y, r.y + r.h / 2);
     let mark = r.on.then_some(s.playing);
-    if mark == Some(Mark::Bars) {
-        crate::parts5::chosen_row(c, t, 0, y, W as i32, r.h);
-    }
+    crate::parts5::row_back(c, t, y, r.h, mark == Some(Mark::Bars));
     if mark == Some(Mark::Bar) {
         fill_rect(c, 0, y, 4, r.h, t.acc);
     }
@@ -338,7 +336,8 @@ pub(crate) fn song_row_liked(
     }
     let (x, w) = (l.text as f32, (end - l.text) as f32);
     let d = (r.h - g.row_h).max(0) / 2;
-    let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
+    let face = crate::parts5::row_family();
+    let tst = sty(face, crate::look::row_weight(), g.title_px, ink, 0.0);
     match r.second.filter(|_| r.num.is_none()) {
         Some(second) => {
             let base = (y + d + g.title_base) as f32;

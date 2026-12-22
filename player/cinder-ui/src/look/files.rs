@@ -455,6 +455,11 @@ impl Files {
 /// Clear rows `y..y + h` across the panel to the page: the theme's picture for this mode, or the
 /// plain background colour. The one place a v0.5 screen is cleared.
 pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
+    ground(c, t, y, h);
+    super::pattern::draw(c, t, super::active().pattern, y, h);
+}
+
+fn ground(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
     let f = &super::active().files;
     let pic = if t.night { &f.bg_night } else { &f.bg };
     let Some(p) = pic else {

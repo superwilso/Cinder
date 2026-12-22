@@ -56,6 +56,18 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   counts before the artist, and the artist before the album. The best three artists, three albums and
   eight songs come first, with the others under *More*. Before, results were in alphabetical order.
   *Device-verified 12-22 with a two-letter search.*
+- **Any colour as the accent, in v0.5.** Settings ▸ Look ▸ Colours: the last dot opens 56 colours, each
+  one readable on the background in use. A tap puts it on at once, with *Go back* and *Keep* below. A
+  palette with an accent of its own keeps it, or *Use mine* puts yours there. *Host-tested,
+  device-unverified.*
+- **Every choice in a theme now shows, in v0.5.** Rows as cards, round corners on covers, tiles and
+  buttons, square, pill and tick switches, bracket chips, the marks for the chosen row, and the weight of
+  titles and rows were in the theme files but Cinder's own were drawn. *Host-tested, device-unverified.*
+- **Themes can draw more, in v0.5.** Your own words on Now Playing and the lock, with the track number,
+  album, next song, time or battery in them; boxes and lines; seek bars and small signs (a heart,
+  playing or paused, shuffle) that follow the song, on the lock screen too; covers as a circle, arch, hexagon, ticket, slant or
+  diamond; covers in greys, two colours or newspaper dots; a pattern on the page; a shadow, misprint or
+  outline behind the title; and a wave, ruler or dots as the seek bar. *Host-tested, device-unverified.*
 - **The clock and battery stay put, in v0.5.** They moved down a little between Now Playing and the
   Library. *Device-verified 12-22.*
 - **Places grows at Huge, in v0.5,** and its words are larger at both sizes. Themes can now set its

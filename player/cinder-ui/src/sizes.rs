@@ -135,6 +135,9 @@ pub struct Sizes {
     pub(crate) ret: [crate::parts5::RetSlots; 2],
     pub(crate) rows: [crate::rows5::RowSlots; 2],
     pub(crate) places: [crate::sheet5::Grid; 2],
+    /// A theme's own words and boxes (`decor`): Now Playing's columns, then the lock's Big and Huge.
+    pub(crate) decor: [crate::decor::Decor; 3],
+    pub(crate) lock_decor: [crate::decor::Decor; 2],
 }
 
 fn with_bar(g: lib5::Geo) -> lib5::Geo {
@@ -157,6 +160,8 @@ impl Default for Sizes {
             ret: Default::default(),
             rows: Default::default(),
             places: [np5::Size::Big, np5::Size::Huge].map(crate::sheet5::Grid::of),
+            decor: Default::default(),
+            lock_decor: Default::default(),
         }
     }
 }
@@ -217,6 +222,9 @@ impl Sizes {
         let Some(i) = NOW_PLAYING.iter().position(|s| *s == size) else {
             return Ok(false);
         };
+        if crate::decor::is(slot) {
+            return self.decor[i].set(slot, v).map(|_| true);
+        }
         let (screen, part) = slot.split_once('.').unwrap_or((slot, ""));
         if !matches!(screen, "lock" | "return" | "row" | "places") {
             return np5::slots::set(&mut self.now_playing[i], &mut self.np_slots[i], slot, v)
@@ -226,6 +234,7 @@ impl Sizes {
             return Err(format!("names size `{size}`: {}", BIG_HUGE.join(" | ")));
         };
         match screen {
+            "lock" if crate::decor::is(part) => self.lock_decor[i].set(part, v)?,
             "lock" => crate::lock5::slots::set(&mut self.lock[i], part, v)?,
             "return" => {
                 crate::parts5::ret::set(&mut self.library[i], &mut self.ret[i], part, v)?;
@@ -243,33 +252,68 @@ impl Sizes {
     /// The parts of Now Playing (or the lock) that a `layout.` key places at Big or Huge: each with
     /// its box and the line that puts it there. Feeding a line back gives the same box.
     pub fn parts(&self, lock: bool, huge: bool) -> Vec<(String, crate::slots::Spot)> {
-        let size = if huge { "huge" } else { "big" };
-        let i = usize::from(huge);
-        let (prefix, parts) = if lock {
+        let size = if huge {
+            np5::Size::Huge
+        } else {
+            np5::Size::Big
+        };
+        self.parts_of(lock, np5::shown(size, np5::Cover::Whole))
+    }
+
+    /// [`parts`](Self::parts) of Now Playing as `v` lays it out, the cropped cover's own column too.
+    /// The lock has no such column: Big's.
+    pub fn parts_of(&self, lock: bool, v: np5::Shown) -> Vec<(String, crate::slots::Spot)> {
+        let i = usize::from(v.size == np5::Size::Huge);
+        let (size, prefix, mut parts) = if lock {
             let g = &self.library[i];
             (
+                BIG_HUGE[i],
                 "lock.",
                 crate::lock5::slots::lines(&self.lock[i], g.title_px, g.sub_px),
             )
         } else {
-            let v = np5::Shown {
-                size: if huge {
-                    np5::Size::Huge
-                } else {
-                    np5::Size::Big
-                },
-                crop: false,
-                small: false,
-                ends: false,
-            };
             let c = np5::col(v);
             (
+                NOW_PLAYING[c],
                 "",
                 np5::slots::lines(&self.now_playing[c], &self.np_slots[c], v),
             )
         };
+        // The boxes under everything come first: the editor puts later ones on top.
+        let own = if lock {
+            &self.lock_decor[i]
+        } else {
+            &self.decor[np5::col(v)]
+        };
+        let (boxes, words): (Vec<_>, Vec<_>) =
+            (own.spots().into_iter()).partition(|s| crate::decor::BOXES.contains(&s.slot));
+        parts.splice(0..0, boxes);
+        parts.extend(words);
+        if !lock && v.small {
+            parts = np5::slots::at_night(
+                &self.now_playing[np5::col(v)],
+                &self.np_slots[np5::col(v)],
+                v,
+                parts,
+            );
+            let key = |p: &crate::slots::Spot| match p.edit {
+                crate::slots::Edit::Style => np5::slots::NIGHT_COVER.to_string(),
+                _ => format!("layout.{size}.{}", p.slot),
+            };
+            return parts.into_iter().map(|p| (key(&p), p)).collect();
+        }
         let key = |p: &crate::slots::Spot| format!("layout.{size}.{prefix}{}", p.slot);
         parts.into_iter().map(|p| (key(&p), p)).collect()
+    }
+
+    /// Whether the theme draws words of its own on any screen.
+    pub fn has_words(&self) -> bool {
+        (self.decor.iter().chain(&self.lock_decor)).any(|d| d.has_words())
+    }
+
+    /// Whether some words of the theme's own hold the live field `field`, on any screen.
+    pub(crate) fn words_name(&self, field: &str) -> bool {
+        (self.decor.iter().chain(&self.lock_decor)).any(|d| d.names(field))
     }
 
     /// Every size key, in order, with Cinder's value and its limits.

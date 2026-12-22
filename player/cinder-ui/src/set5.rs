@@ -62,8 +62,10 @@ pub enum Kind {
     Pick(Vec<String>, usize),
     /// A level, 1..=n.
     Steps(usize, usize),
-    /// One of these colours.
+    /// One of these colours. One past the built-in accents is the listener's own: its dot opens the page.
     Colours(Vec<Rgb888>, usize),
+    /// The page with every colour ([`crate::accent5`]), and the one in use if it is there.
+    Accents(Vec<Rgb888>, Option<usize>),
     /// From lowest to highest, where it is now, and that in words.
     Slider(i32, i32, i32, String),
     /// Does something at once; `true` = it was tapped and asks.
@@ -283,7 +285,7 @@ pub fn icon_of(g: Glyph) -> crate::sheet5::Icon {
 const HERO_TILE: i32 = 88;
 fn hero_st(t: &Theme, size: Size) -> TextStyle {
     let px = if size == Size::Huge { 38.0 } else { 33.0 };
-    sty(Family::Sans, Weight::ExtraBold, px, t.ink, 0.0)
+    sty(Family::Sans, crate::look::title_weight(), px, t.ink, 0.0)
 }
 
 fn style(size: Size) -> Style {
@@ -303,7 +305,13 @@ fn style(size: Size) -> Style {
 
 fn label_st(t: &Theme, s: &Style, ink: Rgb888) -> TextStyle {
     let _ = t;
-    sty(Family::Sans, Weight::SemiBold, s.label, ink, 0.0)
+    sty(
+        crate::parts5::row_family(),
+        crate::look::row_weight(),
+        s.label,
+        ink,
+        0.0,
+    )
 }
 
 fn sub_st(t: &Theme, s: &Style) -> TextStyle {
@@ -567,6 +575,10 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
             Kind::Panel(_) => {
                 let meters = crate::dac5::METERS;
                 Some((meters.0 + crate::dac5::words_h(size), vec![], meters))
+            }
+            Kind::Accents(v, _) => {
+                use crate::accent5::{cells, height, CELL_H};
+                Some((height(v.len()), cells(v.len()), (CELL_H, 0)))
             }
             Kind::Round(_) => {
                 let b = crate::dac5::round_at();
@@ -924,6 +936,7 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         Kind::Pick(..)
         | Kind::Steps(..)
         | Kind::Colours(..)
+        | Kind::Accents(..)
         | Kind::Themes(..)
         | Kind::Swatches(..)
         | Kind::Slots(..)
@@ -968,6 +981,12 @@ pub fn render(
     }
 }
 
+/// The switch of a row at `y`, `h` tall: the square one's box (the pill and the tick stand in it).
+pub(crate) fn switch_rect(y: i32, h: i32) -> (i32, i32, i32, i32) {
+    let (w, sh) = (crate::kit::SWITCH_W, crate::kit::SWITCH_H);
+    (W as i32 - SIDE - w, y + h / 2 - sh / 2, w, sh)
+}
+
 /// The rows in the window `(tp, rt)`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_rows(
@@ -1007,6 +1026,10 @@ pub fn draw_rows(
                 crate::fm5::draw(c, t, f, size, (y, at.h), v);
                 continue;
             }
+            Kind::Accents(v, sel) => {
+                crate::accent5::draw(c, t, f, size, y, (&r.label, &r.sub), v, *sel);
+                continue;
+            }
             Kind::Panel(v) => {
                 crate::dac5::draw(c, t, f, size, (y, at.opt_h), v);
                 continue;
@@ -1026,7 +1049,8 @@ pub fn draw_rows(
         }
         if let Kind::Hero(g) = r.kind {
             let mid = y + 16 + (at.h - 36) / 2;
-            fill_rect(c, SIDE, mid - HERO_TILE / 2, HERO_TILE, HERO_TILE, t.panel);
+            let tile = (SIDE, mid - HERO_TILE / 2, HERO_TILE, HERO_TILE);
+            crate::parts5::tile(c, tile, t.panel);
             glyph_px(c, g, (SIDE + HERO_TILE / 2) as f32, mid as f32, 46.0, t.acc);
             let (st, sst2) = (hero_st(t, size), sub_st(t, &s));
             let (lh2, sh2) = ((st.size * 1.1) as i32, (s.sub * 1.3) as i32);
@@ -1078,8 +1102,8 @@ pub fn draw_rows(
                 let st = sty(Family::Sans, Weight::SemiBold, s.sub - 3.0, t.ink, 0.0);
                 for ((tool, name), &(x, oy, w)) in tools.iter().zip(&at.opts) {
                     let (y, room) = (y + oy, (w - 16) as f32);
-                    fill_rect(c, x, y, w, at.opt_h, t.panel);
-                    stroke_rect(c, x, y, w, at.opt_h, t.ctrl(), 1);
+                    crate::parts5::tile(c, (x, y, w, at.opt_h), t.panel);
+                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), t.ctrl(), 1);
                     // The tiles' order: the icon top left, the name at the foot.
                     tool.icon(c, (x + 25) as f32, (y + 29) as f32, ICON_PX, t.acc);
                     let st = shrink(f, name, &st, room);
@@ -1096,8 +1120,8 @@ pub fn draw_rows(
                         true => (t.acc, t.acc, t.acc_ink, t.acc_ink),
                         false => (t.panel, t.line, t.ink, t.acc),
                     };
-                    fill_rect(c, x, y, w, at.opt_h, bg);
-                    stroke_rect(c, x, y, w, at.opt_h, line, 1);
+                    crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
+                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), line, 1);
                     let mid = (x + w / 2) as f32;
                     glyph(c, *g, mid, (y + at.opt_h / 2 - 14) as f32, icon);
                     let st = sty(Family::Sans, Weight::SemiBold, s.sub - 2.0, ink, 0.0);
@@ -1115,8 +1139,8 @@ pub fn draw_rows(
                         (bg, edge) = (t.acc, t.acc);
                         (nst.color, sst2.color) = (t.acc_ink, t.acc_ink);
                     }
-                    fill_rect(c, x, y, w, at.opt_h, bg);
-                    stroke_rect(c, x, y, w, at.opt_h, edge, 1);
+                    crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
+                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), edge, 1);
                     let room = (w - 2 * PAD) as f32;
                     let mut base = (y + 20) as f32 + s.label * 0.92;
                     if let Some(g) = icon {
@@ -1166,6 +1190,9 @@ pub fn draw_rows(
             let st = sty(Family::Sans, Weight::Regular, s.sub - 2.0, t.dim, 0.0);
             center_in(c, f, (x, w), (y + at.h - 14) as f32, &at.label[0], &st);
             continue;
+        }
+        if !l.tight {
+            crate::parts5::row_back(c, t, y, at.h, false);
         }
         let asks = matches!(r.kind, Kind::Act(true) | Kind::Card(_, _, true));
         let st = label_st(t, &s, if asks { t.acc } else { t.ink });
@@ -1331,7 +1358,11 @@ pub fn draw_rows(
                         disc(c, cx, cy, 54, t.ink);
                         disc(c, cx, cy, 48, t.bg);
                     }
-                    disc(c, cx, cy, 40, *col);
+                    if k == crate::theme::Accent::COUNT {
+                        crate::accent5::dot(c, t.bg, cx, cy, *col);
+                    } else {
+                        disc(c, cx, cy, 40, *col);
+                    }
                 }
             }
             _ => {}

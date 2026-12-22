@@ -25,7 +25,7 @@ use crate::slots::{fill, Edit, Field, Rect, Spot};
 use crate::text::FontSet;
 use crate::{page5, preview, set5};
 
-/// The parts of preview screen `screen` (0 np, 1 songs, 2 album, 3 places, 4 lock, 5 eq) at Big or
+/// The parts of preview screen `screen` (counted as in `preview::SCREENS`) at Big or
 /// Huge, each with its key.
 pub fn parts(d: &DataLook, screen: usize, huge: bool) -> Vec<(String, Spot)> {
     if matches!(screen, 0 | 4) {
@@ -110,20 +110,46 @@ fn on_screen(f: &FontSet, screen: usize, size: Size) -> Vec<Spot> {
             out.clear();
             out.extend(places_spots(size));
         }
+        // The Shelf has its sizes (`size.shelf.*`) and no parts of its own; the volume is one part.
+        7 => out.clear(),
+        8 => {
+            let [full, minimal] = crate::overlay::volume_rects();
+            let small = look::active().np[4];
+            let (word, at) = if small {
+                ("minimal", minimal)
+            } else {
+                ("full", full)
+            };
+            out = vec![style("hud", word, vec![at])];
+        }
         _ => {
-            let rows = preview::eq_rows();
+            let settings = screen == 6;
+            let rows = if settings {
+                preview::settings_rows()
+            } else {
+                preview::eq_rows()
+            };
             let mut t = crate::theme::Theme::day();
             t.style = crate::style::Style::Data;
             let l = set5::lay(f, &t, size, &rows);
             let (tp, rt) = (set5::top(size), g.foot_now());
             let at = |(x, y, w, h): Rect| clip((x, tp + y, w, h), (tp, rt));
-            // Only the preset row is a plain row (a rule under it); the bands are columns.
-            let row = l.row_y(0).and_then(|(y, h)| at((0, y, W as i32, h)));
+            // On the Equalizer only the preset row is a plain row; the bands are columns.
+            let plain = if settings { rows.len() } else { 1 };
+            let row = |i| l.row_y(i).and_then(|(y, h)| at((0, y, W as i32, h)));
             out.push(style(
                 "row",
                 look::active().row.token(),
-                row.into_iter().collect(),
+                (0..plain).filter_map(row).collect(),
             ));
+            let switch = |i: usize| match rows[i].kind {
+                set5::Kind::Toggle(_) => row(i).map(|(_, y, _, h)| set5::switch_rect(y, h)),
+                _ => None,
+            };
+            let switches: Vec<Rect> = (0..plain).filter_map(switch).collect();
+            if !switches.is_empty() {
+                out.push(style("switch", look::active().switch.token(), switches));
+            }
             let chips = l.opt_rects(0).into_iter().filter_map(at);
             out.push(style("chip", look::active().chip.token(), chips.collect()));
             out.extend(return_spots(size, tp));
@@ -568,6 +594,7 @@ mod tests {
         let shot = Shot {
             screen,
             huge,
+            crop: false,
             night: false,
             sample: 0,
         };
@@ -737,10 +764,10 @@ mod tests {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let keys: Vec<String> = crate::keys::all().into_iter().map(|k| k.key).collect();
         for d in themes() {
-            for screen in 0..6 {
+            for screen in 0..preview::SCREENS.len() {
                 for huge in [false, true] {
                     let all = parts(&d, screen, huge);
-                    assert!(!all.is_empty(), "{}: screen {screen}", d.id);
+                    assert!(screen == 7 || !all.is_empty(), "{}: screen {screen}", d.id);
                     for (key, s) in all {
                         assert!(keys.contains(&key), "{}: {key} is no key", d.id);
                         for (x, y, w, h) in [s.rect].into_iter().chain(s.also) {

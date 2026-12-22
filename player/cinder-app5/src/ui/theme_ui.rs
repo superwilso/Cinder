@@ -105,8 +105,17 @@ impl Ui {
 
     /// A tap while a theme is on trial: the bar's, or None for the screen under it.
     pub(super) fn trial_tap(&mut self, x: i32, y: i32) -> Option<i32> {
-        self.trial?;
+        let accent = self.accent_trial();
+        if self.trial.is_none() && !accent {
+            return None;
+        }
         match theme5::trial_hit(&self.fonts, self.size, x, y)? {
+            TrialHit::Keep if accent => self.back(),
+            TrialHit::Back if accent => {
+                let was = self.accent_was.take().unwrap_or_default();
+                let save = settings::set("v5_accent", &was);
+                self.cmds.extend(save.map(Cmd::Save));
+            }
             TrialHit::Keep => self.end_trial(true),
             TrialHit::Back => self.end_trial(false),
             TrialHit::Bar => {}
@@ -114,15 +123,41 @@ impl Ui {
         Some(ACT_NONE)
     }
 
-    pub(super) fn draw_trial(&mut self) {
-        if self.trial.is_none() {
+    /// A colour was tapped on the Accent page: what was there before is one tap away while the page is
+    /// open. It is on the drive already, so leaving the page any other way keeps it.
+    pub(super) fn try_accent(&mut self, k: usize) {
+        let Some(hex) = prefs::accent_at(&self.snap, k) else {
             return;
+        };
+        if self.accent_was.is_none() {
+            self.accent_was = Some(settings::get("v5_accent").unwrap_or_default());
         }
-        let left = self.trial_left();
-        self.trial_shown = left;
-        let name = prefs::chosen(&self.snap).look.name;
+        let save = settings::set("v5_accent", &hex);
+        self.cmds.extend(save.map(Cmd::Save));
+    }
+
+    /// Whether the bar on the screen is the Accent page's. Forgets the old colour once the page is left.
+    pub(super) fn accent_trial(&mut self) -> bool {
+        if self.screen != Screen::Settings(prefs::Group::Accent) {
+            self.accent_was = None;
+        }
+        self.accent_was.is_some()
+    }
+
+    pub(super) fn draw_trial(&mut self) {
+        let text = cinder_ui::i18n::text;
+        let (name, words) = if self.accent_trial() {
+            (text("Your accent").into(), text("Trying it now").into())
+        } else if self.trial.is_some() {
+            let left = self.trial_left();
+            self.trial_shown = left;
+            let words = cinder_ui::ui_format!("Goes back in {n} s", n = left);
+            (prefs::chosen(&self.snap).look.name, words)
+        } else {
+            return;
+        };
         let (c, t, f) = (&mut self.canvas, &self.theme, &self.fonts);
-        theme5::trial(c, t, f, self.size, &name, left);
+        theme5::trial(c, t, f, self.size, &name, &words);
     }
 
     /// Why refused theme `i` did not load.

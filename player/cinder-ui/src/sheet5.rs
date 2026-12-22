@@ -103,7 +103,7 @@ pub fn toast(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str) {
     };
     let h = TOAST_H + extra;
     let y = bot - TOAST_GAP - h;
-    fill_rect(c, SIDE, y, W as i32 - 2 * SIDE, h, t.ink);
+    crate::parts5::tile(c, (SIDE, y, W as i32 - 2 * SIDE, h), t.ink);
     crate::widgets::draw_wrap2(c, f, x, (y + 33) as f32, words, &st, right, line);
 }
 
@@ -114,7 +114,7 @@ pub fn toast_with(c: &mut Canvas, t: &Theme, f: &FontSet, bot: i32, words: &str,
     let y = bot - TOAST_GAP - TOAST_H;
     let ax = SIDE + w - TOAST_ACT;
     let base = (y + 33) as f32;
-    fill_rect(c, SIDE, y, w, TOAST_H, t.ink);
+    crate::parts5::tile(c, (SIDE, y, w, TOAST_H), t.ink);
     crate::widgets::draw_fit(
         c,
         f,
@@ -186,7 +186,7 @@ pub fn song_actions(
     let room = (W as i32 - SIDE - TEXT_X) as f32;
     for r in rows {
         if r.sel {
-            crate::parts5::chosen_row(c, t, 0, ry, W as i32, h);
+            crate::parts5::row_back(c, t, ry, h, true);
         }
         if let Some(icon) = r.icon {
             icon(c, (SIDE + 12) as f32, (ry + h / 2) as f32, 24.0, t.dim);
@@ -301,6 +301,15 @@ pub fn places_max_scroll(size: Size, total: usize) -> i32 {
     (lay(grid::grid(size), total).end - CLOSE_TOP).max(0)
 }
 
+/// How many of `total` places start under the Close bar: they show only after a scroll.
+pub(crate) fn places_below(g: &Grid, total: usize) -> usize {
+    let l = lay(g, total);
+    let under = |(y, h): (i32, i32)| y + h / 2 > CLOSE_TOP;
+    let tiles = (0..l.tiles).filter(|&i| under((tile_at(&l, i).1, g.tile_h)));
+    let list = (0..total - l.tiles).filter(|&j| under((li_at(&l, j).1, l.lh)));
+    tiles.count() + list.count()
+}
+
 /// Places: every place in order, each with its icon and what is there now; the theme's grid says
 /// how many of them are tiles and how they sit, the rest are list rows (name only). Opt-in places
 /// (SensMe, Preview, Audiobooks) are passed only while they are switched on. `scroll` px down.
@@ -340,10 +349,10 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
         let (x, ty) = tile_at(&l, i);
         let ty = ty - scroll;
         if g.under != grid::TileBox::Bare {
-            fill_rect(c, x, ty, w, h, t.bg);
+            crate::parts5::tile(c, (x, ty, w, h), t.bg);
         }
         if g.under == grid::TileBox::Outline {
-            stroke_rect(c, x, ty, w, h, t.line, 1);
+            crate::parts5::tile_edge(c, (x, ty, w, h), t.line, 1);
         }
         let center = g.center && !left;
         if let (Some(icon), true) = (icon, g.icon != IconAt::Hidden) {
@@ -767,7 +776,7 @@ pub fn genres(
             break;
         }
         if i == sel {
-            crate::parts5::chosen_row(c, t, 0, y, W as i32, OPT_H);
+            crate::parts5::row_back(c, t, y, OPT_H, true);
         }
         let st = if i == sel {
             sty(Family::Sans, Weight::SemiBold, px(size).0, t.acc, 0.0)

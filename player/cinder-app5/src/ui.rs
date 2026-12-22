@@ -350,6 +350,8 @@ pub struct Ui {
     /// It is tried for Night, so it is drawn in Night's colours.
     trial_night: bool,
     trial_shown: u32,
+    /// The Accent page's colour before the first tap there (`theme_ui`).
+    accent_was: Option<String>,
     /// A theme changed then: the freed heap goes back to the system a second later (`theme_ui`).
     trim_at: Option<Instant>,
     /// The themes and palettes last put to use.
@@ -461,6 +463,7 @@ impl Ui {
             trim_at: None,
             trial_night: false,
             trial_shown: 0,
+            accent_was: None,
             looks_seen: Default::default(),
             cover: None,
             laid: None,
@@ -591,8 +594,10 @@ impl Ui {
                     || (self.live.0 == cinder_ui::live::AIRPLAY && c.0.starts_with("airplay "))
             })
             .map(|c| (crate::servers::cover_id(&c.0), &c.2));
-        // Only a theme with a clock band shows today (Clock).
-        let date = np5::shows_date().then(today).unwrap_or_default();
+        // The lock shows today, and so does a theme with a clock band (Clock) or its own words.
+        let date = (self.locked || np5::shows_date())
+            .then(today)
+            .unwrap_or_default();
         np.date = &date;
         let now = lib5::Playing {
             id: s.now_id,
@@ -650,18 +655,21 @@ impl Ui {
         };
         bar(c);
         cinder_ui::scale::set_big_bar(false);
+        let next = q.next().first().and_then(|id| s.song(*id));
+        let place = np5::Place {
+            n: q.idx + 1,
+            count: q.list.len(),
+            next: next.map_or("", |r| &r.title),
+        };
         if self.locked {
             let song = cinder_ui::lock5::Song {
-                title: &s.title,
-                artist: &s.artist,
-                art: &s.art,
+                now: &np,
+                place,
                 album: now_album,
                 // Ids under zero are no album's: this one is the song's own cover.
                 cover: real.map(|(w, img)| (-w.song - 1_000_000, &**img)).or(sent),
             };
-            let z = self.size;
-            let date = today();
-            cinder_ui::lock5::render(c, t, f, &s.thumbs, z, &s.clock, &date, &song);
+            cinder_ui::lock5::render(c, t, f, &s.thumbs, self.size, &song);
         } else if self.screen == Screen::Library {
             self.lib.search = self.search_on;
             let mut src = lib5::Src {
@@ -858,6 +866,7 @@ impl Ui {
             );
         } else {
             np5::render(c, t, f, &np, v, &self.tools);
+            np5::render_words(c, t, f, &np, v, place);
             // A cover under the status bar (Big Art) was drawn over it: the bar goes on top again.
             if np5::cover_under_bar(v) {
                 bar(c);
@@ -3040,6 +3049,8 @@ fn now_playing(s: &Snapshot) -> NowPlaying<'_> {
     }
 }
 
+#[cfg(test)]
+mod accent_tests;
 #[cfg(test)]
 mod glue_tests;
 #[cfg(test)]

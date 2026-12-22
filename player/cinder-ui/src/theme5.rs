@@ -225,7 +225,7 @@ pub fn swatch(
     name_px: f32,
 ) {
     let p = &s.look;
-    fill_rect(c, x, y, w, h, t.panel);
+    crate::parts5::tile(c, (x, y, w, h), t.panel);
     // Its background, words and accent, side by side.
     let part = (w - 32) / 3;
     for (k, col) in [p.bg, p.ink, p.acc].into_iter().enumerate() {
@@ -236,9 +236,9 @@ pub fn swatch(
     let name = fit(f, &s.name, &st, (w - 32) as f32);
     text::draw(c, f, (x + 16) as f32, (y + h - 20) as f32, &name, &st);
     if sel {
-        stroke_rect(c, x, y, w, h, t.acc, 3);
+        crate::parts5::tile_edge(c, (x, y, w, h), t.acc, 3);
     } else {
-        stroke_rect(c, x, y, w, h, t.line, 1);
+        crate::parts5::tile_edge(c, (x, y, w, h), t.line, 1);
     }
 }
 
@@ -295,8 +295,8 @@ fn trial_buttons(f: &FontSet, size: Size) -> ((i32, i32), (i32, i32)) {
     ((kx - 8 - wb, wb), (kx, wk))
 }
 
-/// The bar: the theme on trial, the seconds before it goes back, and the two choices.
-pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, left: u32) {
+/// The bar: what is on trial, a line about it (the seconds before it goes back), and the two choices.
+pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, words: &str) {
     let (tp, sp, bp) = trial_px(size);
     let top = trial_top(size);
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
@@ -307,14 +307,13 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, lef
     let mid = (top + H as i32) / 2;
     text::draw(c, f, 24.0, (mid - 4) as f32, &fit(f, name, &st, room), &st);
     let st = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
-    let words = crate::ui_format!("Goes back in {n} s", n = left);
-    let st = shrink(f, &words, &st, room);
+    let st = shrink(f, words, &st, room);
     text::draw(
         c,
         f,
         24.0,
         mid as f32 + sp + 2.0,
-        &fit(f, &words, &st, room),
+        &fit(f, words, &st, room),
         &st,
     );
     let by = mid - BUTTON_H / 2;

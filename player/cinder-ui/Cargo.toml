@@ -12,6 +12,11 @@ dev = []
 # on for v0.5, the host and the theme editor; without it those words draw as `sans`.
 theme-fonts = []
 
+# Every `type.font` word has to show, so it needs their faces: a run of the whole workspace has them.
+[[test]]
+name = "theme_choices"
+required-features = ["theme-fonts"]
+
 [dependencies]
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 embedded-graphics = "0.8"

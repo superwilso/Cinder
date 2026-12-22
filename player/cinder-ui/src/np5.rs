@@ -17,6 +17,7 @@ use crate::now_playing::{Hit, Layout, NowPlaying, Rail, Shape};
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, right, stroke_rect, sty};
+use embedded_graphics::pixelcolor::Rgb888;
 
 /// Big is the default, with letters the stock player's size or larger (owner 12-13; `lib5::BIG`);
 /// Huge is for anyone who wants it bigger still, or needs it. (Compact is v0.4's screen.)
@@ -457,20 +458,17 @@ fn names_album(v: Shown, s: &Slots) -> bool {
 
 /// The active theme shows the album (a facts block, or after the artist) in some column.
 pub fn shows_album() -> bool {
-    crate::look::active()
-        .sizes
-        .np_slots
+    let z = &crate::look::active().sizes;
+    z.np_slots
         .iter()
         .any(|s| s.facts.is_some() || s.title.is_none())
+        || z.words_name("album")
 }
 
 /// The active theme shows today (a clock band) in some column.
 pub fn shows_date() -> bool {
-    crate::look::active()
-        .sizes
-        .np_slots
-        .iter()
-        .any(|s| s.clock.is_some())
+    let z = &crate::look::active().sizes;
+    z.np_slots.iter().any(|s| s.clock.is_some()) || z.words_name("date")
 }
 
 /// A theme whose cover is already small (Ledger, Clock) keeps its own layout at night, and has
@@ -479,6 +477,20 @@ pub fn small_cover(s: &crate::sizes::Sizes) -> bool {
     s.np_slots
         .iter()
         .any(|s| s.cover.is_some_and(|(_, w)| w < 240))
+}
+
+/// Night starts with the small cover ([`Shown::small`]): the theme has none already and does not
+/// ask for the big one.
+pub fn small_at_night(d: &crate::look::DataLook) -> bool {
+    !d.np[5] && !small_cover(&d.sizes)
+}
+
+/// Where the title and artist go beside Night's small cover.
+fn small_title(g: &Geo, s: &Slots, v: Shown) -> Rect {
+    let (cx, cy, cw, ch) = cover_rect_of(g, s, v);
+    let x = cx + cw + 18;
+    let block = g.title_lh + g.artist_px as i32 + 10;
+    (x, cy + (ch - block) / 2, W as i32 - SIDE - x, block)
 }
 
 /// The cover runs under the status bar (Big Art): the app draws the bar again over it.
@@ -769,6 +781,11 @@ pub(crate) fn render_of(
     (g, sl): (&Geo, &Slots),
 ) {
     crate::look::clear_page(c, t, g.top, crate::canvas::H as i32 - g.top);
+    // A theme's own boxes, where the usual cover is: Night's small one has a header of its own.
+    let own = &crate::look::active().sizes.decor[col(v)];
+    if !v.small {
+        own.boxes(c, t, false);
+    }
     let (cx, cy, cw, ch) = cover_rect_of(g, sl, v);
     // The visualiser takes the cover's place (or sits dimmed over it); Night's small cover stays.
     let page = !sl.gone(none::PAGE);
@@ -818,15 +835,17 @@ pub(crate) fn render_of(
     } else if nothing {
         nothing_playing(c, t, f, g);
     } else {
-        c.set_clip_x(cx, cx + cw);
-        match np.art_full {
-            Some(img) if img.w == e as usize => {
-                let skip = img.h.saturating_sub(ch as usize) / 2;
-                crate::art::draw_image_rows(c, t, x, cy, img, op, skip..skip + ch as usize)
+        crate::art::rounded(c, (cx, cy, cw, ch), |c| {
+            c.set_clip_x(cx, cx + cw);
+            match np.art_full {
+                Some(img) if img.w == e as usize => {
+                    let skip = img.h.saturating_sub(ch as usize) / 2;
+                    crate::art::draw_image_rows(c, t, x, cy, img, op, skip..skip + ch as usize)
+                }
+                _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, op),
             }
-            _ => crate::art::block_cached(c, t, cx, cy, cw, ch, np.art, op),
-        }
-        c.clear_clip_x();
+            c.clear_clip_x();
+        });
     }
     if !hides && !v.small && !folded {
         // Big Art: the cover darkens toward the page under the title, and under the status bar.
@@ -860,6 +879,7 @@ pub(crate) fn render_of(
         viz::draw(c, t, f, np, v);
     }
     if !v.small {
+        own.boxes(c, t, true);
         parts_of_themes(c, t, f, np, g, sl);
     }
     if np.lyrics && sl.lyrics != Corner::Hidden && page {
@@ -881,9 +901,8 @@ pub(crate) fn render_of(
     // The title scrolls rather than losing its end.
     let (hx, hy, hw, hh) = heart_rect(g, sl);
     let (tx, title_top, col_w) = if v.small {
-        let x = cx + cw + 18;
-        let block = g.title_lh + g.artist_px as i32 + 10;
-        (x, cy + (ch - block) / 2, (W as i32 - SIDE - x) as f32)
+        let (x, y, w, _) = small_title(g, sl, v);
+        (x, y, w as f32)
     } else {
         let (x, w) = title_x(g, sl);
         (x, g.title_top, w as f32)
@@ -902,13 +921,19 @@ pub(crate) fn render_of(
         let tst = paint::face(
             T_TITLE,
             Family::Sans,
-            Weight::ExtraBold,
+            crate::look::title_weight(),
             g.title_px,
             tcol,
             0.0,
         );
         let base = title_top + g.title_lh - (g.title_lh - g.title_px as i32) / 2 - 4;
-        line(c, base, &crate::look::cased(np.title), &tst);
+        let words = crate::look::cased(np.title);
+        for (dx, dy, color) in title_effect(t, tcol) {
+            c.shift(dx, |c| {
+                line(c, base + dy, &words, &text::TextStyle { color, ..tst })
+            });
+        }
+        line(c, base, &words, &tst);
         let acol = paint::ink(t, T_ARTIST, t.dim);
         let ast = paint::face(
             T_ARTIST,
@@ -947,7 +972,8 @@ pub(crate) fn render_of(
     let thumb = if np.scrubbing { g.thumb + 8 } else { g.thumb };
     if !sl.gone(none::RAIL) {
         let tr = paint::tinted(t, T_RAIL);
-        crate::parts5::seek_bar(c, &tr, rx, ry, rw, g.rail_h, np.progress, thumb);
+        let style = crate::look::active().rail;
+        crate::parts5::seek_bar(c, &tr, style, (rx, ry, rw, g.rail_h), np.progress, thumb);
     }
     let tcol = paint::ink(t, T_TIMES, t.dim);
     let ts = paint::face(
@@ -1000,6 +1026,79 @@ pub(crate) fn render_of(
             v.size,
         );
     }
+}
+
+/// What `type.title.effect` draws behind the title: how far off, and in which colour. Every copy is
+/// moved sideways, so the text audits leave it out ([`Canvas::text_run`]).
+fn title_effect(t: &Theme, ink: Rgb888) -> Vec<(i32, i32, Rgb888)> {
+    use crate::look::EffectV;
+    match crate::look::active().effect {
+        EffectV::None => Vec::new(),
+        EffectV::Shadow => vec![(3, 3, t.line)],
+        // A title in the accent is printed on the dim ink, or the two would run together.
+        EffectV::Print => vec![(3, 2, if ink == t.acc { t.dim } else { t.acc })],
+        EffectV::Outline => [(-2, -1), (2, -1), (-2, 1), (2, 1)]
+            .map(|(x, y)| (x, y, t.line))
+            .to_vec(),
+    }
+}
+
+/// The song's place in Up Next: which one it is, from 1, of how many, and the title after it.
+#[derive(Clone, Copy, Default)]
+pub struct Place<'a> {
+    pub n: usize,
+    pub count: usize,
+    pub next: &'a str,
+}
+
+/// A theme's own seek bars, signs and words, over everything [`render`] drew.
+pub fn render_words(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    np: &NowPlaying,
+    v: Shown,
+    place: Place,
+) {
+    if !v.small {
+        let own = &crate::look::active().sizes.decor[col(v)];
+        draw_own(c, t, f, own, np, place, true);
+    }
+}
+
+/// What `own` draws over a screen, its live fields filled from `np` and `place`.
+pub(crate) fn draw_own(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    own: &crate::decor::Decor,
+    np: &NowPlaying,
+    place: Place,
+    slide: bool,
+) {
+    own.over(c, t, f, np, &values(np, place), slide);
+}
+
+/// The live fields of a theme's own words, in `decor::FIELDS`' order.
+pub(crate) fn values(np: &NowPlaying, place: Place) -> crate::decor::Values {
+    let some = |n: usize| if n > 0 { n.to_string() } else { String::new() };
+    let playing = !np.title.is_empty();
+    let song = |s: String| if playing { s } else { String::new() };
+    crate::decor::Values([
+        np.title.into(),
+        np.artist.into(),
+        np.album.into(),
+        song(some(place.n)),
+        song(some(place.count)),
+        np.badge.into(),
+        np.clock.into(),
+        np.date.into(),
+        song(np.elapsed.into()),
+        song(np.remaining.trim_start_matches(['-', '\u{2212}']).into()),
+        song(total(np.elapsed, np.remaining).unwrap_or_default()),
+        song(place.next.into()),
+        format!("{}%", np.battery),
+    ])
 }
 
 /// "Nothing playing" in the cover's place.
@@ -1253,6 +1352,7 @@ pub fn sample() -> NowPlaying<'static> {
 }
 
 mod extras;
+pub(crate) mod filter;
 pub(crate) mod paint;
 pub mod viz;
 pub use extras::{line_rect, render_count, render_line};

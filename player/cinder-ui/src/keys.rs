@@ -57,9 +57,13 @@ fn choice<T: Copy>(
     d: T,
 ) -> Key {
     Key {
-        options: all.iter().map(|v| word(*v)).collect(),
+        options: tokens(all, word),
         ..key(k, group, "choice", Def::Text(word(d).into()))
     }
+}
+
+fn tokens<T: Copy>(all: &[T], word: fn(T) -> &'static str) -> Vec<&'static str> {
+    all.iter().map(|v| word(*v)).collect()
 }
 
 fn limits(k: Key, lo: f32, hi: f32) -> Key {
@@ -77,7 +81,7 @@ fn text(k: &str, hi: usize, help: &'static str) -> Key {
     }
 }
 
-fn weight(w: Weight) -> &'static str {
+pub(crate) fn weight(w: Weight) -> &'static str {
     WEIGHTS[w as usize]
 }
 
@@ -257,16 +261,39 @@ pub fn all() -> Vec<Key> {
         );
         // `shape.cover` also takes a word: the cover is round.
         let options = if k == "shape.cover" {
-            vec!["circle"]
+            look::ShapeV::ALL[1..].iter().map(|s| s.token()).collect()
         } else {
             Vec::new()
         };
         out.push(Key { options, ..r });
     }
-    // v2: the page's fade, each part's ink, face and size.
-    for mode in ["day", "night"] {
+    for (k, group, words) in [
+        (
+            "cover.filter",
+            "shape",
+            tokens(look::FilterV::ALL, look::FilterV::token),
+        ),
+        (
+            "page.pattern",
+            "shape",
+            tokens(look::PatternV::ALL, look::PatternV::token),
+        ),
+        (
+            "type.title.effect",
+            "type",
+            tokens(look::EffectV::ALL, look::EffectV::token),
+        ),
+    ] {
         out.push(Key {
-            help: Some("#3a1f4d"),
+            default: Def::Text(words[0].into()),
+            options: words,
+            ..key(k, group, "choice", Def::None)
+        });
+    }
+    // v2: the page's fade, each part's ink, face and size.
+    for (mode, foot) in [("day", "#3a1f4d"), ("night", "#0a0510")] {
+        out.push(Key {
+            help: Some(foot),
             ..key(&format!("{mode}.bg.to"), "colours", "colour", Def::None)
         });
         out.push(Key {
@@ -296,7 +323,11 @@ pub fn all() -> Vec<Key> {
             "type",
             look::FontV::ALL,
             look::FontV::token,
-            d.font,
+            if part == "times" {
+                look::FontV::Mono
+            } else {
+                d.font
+            }, // drawn mono as they stand
         ));
         let px = match part {
             "title" => crate::np5::BIG.title_px,
@@ -402,7 +433,7 @@ pub fn all() -> Vec<Key> {
         ..key(&k, "layout", "layout", Def::None)
     };
     for size in ["big", "crop", "huge"] {
-        for (slot, help) in NP_SLOTS.into_iter().chain(NP_BUTTONS) {
+        for (slot, help) in NP_SLOTS.into_iter().chain(NP_BUTTONS).chain(own_lines()) {
             out.push(layout(format!("layout.{size}.{slot}"), help));
         }
     }
@@ -410,8 +441,20 @@ pub fn all() -> Vec<Key> {
         for (slot, help) in OTHER_SLOTS.into_iter().chain([PLACES_LIST]) {
             out.push(layout(format!("layout.{size}.{slot}"), help));
         }
+        for (slot, help) in own_lines() {
+            out.push(layout(format!("layout.{size}.lock.{slot}"), help));
+        }
     }
     out
+}
+
+/// The lines of a theme's own words, boxes, seek bars and signs: the same ones everywhere.
+fn own_lines() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let texts = crate::decor::TEXTS.map(|s| (s, "24,52 w240 size 24 align left \"Side A\""));
+    let boxes = crate::decor::BOXES.map(|s| (s, "0,44 480x42 fill colour panel"));
+    let bars = crate::decor::BARS.map(|s| (s, "24,736 432x24 colour accent"));
+    let icons = crate::decor::ICONS.map(|s| (s, "24,60 size 32 heart colour accent"));
+    (texts.into_iter().chain(boxes)).chain(bars.into_iter().chain(icons))
 }
 
 fn num(v: f32) -> String {

@@ -70,7 +70,7 @@ const VIEWS: [(&str, View); 5] = [
     ("folders", View::Folders),
 ];
 /// Every page of Settings but the first start's.
-const GROUPS: [(&str, Group); 25] = [
+const GROUPS: [(&str, Group); 26] = [
     ("all", Group::All),
     ("look", Group::Look),
     ("playback", Group::Playback),
@@ -89,6 +89,7 @@ const GROUPS: [(&str, Group); 25] = [
     ("themes", Group::Themes),
     ("themes_night", Group::ThemesNight),
     ("colours", Group::Colours),
+    ("accent", Group::Accent),
     ("adjust", Group::Adjust),
     ("adjust_night", Group::AdjustNight),
     ("database", Group::Database),

@@ -352,6 +352,109 @@ pub fn draw_image_rows(
     }
 }
 
+/// The corner radius of a `w` × `h` cover: `shape.cover`, less on a small one so that it stays a
+/// picture with round corners.
+pub(crate) fn radius(w: i32, h: i32) -> i32 {
+    crate::look::active().cover_radius.min(w.min(h) / 6).max(0)
+}
+
+/// How much of the pixel at (`dx`, `dy`) a `w` × `h` box with corners of radius `r` covers.
+pub(crate) fn corner(dx: i32, dy: i32, w: i32, h: i32, r: i32) -> f32 {
+    let into = |d: i32, n: i32| (r as f32 - 0.5 - d.min(n - 1 - d) as f32).max(0.0);
+    let (fx, fy) = (into(dx, w), into(dy, h));
+    if fx == 0.0 || fy == 0.0 {
+        return 1.0;
+    }
+    (r as f32 + 0.5 - (fx * fx + fy * fy).sqrt()).clamp(0.0, 1.0)
+}
+
+/// `draw` puts a cover in the box `(x, y, w, h)`; its corners then show again what was there before,
+/// as `shape.cover` asks. What is under it may be a card, a wash or a fade, so it is kept, not guessed.
+pub(crate) fn rounded(c: &mut Canvas, rect: (i32, i32, i32, i32), draw: impl FnOnce(&mut Canvas)) {
+    use crate::look::{shape, ShapeV};
+    let (s, (_, _, w, h)) = (crate::look::active().cover_shape, rect);
+    if s == ShapeV::Corners || w.min(h) < shape::LEAST {
+        return rounded_by(c, rect, radius(w, h), draw);
+    }
+    let mut under = Vec::with_capacity((w * h) as usize);
+    kept(c, rect, |_, _, row| under.extend_from_slice(row));
+    draw(c);
+    let mut from = 0;
+    kept(c, rect, |dy, skip, row| {
+        let edge = shape::Row::new(s, dy, w, h);
+        for (i, now) in row.iter_mut().enumerate() {
+            let (a, was) = (edge.at((skip + i) as i32), under[from + i]);
+            if a < 1.0 {
+                let m = |s: u32| lerp((was >> s) as u8, (*now >> s) as u8, a) as u32;
+                *now = (m(16) << 16) | (m(8) << 8) | m(0);
+            }
+        }
+        from += row.len();
+    });
+}
+
+/// Every row of `rect` that is on the canvas: its number, how many columns are off it, its pixels.
+fn kept(
+    c: &mut Canvas,
+    (x, y, w, h): (i32, i32, i32, i32),
+    mut row: impl FnMut(i32, usize, &mut [u32]),
+) {
+    for dy in 0..h {
+        if let Some((skip, px)) = c.row_run(y + dy, x, w as usize) {
+            row(dy, skip, px);
+        }
+    }
+}
+
+/// [`rounded`] with corners of radius `r`.
+pub(crate) fn rounded_by(
+    c: &mut Canvas,
+    (x, y, w, h): (i32, i32, i32, i32),
+    r: i32,
+    draw: impl FnOnce(&mut Canvas),
+) {
+    if r <= 0 {
+        return draw(c);
+    }
+    thread_local!(static UNDER: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) });
+    let mut under = UNDER.take();
+    under.clear();
+    // The runs the corners cut into, two a row: (y, first x, length). Past `cut` a pixel is all cover.
+    let (r, reach) = (r.min(w / 2).min(h / 2), r as f32 - 0.5);
+    let runs = (0..r).flat_map(|d| {
+        let fy = reach - d as f32;
+        let cut = (reach - (reach * reach - fy * fy).max(0.0).sqrt()).ceil() as i32;
+        let cut = cut.clamp(0, r);
+        [y + d, y + h - 1 - d]
+            .into_iter()
+            .flat_map(move |cy| [(cy, x, cut), (cy, x + w - cut, cut)])
+    });
+    for (cy, cx, n) in runs.clone() {
+        let from = under.len();
+        under.resize(from + n as usize, 0);
+        if let Some((skip, row)) = c.row_run(cy, cx, n as usize) {
+            under[from + skip..from + skip + row.len()].copy_from_slice(row);
+        }
+    }
+    draw(c);
+    let mut from = 0;
+    for (cy, cx, n) in runs {
+        let kept = &under[from..];
+        from += n as usize;
+        let Some((skip, row)) = c.row_run(cy, cx, n as usize) else {
+            continue;
+        };
+        for (i, (now, was)) in row.iter_mut().zip(&kept[skip..]).enumerate() {
+            let a = corner(cx - x + (skip + i) as i32, cy - y, w, h, r);
+            if a < 1.0 {
+                let m = |s: u32| lerp((was >> s) as u8, (*now >> s) as u8, a) as u32;
+                *now = (m(16) << 16) | (m(8) << 8) | m(0);
+            }
+        }
+    }
+    UNDER.set(under);
+}
+
 /// The gradient's base colour ramp, precomputed into a table indexed by position along the
 /// diagonal. The two-segment interpolation it replaces did a float DIVIDE per pixel, and the ramp
 /// is a smooth function of one variable — so 512 samples reproduce it below the eye's resolution

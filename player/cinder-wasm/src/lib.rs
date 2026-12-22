@@ -14,6 +14,7 @@ mod png_rgba;
 use cinder_ui::json::json_str;
 use cinder_ui::look::files::{self, Files};
 use cinder_ui::look::DataLook;
+use cinder_ui::np5::{self, Cover, Size};
 use cinder_ui::preview::{self, Shot, SCREENS};
 use cinder_ui::text::FontSet;
 use cinder_ui::theme::Tokens;
@@ -139,7 +140,8 @@ fn list(items: impl Iterator<Item = String>) -> String {
     format!("[{}]", items.collect::<Vec<_>>().join(","))
 }
 
-/// The theme at `p` drawn on `screen`: 480 × 800 RGBA. Whatever lines were good are drawn.
+/// The theme at `p` drawn on `screen`: 480 × 800 RGBA. Whatever lines were good are drawn. `size` is
+/// 0 Big, 1 Huge, 2 Big with the cropped cover.
 ///
 /// # Safety
 /// `p` and `n` are text from `alloc`.
@@ -148,7 +150,7 @@ pub unsafe extern "C" fn draw(
     p: *const u8,
     n: usize,
     screen: u32,
-    huge: u32,
+    size: u32,
     night: u32,
     sample: u32,
 ) -> *const u8 {
@@ -158,7 +160,8 @@ pub unsafe extern "C" fn draw(
         let f = s.fonts.get_or_insert_with(FontSet::load);
         let shot = Shot {
             screen: (screen as usize).min(SCREENS.len() - 1),
-            huge: huge != 0,
+            huge: size == 1,
+            crop: size == 2,
             night: night != 0,
             sample: sample as usize,
         };
@@ -180,7 +183,11 @@ pub unsafe extern "C" fn draw(
 pub unsafe extern "C" fn verdict(p: *const u8, n: usize) -> *const u8 {
     let (body, utf8) = text(p, n);
     with(|s| {
-        let (d, _, errs) = read(s, body, utf8);
+        let (mut d, _, errs) = read(s, body, utf8);
+        if d.sizes.has_words() {
+            let f = s.fonts.get_or_insert_with(FontSet::load);
+            cinder_ui::contract::words::add(&mut d, f);
+        }
         let json = cinder_ui::contract::warn::verdict_json(&d.name, &errs, &d.warnings, &d.marks);
         give(s, json)
     })
@@ -200,7 +207,7 @@ pub unsafe extern "C" fn names(p: *const u8, n: usize) -> *const u8 {
     })
 }
 
-/// The parts of a screen a click can select (FORMAT v3).
+/// The parts of a screen a click can select (FORMAT v3), at `size` as in [`draw`].
 ///
 /// # Safety
 /// `p` and `n` are text from `alloc`.
@@ -209,13 +216,30 @@ pub unsafe extern "C" fn parts(
     p: *const u8,
     n: usize,
     screen: u32,
-    huge: u32,
-    _night: u32,
+    size: u32,
+    night: u32,
 ) -> *const u8 {
     let (body, utf8) = text(p, n);
     with(|s| {
         let (d, _, _) = read(s, body, utf8);
-        let all = cinder_ui::spots5::parts(&d, screen as usize, huge != 0);
+        let all = match (screen, size) {
+            (0, z) => {
+                let (size, cover) = match z {
+                    1 => (Size::Huge, Cover::Whole),
+                    2 => (Size::Big, Cover::Crop),
+                    _ => (Size::Big, Cover::Whole),
+                };
+                let small = night != 0 && np5::small_at_night(&d);
+                d.sizes.parts_of(
+                    false,
+                    np5::Shown {
+                        small,
+                        ..np5::shown(size, cover)
+                    },
+                )
+            }
+            _ => cinder_ui::spots5::parts(&d, screen as usize, size == 1),
+        };
         give(s, cinder_ui::contract::warn::parts_json(&all))
     })
 }
@@ -314,6 +338,23 @@ mod tests {
                 .to_string()
         };
         assert!(json.contains("{\"slot\":\"title\",\"key\":\"layout.big.title\",\"rect\":null,\"value\":\"none\",\"default\":\"24,516 w"), "{json}");
+    }
+
+    #[test]
+    fn parts_at_night_are_where_night_draws_them() {
+        let at = |body: &str, night| {
+            let p = unsafe { parts(body.as_ptr(), body.len(), 0, 0, night) };
+            let all = unsafe { std::slice::from_raw_parts(p, len()) };
+            std::str::from_utf8(all).unwrap().to_string()
+        };
+        let own = "format = 2\nlayout.big.text.1 = 24,300 w200 size 28 \"Hi\"\n";
+        let (day, night) = (at(own, 0), at(own, 1));
+        assert!(day.contains("text.1") && !day.contains("np.night_cover"));
+        // The cover and the title lead to the choice; the theme's words are not drawn.
+        assert_eq!(night.matches("\"key\":\"np.night_cover\"").count(), 2);
+        assert!(!night.contains("text.1") && night.contains("layout.big.rail"));
+        let big = format!("{own}np.night_cover = big\n");
+        assert_eq!(at(&big, 1), at(&big, 0));
     }
 
     fn hand(name: &str, bytes: &[u8]) -> usize {

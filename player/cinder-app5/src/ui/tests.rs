@@ -2594,6 +2594,7 @@ fn every_page_can_be_pinned_and_its_pin_opens_it() {
         Group::Themes,
         Group::ThemesNight,
         Group::Colours,
+        Group::Accent,
         Group::Adjust,
         Group::AdjustNight,
         Group::Database,

@@ -23,6 +23,7 @@ mod places;
 mod ret;
 mod rows;
 pub mod warn;
+pub mod words;
 
 pub use warn::{Level, Mark, Report};
 
@@ -65,10 +66,13 @@ impl Check<'_> {
         self.out.warn(&key, &slot, self.size, why);
     }
 
-    /// A finding about the column as a whole, not of one number in it.
-    fn warn_column(&mut self, why: String) {
-        let key = format!("size.{}.{}", self.table, self.size);
-        self.out.warn(&key, "", self.size, why);
+    /// A finding about where taps go, said once (the toolbar has several targets).
+    fn tap_warning(&mut self, slot: &str, why: String) {
+        let key = format!("layout.{}.{slot}", self.size);
+        let same = |m: &Mark| m.text == why && m.size == self.size;
+        if !self.out.marks.iter().any(same) {
+            self.out.warn(&key, slot, self.size, why);
+        }
     }
 
     /// `v` (the field's value, or a span named by `field`) is at least `min`, or Cinder's own: a
@@ -229,7 +233,7 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
             if ox > 0 && oy > 2 {
                 let (p, q) = (warn::slot_of(first), warn::slot_of(field));
                 let key = format!("layout.{}.{q}", c.size);
-                let why = format!("two parts overlap: {p} and {q}");
+                let why = format!("{} and {} overlap", warn::plain(p), warn::plain(q));
                 c.out.warn(&key, q, c.size, why);
             }
         }
@@ -260,6 +264,23 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
     }
 }
 
+/// What a target is called in a warning, and the part it belongs to.
+fn target(hit: crate::now_playing::Hit) -> (&'static str, &'static str) {
+    use crate::now_playing::Hit;
+    match hit {
+        Hit::Lyrics => ("the lyrics button", "page"),
+        Hit::Like => ("the heart", "like"),
+        Hit::Info => ("the title", "title"),
+        Hit::PlayPause => ("Play", "transport"),
+        Hit::Prev => ("Previous", "transport"),
+        Hit::Next => ("Next", "transport"),
+        Hit::Shuffle => ("Shuffle", "transport"),
+        Hit::Repeat => ("Repeat", "transport"),
+        Hit::Toolbar(_) => ("the bottom buttons", "toolbar"),
+        Hit::Menu => ("the menu", ""),
+    }
+}
+
 /// A tap goes to the part drawn last, so targets may cover one another; this says where they do,
 /// and where one sits in the seek bar's grab band. The band behind the title (this song's
 /// actions) is left out: the heart and lyrics sit on it on purpose, and a tap finds them first.
@@ -279,7 +300,9 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, nigh
         if !sl.gone(np5::none::RAIL) {
             for (hit, _, y, _, h) in &rects {
                 if *y < l.rail.grab_bot && l.rail.grab_top < y + h {
-                    c.warn_column(format!("{hit:?} sits in the seek bar's band{when}"));
+                    let (name, slot) = target(*hit);
+                    let text = format!("{name} is in the seek bar's tap area{when}");
+                    c.tap_warning(slot, text);
                 }
             }
         }
@@ -288,7 +311,11 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, nigh
                 let ox = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
                 let oy = (a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2);
                 if ox > 0 && oy > 0 {
-                    c.warn_column(format!("{:?} and {:?} overlap{when}", a.0, b.0));
+                    let ((p, _), (q, slot)) = (target(a.0), target(b.0));
+                    if p != q {
+                        let text = format!("the tap areas of {p} and {q} overlap{when}: {q} wins");
+                        c.tap_warning(slot, text);
+                    }
                 }
             }
         }
@@ -495,7 +522,7 @@ mod tests {
         let s = laid_out(&[("big.like", "400,590")]).unwrap();
         assert!(check(&s).is_empty());
         let e = told(&s);
-        assert!(e.contains("Like sits in the seek bar's band"), "{e}");
+        assert!(e.contains("the heart is in the seek bar's tap area"), "{e}");
         // Off the panel is refused, in the old words.
         let s = laid_out(&[("big.transport", "633 pitch 120")]).unwrap();
         assert!(
@@ -511,14 +538,14 @@ mod tests {
         let r = report(&s);
         assert!(
             r.warnings()
-                .contains(&"two parts overlap: page and title (huge)".to_string()),
+                .contains(&"the cover and the title overlap (huge)".to_string()),
             "{}",
             told(&s)
         );
         let m = r
             .marks
             .iter()
-            .find(|m| m.text.contains("page and title"))
+            .find(|m| m.text.contains("cover and the title"))
             .unwrap();
         assert_eq!(
             (m.level, m.key.as_str(), m.slot.as_str(), m.size.as_str()),
@@ -549,7 +576,7 @@ mod tests {
         ];
         assert!(!all(&on).contains("page and title"), "{}", all(&on));
         let off = [on[0], on[2], on[3], on[4]];
-        assert!(all(&off).contains("two parts overlap: page and title"));
+        assert!(all(&off).contains("the cover and the title overlap"));
         let s = laid_out(&[("big.extras", "24,596 120x100")]).unwrap();
         assert!(check(&s).is_empty());
         assert!(
@@ -575,11 +602,11 @@ mod tests {
         let all = told(&s);
         for want in [
             "48 px is too small to tap; 56 or more (big)",
-            "two parts overlap: page and rail (huge)",
+            "the cover and the seek bar overlap (huge)",
             "50 px is too small to tap; 56 or more (big)",
             "208 px does not fit in `chips_h` (164) (huge)",
             "two lines of text do not fit in a 84 px row (big)",
-            "Next and Like overlap (big)",
+            "the tap areas of Next and the heart overlap: the heart wins (big)",
         ] {
             assert!(all.contains(want), "missing {want:?} in:\n{all}");
         }

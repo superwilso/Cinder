@@ -154,6 +154,10 @@ impl Ui {
                     Some(i) => self.sheet = Some(Sheet::Refused(i.min(255) as u8)),
                 }
             }
+            What::AccentTile => self.try_accent(k),
+            What::Accent if k == cinder_ui::theme::Accent::COUNT => {
+                self.open_settings(Group::Accent)
+            }
             What::ColourTile => {
                 if let Some(id) = prefs::colour_of(&self.snap, k) {
                     self.cmds

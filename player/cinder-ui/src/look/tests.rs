@@ -4,6 +4,15 @@ use crate::style::{Look, Style};
 use crate::FontSet;
 
 #[test]
+fn a_hash_in_quotes_is_a_word_and_not_a_comment() {
+    assert_eq!(uncomment("name = Neon # mine"), "name = Neon");
+    let words = r#"text.1 = 24,60 w200 "No. # 3""#;
+    assert_eq!(uncomment(words), words);
+    assert_eq!(uncomment(&format!("{words} # a \"b\"")), words);
+    assert_eq!(uncomment(r#"name = 12" mix # mine"#), r#"name = 12" mix"#);
+}
+
+#[test]
 fn the_cinder_theme_file_is_cinder() {
     assert_eq!(
         DataLook::parse("cinder", CINDER_CONF),
@@ -504,16 +513,16 @@ pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn the_v2_keys_are_read() {
     let d = DataLook::parse(
         "p",
-        "format = 2\nshape.cover = circle\nday.bg.to = #3a1f4d\nday.bg.split = 440\nnight.bg.to = #20102b\n\
+        "format = 2\nshape.cover = circle\nday.bg.to = #3a1f4d\nday.bg.split = 440\nnight.bg.to = #0a0510\n\
          colour.title = accent\ncolour.times = #fff3e0\ntype.artist.font = mono\ntype.artist.size = 18\n\
          type.title.size = 56\ntype.toolbar.size = 17\npicture.sticker.2 = a.png @ 5,6\npicture.icon.next = n.png\n\
          layout.big.transport = column 400,100\n",
     )
     .unwrap();
-    assert!(d.cover_circle);
+    assert_eq!(d.cover_shape, ShapeV::Circle);
     assert_eq!(
         (d.bg_to, d.bg_split),
-        ([Some(0x3a1f4d), Some(0x20102b)], [Some(440), None])
+        ([Some(0x3a1f4d), Some(0x0a0510)], [Some(440), None])
     );
     assert_eq!(d.parts[parts::T_TITLE].ink, Some(Ink::Accent));
     assert_eq!(d.parts[parts::T_TIMES].ink, Some(Ink::Hex(0xfff3e0)));
@@ -537,7 +546,7 @@ fn the_v2_keys_refuse_bad_values_by_line() {
     for (line, want) in [
         (
             "shape.cover = square",
-            "line 2: `shape.cover` wants a whole number from 0 to 24, or circle",
+            "line 2: `shape.cover` wants a whole number from 0 to 24, or circle | arch",
         ),
         ("day.bg.to = blue", "line 2: `day.bg.to` wants a colour"),
         (
@@ -602,6 +611,44 @@ fn the_v2_keys_refuse_bad_values_by_line() {
 }
 
 #[test]
+fn a_fade_must_leave_the_words_readable_at_the_foot() {
+    let day =
+        |more: &str| DataLook::parse("p", &format!("format = 2\nday.bg.to = #e0e0e0\n{more}"));
+    let e = day("").unwrap_err().join("\n");
+    assert!(e.contains("day.ink on day.bg.to: contrast"), "{e}");
+    assert!(day("day.bg.split = 400\n").is_ok());
+    assert!(DataLook::parse("p", "format = 2\nday.bg.to = #202020\n").is_ok());
+}
+
+/// Pages are cleared in bands as they scroll, so a pattern may not depend on where a band starts.
+#[test]
+fn a_pattern_joins_up_across_bands_and_stays_faint() {
+    use crate::canvas::{Canvas, H, W};
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let t = Tokens::theme(&crate::theme::CINDER, false, crate::theme::Accent::Amber);
+    let page = |p: PatternV, bands: &[(i32, i32)]| {
+        let d = DataLook {
+            pattern: p,
+            ..Default::default()
+        };
+        let mut c = Canvas::new();
+        with_active(&d, || {
+            (bands.iter()).for_each(|&(y, h)| clear_page(&mut c, &t, y, h));
+        });
+        c
+    };
+    let plain = page(PatternV::None, &[(0, H as i32)]);
+    for &p in &PatternV::ALL[1..] {
+        let whole = page(p, &[(0, H as i32)]);
+        let split = page(p, &[(333, H as i32 - 333), (0, 333)]);
+        let (a, b) = (&whole.buf, &split.buf);
+        assert!(a == b, "{p:?} depends on the band");
+        let marked = (a.iter().zip(&plain.buf)).filter(|(x, y)| x != y).count();
+        assert!((100..=W * H / 2).contains(&marked), "{p:?}: {marked}");
+    }
+}
+
+#[test]
 fn a_fade_runs_from_bg_to_the_foot_and_a_split_is_a_hard_edge() {
     use crate::canvas::{Canvas, H};
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -614,7 +661,11 @@ fn a_fade_runs_from_bg_to_the_foot_and_a_split_is_a_hard_edge() {
         })
     };
     let plain = DataLook::default();
-    let fade = DataLook::parse("p", "format = 2\nday.bg.to = #ffffff\n").unwrap();
+    // Built, not read: white is no foot for Cinder's light letters, but the easiest end to measure.
+    let fade = DataLook {
+        bg_to: [Some(0xffffff), None],
+        ..Default::default()
+    };
     let split =
         DataLook::parse("p", "format = 2\nday.bg.to = #ffffff\nday.bg.split = 400\n").unwrap();
     assert_eq!(row(&plain, 799), crate::canvas::to_u32(t.bg));

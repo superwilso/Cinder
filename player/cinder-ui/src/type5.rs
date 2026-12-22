@@ -289,7 +289,8 @@ pub fn search(
         };
         crate::rows5::song_row(c, t, f, thumbs, size, &r);
         if matches!(hit, Hit::Artist(_)) {
-            lib5::round_corners(c, t, SIDE, y + (g.row_h - g.cover) / 2, g.cover);
+            let cy = y + (g.row_h - g.cover) / 2;
+            lib5::round_corners(c, crate::parts5::row_ground(t), SIDE, cy, g.cover);
         }
     }
     if rows.is_empty() {

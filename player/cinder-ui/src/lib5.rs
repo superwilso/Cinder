@@ -877,7 +877,13 @@ pub fn hit(
 ///
 /// Each row is walked in from both ends to the circle and no further. Measuring every pixel of twenty
 /// covers a frame made a fling through Artists stutter (50 to 100 ms a frame on the player, 12-22).
-pub(crate) fn round_corners(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
+pub(crate) fn round_corners(
+    c: &mut Canvas,
+    under: embedded_graphics::pixelcolor::Rgb888,
+    x: i32,
+    y: i32,
+    size: i32,
+) {
     let r = size as f32 / 2.0;
     for py in 0..size {
         let dy = py as f32 + 0.5 - r;
@@ -888,9 +894,9 @@ pub(crate) fn round_corners(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32
                 break;
             }
             let a = (out.min(1.0) * 255.0) as u8;
-            c.blend(x + px, y + py, t.bg, a);
+            c.blend(x + px, y + py, under, a);
             if size - 1 - px != px {
-                c.blend(x + size - 1 - px, y + py, t.bg, a);
+                c.blend(x + size - 1 - px, y + py, under, a);
             }
         }
     }
@@ -928,12 +934,12 @@ pub(crate) fn cover(
     y: i32,
     size: i32,
 ) {
-    match thumbs.get(&album_id) {
+    crate::art::rounded(c, (x, y, size, size), |c| match thumbs.get(&album_id) {
         Some(img) if img.w == img.h => {
             crate::art::scaled_cached(c, t, x, y, album_id, img, size, t.art_op())
         }
         _ => crate::art::block_cached(c, t, x, y, size, size, name, t.art_op()),
-    }
+    })
 }
 
 /// The three bars that mark the playing row, in an 18 px box centred on (cx, cy).
@@ -1007,11 +1013,15 @@ pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(
 fn grid_cover(c: &mut Canvas, t: &Theme, src: &Src, it: &Item, x: i32, y: i32, edge: i32) {
     let sized = |img: &crate::art::Image| img.w == edge as usize && img.h == edge as usize;
     match src.grid.get(&it.album) {
-        Some(img) if sized(img) => crate::art::draw_image(c, t, x, y, img, t.art_op()),
+        Some(img) if sized(img) => crate::art::rounded(c, (x, y, edge, edge), |c| {
+            crate::art::draw_image(c, t, x, y, img, t.art_op())
+        }),
         _ if edge <= crate::art::CACHE_MAX_EDGE || !src.thumbs.contains_key(&it.album) => {
             cover(c, t, src.thumbs, it.album, it.art, x, y, edge)
         }
-        _ => fill_rect(c, x, y, edge, edge, t.panel),
+        _ => crate::art::rounded(c, (x, y, edge, edge), |c| {
+            fill_rect(c, x, y, edge, edge, t.panel)
+        }),
     }
 }
 
@@ -1041,10 +1051,16 @@ fn grid<'a>(
         let it = item(i);
         grid_cover(c, t, src, &it, x, y, k.cell);
         if st.view == View::Artists {
-            round_corners(c, t, x, y, k.cell);
+            round_corners(c, t.bg, x, y, k.cell);
         }
         let ink = if it.on { t.acc } else { t.ink };
-        let tst = sty(Family::Sans, Weight::SemiBold, k.title_px, ink, 0.0);
+        let tst = sty(
+            Family::Sans,
+            crate::look::row_weight(),
+            k.title_px,
+            ink,
+            0.0,
+        );
         let tb = y + k.cell + 8 + k.title_px as i32;
         let w = k.cell as f32;
         text::draw(c, f, x as f32, tb as f32, &fit(f, it.title, &tst, w), &tst);
@@ -1191,9 +1207,7 @@ pub fn render(
                 rs.as_ref()
                     .map_or(crate::rows5::Mark::Bars, |r| r.0.playing)
             });
-            if mark == Some(crate::rows5::Mark::Bars) {
-                crate::parts5::chosen_row(c, t, 0, y, W as i32, l.h);
-            }
+            crate::parts5::row_back(c, t, y, l.h, mark == Some(crate::rows5::Mark::Bars));
             if mark == Some(crate::rows5::Mark::Bar) {
                 fill_rect(c, 0, y, 4, l.h, t.acc);
             }
@@ -1206,7 +1220,7 @@ pub fn render(
                     cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
                 }
                 if st.view == View::Artists {
-                    round_corners(c, t, SIDE, cy, g.cover);
+                    round_corners(c, crate::parts5::row_ground(t), SIDE, cy, g.cover);
                 }
             }
             let mut bx = W as i32 - SIDE;
@@ -1234,7 +1248,8 @@ pub fn render(
                 w -= text::measure(f, it.trail, &dur_st) + 14.0;
             }
             let ink = if it.on || it.new { t.acc } else { t.ink };
-            let tst = sty(Family::Sans, Weight::SemiBold, g.title_px, ink, 0.0);
+            let face = crate::parts5::row_family();
+            let tst = sty(face, crate::look::row_weight(), g.title_px, ink, 0.0);
             if compact {
                 // One line: the name, then the second line's words after a dot, dimmer.
                 let base = (cy as f32 + g.title_px * 0.35).round();
@@ -1439,7 +1454,13 @@ pub fn title(
     } else {
         words.to_string()
     };
-    let mut st = sty(Family::Sans, Weight::ExtraBold, g.head_px, t.ink, 0.0);
+    let mut st = sty(
+        Family::Sans,
+        crate::look::title_weight(),
+        g.head_px,
+        t.ink,
+        0.0,
+    );
     while st.size > g.head_px * 0.7 && text::measure(f, words, &st) > w {
         st.size -= 1.0;
     }

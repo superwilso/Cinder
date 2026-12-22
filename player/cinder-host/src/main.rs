@@ -4766,8 +4766,9 @@ fn main() {
                 }
             });
             match loaded {
-                Ok(d) => {
+                Ok(mut d) => {
                     println!("{id}: loads ({})", d.name);
+                    cinder_ui::contract::words::add(&mut d, &FontSet::load());
                     for w in &d.warnings {
                         println!("  warning: {w}");
                     }
@@ -4780,7 +4781,8 @@ fn main() {
                         std::process::exit(1);
                     }
                     println!("{id}: hostile names fit");
-                    // The speed budget: within 10 % of Cinder's own frame. Cinder and the theme
+                    // The speed budget: within 25 % of Cinder's own frame (cards, round covers and a pill
+                    // bar together are 15 %). Cinder and the theme
                     // are timed in turn, seven rounds, and the medians compared, so noise on the
                     // host does not flip the verdict. A second look before refusing.
                     let name = d.name.clone();
@@ -4788,16 +4790,16 @@ fn main() {
                     for _ in 0..2 {
                         (ours, theirs) = v5::compare_ms(&d);
                         over = (theirs / ours - 1.0) * 100.0;
-                        if over <= 10.0 {
+                        if over <= 25.0 {
                             break;
                         }
                     }
                     println!(
                         "{id}: a frame takes {theirs:.2} ms, Cinder's {ours:.2} ms ({over:+.0} %)"
                     );
-                    if over > 10.0 {
+                    if over > 25.0 {
                         eprintln!(
-                            "{id}: refused\n  {name} draws more than 10 % slower than Cinder"
+                            "{id}: refused\n  {name} draws more than 25 % slower than Cinder"
                         );
                         std::process::exit(1);
                     }
@@ -4979,6 +4981,7 @@ mod tests {
         let shot = Shot {
             screen: 0,
             huge: false,
+            crop: false,
             night: false,
             sample: 0,
         };

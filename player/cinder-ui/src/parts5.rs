@@ -6,17 +6,15 @@
 //! draws the shape and says which ink reads on it. A part stays inside its box, so the taps do not
 //! move with the variant.
 //!
-//! Variants built for v0.5 (the owner's picks from the parts board, 12-02): row `plain`, chip `fill`
-//! (and `underline`), switch (all three, through `style::Look`), rail `thin`, toolbar `icons` and
-//! `pill`, return `slim`. A theme naming another variant gets Cinder's here until it is built:
-//! chip `bracket`, row `card` and `mono`'s faces, row.sel other than `wash`, play other than `disc`.
-//! Not here yet: the header (`lib5::header`) and the icons (`icons`).
+//! Every variant a theme can name is drawn: `every_choice_shows_somewhere` (tests/theme_choices.rs) fails when one stops
+//! changing any screen. The header is `lib5::header`, cover corners are `art::rounded`.
 
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
 use crate::lib5::{geo, Playing, Thumbs};
 use crate::look::{
-    active, fill_round, fill_round_top, stroke_round, ChipV, PlayV, RailV, RowV, ToolbarV,
+    active, fill_round, fill_round_top, stroke_round, ChipV, PlayV, RailV, RowV, SelV, SwitchV,
+    ToolbarV,
 };
 use crate::np5::Size;
 use crate::sheet5::CLOSE_TOP;
@@ -67,6 +65,23 @@ pub fn chip(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, s: Chip) 
             fill_rect(c, x, y + h - bar, w, bar, col);
             return ink;
         }
+        ChipV::Bracket => {
+            // A bracket at each end, as a terminal writes a choice.
+            let (col, ink) = match s {
+                Chip::On => (t.acc, t.acc),
+                Chip::Off => (t.ctrl(), t.ink),
+                Chip::Idle => (t.line, t.faint),
+                Chip::Asking => (t.acc, t.acc),
+            };
+            let (th, arm) = ([1, 3][usize::from(s == Chip::On)], 9.min(w / 3));
+            for left in [true, false] {
+                fill_rect(c, if left { x } else { x + w - th }, y, th, h, col);
+                let ax = if left { x } else { x + w - arm };
+                fill_rect(c, ax, y, arm, th, col);
+                fill_rect(c, ax, y + h - th, arm, th, col);
+            }
+            return ink;
+        }
         _ if r > 0 => {
             let (on, edge, ink) = match s {
                 Chip::On => (true, t.acc, t.acc_ink),
@@ -103,23 +118,71 @@ pub fn chip(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, s: Chip) 
     }
 }
 
+/// A box as round as `shape.radius` asks: a tile, a play button, a notice.
+pub fn tile(c: &mut Canvas, (x, y, w, h): (i32, i32, i32, i32), col: Rgb888) {
+    fill_round(c, x, y, w, h, active().radius.min(h / 3), col);
+}
+
+/// The outline of the same box.
+pub fn tile_edge(c: &mut Canvas, (x, y, w, h): (i32, i32, i32, i32), col: Rgb888, px: i32) {
+    stroke_round(c, x, y, w, h, active().radius.min(h / 3), col, px);
+}
+
 /// A button (Keep, Go back, Edit): `primary` is the one to press; the answer is its words' ink.
 pub fn button(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, primary: bool) -> Rgb888 {
     if primary {
-        fill_rect(c, x, y, w, h, t.acc);
+        tile(c, (x, y, w, h), t.acc);
         t.acc_ink
     } else {
-        stroke_rect(c, x, y, w, h, t.ctrl(), 1);
+        tile_edge(c, (x, y, w, h), t.ctrl(), 1);
         t.ink
     }
 }
 
-/// The marked row: the song playing, the choice made.
-pub fn chosen_row(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32) {
-    fill_rect(c, x, y, w, h, t.row_sel);
+/// The air round a card, and round the ring of a chosen row.
+const CARD_IN: (i32, i32) = (6, 3);
+
+/// What a list row stands on, before its words: a card where the theme's rows are cards, and the
+/// mark of the chosen one (the song playing, the choice made) as `row.sel` says.
+pub fn row_back(c: &mut Canvas, t: &Theme, y: i32, h: i32, chosen: bool) {
+    let (look, (ix, iy)) = (active(), CARD_IN);
+    let card = look.row == RowV::Card;
+    let (x, w) = (ix, W as i32 - 2 * ix);
+    let r = look.radius.min(h / 2 - iy).max(0);
+    if card {
+        fill_round(c, x, y + iy, w, h - 2 * iy, r, t.panel);
+    }
+    if !chosen {
+        return;
+    }
+    let mid = y + h / 2;
+    match look.sel {
+        SelV::Wash if card => fill_round(c, x, y + iy, w, h - 2 * iy, r, t.row_sel),
+        SelV::Wash => fill_rect(c, 0, y, W as i32, h, t.row_sel),
+        SelV::Bar => fill_rect(c, 0, y + iy, 5, h - 2 * iy, t.acc),
+        SelV::Caret => crate::icons::play(c, 10.0, mid as f32, 26.0, t.acc),
+        SelV::Ring => stroke_round(c, x, y + iy, w, h - 2 * iy, r, t.acc, 2),
+    }
 }
 
-/// A settings switch, 52 x 30 with a 22 px knob and square corners (the live player's). Callers
+/// The colour under a row's cover.
+pub fn row_ground(t: &Theme) -> Rgb888 {
+    match active().row {
+        RowV::Card => t.panel,
+        _ => t.bg,
+    }
+}
+
+/// The letters of a row's title: `row = mono` sets them in the fixed-width face.
+pub fn row_family() -> Family {
+    match active().row {
+        RowV::Mono => Family::Mono,
+        _ => Family::Sans,
+    }
+}
+
+/// A settings switch, 52 x 30 with a 22 px knob, as `switch` says: square (the live player's), a pill
+/// or a box with a tick. Callers
 /// still pass the top left of the 40 x 22 `kit` box; the switch keeps that box's right edge and
 /// middle.
 pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
@@ -129,6 +192,41 @@ pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
         y + (crate::kit::SWITCH_H - h) / 2,
     );
     let edge = if on { t.acc } else { t.ctrl() };
+    let look = active();
+    match look.switch {
+        SwitchV::Square => {}
+        SwitchV::Pill => {
+            fill_round(c, x, y, w, h, h / 2, edge);
+            if !on {
+                fill_round(c, x + 1, y + 1, w - 2, h - 2, h / 2 - 1, t.bg);
+            }
+            let (kx, knob) = (
+                x + if on { 26 } else { 4 },
+                if on { t.acc_ink } else { t.dim },
+            );
+            crate::icons::disc(c, kx + k / 2, y + h / 2, k, knob);
+            return;
+        }
+        SwitchV::Check => {
+            // A box at the same right edge, its tick drawn in the ink of the accent.
+            let (bx, r) = (x + w - h, look.radius.min(8));
+            fill_round(c, bx, y, h, h, r, edge);
+            if on {
+                let (a, b) = ((bx + 7, y + 15), (bx + 12, y + 20));
+                for i in 0..4 {
+                    for (p, n) in [((a.0, a.1), 6), ((b.0, b.1), 12)] {
+                        for k in 0..n {
+                            let up = if n == 12 { -k } else { k };
+                            fill_rect(c, p.0 + k, p.1 + up - i, 1, 1, t.acc_ink);
+                        }
+                    }
+                }
+            } else {
+                fill_round(c, bx + 2, y + 2, h - 4, h - 4, (r - 2).max(0), t.bg);
+            }
+            return;
+        }
+    }
     fill_rect(c, x, y, w, h, edge);
     fill_rect(c, x + 1, y + 1, w - 2, h - 2, if on { t.acc } else { t.bg });
     let kx = x + if on { 26 } else { 4 };
@@ -137,7 +235,7 @@ pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
 
 /// The hairline under a list row, at `y` (the row's last line); `plain` draws none.
 pub fn row_rule(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32) {
-    if active().row != RowV::Plain {
+    if !matches!(active().row, RowV::Plain | RowV::Card) {
         rule(c, x, y + 1 - active().line_w, w, t.line);
     }
 }
@@ -199,26 +297,24 @@ pub fn sheet_foot(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
 
 /// A sheet's title, under the handle at `y`.
 pub fn sheet_title(c: &mut Canvas, t: &Theme, f: &FontSet, y: i32, title: &str) {
-    let st = sty(Family::Sans, Weight::ExtraBold, 31.0, t.ink, 0.0);
-    let s = fit(f, title, &st, (W as i32 - 2 * crate::lib5::SIDE) as f32);
+    let st = sty(Family::Sans, crate::look::title_weight(), 31.0, t.ink, 0.0);
+    let title = crate::look::cased(title);
+    let s = fit(f, &title, &st, (W as i32 - 2 * crate::lib5::SIDE) as f32);
     text::draw(c, f, crate::lib5::SIDE as f32, (y + 32) as f32, &s, &st);
 }
 
-/// Now Playing's seek bar: the rail `h` tall, filled to `progress`, and its thumb (always shown:
-/// it is the thing to grab) `thumb` px across.
-#[allow(clippy::too_many_arguments)]
+/// A seek bar in `style`: the rail in its box, filled to `progress`, and its thumb (always shown
+/// on Now Playing: it is the thing to grab) `thumb` px across.
 pub fn seek_bar(
     c: &mut Canvas,
     t: &Theme,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
+    style: RailV,
+    (x, y, w, h): (i32, i32, i32, i32),
     progress: f32,
     thumb: i32,
 ) {
     let fw = (w as f32 * progress.clamp(0.0, 1.0)) as i32;
-    match active().rail {
+    match style {
         RailV::Line => {
             fill_rect(c, x, y, w, h, t.line);
             fill_rect(c, x, y, fw, h, t.acc);
@@ -243,6 +339,35 @@ pub fn seek_bar(
                 fill_rect(c, x + i * cell, y, cell - 2, h, col);
             }
         }
+        RailV::Wave => {
+            // The played part swings about the line; what is left is flat.
+            let (mid, swing) = ((y + h / 2) as f32, (thumb as f32 * 0.35).max(3.0));
+            fill_rect(c, x + fw, y + h / 2 - 1, w - fw, 3, t.line);
+            for dx in 0..fw {
+                let dy = swing * (dx as f32 * std::f32::consts::TAU / 26.0).sin();
+                fill_rect(c, x + dx, (mid + dy).round() as i32 - 2, 1, 4, t.acc);
+            }
+            disc(c, x + fw, y + h / 2, thumb as u32, t.acc);
+        }
+        RailV::Ticks => {
+            // A ruler: a mark every 9 px, a taller one every fifth, and where the song is.
+            for i in 0..=(w - 2) / 9 {
+                let (dx, tall) = (i * 9, if i % 5 == 0 { thumb } else { thumb / 2 }.max(6));
+                let col = if dx <= fw { t.acc } else { t.line };
+                fill_rect(c, x + dx, y + h / 2 - tall / 2, 2, tall, col);
+            }
+            let tall = thumb + 8;
+            fill_rect(c, x + fw - 2, y + h / 2 - tall / 2, 5, tall, t.acc);
+        }
+        RailV::Dots => {
+            const DOTS: i32 = 24;
+            let d = (w / DOTS - 6).clamp(4, thumb.max(4));
+            for i in 0..DOTS {
+                let cx = x + d / 2 + i * (w - d) / (DOTS - 1);
+                let on = cx - x <= fw;
+                disc(c, cx, y + h / 2, d as u32, if on { t.acc } else { t.line });
+            }
+        }
         RailV::Edge => {
             // Flush: the slot's width exactly, square ends, no thumb.
             fill_rect(c, x, y, w, h, t.line);
@@ -265,7 +390,7 @@ pub fn toolbar(
 ) {
     let n = tools.len().clamp(2, 5);
     let h = H as i32 - top;
-    let lst = crate::np5::paint::face(
+    let mut lst = crate::np5::paint::face(
         crate::look::parts::T_TOOLBAR,
         Family::Sans,
         Weight::SemiBold,
@@ -280,6 +405,20 @@ pub fn toolbar(
             x0 + (i as i32 + 1) * w / n as i32,
         )
     };
+    let word = |tool: &crate::np5::Tool| match style {
+        ToolbarV::Caps => tool.label().to_uppercase(),
+        ToolbarV::Text => tool_word(tool).to_string(),
+        _ => tool.label().to_string(),
+    };
+    // All of the words at the size the widest is read whole at.
+    let room = (w / n as i32 - 8) as f32;
+    if style != ToolbarV::Icons {
+        lst.size = tools
+            .iter()
+            .take(n)
+            .map(|tool| crate::widgets::shrink(f, &word(tool), &lst, room).size)
+            .fold(lst.size, f32::min);
+    }
     match style {
         ToolbarV::Pill => {
             let (px, ph) = (12, (h - 20).min(64));
@@ -288,7 +427,7 @@ pub fn toolbar(
             for (i, tool) in tools.iter().take(n).enumerate() {
                 let (x0, x1) = slot(i);
                 let mx = (x0 + x1) as f32 / 2.0;
-                let label = fit(f, tool.label(), &lst, (x1 - x0 - 8) as f32);
+                let label = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
                 let base = (py + ph / 2) as f32 + lst.size * 0.35;
                 center(c, f, mx, base, &label, &lst);
             }
@@ -311,12 +450,8 @@ pub fn toolbar(
                 }
                 let mx = (x0 + x1) as f32 / 2.0;
                 if words {
-                    let word = match style {
-                        ToolbarV::Caps => tool.label().to_uppercase(),
-                        _ => tool_word(tool).to_string(),
-                    };
                     // Fitted to its own slot, not the screen's margin: the last word sits near it.
-                    let word = fit(f, &word, &lst, (x1 - x0 - 8) as f32);
+                    let word = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
                     let ww = text::measure(f, &word, &lst);
                     let base = icon_cy as f32 + lst.size * 0.35;
                     text::draw(c, f, mx - ww / 2.0, base, &word, &lst);
@@ -324,7 +459,7 @@ pub fn toolbar(
                 }
                 tool.icon(c, mx, icon_cy as f32, icon, t.ink);
                 if style == ToolbarV::Labels {
-                    let label = fit(f, tool.label(), &lst, (x1 - x0 - 8) as f32);
+                    let label = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
                     let base = (icon_cy + icon as i32 / 2 + 6 + lst.size as i32) as f32;
                     center(c, f, mx, base, &label, &lst);
                 }

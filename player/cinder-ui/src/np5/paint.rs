@@ -10,7 +10,7 @@
 use crate::art::{self, Image};
 use crate::canvas::{Canvas, H, W};
 use crate::look::files::Frame;
-use crate::look::{active, parts as p};
+use crate::look::{active, parts as p, shape, FilterV, ShapeV};
 use crate::now_playing::Hit;
 use crate::text::{Family, TextStyle, Weight};
 use crate::theme::Theme;
@@ -32,12 +32,24 @@ pub(crate) fn face(
     col: Rgb888,
     tr: f32,
 ) -> TextStyle {
-    use crate::look::FontV;
     let size = active().parts[part]
         .size
         .filter(|_| part == p::T_TOOLBAR)
         .unwrap_or(size);
-    match active().parts[part].font {
+    styled(active().parts[part].font, fam, w, size, col, tr)
+}
+
+/// Text in `font`'s face, or `fam` as the theme has it when it names none.
+pub(crate) fn styled(
+    font: Option<crate::look::FontV>,
+    fam: Family,
+    w: Weight,
+    size: f32,
+    col: Rgb888,
+    tr: f32,
+) -> TextStyle {
+    use crate::look::FontV;
+    match font {
         None => sty(fam, w, size, col, tr),
         Some(FontV::Sans) => TextStyle {
             fam: Family::Sans,
@@ -151,7 +163,10 @@ fn over(dst: &mut u32, src: u32, dim: u32) {
 /// Whether the active theme has anything to put in the layer.
 pub(crate) fn wants_layer() -> bool {
     let l = active();
-    l.cover_circle || l.files.frame.is_some() || l.files.stickers.iter().any(Option::is_some)
+    l.cover_shape != ShapeV::Corners
+        || l.filter != FilterV::None
+        || l.files.frame.is_some()
+        || l.files.stickers.iter().any(Option::is_some)
 }
 
 /// Where the cover's picture comes from.
@@ -283,8 +298,9 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
         if s.bar > cy {
             sc.veil_rect(0, 0, cw, s.bar - cy, Rgb888::new(0, 0, 0), 120);
         }
-        let r = cw.min(ch) as f32 / 2.0;
+        super::filter::apply(&mut sc, t, look.filter, (0, 0, cw, ch));
         for dy in 0..ch.min(H as i32) {
+            let shape = shape::Row::new(look.cover_shape, dy, cw, ch);
             let Some((_, row)) = sc.row_run(dy, 0, cw as usize) else {
                 continue;
             };
@@ -294,15 +310,11 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
                 if x < 0 || y < 0 || x as usize >= w || y as usize >= h {
                     continue;
                 }
-                let a = if look.cover_circle {
-                    let (fx, fy) = (
-                        dx as f32 + 0.5 - cw as f32 / 2.0,
-                        dy as f32 + 0.5 - ch as f32 / 2.0,
-                    );
-                    ((r + 0.5 - (fx * fx + fy * fy).sqrt()).clamp(0.0, 1.0) * 255.0).round() as u32
-                } else {
-                    255
+                let a = match look.cover_shape {
+                    ShapeV::Corners => art::corner(dx as i32, dy, cw, ch, art::radius(cw, ch)),
+                    _ => shape.at(dx as i32),
                 };
+                let a = (a * 255.0).round() as u32;
                 px[y as usize * w + x as usize] = (a << 24) | v;
             }
         }

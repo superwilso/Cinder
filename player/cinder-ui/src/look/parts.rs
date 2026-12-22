@@ -30,9 +30,38 @@ pub enum Ink {
     Ink,
     Sub,
     Hex(u32),
+    /// The three a theme's own words and boxes (`decor`) take besides.
+    Panel,
+    Line,
+    Page,
 }
 
 impl Ink {
+    /// What [`Ink::any`] takes.
+    pub const WORDS: &'static str = "accent | ink | sub | panel | line | bg | #rrggbb";
+
+    pub fn any(v: &str) -> Option<Ink> {
+        Some(match v {
+            "panel" => Ink::Panel,
+            "line" => Ink::Line,
+            "bg" => Ink::Page,
+            _ => return Ink::parse(v),
+        })
+    }
+
+    /// As a line writes it.
+    pub fn word(self) -> String {
+        match self {
+            Ink::Accent => "accent".into(),
+            Ink::Ink => "ink".into(),
+            Ink::Sub => "sub".into(),
+            Ink::Panel => "panel".into(),
+            Ink::Line => "line".into(),
+            Ink::Page => "bg".into(),
+            Ink::Hex(c) => format!("#{c:06x}"),
+        }
+    }
+
     pub fn parse(v: &str) -> Option<Ink> {
         Some(match v {
             "accent" => Ink::Accent,
@@ -48,6 +77,9 @@ impl Ink {
             Ink::Accent => t.acc,
             Ink::Ink => t.ink,
             Ink::Sub => t.dim,
+            Ink::Panel => t.panel,
+            Ink::Line => t.line,
+            Ink::Page => t.bg,
             Ink::Hex(c) => scaled(c, if t.night { Theme::NIGHT_DIM_PCT } else { 100 }),
         }
     }

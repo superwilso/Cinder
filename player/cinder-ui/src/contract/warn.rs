@@ -97,6 +97,25 @@ pub(super) fn slot_of(field: &str) -> &str {
     }
 }
 
+/// A part's name in a sentence.
+pub(super) fn plain(slot: &str) -> &str {
+    match slot {
+        "page" => "the cover",
+        "title" => "the title",
+        "like" => "the heart",
+        "rail" => "the seek bar",
+        "times" => "the times",
+        "transport" => "Play and skip",
+        "toolbar" => "the bottom buttons",
+        "codec" => "the file kind",
+        "clock" => "the clock",
+        "facts" => "the facts",
+        "elapsed" => "the time played",
+        "extras" => "shuffle, like and repeat",
+        other => other,
+    }
+}
+
 /// A part a theme deleted is said once, as a warning: the player works, but something is missing.
 pub(super) fn deleted(r: &mut Report, size: &str, sl: &np5::Slots) {
     let key = |slot: &str| format!("layout.{size}.{slot}");
@@ -216,7 +235,7 @@ pub(super) fn order(r: &mut Report, size: &str, parts: &[(&str, (i32, i32, i32, 
         for (b, by) in &shown[i + 1..] {
             // The title may sit beside the cover, at the same height or above its foot.
             if by < ay && !(*a == "page" && *b == "title") {
-                let text = format!("{b} is above {a}: parts in an unusual order");
+                let text = format!("{} is above {}: an unusual order", plain(b), plain(a));
                 r.warn(&format!("layout.{size}.{b}"), b, size, text);
             }
         }
@@ -552,7 +571,7 @@ mod tests {
         let w = report(&s).warnings();
         assert!(
             w.iter()
-                .any(|w| w == "two parts overlap: title and transport (big)"),
+                .any(|w| w == "the title and Play and skip overlap (big)"),
             "{w:?}"
         );
         assert!(

@@ -6,6 +6,7 @@ use crate::backend::Snapshot;
 use crate::clock::Which;
 use crate::settings;
 use crate::viz as V;
+use cinder_ui::accent5;
 use cinder_ui::i18n::{text, Language};
 use cinder_ui::lib5::n_songs;
 use cinder_ui::library::group_thousands;
@@ -38,6 +39,8 @@ pub enum Group {
     /// Look ▸ Theme and Look ▸ Colours.
     Themes,
     ThemesNight,
+    /// Colours ▸ the last dot: every colour (`cinder_ui::accent5`).
+    Accent,
     Colours,
     /// Look ▸ Theme ▸ Adjust, for the day's theme or Night's (`adjust.rs`).
     Adjust,
@@ -97,6 +100,8 @@ pub enum What {
     /// Theme at night: the first tile is the day's theme.
     NightTile,
     ColourTile,
+    /// A colour of the Accent page.
+    AccentTile,
     /// Power's menu: back to Cinder's theme.
     UseCinder,
     /// An Adjust row: a switch, or (None) back to the theme's own; on Night's theme when `true`.
@@ -535,6 +540,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         | Group::Themes
         | Group::ThemesNight
         | Group::Colours
+        | Group::Accent
         | Group::Adjust
         | Group::AdjustNight
         | Group::Updates
@@ -562,6 +568,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Themes => "Theme",
         Group::ThemesNight => "Theme at night",
         Group::Colours => "Colours",
+        Group::Accent => "Accent",
         Group::Adjust | Group::AdjustNight => "Adjust",
         Group::Database => "Database",
         Group::Viz => "Visualiser",
@@ -630,13 +637,62 @@ pub fn colours_id() -> String {
     v5.or_else(v4).unwrap_or_else(|| "own".into())
 }
 
+/// The theme and colours in force, wearing the listener's accent where they leave it to them.
 pub fn chosen(s: &Snapshot) -> crate::looks::Chosen {
-    crate::looks::resolve(&s.looks, &theme_id(), &colours_id())
+    let mut c = crate::looks::resolve(&s.looks, &theme_id(), &colours_id());
+    let own = c.tokens.accent.is_some();
+    match own_accent() {
+        _ if own && !over_theirs() => {}
+        Some(mine) => c.tokens = accent5::wear(&c.tokens, mine),
+        None if own => c.tokens = accent5::wear(&c.tokens, accent().tokens(false).acc),
+        None => {}
+    }
+    c
+}
+
+/// The colour picked on the Accent page (`v5_accent = #1a2b3c`); none while one of the six dots is on.
+fn own_accent() -> Option<u32> {
+    let v = settings::get("v5_accent")?;
+    u32::from_str_radix(v.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()
+}
+
+/// Whether the listener's accent also replaces the one a palette brings.
+fn over_theirs() -> bool {
+    settings::flag("v5_accent_over", false)
+}
+
+/// Colour `k` of the Accent page, as `v5_accent` holds it.
+pub fn accent_at(s: &Snapshot, k: usize) -> Option<String> {
+    let c = *accent5::grid(&chosen(s).tokens).get(k)?;
+    Some(format!("#{c:06x}"))
 }
 
 /// A theme's name, Cinder's where it is not there (that is what it draws as).
 fn theme_name(s: &Snapshot, id: &str) -> String {
     s.looks.theme(id).cloned().unwrap_or_default().name
+}
+
+const OVER: [(&str, &str); 2] = [("0", "Keep its own"), ("1", "Use mine")];
+const THEMES_SITE: &str =
+    "To change every colour, the letters, the shapes and where things sit, use Cinder Themes in a \
+     computer’s browser: superwilso.github.io/cinder-themes";
+
+/// Colours ▸ Accent: what an accent colours, and every colour that reads on this background.
+fn accent_rows(s: &Snapshot) -> (Vec<Row>, Vec<What>) {
+    let c = chosen(s);
+    let grid = accent5::grid(&c.tokens);
+    let sel = own_accent().and_then(|mine| grid.iter().position(|&g| g == mine));
+    // As they will look now: at night, the night's version.
+    let shown = |&g: &u32| {
+        let t = accent5::wear(&c.tokens, g);
+        t.theme(settings::night(), accent()).acc
+    };
+    let row = Row {
+        label: text("Your accent").to_string(),
+        sub: text("Songs, buttons, switches and bars").to_string(),
+        kind: Kind::Accents(grid.iter().map(shown).collect(), sel),
+    };
+    (vec![row], vec![What::AccentTile])
 }
 
 /// Look ▸ Theme, Theme at night and Colours: the tiles, what did not load, and where more come from.
@@ -708,6 +764,8 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             Kind::Note,
         ));
         acts.push(Sec);
+        out.push(row(THEMES_SITE, String::new(), Kind::Note));
+        acts.push(Sec);
     } else {
         let now = colours_id();
         let current = l.theme(&theme_id()).cloned().unwrap_or_default();
@@ -736,14 +794,27 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         };
         out.push(row("", String::new(), Kind::Swatches(tiles, sel)));
         acts.push(ColourTile);
-        // The colours bring an accent of their own: there is nothing to pick.
-        if chosen(s).tokens.accent.is_none() {
+        // Colours with an accent of their own keep it unless told otherwise.
+        let own = crate::looks::resolve(l, &theme_id(), &now).tokens.accent;
+        if own.is_some() {
+            let words = ["Keep its own", "Use mine"].map(|w| text(w).to_string());
+            out.push(row(
+                "This palette sets its own accent",
+                String::new(),
+                Kind::Pick(words.into(), usize::from(over_theirs())),
+            ));
+            acts.push(Choice("v5_accent_over", &OVER, 0, 0));
+        }
+        if own.is_none() || over_theirs() {
+            let night = settings::night();
+            let mut dots: Vec<_> = Accent::ALL.map(|a| a.swatch(night)).into();
+            dots.push(chosen(s).tokens.theme(night, accent()).acc);
             out.push(row(
                 "Accent",
-                text("For palettes that leave it to you").to_string(),
+                text("The last dot opens every colour").to_string(),
                 Kind::Colours(
-                    Accent::ALL.map(|a| a.swatch(settings::night())).into(),
-                    accent().index(),
+                    dots,
+                    own_accent().map_or(accent().index(), |_| Accent::COUNT),
                 ),
             ));
             acts.push(What::Accent);
@@ -762,6 +833,9 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             String::new(),
             Kind::Note,
         ));
+        acts.push(Sec);
+        // Every other colour, and the shapes, are the website's.
+        out.push(row(THEMES_SITE, String::new(), Kind::Note));
         acts.push(Sec);
     }
     (out, acts)
@@ -960,6 +1034,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         acts.extend(what);
         return (r, acts);
     }
+    if g == Group::Accent {
+        return accent_rows(s);
+    }
     if matches!(g, Group::Themes | Group::ThemesNight | Group::Colours) {
         return looks_rows(g, s);
     }
@@ -1025,17 +1102,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 let s = crate::sleep::Sleep::get();
                 Kind::Pick(words.map(|w| text(w).to_string()).into(), s.index())
             }
-            // The colours bring an accent of their own: there is nothing to pick.
-            What::Accent if chosen.tokens.accent.is_some() => continue,
             UseCinder if chosen.look.id == cinder_ui::palette::BUILTIN_ID => continue,
             UseCinder => Kind::Choice(Glyph::Look),
-            ThemeTile | NightTile | ColourTile | What::Adjust(..) => continue,
-            What::Accent => Kind::Colours(
-                cinder_ui::theme::Accent::ALL
-                    .map(|a| a.swatch(settings::night()))
-                    .into(),
-                accent().index(),
-            ),
+            ThemeTile | NightTile | ColourTile | AccentTile | What::Accent | What::Adjust(..) => {
+                continue
+            }
             Tools => {
                 let n = tools().len();
                 Kind::Step(vec![Step {
@@ -1235,7 +1306,17 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             crate::sleep::Sleep::of(k).set();
             (vec![], 0)
         }
-        What::Accent => (save("accent", &k.to_string()), 0),
+        // The last dot is the listener's own colour: until one is picked, the one in use.
+        What::Accent if k == Accent::COUNT => {
+            let now = accent().tokens(false).acc;
+            let hex = own_accent().unwrap_or(now);
+            (save("v5_accent", &format!("#{hex:06x}")), 0)
+        }
+        What::Accent => {
+            let mut saves = save("accent", &k.to_string());
+            saves.extend(save("v5_accent", ""));
+            (saves, 0)
+        }
         // − takes the last button off; + adds the first one the bar does not have.
         Tools => {
             let mut now = tools();
@@ -1268,7 +1349,9 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
         }
         SizePick => (save("v5_size", ["big", "huge"][k.min(1)]), 0),
         Sec | Update | Open(_) | OpenSound | Size | Version | Base | Songs | Battery
-        | ThemeTile | NightTile | Tip | Start | ColourTile | VizStyle | Slots => (vec![], 0),
+        | ThemeTile | NightTile | Tip | Start | ColourTile | AccentTile | VizStyle | Slots => {
+            (vec![], 0)
+        }
     }
 }
 
@@ -1288,7 +1371,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Group; 23] = [
+    const ALL: [Group; 24] = [
         Group::Welcome,
         Group::Help,
         Group::Viz,
@@ -1300,6 +1383,7 @@ mod tests {
         Group::Themes,
         Group::ThemesNight,
         Group::Colours,
+        Group::Accent,
         Group::Quick,
         Group::Power2,
         Group::All,
