@@ -22,7 +22,7 @@ pub fn render_count(
     }
     let g = geo(v);
     let st = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
-    let (rx, rw) = rail_x(slots(v));
+    let (rx, rw) = rail_x(&slots(v));
     if g.row_top + g.row_h / 2 - g.play_w / 2 < g.times_base {
         let x = rx.max(SIDE) as f32 + text::measure(f, elapsed, &st);
         text::draw(
@@ -43,7 +43,7 @@ pub fn render_count(
 /// Where the line being sung goes: across the cover's foot, or, beside Night's small cover, the
 /// top of the middle band (the next songs start under it).
 pub fn line_rect(v: Shown) -> (i32, i32, i32, i32) {
-    line_rect_of(geo(v), slots(v), v)
+    line_rect_of(geo(v), &slots(v), v)
 }
 
 pub(crate) fn line_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {

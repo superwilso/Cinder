@@ -39,6 +39,31 @@ impl Ui {
     }
 }
 
+impl Ui {
+    /// The other device has the transport (USB-DAC, the Bluetooth receiver): nothing on Now Playing
+    /// works but ending it, so that is all it shows.
+    pub(super) fn ends(&self) -> bool {
+        use cinder_ui::live::{RECEIVER, USB_DAC};
+        match self.live.0 {
+            USB_DAC => usbdac::cinder_get_usb_dac() != 0,
+            RECEIVER => crate::receiver::on(),
+            _ => false,
+        }
+    }
+
+    /// The Stop button of such a source: what its own page's button does.
+    pub(super) fn end_source(&mut self) -> i32 {
+        let kind = std::mem::take(&mut self.live).0;
+        if kind == cinder_ui::live::RECEIVER {
+            return crate::receiver::choose(crate::receiver::Do::Switch, 0, kind).act;
+        }
+        match usbdac::choose(usbdac::Do::Start, None) {
+            usbdac::Then::Act(a) => a,
+            _ => ACT_NONE,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,7 +88,7 @@ mod tests {
 
     fn text_of(i: usize) -> String {
         match &rows().0[i].kind {
-            Kind::Panel(p) => format!("{}|{}|{}", p.title, p.sub, p.line),
+            Kind::Panel(p) => format!("{}|{}|{}|{}", p.title, p.sub, p.time, p.drops),
             _ => String::new(),
         }
     }
@@ -125,5 +150,44 @@ mod tests {
         assert_eq!(u.screen, Screen::UsbDac);
         tap_row(&mut u, 1, Some(1));
         assert_eq!(u.screen, Screen::Bt(crate::bt::Page::Main));
+    }
+
+    /// While the computer (or a phone) has the transport, Now Playing keeps the title, the toolbar
+    /// and one button, which ends it. The player's own Play key does not.
+    #[test]
+    fn now_playing_shows_only_what_works_and_stop_ends_it() {
+        use cinder_ui::live::{RECEIVER, USB_DAC};
+        let _turn = crate::settings::fresh();
+        crate::bt::reset();
+        reset();
+        let mut u = ui();
+        u.screen = Screen::NowPlaying;
+        let shows = |u: &Ui, h| np5::layout(u.np(), false, 4).at(h).is_some();
+        let dead = [Hit::Shuffle, Hit::Prev, Hit::Next, Hit::Repeat, Hit::Like];
+        assert!(dead.iter().all(|h| shows(&u, *h)));
+
+        cinder_set_usb_dac(1);
+        u.set_live((USB_DAC, true));
+        assert!(!dead.iter().any(|h| shows(&u, *h)));
+        assert!(shows(&u, Hit::Info) && shows(&u, Hit::Toolbar(0)));
+        assert_eq!(u.input(BTN_PLAY), ACT_NONE);
+        assert_eq!(cinder_get_usb_dac(), 1, "a key in a pocket ends nothing");
+        let (x, y) = np5::layout(u.np(), false, 4)
+            .at(Hit::PlayPause)
+            .unwrap()
+            .centre();
+        assert_eq!((x - 240).abs(), 0, "alone, it is in the middle");
+        assert_eq!(u.tap(x, y), ACT_TOGGLE);
+        assert_eq!(cinder_get_usb_dac(), 0);
+        assert!(dead.iter().all(|h| shows(&u, *h)), "the song's own again");
+
+        crate::bt::cinder_set_bt_on(1);
+        crate::receiver::choose(crate::receiver::Do::Switch, 0, 0);
+        assert!(crate::receiver::on());
+        u.set_live((RECEIVER, true));
+        assert!(!dead.iter().any(|h| shows(&u, *h)));
+        assert_eq!(u.tap(x, y), crate::receiver::ACT_CHANGED);
+        assert!(!crate::receiver::on());
+        crate::bt::reset();
     }
 }

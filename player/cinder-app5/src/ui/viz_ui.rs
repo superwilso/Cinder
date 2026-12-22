@@ -106,14 +106,18 @@ impl Ui {
     pub(super) fn viz_hold(&mut self, x: i32, y: i32) -> bool {
         let opens = self.viz_shown() && at::viz_hit(self.np(), x, y);
         if opens {
-            self.sheet = Some(Sheet::Viz);
+            self.open_viz_sheet();
             self.dirty = true;
         }
         opens
     }
 
+    pub(super) fn open_viz_sheet(&mut self) {
+        (self.sheet, self.pick_scroll) = (Some(Sheet::Viz), 0);
+    }
+
     pub(super) fn tap_viz_sheet(&mut self, x: i32, y: i32) {
-        match chooser::hit(x, y) {
+        match chooser::hit(self.pick_scroll, x, y) {
             SheetHit::Item(0) => self.cmds.extend(viz::set_on(false).map(Cmd::Save)),
             SheetHit::Item(i) if i < chooser::OVER => {
                 self.cmds.extend(viz::set_on(true).map(Cmd::Save));
@@ -152,12 +156,20 @@ mod tests {
         u
     }
 
-    /// The tile or row the chooser answers `want` at, as a listener would find it.
-    fn at(want: usize) -> (i32, i32) {
-        (0..800)
-            .step_by(2)
-            .flat_map(|y| (0..480).step_by(2).map(move |x| (x, y)))
-            .find(|&(x, y)| chooser::hit(x, y) == SheetHit::Item(want))
+    /// The tile or row the chooser answers `want` at, as a listener would find it: scrolled to
+    /// where it is in view.
+    fn at(u: &mut Ui, want: usize) -> (i32, i32) {
+        let find = |u: &Ui| {
+            (0..800)
+                .step_by(2)
+                .flat_map(|y| (0..480).step_by(2).map(move |x| (x, y)))
+                .find(|&(x, y)| chooser::hit(u.pick_scroll, x, y) == SheetHit::Item(want))
+        };
+        find(u)
+            .or_else(|| {
+                u.drag(2000);
+                find(u)
+            })
             .unwrap()
     }
 
@@ -208,7 +220,7 @@ mod tests {
         assert_eq!(u.hold(240, 200), Some(ACT_NONE));
         assert_eq!(u.sheet, Some(Sheet::Viz));
         // Tile 6 is the fifth style, Segments (tile 0 is the cover).
-        let (x, y) = at(6);
+        let (x, y) = at(&mut u, 6);
         u.tap(x, y);
         assert_eq!(
             (viz::on(), viz::kind()),
@@ -216,15 +228,16 @@ mod tests {
             "tile 6 is style 5, Dots, counting from 0"
         );
         assert_eq!(u.sheet, Some(Sheet::Viz), "it stays for Done");
-        let (x, y) = at(chooser::OVER);
+        let (x, y) = at(&mut u, chooser::OVER);
         u.tap(x, y);
         assert!(viz::over());
         // "Cover" turns the visualiser off.
-        let (x, y) = at(0);
+        u.drag(-2000);
+        let (x, y) = at(&mut u, 0);
         u.tap(x, y);
         assert!(!viz::on());
         // Analyser opens its page; Back brings the chooser again.
-        let (x, y) = at(chooser::ANALYSER);
+        let (x, y) = at(&mut u, chooser::ANALYSER);
         u.tap(x, y);
         assert_eq!(
             (u.screen.clone(), u.sheet),

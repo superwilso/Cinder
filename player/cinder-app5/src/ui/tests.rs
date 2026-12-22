@@ -18,6 +18,7 @@ const BIG: np5::Shown = np5::Shown {
     size: Size::Big,
     crop: false,
     small: false,
+    ends: false,
 };
 
 /// The tests' taps are at Big's coordinates.
@@ -2119,7 +2120,17 @@ fn now_playing_says_what_is_heard() {
         (u.snap.title.as_str(), u.snap.now_id),
         ("Atlas Hands", Some(id))
     );
-    assert_eq!(u.canvas.buf, with_song, "the song and its cover are back");
+    // Not the pictures in `assert_eq!`: it would print both. Under the status bar: its radios and busy
+    // ring are the process's, and the tests beside this one switch them.
+    let bar = 480 * cinder_ui::chrome::BAR5_H as usize;
+    let off = (bar..with_song.len()).filter(|&i| u.canvas.buf[i] != with_song[i]);
+    let off: Vec<_> = off.map(|i| (i % 480, i / 480)).collect();
+    assert_eq!(
+        off.first(),
+        None,
+        "the song and its cover are back, {:?}",
+        off.last()
+    );
 
     // A file the library does not have must not wear the last song's cover.
     let alone = Arc::new(Snapshot {
@@ -2588,7 +2599,6 @@ fn every_page_can_be_pinned_and_its_pin_opens_it() {
         Group::Database,
         Group::Viz,
         Group::Updates,
-        Group::Zone,
         Group::Help,
     ];
     let pages = [

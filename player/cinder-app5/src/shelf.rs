@@ -94,7 +94,8 @@ const GROUPS: [(&str, Group); 25] = [
     ("database", Group::Database),
     ("visualiser", Group::Viz),
     ("updates", Group::Updates),
-    ("zone", Group::Zone),
+    // Its own page until 12-22; a pin kept from then opens the page it moved to.
+    ("zone", Group::Clock),
     ("help", Group::Help),
 ];
 const SPOTS: [(&str, Spot); 6] = [

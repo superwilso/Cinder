@@ -217,9 +217,49 @@ fn draw(want: impl Fn(&str) -> bool) {
                     size,
                     crop,
                     small: false,
+                    ends: false,
                 };
                 np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
                 save_png(&c, &format!("v5/{id}-{name}-cover"));
+            }
+            {
+                // USB-DAC: the computer has the transport, so Now Playing keeps only Stop.
+                let mut c = base();
+                let v = np5::Shown {
+                    ends: true,
+                    ..np5::shown(size, np5::Cover::BySize)
+                };
+                let np = NowPlaying {
+                    title: "From the PC",
+                    artist: "USB-DAC, 96 kHz, 24 bit",
+                    album: "",
+                    elapsed: "LIVE",
+                    remaining: "",
+                    progress: 1.0,
+                    ..np5::sample()
+                };
+                np5::render(&mut c, &t, &f, &np, v, &np5::Tool::DEFAULT);
+                save_png(&c, &format!("v5/{id}-{name}-usbdac"));
+            }
+            {
+                // Settings ▸ Controls: what toolbar button 2 can do.
+                use np5::Tool::*;
+                let mut c = base();
+                let all = [
+                    Library, UpNext, Places, Bluetooth, Sound, Settings, Lyrics, Sleep, Shelf,
+                ];
+                let sub = |t| match t {
+                    Library => "Swaps with button 1",
+                    Bluetooth => "Swaps with button 3",
+                    Places => "Swaps with button 4",
+                    _ => "",
+                };
+                let rows = all.map(|t| {
+                    let row = cinder_ui::kit::Row::new(t.label()).sub(sub(t));
+                    row.icon(Some(t.sign())).sel(t == UpNext)
+                });
+                cinder_ui::sheet5::song_actions(&mut c, &t, &f, size, "", "Button 2", &rows);
+                save_png(&c, &format!("v5/{id}-{name}-tool"));
             }
             // The Library (P3): each view, the first song playing.
             {
@@ -292,6 +332,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                             album: 0,
                             cover: None,
                             playing: true,
+                            ends: false,
                             elapsed: "1:47",
                             progress: 0.4,
                             up_new: 0,
@@ -601,6 +642,7 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -889,6 +931,7 @@ fn typing(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -989,6 +1032,7 @@ fn settings(
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -1158,34 +1202,29 @@ fn settings(
             Kind::Toggle(true),
         ),
     ];
-    let two = |v: i32, by: i32, n: i32| {
-        let w = (-2..=2).map(|d| format!("{:02}", (v + d * by).rem_euclid(n)));
-        Kind::Pick(w.collect(), 2)
+    let step = |v: &[&str]| {
+        let v = v
+            .iter()
+            .map(|v| cinder_ui::step5::Step::round(v.to_string()));
+        Kind::Step(v.collect())
     };
     let clock = [
         row("CLOCK", "", Kind::Sec),
-        row("Hour", "", two(10, 1, 24)),
-        row("Minute", "", two(42, 1, 60)),
-        row("Set the clock", "", Kind::Button(Chip::Off)),
-        row(
-            "Writes it to the clock chip, so it keeps the time with the player off",
-            "",
-            Kind::Note,
-        ),
+        row("", "", step(&["14", "32"])),
+        row("Set the clock", "", Kind::Button(Chip::On)),
+        row("Time zone", "", step(&["UTC+5:30"])),
         row(
             "Set from the internet",
             "From the internet; keeps your time zone",
             Kind::Toggle(true),
         ),
-        row("Time zone", "", nav("UTC+1")),
         row("ALARM", "", Kind::Sec),
         row(
             "Alarm",
             "Wakes the player, even from sleep, and plays what was playing",
             Kind::Toggle(true),
         ),
-        row("Alarm hour", "", two(7, 1, 24)),
-        row("Alarm minute", "", two(0, 5, 60)),
+        row("", "", step(&["07", "00"])),
     ];
     let tools = [
         np5::Tool::Library,
@@ -1198,30 +1237,9 @@ fn settings(
         row(
             "",
             "",
-            Kind::Slots(
-                tools.iter().map(|t| (*t, t.label().to_string())).collect(),
-                Some(1),
-            ),
+            Kind::Slots(tools.iter().map(|t| (*t, t.label().to_string())).collect()),
         ),
-        row(
-            "Button 2",
-            "",
-            words(
-                &[
-                    "Library",
-                    "Up Next",
-                    "Places",
-                    "Bluetooth",
-                    "Sound",
-                    "Settings",
-                    "Lyrics",
-                    "Sleep",
-                    "Shelf",
-                ],
-                1,
-            ),
-        ),
-        row("How many buttons", "", words(&["3", "4", "5"], 1)),
+        row("Buttons", "", step(&["4"])),
         row("TOUCH AND BUTTONS", "", Kind::Sec),
         row(
             "Swipe up on Now Playing",
@@ -1459,55 +1477,46 @@ fn settings(
         note("Up Next plays on the speaker. The volume buttons set its volume."),
         row("Look again", "", Kind::Button(Chip::Off)),
     ];
-    // USB-DAC: the panel, Output, Low latency and the main button, as `cinder-app5`'s usbdac builds.
-    let dac = |on: bool, title: &str, sub: &str, line: &str, bt: bool| {
+    // USB-DAC: the panel, Output, Low latency and the round button, as `cinder-app5`'s usbdac builds.
+    let dac = |on: bool, title: &str, sub: &str, (time, drops): (&str, &str), bt: bool| {
         let panel = cinder_ui::dac5::Panel {
             on,
             title: title.into(),
             sub: sub.into(),
-            line: line.into(),
+            time: time.into(),
+            drops: drops.into(),
         };
+        let out = vec!["Headphone jack".into(), "Bluetooth".into()];
         vec![
             row("", "", Kind::Panel(panel)),
-            row(
-                "Output",
-                "",
-                Kind::Pick(
-                    vec!["Headphone jack".into(), "Bluetooth".into()],
-                    bt as usize,
-                ),
-            ),
+            row("", "", Kind::Pick(out, bt as usize)),
             row(
                 "Low latency",
                 "About 50 ms, jack only.",
                 Kind::Toggle(false),
             ),
-            row(
-                if on { "Stop" } else { "Start" },
-                "",
-                Kind::Button(Chip::On),
-            ),
+            row("", "", Kind::Round(on)),
         ]
     };
     let usbdac = dac(
         true,
         "96 kHz, 24 bit",
         "From the computer to the headphone jack",
-        "0:12:36  0 drops",
+        ("0:12:36", "0 drops"),
         false,
     );
     let usbdac_ready = dac(
         false,
         "Ready",
-        "Plays a computer's sound through the player",
-        "",
+        "Plays your computer’s sound",
+        ("", ""),
         false,
     );
     let usbdac_bt = dac(
         true,
         "48 kHz, 24 bit",
         "From the computer to WH-1000XM5",
-        "0:03:02",
+        ("0:03:02", ""),
         true,
     );
     // The Bluetooth receiver, as `cinder-app5`'s receiver builds it: the switch, one card (or the
@@ -1940,7 +1949,7 @@ fn settings(
         row("Play", "", Kind::Button(Chip::On)),
         row("Save", "", Kind::Button(Chip::Off)),
     ];
-    // System ▸ Updates, one state each (cinder-app5/src/updates.rs), and Clock ▸ Time zone.
+    // System ▸ Updates, one state each (cinder-app5/src/updates.rs).
     let hero = |l: &str, s: &str| row(l, s, Kind::Hero(Glyph::System));
     let auto = row(
         "Check when Wi-Fi connects",
@@ -2005,11 +2014,6 @@ fn settings(
         ],
         "14:32",
     );
-    let zones: Vec<String> = ["UTC−1", "UTC", "UTC+1", "UTC+2", "UTC+3", "UTC+3:30"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let zone = [row("Time zone", "", Kind::Pick(zones, 2))];
     // The first start, Places ▸ Help and About (cinder-app5/src/prefs.rs, W6).
     let tip = |l: &str, s: &str| row(l, s, Kind::Info(String::new()));
     let two = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
@@ -2068,7 +2072,6 @@ fn settings(
         ("updates-going", "Updates", &upd_going[..]),
         ("updates-failed", "Updates", &upd_failed[..]),
         ("updates-low", "Updates", &upd_low[..]),
-        ("zone", "Time zone", &zone[..]),
         ("welcome", "Welcome", &welcome[..]),
         ("help", "Help", &help[..]),
         ("about", "About", &about[..]),
@@ -2139,8 +2142,8 @@ fn settings(
         );
         cinder_ui::scale::set_big_bar(false);
         let l = match name {
-            "settings" | "zone" | "welcome" | "help" | "about" | "look" | "viz" | "adjust"
-            | "power" | "clock" | "controls" | "database" | "library" | "storage" | "system" => {
+            "settings" | "welcome" | "help" | "about" | "look" | "viz" | "adjust" | "power"
+            | "clock" | "controls" | "database" | "library" | "storage" | "system" => {
                 set5::settings(f, t, size, rows)
             }
             _ if name.starts_with("updates") => set5::settings(f, t, size, rows),
@@ -2201,9 +2204,10 @@ fn viz_np(id: &str, t: &Theme, f: &FontSet, size: np5::Size, bar: bool) {
     let (mut c, v) = scene(3, false, true);
     viz::render_label(&mut c, t, f, v, 3, 255);
     save_png(&c, &format!("v5/{id}-viz-small-{tag}"));
-    for (name, sel, over) in [("sheet", 3, true), ("sheet-cover", 0, false)] {
+    let end = cinder_ui::sheet5::viz::max_scroll();
+    for (name, sel, over, scroll) in [("sheet", 3, true, end), ("sheet-cover", 0, false, 0)] {
         let (mut c, _) = scene(2, false, false);
-        cinder_ui::sheet5::viz::draw(&mut c, t, f, size, sel, over, 1.3);
+        cinder_ui::sheet5::viz::draw(&mut c, t, f, size, sel, over, (scroll, 1.3));
         save_png(&c, &format!("v5/{id}-viz-{name}-{tag}"));
     }
 }
@@ -2311,6 +2315,7 @@ fn themes(
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -2404,6 +2409,7 @@ fn lyrics(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, ba
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -2640,6 +2646,7 @@ fn charge(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size) {
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
@@ -2721,6 +2728,7 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,

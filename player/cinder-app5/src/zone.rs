@@ -82,27 +82,28 @@ fn index() -> usize {
         .unwrap_or(0)
 }
 
-/// The row: every zone, the one in use chosen.
+/// The zone in use between − and +, which stop at the first and the last.
 pub fn row() -> cinder_ui::set5::Kind {
-    cinder_ui::set5::Kind::Pick(ZONES.iter().map(|&m| label(m)).collect(), index())
+    let i = index();
+    cinder_ui::set5::Kind::Step(vec![cinder_ui::step5::Step {
+        text: label(ZONES[i]),
+        less: i > 0,
+        more: i + 1 < ZONES.len(),
+    }])
 }
 
-/// The Clock page's line and the picker's: the zone in use.
-pub fn summary() -> String {
-    label(ZONES[index()])
-}
-
-/// Zone `k` was tapped: the clock moves by the difference, which the shell writes, and the pick
-/// is kept.
-pub fn choose(k: usize) -> (Vec<settings::Save>, i32) {
-    let Some(&m) = ZONES.get(k) else {
+/// − (0) or + (1): the zone before or after. The clock moves by the difference, which the shell
+/// writes, and the pick is kept.
+pub fn step(k: usize) -> (Vec<settings::Save>, i32) {
+    let to = match k {
+        0 => index().checked_sub(1),
+        _ => Some(index() + 1),
+    };
+    let Some(&m) = to.and_then(|i| ZONES.get(i)) else {
         return (vec![], 0);
     };
     let new = m as i64 * 60;
     let by = new - current();
-    if by == 0 {
-        return (vec![], 0);
-    }
     SHIFT.fetch_add(by, Ordering::SeqCst);
     let saw = file().map_or(String::new(), |f| f.to_string());
     let saves = settings::set(KEY, &format!("{new},{saw}"))
@@ -125,20 +126,29 @@ pub fn shift_for_test(by: i64) {
 mod tests {
     use super::*;
 
+    fn shown() -> String {
+        label(ZONES[index()])
+    }
+
     #[test]
     fn a_pick_moves_the_clock_by_the_difference_once() {
         let _turn = crate::settings::fresh();
         settings::remember(KEY, "");
         take_shift();
         settings::remember(KEY, "3600,");
-        assert_eq!(summary(), "UTC+1");
-        let k = ZONES.iter().position(|&m| m == 330).unwrap();
-        assert_eq!(choose(k).1, crate::clock::ACT_CLOCK_SET);
-        assert_eq!(summary(), "UTC+5:30");
-        assert_eq!(settings::get(KEY).as_deref(), Some("19800,"));
-        assert_eq!(take_shift(), 330 * 60 - 3600);
+        assert_eq!(shown(), "UTC+1");
+        assert_eq!(step(1).1, crate::clock::ACT_CLOCK_SET);
+        assert_eq!(step(1).1, crate::clock::ACT_CLOCK_SET);
+        assert_eq!(shown(), "UTC+3");
+        assert_eq!(settings::get(KEY).as_deref(), Some("10800,"));
+        // Two taps before the shell asked: it moves by both, once.
+        assert_eq!(take_shift(), 2 * 3600);
         assert_eq!(take_shift(), 0);
-        assert_eq!(choose(k).1, 0);
+        step(0);
+        assert_eq!((shown().as_str(), take_shift()), ("UTC+2", -3600));
+        // The last zone has none after it.
+        settings::remember(KEY, "50400,");
+        assert_eq!((step(1).1, take_shift()), (0, 0));
         assert_eq!(label(-300), "UTC−5");
         assert_eq!(label(0), "UTC");
         settings::remember(KEY, "");
@@ -163,11 +173,11 @@ mod tests {
         let _turn = crate::settings::fresh();
         settings::remember(KEY, "3600,0");
         settings::remember(SEEN, "0");
-        assert_eq!(summary(), "UTC+1");
+        assert_eq!(shown(), "UTC+1");
         assert!(status_seen("state=off\n").is_none());
         status_seen("state=connected\nutc_offset=7200\nmac=x\n");
         assert_eq!(settings::get(SEEN).as_deref(), Some("7200"));
-        assert_eq!(summary(), "UTC+2");
+        assert_eq!(shown(), "UTC+2");
         settings::remember(KEY, "");
         settings::remember(SEEN, "");
     }

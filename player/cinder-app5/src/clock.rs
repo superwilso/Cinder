@@ -1,5 +1,5 @@
-//! Settings ▸ Clock and alarm: the hour and minute picked but not set yet, the five words round
-//! the one in use, and the line the Settings root shows. The shell does the setting
+//! Settings ▸ Clock and alarm: the hour and minute picked but not set yet, their steppers, and the
+//! line the Settings root shows. The shell does the setting
 //! (`CINDER_ACT_CLOCK_SET`, then `cinder_get_clock_epoch`) and arms the alarm itself, once a second,
 //! from `cinder_alarm_minutes`.
 
@@ -8,18 +8,17 @@ use cinder_ui::alarm::{hhmm, parse_hhmm, DEFAULT_MIN, MIN_STEP};
 use cinder_ui::clockset::{fields_from_epoch, F_HOUR, F_MIN};
 use cinder_ui::i18n::text;
 use cinder_ui::set5::Kind;
+use cinder_ui::step5::Step;
 
 /// The shell's "set the clock" action (cinder.h `CINDER_ACT_CLOCK_SET`).
 pub const ACT_CLOCK_SET: i32 = 39;
 const DRAFT: &str = "clock_draft";
 
-/// Which of the four rows.
+/// Which time a row of steppers changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Part {
-    ClockH,
-    ClockM,
-    AlarmH,
-    AlarmM,
+pub enum Which {
+    Clock,
+    Alarm,
 }
 
 fn minutes(f: &[i32; 5]) -> i32 {
@@ -52,50 +51,42 @@ pub fn take_draft() -> Option<i32> {
     m
 }
 
-/// The row's five words: this value, two either side, round the day.
-pub fn row(p: Part) -> Kind {
-    let (v, by, n) = parts(p);
-    let words = (-2..=2).map(|d| format!("{:02}", (v + d * by).rem_euclid(n)));
-    Kind::Pick(words.collect(), 2)
+/// The row: the hour and the minute, each between its − and +.
+pub fn row(w: Which) -> Kind {
+    let m = time(w);
+    let two = |v: i32| Step::round(format!("{v:02}"));
+    Kind::Step(vec![two(m / 60), two(m % 60)])
 }
 
-/// The value this row shows, its step, and how many there are.
-fn parts(p: Part) -> (i32, i32, i32) {
-    let (m, h) = match p {
-        Part::ClockH | Part::ClockM => (clock(), p == Part::ClockH),
-        _ => (alarm_at(), p == Part::AlarmH),
-    };
-    if h {
-        (m / 60, 1, 24)
-    } else {
-        // The clock goes by the minute; the alarm by five, as v0.4's.
-        (m % 60, if p == Part::ClockM { 1 } else { MIN_STEP }, 60)
+fn time(w: Which) -> i32 {
+    match w {
+        Which::Clock => clock(),
+        Which::Alarm => alarm_at(),
     }
 }
 
-/// Word `k` of a row was tapped: the clock keeps it as a draft (`Set` writes it), the alarm keeps
-/// it at once.
-pub fn choose(p: Part, k: usize) -> Vec<settings::Save> {
-    let (v, by, n) = parts(p);
-    let v = (v + (k as i32 - 2) * by).rem_euclid(n);
-    let hour = matches!(p, Part::ClockH | Part::AlarmH);
-    let was = if matches!(p, Part::ClockH | Part::ClockM) {
-        clock()
-    } else {
-        alarm_at()
+/// One step of target `k`: the hour's − and +, then the minute's. Each goes round by itself. The
+/// clock keeps it as a draft (`Set` writes it); the alarm's is saved with [`keep`].
+pub fn step(w: Which, k: usize) {
+    let m = time(w);
+    let by = if k.is_multiple_of(2) { -1 } else { 1 };
+    let m = match (k / 2, w) {
+        (0, _) => (m / 60 + by).rem_euclid(24) * 60 + m % 60,
+        // The clock goes by the minute; the alarm by five, as v0.4's.
+        (_, Which::Clock) => m / 60 * 60 + (m % 60 + by).rem_euclid(60),
+        (_, Which::Alarm) => m / 60 * 60 + (m % 60 + by * MIN_STEP).rem_euclid(60),
     };
-    let m = if hour {
-        v * 60 + was % 60
-    } else {
-        was / 60 * 60 + v
-    };
-    if matches!(p, Part::ClockH | Part::ClockM) {
-        settings::remember(DRAFT, &m.to_string());
-        vec![]
-    } else {
-        settings::set("alarm_at", &hhmm(m as u16))
-            .into_iter()
-            .collect()
+    match w {
+        Which::Clock => settings::remember(DRAFT, &m.to_string()),
+        Which::Alarm => settings::remember("alarm_at", &hhmm(m as u16)),
+    }
+}
+
+/// The alarm time as [`step`] left it, to its file: once, however many steps a held + took.
+pub fn keep(w: Which) -> Option<settings::Save> {
+    match w {
+        Which::Clock => None,
+        Which::Alarm => settings::set("alarm_at", &hhmm(alarm_at() as u16)),
     }
 }
 
@@ -189,22 +180,25 @@ mod tests {
         let _turn = settings::fresh();
         crate::device::cinder_set_clock_epoch(14 * 3600 + 32 * 60 + 42);
         assert_eq!(now(), 14 * 60 + 32);
-        assert_eq!(
-            row(Part::ClockH),
-            Kind::Pick(["12", "13", "14", "15", "16"].map(String::from).into(), 2)
-        );
-        choose(Part::ClockH, 4);
-        choose(Part::ClockM, 0);
-        assert_eq!(take_draft(), Some(16 * 60 + 30));
+        let two = |h: &str, m: &str| Kind::Step([h, m].map(|v| Step::round(v.into())).into());
+        assert_eq!(row(Which::Clock), two("14", "32"));
+        step(Which::Clock, 1);
+        step(Which::Clock, 2);
+        assert_eq!(row(Which::Clock), two("15", "31"));
+        assert!(keep(Which::Clock).is_none());
+        assert_eq!(take_draft(), Some(15 * 60 + 31));
         assert_eq!(take_draft(), None);
-        // The minutes wrap round the hour; the alarm is kept at once, in v0.4's words.
+        // The minutes wrap round the hour and leave it; the alarm is kept in v0.4's words.
         let _ = settings::set("alarm_at", "23:55");
-        choose(Part::AlarmM, 4);
-        assert_eq!(settings::get("alarm_at").as_deref(), Some("23:05"));
-        choose(Part::AlarmH, 4);
-        assert_eq!(settings::get("alarm_at").as_deref(), Some("01:05"));
+        step(Which::Alarm, 3);
+        assert_eq!(settings::get("alarm_at").as_deref(), Some("23:00"));
+        step(Which::Alarm, 1);
+        assert_eq!(settings::get("alarm_at").as_deref(), Some("00:00"));
+        step(Which::Alarm, 0);
+        step(Which::Alarm, 2);
+        assert_eq!(settings::get("alarm_at").as_deref(), Some("23:55"));
         assert_eq!(summary(), "14:32, no alarm");
         let _ = settings::set("alarm", "1");
-        assert_eq!(summary(), "14:32, alarm at 01:05");
+        assert_eq!(summary(), "14:32, alarm at 23:55");
     }
 }

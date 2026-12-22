@@ -1,5 +1,5 @@
-//! The contract for the Places grid (`sheet5::grid`): every tile and row 56 px or more each way, none on another (the 8 px gap
-//! between them is a constant, so they cannot overlap).
+//! The contract for the Places grid (`sheet5::grid`): every tile and row 56 px or more each way, none on another (the gap
+//! between them is never negative, so they cannot overlap), and a tile tall enough for what is on it.
 
 use super::Report;
 use crate::sizes::Sizes;
@@ -19,6 +19,11 @@ pub(super) fn check(s: &Sizes, out: &mut Report) {
                 );
                 out.warn(&format!("layout.{size}.places.{key}"), "places", size, why);
             }
+        }
+        let (h, needs) = (g.tile_h, g.tile_needs());
+        if g.tiles > 0 && h < needs {
+            let why = format!("a tile's icon and words need {needs} px; it is {h} px tall");
+            out.warn(&format!("layout.{size}.places.tiles"), "places", size, why);
         }
     }
 }
@@ -57,6 +62,9 @@ mod tests {
         ] {
             assert!(errs(&with(&lines).unwrap()).is_empty(), "{lines:?}");
         }
+        // A tile its own icon and words do not fit.
+        let e = errs(&with(&[("big.places.tiles", "6 h72 iconsize 60")]).unwrap());
+        assert_eq!(e.len(), 1);
         // Too small or too many columns never load, so the contract has nothing to refuse.
         assert!(with(&[("big.places.tiles", "6 h50")]).is_err());
         assert!(with(&[("big.places.tiles", "6 cols 4")]).is_err());

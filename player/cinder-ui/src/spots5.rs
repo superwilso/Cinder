@@ -16,7 +16,11 @@ use crate::model::Library;
 use crate::np5::Size;
 use crate::parts5::ret::{self, Edge, Line, Side};
 use crate::rows5::{self, Mark, Second, MORE_W};
-use crate::sheet5::{self, grid::IconAt, CLOSE_TOP, TILE_TOP};
+use crate::sheet5::{
+    self,
+    grid::{IconAt, TileBox},
+    CLOSE_TOP,
+};
 use crate::slots::{fill, Edit, Field, Rect, Spot};
 use crate::text::FontSet;
 use crate::{page5, preview, set5};
@@ -367,9 +371,10 @@ fn return_spots(size: Size, list: i32) -> Vec<Spot> {
 fn places_spots(size: Size) -> Vec<Spot> {
     let g = sheet5::grid::grid(size);
     let (tiles, list, lh) = sheet5::places_rects(size, preview::places_tiles().len());
+    let top = sheet5::tile_top(g);
     let cut = |v: Vec<Rect>| {
         v.into_iter()
-            .filter_map(|r| clip(r, (TILE_TOP, CLOSE_TOP)))
+            .filter_map(|r| clip(r, (top, CLOSE_TOP)))
             .collect()
     };
     let whole = |id, label, lo, hi, value| Field::Whole {
@@ -391,31 +396,66 @@ fn places_spots(size: Size) -> Vec<Spot> {
         value,
         alone: &[],
     };
+    let side = |center| if center { "center" } else { "left" };
+    let on = |yes| if yes { "on" } else { "none" };
+    const SIDES: &[&str] = &["left", "center"];
+    const ON: &[&str] = &["on", "none"];
+    let under = match g.under {
+        TileBox::Outline => "outline",
+        TileBox::Filled => "filled",
+        TileBox::Bare => "none",
+    };
+    let (title_px, title_center) = g.title.unwrap_or((31, false));
+    let title = g
+        .title
+        .map(|(px, _)| (SIDE, top - px - 12, W as i32 - 2 * SIDE, px + 8));
     vec![
         words(
+            "places.title",
+            "size {size} align {align}",
+            vec![
+                whole("size", "Size", 16, 56, title_px),
+                or_none(
+                    "align",
+                    "Align",
+                    &["left", "center", "none"],
+                    match g.title {
+                        Some(_) => side(title_center),
+                        None => "none",
+                    },
+                ),
+            ],
+            title.into_iter().collect(),
+        ),
+        words(
             "places.tiles",
-            "{n} cols {cols} h{h} icon {icon} sub {sub}",
+            "{n} cols {cols} h{h} gap {gap} icon {icon} iconsize {iconsize} size {size} \
+             sub {sub} subsize {subsize} align {align} box {box}",
             vec![
                 whole("n", "Tiles", 0, 9, g.tiles as i32),
                 whole("cols", "Columns", 1, 3, g.tile_cols),
                 whole("h", "Height", 72, 200, g.tile_h),
+                whole("gap", "Space between", 0, 24, g.gap),
                 pick("icon", "Icon", &["top", "left", "none"], icon),
-                pick(
-                    "sub",
-                    "Second line",
-                    &["on", "none"],
-                    if g.sub { "on" } else { "none" },
-                ),
+                whole("iconsize", "Icon size", 16, 80, g.icon_px),
+                whole("size", "Name size", 16, 44, g.name_px()),
+                pick("sub", "Second line", ON, on(g.sub)),
+                whole("subsize", "Second line size", 14, 32, g.sub_px),
+                pick("align", "Align", SIDES, side(g.center)),
+                pick("box", "Box", &["outline", "filled", "none"], under),
             ],
             cut(tiles),
         ),
         words(
             "places.list",
-            "cols {cols} h{h}",
+            "cols {cols} h{h} size {size} icon {icon} iconsize {iconsize}",
             vec![
                 whole("cols", "Columns", 1, 2, g.list_cols),
                 // Left to share the room, the height is what the rows got.
                 whole("h", "Height", 56, 120, lh),
+                whole("size", "Size", 16, 44, g.list_px),
+                pick("icon", "Icon", ON, on(g.list_icons())),
+                whole("iconsize", "Icon size", 16, 56, g.list_icon_px),
             ],
             cut(list),
         ),

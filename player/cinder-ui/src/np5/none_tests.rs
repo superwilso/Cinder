@@ -9,6 +9,7 @@ const BIG_V: Shown = Shown {
     size: Size::Big,
     crop: false,
     small: false,
+    ends: false,
 };
 
 fn sizes(lines: &[(&str, &str)]) -> Sizes {

@@ -427,7 +427,12 @@ fn playing(c: &mut Canvas, t: &Theme, f: &FontSet) {
 }
 
 fn controls(c: &mut Canvas, t: &Theme, f: &FontSet) {
-    title(c, t, f, crate::i18n::text("Buttons"));
+    title(
+        c,
+        t,
+        f,
+        crate::i18n::text_with_key("Buttons", "Physical buttons"),
+    );
 
     // The physical buttons (the only ones the device has) — all transport + power.
     section(c, t, f, 124, crate::i18n::text("ON THE SIDE"));

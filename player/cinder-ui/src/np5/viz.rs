@@ -20,7 +20,7 @@ const LABEL_H: i32 = 48;
 /// Where the visualiser goes: the cover's box; beside the small cover, the band under it (x 24,
 /// y 210, 432 wide) down to the title.
 pub fn viz_rect(v: Shown) -> (i32, i32, i32, i32) {
-    let (g, s) = (geo(v), slots(v));
+    let (g, s) = (geo(v), &slots(v));
     if !v.small {
         return cover_rect_of(g, s, v);
     }

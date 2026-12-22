@@ -106,6 +106,11 @@ pub fn pause(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     vbox(c, cx, cy, s, col, 0, 14.1, 5.0, 3.4, 14.0, true);
 }
 
+pub fn stop(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    vbox(c, cx, cy, s, col, 0, 6.5, 6.5, 11.0, 11.0, true);
+}
+
 pub fn prev(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);
     let w = stroke_w(s);

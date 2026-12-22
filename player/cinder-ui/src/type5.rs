@@ -3,6 +3,7 @@
 //! Dragging the results puts the keyboard away; tapping the field brings it back.
 
 use crate::canvas::{Canvas, H, W};
+pub use crate::find5::results;
 use crate::icons;
 use crate::keyboard::Key;
 use crate::keyboard5;
@@ -70,7 +71,7 @@ fn kind(h: &Hit) -> u8 {
 }
 
 /// Each result with its top in the list and whether a head sits above it: one head before the
-/// first of each kind.
+/// first of each kind, and before the rest of it (`find5` puts the best few of each first).
 fn places(rows: &[Hit], row_h: i32) -> impl Iterator<Item = (usize, i32, bool)> + '_ {
     rows.iter().enumerate().scan(0, move |y, (k, h)| {
         let head = k == 0 || kind(h) != kind(&rows[k - 1]);
@@ -97,33 +98,6 @@ pub fn max_scroll(size: Size, keys: bool, rows: &[Hit]) -> i32 {
         .last()
         .map_or(0, |(_, at, _)| at + lib5::geo(size).row_h);
     (end - view).max(0)
-}
-
-/// The results for `q`, in v0.4's order: artists, albums, then songs (title, artist or album).
-pub fn results(lib: &Library, q: &str) -> Vec<Hit> {
-    let q = q.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
-    let has = |s: &str| s.to_lowercase().contains(&q);
-    let artists = lib.artists.iter().enumerate();
-    let mut out: Vec<Hit> = artists
-        .filter(|(_, a)| has(&a.name))
-        .map(|(i, _)| Hit::Artist(i))
-        .collect();
-    let albums = lib.albums_flat().into_iter().enumerate();
-    out.extend(
-        albums
-            .filter(|(_, a)| has(&a.name))
-            .map(|(i, _)| Hit::Album(i)),
-    );
-    let songs = lib.songs.iter().enumerate();
-    out.extend(
-        songs
-            .filter(|(_, s)| has(&s.title) || has(&s.artist) || has(&s.art))
-            .map(|(i, _)| Hit::Song(i)),
-    );
-    out
 }
 
 pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> Option<TypeHit> {
@@ -244,8 +218,10 @@ pub fn search(
     crate::look::clear_page(c, t, g.top, H as i32 - g.top);
     let (lt, bot) = (list_top(size, w.keys), list_bottom(size, w.keys));
     let flat = lib.albums_flat();
+    let mut seen = [false; 4];
     for (k, at, head) in places(rows, g.row_h) {
         let (y, hit) = (lt + at - scroll, &rows[k]);
+        let more = head && std::mem::replace(&mut seen[kind(hit) as usize], true);
         if y >= bot {
             break;
         }
@@ -253,13 +229,16 @@ pub fn search(
             continue;
         }
         if head {
-            let words = match hit {
-                Hit::Artist(_) => "ARTISTS",
-                Hit::Album(_) => "ALBUMS",
-                _ => "SONGS",
+            use crate::i18n::text;
+            let words = match (hit, more) {
+                (Hit::Artist(_), false) => text("ARTISTS"),
+                (Hit::Artist(_), true) => text("MORE ARTISTS"),
+                (Hit::Album(_), false) => text("ALBUMS"),
+                (Hit::Album(_), true) => text("MORE ALBUMS"),
+                (_, false) => text("SONGS"),
+                (_, true) => text("MORE SONGS"),
             };
             let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.12);
-            let words = crate::i18n::text(words);
             text::draw(c, f, SIDE as f32, (y - 12) as f32, words, &st);
         }
         let (name, sub, album, art, opens): (&str, Option<String>, i64, &str, bool) = match *hit {

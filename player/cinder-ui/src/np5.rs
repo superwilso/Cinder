@@ -45,6 +45,9 @@ pub struct Shown {
     pub size: Size,
     pub crop: bool,
     pub small: bool,
+    /// The other device has the transport (USB-DAC, the receiver): shuffle, previous, next, repeat
+    /// and like do nothing, so they go, and Play is Stop.
+    pub ends: bool,
 }
 
 pub fn shown(size: Size, cover: Cover) -> Shown {
@@ -56,6 +59,7 @@ pub fn shown(size: Size, cover: Cover) -> Shown {
         size,
         crop,
         small: false,
+        ends: false,
     }
 }
 
@@ -213,9 +217,14 @@ fn geo(v: Shown) -> &'static Geo {
     &crate::look::active().sizes.now_playing[col(v)]
 }
 
-/// The active theme's slots for `v`.
-fn slots(v: Shown) -> &'static Slots {
-    &crate::look::active().sizes.np_slots[col(v)]
+/// The active theme's slots for `v`, without the controls that do nothing where `v` ends a source.
+fn slots(v: Shown) -> Slots {
+    let mut s = crate::look::active().sizes.np_slots[col(v)];
+    if v.ends {
+        s.extras = Extras::Gone;
+        s.gone |= none::PREV | none::NEXT;
+    }
+    s
 }
 
 const SIDE: i32 = 24;
@@ -286,6 +295,21 @@ impl Tool {
         Tool::ALL.iter().copied().find(|t| t.token() == s.trim())
     }
 
+    pub fn sign(self) -> crate::sheet5::Icon {
+        match self {
+            Tool::Library => icons::books,
+            Tool::UpNext => icons::queue,
+            Tool::Bluetooth => icons::bt,
+            Tool::Places => icons::library,
+            Tool::Sound => icons::eq,
+            Tool::Sleep => icons::moon,
+            Tool::Lyrics => icons::list_view,
+            Tool::Settings => icons::settings,
+            Tool::Shelf => icons::bookmark,
+            Tool::Radio => icons::radio,
+        }
+    }
+
     pub(crate) fn icon(
         self,
         c: &mut Canvas,
@@ -294,18 +318,7 @@ impl Tool {
         s: f32,
         col: embedded_graphics::pixelcolor::Rgb888,
     ) {
-        match self {
-            Tool::Library => icons::books(c, cx, cy, s, col),
-            Tool::UpNext => icons::queue(c, cx, cy, s, col),
-            Tool::Bluetooth => icons::bt(c, cx, cy, s, col),
-            Tool::Places => icons::library(c, cx, cy, s, col),
-            Tool::Sound => icons::eq(c, cx, cy, s, col),
-            Tool::Sleep => icons::moon(c, cx, cy, s, col),
-            Tool::Lyrics => icons::list_view(c, cx, cy, s, col),
-            Tool::Settings => icons::settings(c, cx, cy, s, col),
-            Tool::Shelf => icons::bookmark(c, cx, cy, s, col),
-            Tool::Radio => icons::radio(c, cx, cy, s, col),
-        }
+        self.sign()(c, cx, cy, s, col)
     }
 }
 
@@ -500,7 +513,7 @@ pub fn cover_edge(v: Shown) -> i32 {
 
 /// Where the cover is drawn: x, y, w, h.
 fn cover_rect(v: Shown) -> (i32, i32, i32, i32) {
-    cover_rect_of(geo(v), slots(v), v)
+    cover_rect_of(geo(v), &slots(v), v)
 }
 
 fn cover_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
@@ -651,7 +664,7 @@ pub(crate) fn clears_the_times(g: &Geo, s: &Slots) -> bool {
 
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
-    layout_of(geo(v), slots(v), v, lyrics, tools)
+    layout_of(geo(v), &slots(v), v, lyrics, tools)
 }
 
 /// [`layout`] with `g`'s numbers and `s`'s slots: how the contract lays out a theme before it is
@@ -741,7 +754,7 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
 
 /// Draw Now Playing below the status bar.
 pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown, tools: &[Tool]) {
-    render_of(c, t, f, np, v, tools, (geo(v), slots(v)));
+    render_of(c, t, f, np, v, tools, (geo(v), &slots(v)));
 }
 
 /// [`render`] with `g`'s numbers and `s`'s slots, which the active theme need not hold: a test
@@ -958,7 +971,7 @@ pub(crate) fn render_of(
     // Transport, then shuffle, like and repeat wherever the theme put them.
     let r = row(g, sl);
     for (&(hit, cx, w, icon), cy) in r.iter().zip(centres_y(g, sl, &r)) {
-        control(c, t, f, np, hit, (cx, cy as f32), w, icon);
+        control(c, t, f, (np, v.ends), hit, (cx, cy as f32), w, icon);
     }
     let (n, cells) = bar_slots(sl, tools.len());
     // Seven or eight in the bar: an icon keeps to its slot, with room either side.
@@ -968,7 +981,8 @@ pub(crate) fn render_of(
             Extras::Toolbar => bar_icon,
             _ => g.side_icon,
         };
-        control(c, t, f, np, hit, (x + w / 2, (y + h / 2) as f32), w, icon);
+        let at = (x + w / 2, (y + h / 2) as f32);
+        control(c, t, f, (np, v.ends), hit, at, w, icon);
     }
 
     // The toolbar: equal slots, shuffle, like and repeat at its right end when a theme moved them.
@@ -1006,14 +1020,17 @@ fn control(
     c: &mut Canvas,
     t: &Theme,
     f: &FontSet,
-    np: &NowPlaying,
+    (np, ends): (&NowPlaying, bool),
     hit: Hit,
     at: (i32, f32),
     w: i32,
     icon: f32,
 ) {
     let (cx, cy) = at;
-    if let Some(fr) = paint::icon(hit, np.playing) {
+    let sign = crate::parts5::Sign::of(np.playing, ends);
+    // A theme brings pictures for Play and Pause, not for Stop.
+    let own = paint::icon(hit, np.playing).filter(|_| hit != Hit::PlayPause || !ends);
+    if let Some(fr) = own {
         return paint::blit_centered(c, t, fr, cx, cy);
     }
     let own = paint::tinted(t, look::T_TRANSPORT);
@@ -1031,7 +1048,7 @@ fn control(
         };
         // The words a little under the icon's size, so `|| PAUSE` fits Play's target.
         let px = (icon * 0.5).clamp(16.0, 24.0);
-        crate::parts5::transport_word(c, t, f, hit, cx, cy, px, on, np.playing);
+        crate::parts5::transport_word(c, t, f, hit, cx, cy, px, on, sign);
         return;
     }
     let on = |b: bool| if b { t.acc } else { t.dim };
@@ -1039,7 +1056,7 @@ fn control(
     match hit {
         Hit::Shuffle => icons::shuffle(c, x, cy, icon, on(np.shuffle)),
         Hit::Prev => icons::prev(c, x, cy, icon, t.ink),
-        Hit::PlayPause => crate::parts5::play(c, t, cx, cy, w, icon, np.playing),
+        Hit::PlayPause => crate::parts5::play(c, t, cx, cy, w, icon, sign),
         Hit::Next => icons::next(c, x, cy, icon, t.ink),
         Hit::Repeat => {
             icons::repeat(c, x, cy, icon, on(np.repeat > 0));
@@ -1145,10 +1162,10 @@ pub fn next_rect(v: Shown, line: bool) -> Option<(i32, i32, i32, i32)> {
     let g = geo(v);
     let top = match line {
         true => {
-            let (_, y, _, h) = extras::line_rect_of(g, slots(v), v);
+            let (_, y, _, h) = extras::line_rect_of(g, &slots(v), v);
             y + h + 8
         }
-        false => cover_rect_of(g, slots(v), v).1 + g.small + 16,
+        false => cover_rect_of(g, &slots(v), v).1 + g.small + 16,
     };
     Some((SIDE, top, W as i32 - 2 * SIDE, g.title_top - 8 - top))
 }

@@ -26,7 +26,7 @@ const BAR_H: i32 = 32;
 /// A bar of several parts is read by its lengths, so it needs less.
 const PARTS_H: i32 = 16;
 /// A [`Kind::Slots`] tile's height.
-const SLOT_H: i32 = 100;
+const SLOT_H: i32 = 96;
 /// What a [`Kind::Heard`] row adds for its bar.
 const HEARD_H: i32 = 14;
 /// A [`Kind::Tiles`] tile's height.
@@ -81,8 +81,8 @@ pub enum Kind {
     /// A figure and a bar under the label (the live `bar`): the figure in words, then each
     /// segment's share of the bar, in percent. The first is in the accent, the rest dimmer.
     Bar(String, Vec<u8>),
-    /// The toolbar's buttons as tiles in one row (icon and name); the slot that is open.
-    Slots(Vec<(crate::np5::Tool, String)>, Option<usize>),
+    /// The toolbar's buttons as tiles in one row (icon and name). A tap is that tile's.
+    Slots(Vec<(crate::np5::Tool, String)>),
     /// A row of a sheet that asks what to do: its icon, dim, before the words, and no chevron.
     Choice(Glyph),
     /// A card: an icon, the label and the line under it, and the button word at its right. A tap
@@ -103,8 +103,14 @@ pub enum Kind {
     Tuner(crate::fm5::Tuner),
     /// USB-DAC's panel where the cover sits ([`crate::dac5`]), the full width. Shows only.
     Panel(crate::dac5::Panel),
+    /// The page's one round button, in its middle: Play, or Stop while it is `true`. The button is
+    /// `Opt(i, 0)`; the rest of its row is nothing.
+    Round(bool),
     /// A value between − (`Opt(i, 0)`) and + (`Opt(i, 1)`), with no label ([`crate::playfor5`]).
     Stepper(String),
+    /// Values side by side, each between its − and its + ([`crate::step5`]): value `j`'s are
+    /// `Opt(i, 2j)` and `Opt(i, 2j + 1)`.
+    Step(Vec<crate::step5::Step>),
     /// The label as large figures with the line beside it. Shows only.
     Total,
     /// Up to three buttons in a row, the first the main one: play, mix again and save.
@@ -554,20 +560,29 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
             y += h;
             continue;
         }
+        // Drawn whole by their own files: the height, the target, and the part that grows (USB-DAC's
+        // meters) with the most it takes.
         let drawn = match &r.kind {
-            Kind::Tuner(_) => Some(crate::fm5::height(size)),
-            Kind::Panel(_) => Some(crate::dac5::height(size)),
+            Kind::Tuner(_) => Some((crate::fm5::height(size), vec![], (CHIP_H, 0))),
+            Kind::Panel(_) => {
+                let meters = crate::dac5::METERS;
+                Some((meters.0 + crate::dac5::words_h(size), vec![], meters))
+            }
+            Kind::Round(_) => {
+                let b = crate::dac5::round_at();
+                Some((crate::dac5::ROUND_H, vec![b], (b.2, 0)))
+            }
             _ => None,
         };
-        if let Some(h) = drawn {
+        if let Some((h, opts, (opt_h, grow_to))) = drawn {
             out.push(Laid1 {
                 y,
                 h,
                 label: vec![],
                 sub: vec![],
-                opts: vec![],
-                opt_h: CHIP_H,
-                grow_to: 0,
+                opts,
+                opt_h,
+                grow_to,
                 col: None,
             });
             y += h;
@@ -735,11 +750,15 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
         if let Kind::Bar(..) = r.kind {
             opts.push((SIDE, PAD + text_h + 6, W as i32 - 2 * SIDE));
         }
+        if let Kind::Step(v) = &r.kind {
+            opts = crate::step5::opts(v.len(), oy);
+        }
+        let tall = match &r.kind {
+            Kind::Bar(_, shares) => bar_h(shares),
+            Kind::Step(_) => crate::step5::height(size),
+            _ => CHIP_H,
+        };
         if let Some(last) = opts.last() {
-            let tall = match &r.kind {
-                Kind::Bar(_, shares) => bar_h(shares),
-                _ => CHIP_H,
-            };
             h = last.1 + tall + pad;
         }
         out.push(Laid1 {
@@ -748,7 +767,7 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
             label,
             sub,
             opts,
-            opt_h: CHIP_H,
+            opt_h: tall,
             grow_to: 0,
             col: None,
         });
@@ -764,7 +783,8 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
     }
 }
 
-/// A page with few tiles and room under them: its tiles grow into it, so nothing is left empty.
+/// A page with few tiles and room under them: its tiles (or USB-DAC's meters) grow into it, so
+/// nothing is left empty.
 fn grow(rows: &mut [Laid1], y: &mut i32, room: i32) {
     let spare = room - *y;
     let Some(i) = rows.iter().position(|r| r.grow_to > r.opt_h) else {
@@ -805,7 +825,7 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
     match k {
         Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
         Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
-        Kind::Slots(t, _) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
+        Kind::Slots(t) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
         Kind::Icons(t, _) => Some((5, SIDE, SLOT_H, t.len())),
         // One tile takes the width: half a row of nothing is a dead band.
         Kind::Tiles(t, _) => {
@@ -909,6 +929,8 @@ pub fn rows_hit(rows: &[Row], l: &Laid, x: i32, cy: i32) -> Option<SetHit> {
         | Kind::Slots(..)
         | Kind::Icons(..)
         | Kind::Stepper(_)
+        | Kind::Step(_)
+        | Kind::Round(_)
         | Kind::Actions(_)
         | Kind::Tiles(..) => r
             .opts
@@ -986,7 +1008,11 @@ pub fn draw_rows(
                 continue;
             }
             Kind::Panel(v) => {
-                crate::dac5::draw(c, t, f, size, (y, at.h), v);
+                crate::dac5::draw(c, t, f, size, (y, at.opt_h), v);
+                continue;
+            }
+            Kind::Round(on) => {
+                crate::dac5::round(c, t, y, *on);
                 continue;
             }
             Kind::Stepper(_) | Kind::Total | Kind::Actions(_) => {
@@ -994,6 +1020,9 @@ pub fn draw_rows(
                 continue;
             }
             _ => {}
+        }
+        if let Kind::Step(v) = &r.kind {
+            crate::step5::draw(c, t, f, size, y, v, &at.opts);
         }
         if let Kind::Hero(g) = r.kind {
             let mid = y + 16 + (at.h - 36) / 2;
@@ -1045,23 +1074,18 @@ pub fn draw_rows(
                 }
                 continue;
             }
-            Kind::Slots(tools, open) => {
+            Kind::Slots(tools) => {
                 let st = sty(Family::Sans, Weight::SemiBold, s.sub - 3.0, t.ink, 0.0);
-                for (k, ((tool, name), &(x, oy, w))) in tools.iter().zip(&at.opts).enumerate() {
-                    let (y, on) = (y + oy, *open == Some(k));
+                for ((tool, name), &(x, oy, w)) in tools.iter().zip(&at.opts) {
+                    let (y, room) = (y + oy, (w - 16) as f32);
                     fill_rect(c, x, y, w, at.opt_h, t.panel);
-                    stroke_rect(
-                        c,
-                        x,
-                        y,
-                        w,
-                        at.opt_h,
-                        if on { t.acc } else { t.line },
-                        if on { 3 } else { 1 },
-                    );
-                    tool.icon(c, (x + w / 2) as f32, (y + 36) as f32, ICON_PX, t.acc);
-                    let st = shrink(f, name, &st, (w - 8) as f32);
-                    center_in(c, f, (x + 4, w - 8), (y + at.opt_h - 14) as f32, name, &st);
+                    stroke_rect(c, x, y, w, at.opt_h, t.ctrl(), 1);
+                    // The tiles' order: the icon top left, the name at the foot.
+                    tool.icon(c, (x + 25) as f32, (y + 29) as f32, ICON_PX, t.acc);
+                    let st = shrink(f, name, &st, room);
+                    let name = crate::widgets::fit(f, name, &st, room);
+                    let base = (y + at.opt_h - 16) as f32;
+                    text::draw(c, f, (x + 10) as f32, base, &name, &st);
                 }
                 continue;
             }
@@ -1521,7 +1545,7 @@ mod tests {
             let rows = [Row {
                 label: String::new(),
                 sub: String::new(),
-                kind: Kind::Slots(tools.collect(), Some(1)),
+                kind: Kind::Slots(tools.collect()),
             }];
             for size in [Size::Big, Size::Huge] {
                 let l = lay(&f, &t, size, &rows);

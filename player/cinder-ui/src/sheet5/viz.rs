@@ -13,23 +13,31 @@ pub const ANALYSER: usize = TILES + 1;
 
 const COLS: usize = 3;
 const TILE_W: i32 = 138;
-const TILE_H: i32 = 74;
+const TILE_H: i32 = 104;
 const GAP: i32 = 9;
+const ROW_GAP: i32 = 8;
 const ROWS: i32 = TILES.div_ceil(COLS) as i32;
-const TILES_H: i32 = ROWS * TILE_H + (ROWS - 1) * 8;
+const TILES_H: i32 = ROWS * TILE_H + (ROWS - 1) * ROW_GAP;
+/// The name's strip at a tile's foot.
+const NAME_H: i32 = 36;
 
-fn top() -> i32 {
-    CLOSE_TOP - (20 + HEAD + TILES_H + 8 + 2 * FILT_H + 16)
-}
+/// The sheet takes the screen under the status bar, and its list scrolls: the tiles, then the two
+/// rows, the first of them half in view so it is plain that there is more.
+const TOP: i32 = crate::chrome::STATUS_H;
+/// Where the list starts: under the title, which has no kicker over it.
+const LIST: i32 = TOP + 20 + HEAD - 16;
 
+/// Tile `i`'s corner down the list.
 fn tile_at(i: usize) -> (i32, i32) {
     let (col, row) = ((i % COLS) as i32, (i / COLS) as i32);
-    let y0 = top() + 20 + HEAD;
-    (SIDE + col * (TILE_W + GAP), y0 + row * (TILE_H + 8))
+    (SIDE + col * (TILE_W + GAP), row * (TILE_H + ROW_GAP))
 }
 
-fn rows_y() -> i32 {
-    top() + 20 + HEAD + TILES_H + 8
+/// The first row's top down the list.
+const ROWS_Y: i32 = TILES_H + 8;
+
+pub fn max_scroll() -> i32 {
+    ROWS_Y + 2 * FILT_H - (CLOSE_TOP - LIST)
 }
 
 /// A made-up but plausible signal for the tiles to draw, moving with `seed`: the tiles are a
@@ -103,42 +111,47 @@ impl Demo {
     }
 }
 
-/// The sheet. `sel` is the tile showing now (0 = the cover), `over` the switch, `seed` the tiles'
-/// motion.
-pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, sel: usize, over: bool, seed: f32) {
-    let y0 = panel_with(c, t, f, top(), "Done");
+/// The sheet. `sel` is the tile showing now (0 = the cover), `over` the switch; the list is
+/// `scroll` px down, and `seed` is the tiles' motion.
+pub fn draw(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    sel: usize,
+    over: bool,
+    (scroll, seed): (i32, f32),
+) {
+    let y0 = panel_with(c, t, f, TOP, "Done");
+    let demo = Demo::at(seed);
+    let sig = demo.signal();
+    let label_px = match size {
+        Size::Big => 18.0,
+        Size::Huge => 20.0,
+    };
     kicker_head(
         c,
         t,
         f,
         size,
-        y0,
+        y0 - 16,
         "",
         crate::i18n::text("Show on Now Playing"),
     );
-    let demo = Demo::at(seed);
-    let sig = demo.signal();
-    let label_px = match size {
-        Size::Big => 15.0,
-        Size::Huge => 17.0,
-    };
+    let seen = |y: i32, h: i32| y + h > LIST && y < CLOSE_TOP;
+    c.set_clip_y(LIST, CLOSE_TOP);
     for i in 0..TILES {
         let (x, y) = tile_at(i);
+        let y = y + LIST - scroll;
+        if !seen(y, TILE_H) {
+            continue;
+        }
         let on = i == sel;
         fill_rect(c, x, y, TILE_W, TILE_H, t.bg);
-        stroke_rect(
-            c,
-            x,
-            y,
-            TILE_W,
-            TILE_H,
-            if on { t.acc } else { t.line },
-            if on { 2 } else { 1 },
-        );
-        let (ax, ay, aw, ah) = (x + 10, y + 8, TILE_W - 20, TILE_H - 8 - 26);
+        let (ax, ay, aw, ah) = (x + 8, y + 10, TILE_W - 16, TILE_H - NAME_H - 12);
         if i == 0 {
-            // The cover: a square of colour, as large as the tile has room for.
-            fill_rect(c, ax + (aw - ah) / 2, ay, ah, ah, t.acc);
+            // The cover: the whole of the tile's picture.
+            c.veil_rect(x, y, TILE_W, TILE_H - NAME_H, t.acc, 140);
         } else {
             styles::draw_any(
                 c,
@@ -157,22 +170,21 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, sel: usize, over
                 255,
             );
         }
-        let word = sty(
-            Family::Sans,
-            Weight::SemiBold,
-            label_px,
-            if on { t.acc } else { t.ink },
-            0.0,
-        );
+        let (edge, px) = if on { (t.acc, 2) } else { (t.line, 1) };
+        stroke_rect(c, x, y, TILE_W, TILE_H, edge, px);
+        let ink = if on { t.acc } else { t.ink };
+        let word = sty(Family::Sans, Weight::SemiBold, label_px, ink, 0.0);
         let name = if i == 0 {
             crate::i18n::text("Cover")
         } else {
             styles::name(i as u8 - 1)
         };
-        let base = (y + TILE_H - 9) as f32;
-        center_in(c, f, (x + 6, TILE_W - 12), base, name, &word);
+        let room = (TILE_W - 20) as f32;
+        let word = shrink(f, name, &word, room);
+        let name = fit(f, name, &word, room);
+        let base = (y + TILE_H - 12) as f32;
+        text::draw(c, f, (x + 10) as f32, base, &name, &word);
     }
-    let y = rows_y();
     let rows = [
         Switch {
             label: "Over the cover",
@@ -186,24 +198,31 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, sel: usize, over
         },
     ];
     for (k, r) in rows.iter().enumerate() {
-        switch_row(c, t, f, size, y + k as i32 * FILT_H, r);
+        let y = LIST + ROWS_Y + k as i32 * FILT_H - scroll;
+        if seen(y, FILT_H) {
+            switch_row(c, t, f, size, y, r);
+        }
     }
+    c.clear_clip();
 }
 
 /// What a tap at `(x, y)` landed on: a tile, `OVER`, `ANALYSER`, or the sheet's own space.
-pub fn hit(x: i32, y: i32) -> SheetHit {
-    if let Some(h) = common_hit(top(), y) {
+pub fn hit(scroll: i32, x: i32, y: i32) -> SheetHit {
+    if let Some(h) = common_hit(TOP, y) {
         return h;
     }
+    if y < LIST {
+        return SheetHit::Panel;
+    }
+    let y = y - LIST + scroll;
     for i in 0..TILES {
         let (tx, ty) = tile_at(i);
         if (tx..tx + TILE_W).contains(&x) && (ty..ty + TILE_H).contains(&y) {
             return SheetHit::Item(i);
         }
     }
-    let first = rows_y();
-    if y >= first && y < first + 2 * FILT_H {
-        return SheetHit::Item(OVER + ((y - first) / FILT_H) as usize);
+    if (ROWS_Y..ROWS_Y + 2 * FILT_H).contains(&y) {
+        return SheetHit::Item(OVER + ((y - ROWS_Y) / FILT_H) as usize);
     }
     SheetHit::Panel
 }
@@ -213,26 +232,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_fits_under_the_status_bar_and_every_tile_answers_where_it_is_drawn() {
-        assert!(
-            top() >= crate::chrome::STATUS_H,
-            "the panel starts at {}",
-            top()
-        );
-        assert!(rows_y() + 2 * FILT_H <= CLOSE_TOP);
+    fn every_tile_and_row_answers_where_it_is_drawn_at_each_end() {
         for i in 0..TILES {
             let (x, y) = tile_at(i);
-            assert_eq!(
-                hit(x + TILE_W / 2, y + TILE_H / 2),
-                SheetHit::Item(i),
-                "tile {i}"
-            );
             assert!(x + TILE_W <= W as i32 - SIDE + 1);
+            // Tiles are all in view before it scrolls.
+            let at = LIST + y + TILE_H / 2;
+            assert_eq!(hit(0, x + TILE_W / 2, at), SheetHit::Item(i), "tile {i}");
         }
-        let y = rows_y();
-        assert_eq!(hit(240, y + 10), SheetHit::Item(OVER));
-        assert_eq!(hit(240, y + FILT_H + 10), SheetHit::Item(ANALYSER));
-        assert_eq!(hit(240, top() - 1), SheetHit::Close);
-        assert_eq!(hit(240, CLOSE_TOP + 5), SheetHit::Close);
+        let end = max_scroll();
+        assert!(end > 0);
+        let row = |k| LIST + ROWS_Y + k * FILT_H + 10;
+        assert!(row(0) < CLOSE_TOP, "the first row shows that there is more");
+        assert_eq!(hit(end, 240, row(0) - end), SheetHit::Item(OVER));
+        assert_eq!(hit(end, 240, row(1) - end), SheetHit::Item(ANALYSER));
+        assert_eq!(row(2) - 10 - end, CLOSE_TOP, "the last one ends at Done");
+        assert_eq!(hit(end, 240, LIST - 2), SheetHit::Panel, "under the title");
+        assert_eq!(hit(0, 240, TOP - 1), SheetHit::Close);
+        assert_eq!(hit(0, 240, CLOSE_TOP + 5), SheetHit::Close);
     }
 }

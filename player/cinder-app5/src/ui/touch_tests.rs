@@ -72,7 +72,6 @@ fn every_button_and_row_is_big_enough_for_a_finger() {
             Database,
             Viz,
             Updates,
-            Zone,
             Help,
             Welcome,
         ] {

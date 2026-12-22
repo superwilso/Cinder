@@ -156,7 +156,7 @@ impl Default for Sizes {
             lock: Default::default(),
             ret: Default::default(),
             rows: Default::default(),
-            places: Default::default(),
+            places: [np5::Size::Big, np5::Size::Huge].map(crate::sheet5::Grid::of),
         }
     }
 }
@@ -260,6 +260,7 @@ impl Sizes {
                 },
                 crop: false,
                 small: false,
+                ends: false,
             };
             let c = np5::col(v);
             (

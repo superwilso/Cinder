@@ -3,7 +3,7 @@
 //! they change.
 
 use crate::backend::Snapshot;
-use crate::clock::Part;
+use crate::clock::Which;
 use crate::settings;
 use crate::viz as V;
 use cinder_ui::i18n::{text, Language};
@@ -12,6 +12,7 @@ use cinder_ui::library::group_thousands;
 use cinder_ui::np5::Tool;
 use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
+use cinder_ui::step5::Step;
 use cinder_ui::theme::Accent;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,8 +48,6 @@ pub enum Group {
     Viz,
     /// System ▸ Updates (`updates.rs`).
     Updates,
-    /// Clock and alarm ▸ Time zone (`zone.rs`).
-    Zone,
     /// The first start's page (`welcome_rows`), and Places ▸ Help.
     Welcome,
     Help,
@@ -79,18 +78,14 @@ pub enum What {
     Sleep,
     Accent,
     Tools,
-    /// The toolbar's buttons as tiles; a tap opens that slot.
+    /// The toolbar's buttons as tiles; a tap opens what that one can do (`Sheet::Tool`).
     Slots,
-    /// What the open slot holds.
-    Slot,
-    /// The hour or minute of the clock being set, or of the alarm.
-    Time(crate::clock::Part),
+    /// The hour and minute of the clock being set, or of the alarm.
+    Time(crate::clock::Which),
     /// Hands the shell an action; asks first when `true`.
     Do(i32, bool),
     Version,
     Songs,
-    /// A line of small print under the row above.
-    Hint,
     /// The firmware Cinder is installed over.
     Base,
     /// The charge, and whether the cable is in.
@@ -112,7 +107,7 @@ pub enum What {
     WifiSwitch,
     /// Clock and alarm ▸ Set from the internet (only where Wi-Fi is installed).
     NetClock,
-    /// The time zones, one chosen.
+    /// The time zone, between − and +.
     Zone,
     /// The Updates button: check, install or try again.
     Update,
@@ -138,6 +133,9 @@ pub const ACT_RESCAN: i32 = 45;
 pub const ACT_SETTINGS_RESET: i32 = 37;
 
 /// The buttons the toolbar can hold so far.
+/// The fewest and the most buttons the toolbar holds.
+const BUTTONS: (usize, usize) = (2, 5);
+
 pub const TOOLS: [Tool; 9] = [
     Tool::Library,
     Tool::UpNext,
@@ -359,8 +357,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         Group::Controls => &[
             ("NOW PLAYING TOOLBAR", "", Sec),
             ("", "", Slots),
-            ("", "", Slot),
-            ("How many buttons", "", Tools),
+            ("Buttons", "", Tools),
             ("TOUCH AND BUTTONS", "", Sec),
             (
                 "Swipe up on Now Playing",
@@ -443,24 +440,17 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         ],
         Group::Clock => &[
             ("CLOCK", "", Sec),
-            ("Hour", "", Time(Part::ClockH)),
-            ("Minute", "", Time(Part::ClockM)),
+            ("", "", Time(Which::Clock)),
             ("Set the clock", "", Do(crate::clock::ACT_CLOCK_SET, false)),
-            (
-                "Writes it to the clock chip, so it keeps the time with the player off",
-                "",
-                Hint,
-            ),
+            ("Time zone", "", Zone),
             ("Set from the internet", "", NetClock),
-            ("Time zone", "", Open(Group::Zone)),
             ("ALARM", "", Sec),
             (
                 "Alarm",
                 "Wakes the player, even from sleep, and plays what was playing",
                 Flag("alarm", false, 0),
             ),
-            ("Alarm hour", "", Time(Part::AlarmH)),
-            ("Alarm minute", "", Time(Part::AlarmM)),
+            ("", "", Time(Which::Alarm)),
         ],
         Group::System => &[
             ("Language", "", Open(Group::Language)),
@@ -490,7 +480,6 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ),
         ],
         Group::Language => &[("Language", "", Lang)],
-        Group::Zone => &[("Time zone", "", Zone)],
         Group::Quick => &[
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Night", "", Night),
@@ -568,7 +557,6 @@ pub fn title(g: Group) -> &'static str {
         Group::Device => "Device",
         Group::Storage => "Storage",
         Group::Language => "Language",
-        Group::Zone => "Time zone",
         Group::Quick => "Quick panel",
         Group::Power2 => "Power",
         Group::Themes => "Theme",
@@ -796,7 +784,7 @@ pub fn tools() -> Vec<Tool> {
         .split(',')
         .filter_map(Tool::from_token)
         .collect();
-    if (2..=5).contains(&kept.len()) {
+    if (BUTTONS.0..=BUTTONS.1).contains(&kept.len()) {
         kept
     } else {
         cinder_ui::np5::theme_tools().unwrap_or_else(|| Tool::DEFAULT.to_vec())
@@ -806,6 +794,16 @@ pub fn tools() -> Vec<Tool> {
 fn save_tools(tools: &[Tool]) -> Option<settings::Save> {
     let words: Vec<&str> = tools.iter().map(|t| t.token()).collect();
     settings::set("v5_toolbar", &words.join(","))
+}
+
+/// Put `want` in slot `i`. The same button twice would be a wasted one, so the two swap.
+pub fn set_tool(i: usize, want: Tool) -> Option<settings::Save> {
+    let mut now = tools();
+    match now.iter().position(|t| *t == want) {
+        Some(j) => now.swap(i, j),
+        None => now[i] = want,
+    }
+    save_tools(&now)
 }
 
 pub fn size() -> cinder_ui::np5::Size {
@@ -875,15 +873,9 @@ fn theme() -> usize {
     }
 }
 
-/// What can be in slot `i` of the toolbar: the buttons there are, and the one it holds now (a
-/// default whose screen is not built yet stays until it is changed).
-/// The toolbar slot whose buttons are listed (tapped on its tile), if the bar still has it.
-fn open_slot() -> Option<usize> {
-    let i: usize = settings::get("slot_open")?.parse().ok()?;
-    (i < tools().len()).then_some(i)
-}
-
-fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
+/// What can be in slot `i` of the toolbar: the buttons there are, and which of them it holds now
+/// (one a theme put there that is not on the list stays until it is changed).
+pub fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
     let now = *tools().get(i)?;
     let mut all = TOOLS.to_vec();
     if !all.contains(&now) {
@@ -998,7 +990,6 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }),
             Open(Group::Colours) => Kind::Nav(chosen.colours.clone()),
             Open(Group::Language) => Kind::Nav(language().name().to_string()),
-            Open(Group::Zone) => Kind::Nav(crate::zone::summary()),
             Open(Group::Database) => Kind::Nav(n_songs(s.library.songs.len())),
             Open(Group::Updates) if !crate::wifi::installed() => continue,
             Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
@@ -1045,37 +1036,33 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                     .into(),
                 accent().index(),
             ),
-            Tools => Kind::Pick(
-                ["2", "3", "4", "5"].map(String::from).into(),
-                tools().len() - 2,
-            ),
+            Tools => {
+                let n = tools().len();
+                Kind::Step(vec![Step {
+                    text: n.to_string(),
+                    less: n > BUTTONS.0,
+                    more: n < BUTTONS.1,
+                }])
+            }
             Slots => Kind::Slots(
                 tools()
                     .iter()
                     .map(|t| (*t, t.label().to_string()))
                     .collect(),
-                open_slot(),
             ),
-            Slot => match open_slot().and_then(slot) {
-                Some((all, sel)) => {
-                    Kind::Pick(all.iter().map(|t| t.label().to_string()).collect(), sel)
-                }
-                // None is open, or the bar has fewer buttons than that.
-                None => continue,
-            },
-            Time(p) => crate::clock::row(p),
+            Time(w) => crate::clock::row(w),
             Do(act, _) if g == Group::Power2 => Kind::Choice(match act {
                 ACT_RESTART => Glyph::System,
                 crate::ui::ACT_SLEEP => Glyph::Night,
                 _ => Glyph::Power,
             }),
-            Do(ACT_RESTART | ACT_POWER_OFF | crate::clock::ACT_CLOCK_SET, _) => {
+            Do(crate::clock::ACT_CLOCK_SET, _) => Kind::Button(Chip::On),
+            Do(ACT_RESTART | ACT_POWER_OFF, _) => {
                 Kind::Button([Chip::Off, Chip::Asking][(asking == Some(out.len())) as usize])
             }
             Do(..) => Kind::Act(asking == Some(out.len())),
             Version => Kind::Hero(Glyph::System),
             Tip => Kind::Info(String::new()),
-            Hint => Kind::Note,
             SizePick => Kind::Pick(
                 ["Big", "Huge"].map(|w| text(w).to_string()).into(),
                 (size() == cinder_ui::np5::Size::Huge) as usize,
@@ -1138,9 +1125,6 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             (NetClock, _) => sub = crate::clock::net_sub(),
             (Flag("bt_on", ..), _) => sub = crate::bt::tile_sub(),
             (WifiSwitch, _) => sub = crate::wifi::tile_sub(),
-            (Slot, _) => {
-                sub = cinder_ui::ui_format!("Button {n}", n = open_slot().unwrap_or(0) + 1);
-            }
             (Open(Group::Colours), Some(id)) => {
                 sub = cinder_ui::ui_format!("{id} is not on the player: Cinder’s colours", id = id);
             }
@@ -1252,50 +1236,25 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             (vec![], 0)
         }
         What::Accent => (save("accent", &k.to_string()), 0),
+        // − takes the last button off; + adds the first one the bar does not have.
         Tools => {
             let mut now = tools();
-            now.truncate(k + 2);
-            // A longer bar takes the first buttons it does not have.
-            while now.len() < k + 2 {
-                match TOOLS.iter().find(|t| !now.contains(t)) {
-                    Some(t) => now.push(*t),
-                    None => break,
-                }
+            if k == 0 && now.len() > BUTTONS.0 {
+                now.pop();
+            } else if k == 1 && now.len() < BUTTONS.1 {
+                now.extend(TOOLS.iter().find(|t| !now.contains(t)));
             }
             (save_tools(&now).into_iter().collect(), 0)
         }
-        Slots => {
-            // The open tile again closes it.
-            let shut = open_slot() == Some(k) || k >= tools().len();
-            settings::remember(
-                "slot_open",
-                &if shut { String::new() } else { k.to_string() },
-            );
-            (vec![], 0)
+        Time(w) => {
+            crate::clock::step(w, k);
+            (crate::clock::keep(w).into_iter().collect(), 0)
         }
-        Slot => {
-            let i = open_slot().unwrap_or(usize::MAX);
-            let Some((all, _)) = slot(i) else {
-                return (vec![], 0);
-            };
-            let Some(&want) = all.get(k) else {
-                return (vec![], 0);
-            };
-            let mut now = tools();
-            // The same button twice would be a wasted one: they swap.
-            if let Some(j) = now.iter().position(|t| *t == want) {
-                now.swap(i, j);
-            } else {
-                now[i] = want;
-            }
-            (save_tools(&now).into_iter().collect(), 0)
-        }
-        Time(p) => (crate::clock::choose(p, k), 0),
         Do(ACT_SETTINGS_RESET, _) => (settings::reset(), ACT_SETTINGS_RESET),
         Do(act, _) => (vec![], act),
         WifiSwitch => (vec![], crate::wifi::choose(crate::wifi::Do::Switch).act),
         NetClock => crate::clock::net_toggle(),
-        Zone => crate::zone::choose(k),
+        Zone => crate::zone::step(k),
         Lang => match installed().get(k) {
             Some(l) => (save("language", l.token()), 0),
             None => (vec![], 0),
@@ -1309,7 +1268,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
         }
         SizePick => (save("v5_size", ["big", "huge"][k.min(1)]), 0),
         Sec | Update | Open(_) | OpenSound | Size | Version | Base | Songs | Battery
-        | ThemeTile | NightTile | Tip | Hint | Start | ColourTile | VizStyle => (vec![], 0),
+        | ThemeTile | NightTile | Tip | Start | ColourTile | VizStyle | Slots => (vec![], 0),
     }
 }
 
@@ -1329,10 +1288,9 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Group; 24] = [
+    const ALL: [Group; 23] = [
         Group::Welcome,
         Group::Help,
-        Group::Zone,
         Group::Viz,
         Group::Database,
         Group::Storage,
@@ -1401,12 +1359,7 @@ mod tests {
                         Kind::Steps(_, at) => at - 1,
                         other => panic!("{other:?}"),
                     };
-                    let want = match what {
-                        // A toolbar slot's list is rebuilt around what it holds: the word counts.
-                        What::Slot | What::Time(_) => got,
-                        _ => k,
-                    };
-                    assert_eq!(got, want, "{g:?} {}", rows[i].label);
+                    assert_eq!(got, k, "{g:?} {}", rows[i].label);
                 }
                 if let Kind::Toggle(was) = rows[i].kind {
                     choose(*what, 0, &s);
@@ -1455,20 +1408,19 @@ mod tests {
         let _turn = settings::fresh();
         assert_eq!(tools(), Tool::DEFAULT);
         let s = Snapshot::default();
-        choose(Slots, 0, &s);
-        assert_eq!(open_slot(), Some(0));
-        choose(Slot, 1, &s);
+        let _ = set_tool(0, Tool::UpNext);
         assert_eq!(tools()[..2], [Tool::UpNext, Tool::Library]);
-        // A tile tapped again closes it; a slot the shorter bar lost is not open.
-        choose(Slots, 0, &s);
-        assert_eq!(open_slot(), None);
-        choose(Slots, 3, &s);
-        choose(Tools, 0, &s);
-        assert_eq!(open_slot(), None);
-        choose(Tools, 3, &s);
-        assert_eq!(tools().len(), 5);
-        choose(Tools, 0, &s);
-        assert_eq!(tools().len(), 2);
+        // − and + stop at two and at five, and + brings one that is not there.
+        for want in [3, 2, 2] {
+            choose(Tools, 0, &s);
+            assert_eq!(tools().len(), want);
+        }
+        for want in [3, 4, 5, 5] {
+            choose(Tools, 1, &s);
+            assert_eq!(tools().len(), want);
+        }
+        let all: std::collections::HashSet<_> = tools().iter().map(|t| t.token()).collect();
+        assert_eq!(all.len(), 5);
         let _ = settings::set("v5_toolbar", "junk,library");
         assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");
     }

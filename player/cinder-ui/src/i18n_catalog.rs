@@ -273,7 +273,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Brightness" => Some("亮度"),
         "Build {b}" => Some("编号 {b}"),
         "Built in" => Some("内置"),
-        "Buttons" => Some("实体按键"),
+        "Button {n}" => Some("按钮 {n}"),
+        "Buttons" => Some("按钮数量"),
         "Buttons & gestures" => Some("按键与手势"),
         "Buttons, swipes, the way back" => Some("按键、手势与返回原厂的方法"),
         "By the clock in the top bar" => Some("按顶栏的时钟"),
@@ -723,6 +724,9 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "MIRROR" => Some("镜像"),
         "MIX" => Some("打乱"),
         "MONO" => Some("单声道"),
+        "MORE ALBUMS" => Some("更多专辑"),
+        "MORE ARTISTS" => Some("更多歌手"),
+        "MORE SONGS" => Some("更多歌曲"),
         "MORE ›" => Some("更多 ›"),
         "MOST PLAYED" => Some("播放最多"),
         "MUTE" => Some("静音"),
@@ -989,6 +993,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Phone" => Some("手机"),
         "Phone remote" => Some("手机控制"),
         "Phones and computers can send music here" => Some("可从手机和电脑向此播放器发送音乐"),
+        "Physical buttons" => Some("实体按键"),
         "Pick a song first" => Some("请先选择一首歌曲"),
         "Pick up a song" => Some("拖起歌曲"),
         "Picture" => Some("图片"),
@@ -1048,8 +1053,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Playlists" => Some("播放列表"),
         "Playlists you make are saved on the player" => Some("你创建的列表会保存在设备上"),
         "Plays" => Some("播放次数"),
-        "Plays a computer's sound through the player" => Some("通过播放器播放电脑的声音"),
         "Plays out of the 3.5 mm jack, or over Bluetooth" => Some("声音从 3.5 mm 耳机口输出，"),
+        "Plays your computer’s sound" => Some("播放电脑的声音"),
         "Portable audio" => Some("便携音响"),
         "Power" => Some("电源"),
         "Power IC" => Some("电源芯片"),
@@ -1281,6 +1286,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Servers" => Some("服务器"),
         "Set by the palette" => Some("由配色方案决定"),
         "Set from the internet" => Some("从网上设置时间"),
+        "Set the clock" => Some("设置时钟"),
         "Set these once for a pair of headphones." => Some("可为每副耳机分别设置。"),
         "Sets headphone level; no beep" => Some("设置耳机音量；无按键提示音"),
         "Sets the headphone's level · no button beep" => Some("调整耳机音量，不发送按键提示音"),
@@ -1390,6 +1396,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Surround · DC phase · vinyl · advanced" => Some("环绕声 · 直流相位 · 黑胶 · 高级设置"),
         "Surround, DC Phase, Vinyl, Tone, DAC EQ" => Some("环绕声、直流相位、黑胶、音调、DAC 均衡器"),
         "Swapped" => Some("左右对调"),
+        "Swaps with button {n}" => Some("和按钮 {n} 交换"),
         "Swipe" => Some("滑动"),
         "Swipe a row" => Some("左右滑动列表项"),
         "Swipe down from screen top" => Some("从屏幕顶部向下滑动"),
@@ -1891,6 +1898,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("编号 {b}" $(, $($args)*)?),
             _ => format!("Build {b}" $(, $($args)*)?),
+        }
+    };
+    ("Button {n}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("按钮 {n}" $(, $($args)*)?),
+            _ => format!("Button {n}" $(, $($args)*)?),
         }
     };
     ("CONNECTED · {}" $(, $($args:tt)*)?) => {
@@ -2401,6 +2414,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{q} 的电台" $(, $($args)*)?),
             _ => format!("Stations for {q}" $(, $($args)*)?),
+        }
+    };
+    ("Swaps with button {n}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("和按钮 {n} 交换" $(, $($args)*)?),
+            _ => format!("Swaps with button {n}" $(, $($args)*)?),
         }
     };
     ("Synced, {n} {unit}" $(, $($args:tt)*)?) => {

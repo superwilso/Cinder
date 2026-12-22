@@ -50,6 +50,7 @@ mod servers_ui;
 mod shelf_ui;
 mod song_ui;
 mod sound_ui;
+mod step_ui;
 mod theme_ui;
 mod typing;
 mod usb_ui;
@@ -128,6 +129,8 @@ pub enum Sheet {
     Cover(i64),
     /// "Show on Now Playing": the cover or one of the 13 visualisers.
     Viz,
+    /// What toolbar button `i` does (Settings ▸ Controls).
+    Tool(u8),
     /// A computer was plugged in: use as USB storage, or only charge.
     UsbAsk,
     /// Places ▸ Preview: how long each clip is.
@@ -290,6 +293,8 @@ pub struct Ui {
     /// The drag began with a hold, not on the grip: lifted unmoved it opens the song's actions.
     held: bool,
     reorder_y: i32,
+    /// A − or + of the Clock page held down (`step_ui.rs`).
+    stepping: Option<step_ui::Held>,
     sure: Option<Instant>,
     /// Delete on Song info or Album info was tapped once and asks (for [`SURE`]).
     del: Option<Instant>,
@@ -415,6 +420,7 @@ impl Ui {
             up_drag: None,
             held: false,
             reorder_y: 0,
+            stepping: None,
             sure: None,
             del: None,
             toast: None,
@@ -596,6 +602,7 @@ impl Ui {
             album: now_album,
             cover: sent,
             playing: s.playing,
+            ends: v.ends,
             elapsed: &s.elapsed,
             progress: s.progress,
             up_new: self.fx.badge,
@@ -1068,8 +1075,10 @@ impl Ui {
             }
             Some(Sheet::Viz) => {
                 let (sel, over) = (crate::viz::chosen(), crate::viz::over());
-                sheet5::viz::draw(c, t, f, self.size, sel, over, viz_ui::seed());
+                let at = (self.pick_scroll, viz_ui::seed());
+                sheet5::viz::draw(c, t, f, self.size, sel, over, at);
             }
+            Some(Sheet::Tool(i)) => Ui::draw_tool(c, t, f, self.size, i as usize),
             Some(Sheet::Size) => {
                 let sel = (self.size == Size::Huge) as usize;
                 let text = cinder_ui::i18n::text;
@@ -1134,6 +1143,7 @@ impl Ui {
             && !np5::small_cover(&cinder_ui::look::active().sizes);
         np5::Shown {
             small,
+            ends: self.ends(),
             ..np5::shown(self.size, self.np_cover)
         }
     }
@@ -1207,6 +1217,9 @@ impl Ui {
 
     /// ▶: a list made by adding songs to nothing starts here.
     fn play_pause(&mut self) -> i32 {
+        if self.ends() {
+            return self.end_source();
+        }
         if self.live.0 != 0 || crate::servers::on() || crate::receiver::on() {
             return ACT_PLAYPAUSE; // the live source's own (the shell's `live_transport`)
         }
@@ -1220,6 +1233,9 @@ impl Ui {
     /// Next (1) or back (-1): on FM and Internet radio the next saved station, else the shell's
     /// skip.
     fn skip(&mut self, dir: i32) -> i32 {
+        if self.ends() {
+            return ACT_NONE;
+        }
         if self.live.0 == cinder_ui::live::FM {
             let act = crate::fm::step(dir);
             self.cmds
@@ -1463,6 +1479,9 @@ impl Ui {
 
     /// The row under the finger picked up: it owns the contact until it lifts.
     pub fn reorder_begin(&mut self, x: i32, y: i32, hold: bool) -> bool {
+        if hold && self.step_hold(x, y) {
+            return true;
+        }
         if !self.on_list() || self.sheet.is_some() || self.locked {
             return false;
         }
@@ -1484,6 +1503,7 @@ impl Ui {
     }
 
     pub fn reorder_release(&mut self) {
+        self.step_end();
         if let Some(d) = self.up_drag.take() {
             if self.held && self.lifted_in_place(d) {
                 self.dirty = true;
@@ -1628,14 +1648,13 @@ impl Ui {
             self.dirty = true;
             return;
         }
-        if let Some(Sheet::Cover(id)) = self.sheet {
-            let max = sheet5::genre_max_scroll(self.cover_rows(id));
-            self.pick_scroll = (self.pick_scroll + dy).clamp(0, max);
-            self.dirty = true;
-            return;
-        }
-        if self.sheet == Some(Sheet::Pick) {
-            let max = sheet5::genre_max_scroll(pick_items(&self.snap).len());
+        let max = match self.sheet {
+            Some(Sheet::Cover(id)) => Some(sheet5::genre_max_scroll(self.cover_rows(id))),
+            Some(Sheet::Pick) => Some(sheet5::genre_max_scroll(pick_items(&self.snap).len())),
+            Some(Sheet::Viz) => Some(sheet5::viz::max_scroll()),
+            _ => None,
+        };
+        if let Some(max) = max {
             self.pick_scroll = (self.pick_scroll + dy).clamp(0, max);
             self.dirty = true;
             return;
@@ -1729,7 +1748,9 @@ impl Ui {
         }
     }
 
+    /// A new finger is down: nothing of the last one goes on.
     pub fn stop_fling(&mut self) {
+        self.step_end();
         self.fling_v = 0.0;
     }
 
@@ -1772,6 +1793,7 @@ impl Ui {
         // Likewise the ring: a repaint a step, and one to take it down.
         self.dirty |= ring(self.snap.lib == LoadState::Loading) != self.ring;
         let viz_moved = self.viz_tick(dt as u32);
+        self.dirty |= self.step_tick();
         self.bars_tick();
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {
             self.vol_at = None;
@@ -1940,6 +1962,10 @@ impl Ui {
                 Sheet::Glue => return self.tap_glue(y),
                 Sheet::Moods => return self.tap_mood_sheet(y),
                 Sheet::ShuffleBy => return self.tap_shuffle_by(y),
+                Sheet::Tool(i) => {
+                    self.tap_tool(i as usize, y);
+                    return ACT_NONE;
+                }
                 Sheet::Viz => {
                     self.tap_viz_sheet(x, y);
                     return ACT_NONE;
@@ -2659,6 +2685,8 @@ impl Ui {
             // Power toggles the screen (cinder.h). Without it a dark screen never came back
             // (51.64 run 3, 11-30): the shell asks, and anything but Sleep does nothing.
             BTN_POWER => ACT_SLEEP,
+            // The key can be pressed in a pocket: only the screen's button ends a source.
+            BTN_PLAY if self.ends() => ACT_NONE,
             BTN_PLAY => self.play_pause(),
             BTN_NEXT => self.skip(1),
             BTN_PREV => self.skip(-1),

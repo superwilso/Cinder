@@ -356,8 +356,36 @@ pub fn words_transport() -> bool {
     active().play == PlayV::Text
 }
 
+/// What Play/Pause shows: what a tap on it does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sign {
+    Play,
+    Pause,
+    /// USB-DAC and the Bluetooth receiver: the other device has the transport, so all a tap here
+    /// can do is end it.
+    Stop,
+}
+
+impl Sign {
+    pub fn of(playing: bool, ends: bool) -> Sign {
+        match (ends, playing) {
+            (true, _) => Sign::Stop,
+            (_, true) => Sign::Pause,
+            _ => Sign::Play,
+        }
+    }
+
+    pub fn draw(self, c: &mut Canvas, cx: f32, cy: f32, px: f32, ink: Rgb888) {
+        match self {
+            Sign::Play => icons::play(c, cx, cy, px, ink),
+            Sign::Pause => icons::pause(c, cx, cy, px, ink),
+            Sign::Stop => icons::stop(c, cx, cy, px, ink),
+        }
+    }
+}
+
 /// One transport control as its ASCII word, centred on (`cx`, `cy`); `on` is shuffle, repeat or
-/// like being on (accent), `playing` is the player's state. Play/Pause is always ink.
+/// like being on (accent), `sign` is what Play/Pause does. Play/Pause is always ink.
 #[allow(clippy::too_many_arguments)]
 pub fn transport_word(
     c: &mut Canvas,
@@ -368,13 +396,20 @@ pub fn transport_word(
     cy: f32,
     px: f32,
     on: bool,
-    playing: bool,
+    sign: Sign,
 ) {
     use crate::now_playing::Hit;
     let (word, col) = match hit {
         Hit::Shuffle => ("[SHUF]", if on { t.acc } else { t.dim }),
         Hit::Prev => ("[|<<]", t.ink),
-        Hit::PlayPause => (if playing { "|| PAUSE" } else { "> PLAY" }, t.ink),
+        Hit::PlayPause => {
+            let word = match sign {
+                Sign::Play => "> PLAY",
+                Sign::Pause => "|| PAUSE",
+                Sign::Stop => "[] STOP",
+            };
+            (word, t.ink)
+        }
         Hit::Next => ("[>>]", t.ink),
         Hit::Repeat => ("[RPT]", if on { t.acc } else { t.dim }),
         Hit::Like => ("[LIKED]", if on { t.acc } else { t.dim }),
@@ -388,7 +423,7 @@ pub fn transport_word(
 }
 
 /// Now Playing's Play/Pause: a disc `d` across at (cx, cy), the sign `icon` px.
-pub fn play(c: &mut Canvas, t: &Theme, cx: i32, cy: f32, d: i32, icon: f32, playing: bool) {
+pub fn play(c: &mut Canvas, t: &Theme, cx: i32, cy: f32, d: i32, icon: f32, sign: Sign) {
     // The theme's `play`: a disc, a ring (the icon in the accent), or a square.
     let ink = match active().play {
         PlayV::Ring => {
@@ -406,11 +441,7 @@ pub fn play(c: &mut Canvas, t: &Theme, cx: i32, cy: f32, d: i32, icon: f32, play
             t.acc_ink
         }
     };
-    if playing {
-        icons::pause(c, cx as f32, cy, icon, ink);
-    } else {
-        icons::play(c, cx as f32, cy, icon, ink);
-    }
+    sign.draw(c, cx as f32, cy, icon, ink);
 }
 
 /// The return bar, at the foot of every screen but Now Playing or under the header when a theme

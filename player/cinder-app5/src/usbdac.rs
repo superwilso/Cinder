@@ -7,7 +7,6 @@
 
 use cinder_ui::dac5::Panel;
 use cinder_ui::i18n::text;
-use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Kind, Row};
 use cinder_ui::usbdac::LlStats;
 use std::ffi::{c_char, CStr};
@@ -123,7 +122,7 @@ fn panel(s: &Live) -> Panel {
     let (title, sub) = if !s.on {
         (
             text("Ready").to_string(),
-            text("Plays a computer's sound through the player").to_string(),
+            text("Plays your computer’s sound").to_string(),
         )
     } else {
         let title = s
@@ -140,20 +139,17 @@ fn panel(s: &Live) -> Panel {
         };
         (title, sub)
     };
-    let mut line = String::new();
-    if let Some(t) = s.since.filter(|_| s.on) {
-        line = clock(t.elapsed().as_secs());
-        if let Some(l) = &s.stats {
-            let n = l.overrun + l.underrun;
-            let word = text(if n == 1 { "drop" } else { "drops" });
-            line = format!("{line}  {n} {word}");
-        }
-    }
+    let since = s.since.filter(|_| s.on);
+    let drops = since.and(s.stats.as_ref()).map(|l| {
+        let n = l.overrun + l.underrun;
+        format!("{n} {}", text(if n == 1 { "drop" } else { "drops" }))
+    });
     Panel {
         on: s.on,
         title,
         sub,
-        line,
+        time: since.map_or(String::new(), |t| clock(t.elapsed().as_secs())),
+        drops: drops.unwrap_or_default(),
     }
 }
 
@@ -171,7 +167,7 @@ pub fn rows() -> (Vec<Row>, Vec<Do>) {
             text("Bluetooth").to_string(),
         ];
         let k = to_bt(s) as usize;
-        r.push((row(text("Output"), "", Kind::Pick(words, k)), Do::Output));
+        r.push((row("", "", Kind::Pick(words, k)), Do::Output));
         if s.ll_avail {
             r.push((
                 row(
@@ -182,8 +178,7 @@ pub fn rows() -> (Vec<Row>, Vec<Do>) {
                 Do::LowLatency,
             ));
         }
-        let (word, d) = (text(if s.on { "Stop" } else { "Start" }), Do::Start);
-        r.push((row(word, "", Kind::Button(Chip::On)), d));
+        r.push((row("", "", Kind::Round(s.on)), Do::Start));
         r.into_iter().unzip()
     })
 }

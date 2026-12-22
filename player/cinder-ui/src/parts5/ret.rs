@@ -356,11 +356,10 @@ pub(crate) fn draw(
         let px = x + (fr.cell - g.play) / 2;
         fill_rect(c, px, mid - g.play / 2, g.play, g.play, t.acc);
         let (pcx, ic) = ((px + g.play / 2) as f32, g.play as f32 * 0.5);
-        if now.playing {
-            icons::pause(c, pcx, mid as f32, ic, t.acc_ink);
-        } else {
-            icons::play(c, pcx + 2.0, mid as f32, ic, t.acc_ink);
-        }
+        let sign = super::Sign::of(now.playing, now.ends);
+        // The triangle's weight is at its left: 2 px over looks centred.
+        let nudge = if sign == super::Sign::Play { 2.0 } else { 0.0 };
+        sign.draw(c, pcx + nudge, mid as f32, ic, t.acc_ink);
     }
     let edge = match s.progress {
         Edge::Hidden => return,

@@ -51,6 +51,21 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   Huge, as do Places and Up Next's buttons. Audiobooks show how much is heard, Colours shows each
   palette's three colours, FM shows Scan and Record without scrolling, and the Power menu gains
   Screen off. About says which firmware Cinder is installed on. *Host-tested, device-unverified.*
+- **Search puts the closest names first, in v0.5.** A name that is what you typed comes first, then
+  names that start with it, then a word that starts with it, then the rest. For songs the title
+  counts before the artist, and the artist before the album. The best three artists, three albums and
+  eight songs come first, with the others under *More*. Before, results were in alphabetical order.
+  *Device-verified 12-22 with a two-letter search.*
+- **The clock and battery stay put, in v0.5.** They moved down a little between Now Playing and the
+  Library. *Device-verified 12-22.*
+- **Places grows at Huge, in v0.5,** and its words are larger at both sizes. Themes can now set its
+  title, the tiles' icon, words, spacing and outline, and the list's height, words and icons.
+  *Device-verified 12-22 at Big; Huge and themes host-tested.*
+- **Clock, visualiser, USB-DAC and toolbar pages redrawn, in v0.5.** Set the clock with − and + on
+  each part, and hold one to go faster; the time zone is on the same page. The visualisers are chosen
+  from pictures. USB-DAC has a round start and stop button, and Now Playing shows only Stop while
+  the sound comes from a computer or a phone. In Controls, pick the number of toolbar buttons, then
+  tap a button to choose what it opens. *Host-tested; the USB-DAC page was opened on the player 12-22.*
 - **Words that were cut short now fit, in v0.5.** "Rename", "Delete" and album lengths lost their
   ends at Huge. They are drawn a little smaller or on two lines instead.
   *Host-tested, device-unverified.*

@@ -6,6 +6,7 @@ fn every() -> [Shown; 4] {
         size,
         crop,
         small: false,
+        ends: false,
     };
     use Size::{Big, Huge};
     [v(Big, true), v(Big, false), v(Huge, false), v(Huge, true)]

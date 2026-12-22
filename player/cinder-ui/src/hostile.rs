@@ -75,6 +75,7 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
                     size,
                     crop,
                     small: false,
+                    ends: false,
                 };
                 audit(
                     format!("Now Playing ({tag}{})", if crop { ", crop" } else { "" }),
@@ -119,6 +120,7 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
                 album: 0,
                 cover: None,
                 playing: true,
+                ends: false,
                 elapsed: "1:47",
                 progress: 0.4,
                 up_new: 0,

@@ -130,7 +130,7 @@ const NP_BUTTONS: [(&str, &str); 5] = [
     ("transport.repeat", "none"),
 ];
 /// The slots of the other screens, at Big and Huge.
-const OTHER_SLOTS: [(&str, &str); 18] = [
+const OTHER_SLOTS: [(&str, &str); 19] = [
     ("lock.time", "240,142 size 100 align center"),
     ("lock.date", "240,756 size 20 align center"),
     ("lock.cover", "480 @ 0,172"),
@@ -148,6 +148,7 @@ const OTHER_SLOTS: [(&str, &str); 18] = [
     ("row.time", "right"),
     ("row.more", "right"),
     ("row.playing", "bars"),
+    ("places.title", "size 31 align left"),
     ("places.tiles", "9 cols 3 h104 icon top sub none"),
 ];
 const PLACES_LIST: (&str, &str) = ("places.list", "cols 1 h64");

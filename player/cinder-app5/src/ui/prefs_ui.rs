@@ -163,7 +163,8 @@ impl Ui {
             What::OpenSound => self.go(Screen::Sound(crate::sound::Page::Main)),
             What::Start => self.go(Screen::NowPlaying),
             What::Size => self.sheet = Some(Sheet::Size),
-            What::VizStyle => self.sheet = Some(Sheet::Viz),
+            What::VizStyle => self.open_viz_sheet(),
+            What::Slots => self.sheet = Some(Sheet::Tool(k as u8)),
             // Storage by hand: the same screen and act the sheet's row gives.
             What::Do(crate::usb::ACT_ENTER, _) => return self.enter_usb_storage(),
             // An install cannot be taken back either: the first tap asks.

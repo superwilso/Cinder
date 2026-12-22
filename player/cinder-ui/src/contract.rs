@@ -106,6 +106,7 @@ pub fn report(s: &Sizes) -> Report {
             size,
             crop: i == 1,
             small: false,
+            ends: false,
         };
         now_playing(&mut c, g, &d.now_playing[i], sl, v);
         // A theme with its own small cover keeps its layout at night (`np5::small_cover`).
@@ -400,6 +401,7 @@ mod tests {
             size: np5::Size::Big,
             crop: false,
             small: false,
+            ends: false,
         };
         let l = np5::layout_of(&board.now_playing[0], &board.np_slots[0], v, true, 4);
         assert_eq!(l.hit(430, 528), Some(Hit::Like));
@@ -429,6 +431,7 @@ mod tests {
             size: np5::Size::Big,
             crop: false,
             small: false,
+            ends: false,
         };
         let l = np5::layout_of(&s.now_playing[0], &s.np_slots[0], v, true, 4);
         assert_eq!(l.hit(240, 494), Some(Hit::PlayPause));

@@ -907,6 +907,8 @@ pub struct Playing<'a> {
     /// The decoded cover and an id for it, when the song is not the library's: kept scaled once.
     pub cover: Option<(i64, &'a crate::art::Image)>,
     pub playing: bool,
+    /// The other device has the transport (USB-DAC, the receiver): the button ends it.
+    pub ends: bool,
     /// The song's elapsed time as shown ("1:47") and how far through it is, 0 to 1.
     pub elapsed: &'a str,
     pub progress: f32,
@@ -1501,6 +1503,9 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
         let words = fit(f, crate::chrome::ipc_dead_text(), &st, ipc_dead_room(size));
         text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
     }
+    // The clock and the battery stand on Now Playing's line, not the title's: going from one screen
+    // to the other must not move them (owner, 12-22).
+    let mid = g.top + crate::chrome::BAR5_H / 2;
     let px = crate::chrome::bar_px(size == Size::Huge);
     let base = crate::chrome::bar_base(mid, px);
     // The number alone, dim like the clock, at the right margin (no battery icon).

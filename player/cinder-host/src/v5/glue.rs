@@ -30,6 +30,7 @@ pub(super) fn previews(
         album: 0,
         cover: None,
         playing: true,
+        ends: false,
         elapsed: "1:47",
         progress: 0.4,
         up_new: 0,
