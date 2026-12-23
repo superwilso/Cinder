@@ -266,6 +266,20 @@ bash tools/check_arm_payload.sh cinder-home/dist/dev >>/tmp/cinder-release-build
 ok "developer channel built"
 
 
+# ── 3a. the README says how big the app is ──────────────────────────────────────────────────
+# It said 6 MB until the app was 9. The program the player runs, in whole MB, from the build above.
+SIZE_MB="$(( ($(stat -c%s cinder-home/dist/stable/cinder-home) + 500000) / 1000000 ))"
+SIZE_HAVE="$(sed -n 's/.*takes up around \([0-9]\+\) MB.*/\1/p' README.md)"
+if [ -z "$SIZE_HAVE" ]; then
+    note "README.md no longer says how big the app is"
+elif [ "$SIZE_HAVE" != "$SIZE_MB" ]; then
+    [ -z "$DRY" ] && sed -i "s/takes up around $SIZE_HAVE MB/takes up around $SIZE_MB MB/" README.md
+    act "README: the app is $SIZE_HAVE → $SIZE_MB MB${DRY:+  [would]}"
+    CHANGED+=("README size")
+else
+    ok "README says $SIZE_MB MB, as built"
+fi
+
 # ── 3b. the README's screenshots must show the UI this release ships ────────────────────────
 # They are cinder-host previews copied into docs/screenshots, and for as long as copying them was a
 # manual step nobody took, the README showed a UI two releases old. Same shape as the payload

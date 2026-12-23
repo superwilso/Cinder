@@ -164,7 +164,14 @@ impl Ui {
                 let title = format!("{} \u{2192} {next}", name(self.about));
                 Ui::draw_glue(c, t, f, self.size, self.offer.as_ref(), &title);
             }
-            Sheet::Moods => mood_ui::draw(c, t, f, self.size),
+            Sheet::Moods => {
+                let title = cinder_ui::i18n::text("Shuffle by mood");
+                mood_ui::draw(c, t, f, self.size, title, None);
+            }
+            Sheet::PlayForMood => {
+                let title = cinder_ui::i18n::text("Play a mood");
+                mood_ui::draw(c, t, f, self.size, title, self.play_for.mood());
+            }
             Sheet::ShuffleBy => {
                 let by = self.queue.lock().unwrap().by;
                 Ui::draw_shuffle_by(c, t, f, self.size, by)
@@ -210,6 +217,7 @@ impl Ui {
             Sheet::Item => return self.tap_item(y),
             Sheet::Glue => return self.tap_glue(y),
             Sheet::Moods => return self.tap_mood_sheet(y),
+            Sheet::PlayForMood => self.tap_play_for_mood(y),
             Sheet::ShuffleBy => return self.tap_shuffle_by(y),
             Sheet::Tool(i) => self.tap_tool(i as usize, y),
             Sheet::Viz => self.tap_viz_sheet(x, y),

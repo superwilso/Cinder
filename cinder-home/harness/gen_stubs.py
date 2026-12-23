@@ -81,7 +81,7 @@ def hand_over(root, decls):
         out.append(f'{rt} __real_{name}({args or "void"});')
         out.append(f'{rt} __wrap_{name}({args or "void"}) {{')
         real = f'__real_{name}({vals})'
-        mark = f'if (worker::here()) cinder_harness_record("player_thread:{name}", 0); '
+        mark = f'if (worker::here()) {{ cinder_harness_record("player_thread:{name}", 0); }} '
         body = f'{mark}{real}; return 0;' if rt == 'void' else f'{mark}return {real};'
         ret = '' if rt == 'void' else 'return '
         if kind == 'kStart':   # the caller's list may be gone by then, as in the shim

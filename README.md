@@ -17,7 +17,7 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
 
 ## What you get
 
-- **Faster:** The whole app takes up around 6 MB
+- **Faster:** The whole app takes up around 9 MB
 - **Wi-Fi:** Unlocks the MediaTek's full capabilities bringing the A50 up to speed with the android DAPs
 - **A Queue:** Heavily inspired by Apple's queue implementation, with some other added niceties
 - **Bluetooth Unlocked:** FM radio, USB DAC and AAC all unlocked over BT with improved codec support and all of Sony's features still included

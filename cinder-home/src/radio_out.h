@@ -95,6 +95,6 @@ static bool radio_out_write(RadioOut& o, const short* pcm, unsigned frames) {
 }
 
 static void radio_out_close(RadioOut& o) {
-    if (o.pcm) { if (g_alsa.drop) g_alsa.drop(o.pcm); g_alsa.close(o.pcm); o.pcm = nullptr; }
+    if (o.pcm) { jack_close(o.pcm); o.pcm = nullptr; }
     if (o.fd >= 0) { ::close(o.fd); o.fd = -1; }
 }

@@ -31,6 +31,13 @@ pub struct Device {
     pub connected: bool,
 }
 
+impl Device {
+    /// All there is to tell two apart by: the shell keeps the addresses.
+    fn who(&self) -> (String, String) {
+        (self.name.clone(), self.kind.clone())
+    }
+}
+
 /// A pairing question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prompt {
@@ -53,6 +60,8 @@ struct State {
     absolute: bool,
     /// The row of the last connect, forget or pair, for the shell to take once.
     row: Option<usize>,
+    /// The device Forget was tapped on once, by name and kind: its row can move before the second.
+    asked: Option<(String, String)>,
     /// When a connect was asked for. The shell never says one failed, so it ends by itself.
     connecting: Option<Instant>,
     /// The HCI capture is recording (Debug log). Never saved: every start begins with it off, as
@@ -91,6 +100,24 @@ pub fn prompt() -> Option<Prompt> {
 
 pub fn scanning() -> bool {
     with(|s| s.scanning)
+}
+
+/// Forget was tapped once on row `i`.
+pub fn ask_forget(i: usize) {
+    change(|s| s.asked = s.paired.get(i).map(Device::who));
+}
+
+/// Where the device asked about at row `i` is now, as the list can change between the two taps.
+/// None once it is gone, or when two others are just like it.
+pub fn asked(i: usize) -> Option<usize> {
+    with(|s| {
+        let who = s.asked.as_ref()?;
+        if s.paired.get(i).is_some_and(|d| d.who() == *who) {
+            return Some(i);
+        }
+        let mut like = (0..s.paired.len()).filter(|&k| s.paired[k].who() == *who);
+        like.next().filter(|_| like.next().is_none())
+    })
 }
 
 /// Looking for devices, or connecting to one: the ring in the status bar (v0.4's rule, and its
@@ -292,6 +319,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
         }
         Page::Forget => {
             let paired = with(|s| s.paired.clone());
+            let asking = asking.and_then(asked);
             for (i, d) in paired.iter().enumerate() {
                 let asks = asking == Some(i);
                 let sub = if asks {

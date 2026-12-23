@@ -146,6 +146,8 @@ pub enum Sheet {
     ShuffleBy,
     /// Shuffle by ▸ Mood.
     Moods,
+    /// Play for… ▸ Mood: which one the songs come from.
+    PlayForMood,
     /// Keep with next: where the join holds.
     Glue,
     /// The Cover chip of playlist `id`.

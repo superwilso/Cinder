@@ -207,6 +207,9 @@ jobs:
       - name: Shell syntax + lint
         run: tools/shell_check.sh
 
+      - name: Edge's wait for these checks
+        run: tools/wait_for_ci.sh --selftest
+
       # The release payload must be exempt from Git's EOL rewriting — and this has to be checked
       # HERE, on every push, not at release time.
       #

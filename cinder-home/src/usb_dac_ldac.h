@@ -77,6 +77,24 @@ struct AlsaApi {
 };
 static AlsaApi g_alsa;
 
+// The kernel's low-power output (hw:0,4) forbids deep idle when its stream stops, and leaves it so.
+// Sony's output library allows it again as it closes; so must we, or the CPU cannot sleep deeply
+// until the next song (measured 2026-12-23: still off over a minute after a soundscape).
+static void jack_allow_deep_idle() {
+    const int fd = ::open("/sys/power/dpidle_state", O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    if (::write(fd, "1", 1) != 1) clog_("jack: could not allow deep idle again");
+    ::close(fd);
+}
+
+// Stop and close a jack output of ours. What is queued is discarded. Deep idle is allowed while the
+// output is still ours, so this cannot land on top of what Sony writes when it opens it next.
+static void jack_close(snd_pcm_t* pcm) {
+    if (g_alsa.drop) g_alsa.drop(pcm);
+    jack_allow_deep_idle();
+    g_alsa.close(pcm);
+}
+
 static bool alsa_load() {
     if (g_alsa.h) return g_alsa.ok();
     // Try the versioned SONAME first: that is what actually exists on a stock rootfs, while the bare

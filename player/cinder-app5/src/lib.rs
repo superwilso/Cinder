@@ -349,6 +349,9 @@ pub extern "C" fn cinder_clock_tick() {
     for w in fm::due() {
         backend().send(Cmd::Save(w));
     }
+    if settings::again_due() {
+        backend().send(Cmd::SaveAgain);
+    }
 }
 
 #[no_mangle]
@@ -741,6 +744,7 @@ pub extern "C" fn cinder_resume_flush() {
         k.update(&queue(), true);
     }
     persist::write_pending();
+    settings::save_again();
 }
 
 /// Keep a scrobble log at `path`.

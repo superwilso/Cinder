@@ -37,6 +37,7 @@ step "selftests" bash cinder-home/tools/selftests.sh
 step "fake media server" python3 -B tools/fake_media_server.py --selftest
 step "fake speaker" python3 -B tools/fake_speaker.py --selftest
 step "daylog" python3 -B tools/daylog.py --selftest
+step "wait for ci" tools/wait_for_ci.sh --selftest
 command -v shellcheck >/dev/null && step "shell lint" tools/shell_check.sh
 step "payload attrs" tools/check_payload_attrs.sh
 if [ "$QUICK" = 0 ]; then

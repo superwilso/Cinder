@@ -1,5 +1,5 @@
-//! How often a frame asks for memory when little or nothing changed. A list page's second frame
-//! has a ceiling, about a quarter over what it took when it was set.
+//! How often a frame asks for memory when little or nothing changed. A page's second frame, and one
+//! while a finger drags it, have a ceiling: about a quarter over what they took when it was set.
 //! `cargo test --release -p cinder-app5 a_second_frame -- --nocapture` prints the table.
 
 use super::scene_tests::{bt_devices, in_child, player, reset, snapshot, CHILD};
@@ -7,9 +7,6 @@ use super::*;
 use crate::{bt, sound, wifi};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
-
-/// No ceiling: not a list page.
-const NONE: u64 = u64::MAX;
 
 thread_local! {
     static ASKED: Cell<u64> = const { Cell::new(0) };
@@ -76,7 +73,7 @@ fn perf_worker() {
             Screen::Wifi(wifi::Page::Folder(1)),
             1350,
         ),
-        ("usb storage", Screen::Usb, NONE),
+        ("usb storage", Screen::Usb, 66),
         ("fm", Screen::Fm, 99),
         ("usb-dac", Screen::UsbDac, 80),
         ("books", Screen::Books, 104),
@@ -84,10 +81,10 @@ fn perf_worker() {
         ("settings all", Screen::Settings(Group::All), 168),
         ("settings look", Screen::Settings(Group::Look), 138),
         ("settings playback", Screen::Settings(Group::Playback), 88),
-        ("library songs", Screen::Library, NONE),
-        ("up next", Screen::UpNext, NONE),
-        ("album page", Screen::Page(album), NONE),
-        ("now playing", Screen::NowPlaying, NONE),
+        ("library songs", Screen::Library, 268),
+        ("up next", Screen::UpNext, 180),
+        ("album page", Screen::Page(album), 253),
+        ("now playing", Screen::NowPlaying, 125),
     ];
     println!(
         "{:22}{:>9}{:>8}{:>9}{:>8}{:>9}{:>8}",
@@ -115,16 +112,15 @@ fn perf_worker() {
         if a.0 != b.0 {
             moved.push(name);
         }
-        if b.0 > ceiling {
-            over.push(format!("{name}: {} requests, ceiling {ceiling}", b.0));
+        for (what, n) in [("unchanged", b.0), ("dragged", d.0)] {
+            if n > ceiling {
+                over.push(format!("{name}, {what}: {n} requests, ceiling {ceiling}"));
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(moved.is_empty(), "two unchanged frames differ: {moved:?}");
-    assert!(
-        over.is_empty(),
-        "an unchanged frame asks for more: {over:#?}"
-    );
+    assert!(over.is_empty(), "a frame asks for more: {over:#?}");
 }
 
 #[test]

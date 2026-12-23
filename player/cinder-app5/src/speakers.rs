@@ -27,6 +27,9 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const ACT_HAND_OVER: i32 = -7;
 /// One cast starts at a time, in the order they were asked for.
 static START: Mutex<()> = Mutex::new(());
+/// How long new songs wait for the same speaker's old Stop, on the cast's own thread. One that
+/// takes longer is not answering at all, and is tried anyway.
+const OLD_STOP: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 enum Phase {
@@ -376,6 +379,13 @@ fn reach(
     let wanted = || with(|s| s.asked == asked);
     if !wanted() {
         return;
+    }
+    if cast::status().av == sp.av {
+        // Arriving late, it would silence the new songs.
+        cast::stop_within(OLD_STOP);
+        if !wanted() {
+            return;
+        }
     }
     let name = sp.name.clone();
     let r = songs().and_then(|(songs, at)| {
@@ -820,6 +830,61 @@ mod tests {
         speaker.join().unwrap();
         cast::stop();
         assert!(!cast::active());
+        let _ = std::fs::remove_dir_all(&dir);
+        *LIVE.lock().unwrap() = None;
+        BUSY.store(false, Ordering::SeqCst);
+    }
+
+    /// The review of 12-23: a Stop that takes longer than a second landed after the new song's Play.
+    #[test]
+    fn new_songs_wait_for_a_slow_speakers_old_stop() {
+        use cast::test_support::{fake_song, slow_speaker};
+        use std::sync::{atomic::AtomicU64, Arc};
+        // The shell-call tests read the same player: not while a cast mutes it.
+        let _shell = crate::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = settings::fresh();
+        *LIVE.lock().unwrap() = None;
+        *queue() = Default::default();
+        let dir = std::env::temp_dir().join(format!("cinder-app5-slow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let slow = Arc::new(AtomicU64::new(1_600));
+        let sp = Speaker {
+            av: slow_speaker(log.clone(), slow.clone()),
+            ..sonos()
+        };
+        let songs = || Ok((vec![fake_song(&dir, 1)], 0));
+        let plays = |n: usize| {
+            let t0 = Instant::now();
+            while log.lock().unwrap().iter().filter(|a| *a == "Play").count() < n {
+                assert!(t0.elapsed() < Duration::from_secs(5), "no Play");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        change(|s| (s.asked, s.phase) = (1, Phase::Starting));
+        reach(sp.clone(), 1, 0, songs);
+        plays(1);
+        stop();
+        let asked = change(|s| {
+            s.asked += 1;
+            s.phase = Phase::Starting;
+            s.asked
+        });
+        reach(sp, asked, 0, songs);
+        plays(2);
+        // Time for a Stop sent before the Play to land after it.
+        std::thread::sleep(Duration::from_millis(1_000));
+        let did = log.lock().unwrap().clone();
+        let last = |w: &str| did.iter().rposition(|a| a == w);
+        assert!(
+            last("Stop").is_some() && last("Stop") < last("Play"),
+            "{did:?}"
+        );
+        slow.store(0, Ordering::SeqCst);
+        cast::stop();
         let _ = std::fs::remove_dir_all(&dir);
         *LIVE.lock().unwrap() = None;
         BUSY.store(false, Ordering::SeqCst);

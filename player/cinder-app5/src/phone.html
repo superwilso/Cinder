@@ -45,10 +45,17 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:currentColor}
 progress{display:block;margin:0 0 8px;appearance:none;border:none;width:100%;height:5px;border-radius:10px;overflow:hidden;background:#483a30}
 progress::-webkit-progress-bar{background:#483a30}progress::-webkit-progress-value{background:#f26a21}progress::-moz-progress-bar{background:#f26a21}
 small{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:#d0c5b9}
+#files{width:100%}.card h3:focus{outline:none}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.card h3{font-size:16px;margin:0 0 6px}.card a{color:var(--accent)}.card p{font-size:14px}
+.card label{display:block;font-size:14px;margin:0 0 10px}.card input{display:block;width:100%;margin-top:4px;cursor:text}
+.card button,.card .button{display:block;width:100%;margin-top:8px;text-align:center;font-weight:650}
+.card .button{background:var(--card);border-radius:12px;padding:12px;min-height:46px;color:inherit;text-decoration:none}
+.card .main{background:var(--accent);color:#21160d}.card .say{margin:8px 0 0;color:var(--ink)}.say:empty{display:none}
 </style>
 <main>
 <header>Cinder <span id="status" role="status"></span></header>
-<nav aria-label="{{remote}}"><button data-view="now">{{playing}}</button><button data-view="library">{{library}}</button><button data-view="queue">{{queue}}</button><button data-view="upload">{{addmusic}}</button></nav>
+<nav aria-label="{{remote}}"><button data-view="now">{{playing}}</button><button data-view="library">{{library}}</button><button data-view="queue">{{queue}}</button><button data-view="upload">{{more}}</button></nav>
 <p id="notice" hidden>{{readonly}}</p>
 <section id="now">
 <div class="disc"><img id="cover" hidden alt=""></div>
@@ -74,16 +81,52 @@ small{display:flex;justify-content:space-between;font-variant-numeric:tabular-nu
 </section>
 <section id="queue" hidden><div id="rows"></div></section>
 <section id="upload" hidden>
+<h2>{{addmusic}}</h2>
 <p>{{pickfiles}}</p>
 <input id="files" type="file" multiple accept="audio/*,.flac,.dsf,.dff,.ape" aria-label="{{addmusic}}">
 <p id="sent" role="status"></p>
+<h2>{{accounts}}</h2>
+<p id="accwait">{{loading}}</p>
+<div id="acc" hidden>
+<div class="card" id="lf">
+<h3 tabindex="-1">Last.fm</h3>
+<form id="lfnew">
+<p>{{lfown}} <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">{{lfmake}}</a></p>
+<p>{{lfpassword}}</p>
+<label>{{apikey}}<input id="lfkey" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>{{secret}}<input id="lfsecret" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<button class="main">{{signin}}</button>
+</form>
+<form id="lfwait" hidden>
+<p>{{allowhint}}</p>
+<a id="lfopen" class="button" target="_blank" rel="noopener">{{openlf}}</a>
+<button class="main">{{allowed}}</button>
+<button type="button" id="lfagain">{{startagain}}</button>
+</form>
+<div id="lfin" hidden><p>{{signedin}} <strong id="lfuser"></strong></p><button id="lfout" data-confirm="{{againout}}">{{signout}}</button></div>
+<p class="say" role="status"></p>
+</div>
+<div class="card" id="lb">
+<h3 tabindex="-1">ListenBrainz</h3>
+<form id="lbnew">
+<p><a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">{{lbget}}</a></p>
+<label>{{usertoken}}<input id="lbtoken" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<button class="main">{{link}}</button>
+</form>
+<div id="lbin" hidden><p>{{linked}}</p><button id="lbout" data-confirm="{{againunlink}}">{{unlink}}</button></div>
+<p class="say" role="status"></p>
+</div>
+<p id="sendoff" hidden>{{sendoff}}</p>
+<p>{{sendnote}}</p>
+<p>{{trusted}}</p>
+</div>
 </section>
 <dialog id="choose"><h2 id="song"></h2><p id="by"></p>
 <button id="chooseplay">{{playnow}}</button><button id="choosenext">{{playnext}}</button>
 <button id="chooseend">{{add}}</button><button id="cancel">{{cancel}}</button></dialog>
 <div hidden id="words" data-empty="{{empty}}" data-loading="{{loading}}" data-none="{{none}}" data-lost="{{lost}}"
  data-like="{{like}}" data-unlike="{{unlike}}" data-changed="{{changed}}" data-queued="{{queued}}" data-nextok="{{nextok}}" data-emptyqueue="{{emptyqueue}}"
- data-sending="{{sending}}" data-sentok="{{sentok}}" data-notsent="{{notsent}}" data-usbheld="{{usbheld}}" data-catchup="{{catchup}}"></div>
+ data-sending="{{sending}}" data-sentok="{{sentok}}" data-notsent="{{notsent}}" data-usbheld="{{usbheld}}" data-catchup="{{catchup}}" data-working="{{working}}" data-noanswer="{{noanswer}}"></div>
 </main>
 <script>
 "use strict";
@@ -101,15 +144,17 @@ function ready(){
  el("notice").hidden=!connected||state?.local;
 }
 function offline(){connected=false;el("choose").close();note(words.lost);ready()}
-async function request(path,write=false){
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6500);
+async function request(path,write=false,body,wait=6500){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),wait);
  try{
-  const options=write?{method:"POST",headers:{"X-Cinder":"1"}}:{};
+  const options=write?{method:"POST",headers:{"X-Cinder":"1"},body}:{};
   const r=await fetch("/api/"+path,{...options,signal:controller.signal,cache:"no-store"});
   if(r.status===403)location.reload();
   if(r.status===409||r.status===404)throw Error("stale");
+  // A refusal the player words itself, in its own language.
+  if(r.status===400||r.status===423)throw Object.assign(Error("refused"),{reason:r.status===423?words.usbheld:await r.text()});
   if(!r.ok)throw Error("network");
-  if(!write)return await r.json()
+  if(r.status!==204)return await r.json()
  }finally{clearTimeout(timeout)}
 }
 function message(box,msg){const p=document.createElement("p");p.textContent=msg;box.replaceChildren(p)}
@@ -132,6 +177,7 @@ function show(view){
  for(const b of tabs){const on=b.dataset.view===page;el(b.dataset.view).hidden=!on;b.setAttribute("aria-pressed",on)}
  if(view==="library")browse();
  if(view==="queue")queue();
+ if(view==="upload")loadAccounts();
  window.scrollTo(0,0)
 }
 for(const b of tabs)b.onclick=()=>show(b.dataset.view);
@@ -233,6 +279,7 @@ async function refresh(){
   if(rejoin||Date.now()>=feedback)el("status").textContent="";
   if(page==="queue"&&(rejoin||shownQueue!==s.rev+":"+s.target))queue();
   if(page==="library"&&(changed||rejoin))root("artists");
+  if(page==="upload"&&(rejoin||!accounts))loadAccounts();
   ready()
  }catch{offline()}finally{refreshing=false}
 }
@@ -254,5 +301,66 @@ el("files").onchange=async()=>{
  if(lines.some(l=>l.startsWith(words.sentok)))lines.push(words.catchup);
  say()
 };
-document.addEventListener("visibilitychange",refresh);show("now");setInterval(refresh,2500);refresh()
+// Accounts. The forms are fixed html and only hidden or shown, so a reload never loses typed text.
+// The key, secret and token are only ever in their inputs; sessionStorage holds last.fm's address.
+let accounts=null,accountRun=0,again=false;
+const busy=new Set();
+function drawAccounts(){
+ el("accwait").hidden=true;el("acc").hidden=false;
+ const url=sessionStorage.getItem("lfUrl"),signed=accounts.lastfm!==null;
+ const step=signed?"lfin":accounts.pending&&!again?"lfwait":"lfnew";
+ for(const id of ["lfnew","lfwait","lfin"])el(id).hidden=id!==step;
+ el("lfopen").hidden=!url;if(url)el("lfopen").href=url;
+ el("lfuser").textContent=accounts.lastfm;
+ el("lbnew").hidden=accounts.lb;el("lbin").hidden=!accounts.lb;
+ el("sendoff").hidden=accounts.send||!(signed||accounts.lb)
+}
+async function loadAccounts(){
+ const run=++accountRun;
+ try{
+  const a=await request("accounts");
+  if(run!==accountRun)return;
+  if(!a.pending)sessionStorage.removeItem("lfUrl");
+  accounts=a;drawAccounts()
+ }catch(e){if(!accounts)el("accwait").textContent=e.reason||words.lost}
+}
+// One call per card at a time. Last.fm can take 30 s to answer.
+async function act(card,button,path,body,done){
+ if(busy.has(card))return;
+ busy.add(card);
+ const box=el(card),say=box.querySelector(".say"),buttons=box.querySelectorAll("button"),label=button.textContent;
+ say.textContent="";button.textContent=words.working;
+ for(const b of buttons)b.disabled=true;
+ try{const answer=await request(path,true,body,40000);done?.(answer)}
+ catch(e){say.textContent=e.reason||words.noanswer}
+ await loadAccounts();
+ busy.delete(card);button.textContent=label;
+ for(const b of buttons)b.disabled=false;
+ // A disabled or hidden control drops focus to the top of the page: put it back in the card.
+ const at=document.activeElement;
+ if(page!=="upload"||!(at===document.body||box.contains(at)&&!at.getClientRects().length))return;
+ const shown=e=>e.getClientRects().length;
+ (shown(button)?button:shown(el("lfopen"))&&card==="lf"?el("lfopen"):box.querySelector("h3")).focus()
+}
+function submit(form,card,path,body,done){
+ el(form).onsubmit=e=>{e.preventDefault();act(card,el(form).querySelector(".main"),path,body?.(),done)}
+}
+submit("lfnew","lf","lastfm/start",()=>el("lfkey").value.trim()+"\n"+el("lfsecret").value.trim(),r=>{
+ if(!r.url.startsWith("https://www.last.fm/"))throw Error("address");
+ sessionStorage.setItem("lfUrl",r.url);again=false
+});
+submit("lfwait","lf","lastfm/finish",undefined,()=>{sessionStorage.removeItem("lfUrl");el("lfkey").value=el("lfsecret").value=""});
+submit("lbnew","lb","lb",()=>el("lbtoken").value.trim(),()=>el("lbtoken").value="");
+el("lfagain").onclick=()=>{again=true;el("lf").querySelector(".say").textContent="";drawAccounts();el("lfkey").focus()};
+// Sign out and Unlink take a second tap, as deleting does on the player.
+for(const [id,card,path] of [["lfout","lf","lastfm/unlink"],["lbout","lb","lb/unlink"]]){
+ const b=el(id),label=b.textContent;let timer;
+ const disarm=()=>{clearTimeout(timer);timer=0;b.textContent=label};
+ b.onclick=()=>{
+  if(timer){disarm();act(card,b,path)}
+  else{b.textContent=b.dataset.confirm;timer=setTimeout(disarm,4000)}
+ }
+}
+// A phone may reload this tab after the visit to last.fm: come back to the sign-in.
+document.addEventListener("visibilitychange",refresh);show(sessionStorage.getItem("lfUrl")?"upload":"now");setInterval(refresh,2500);refresh()
 </script></html>

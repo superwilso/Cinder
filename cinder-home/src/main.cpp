@@ -2607,8 +2607,7 @@ static void* amb_jack_thread(void*) {
                 break;
             }
         }
-        if (g_alsa.drop) g_alsa.drop(pcm);   // a yield is immediate: what is queued is discarded
-        g_alsa.close(pcm);
+        jack_close(pcm);                     // a yield is immediate: what is queued is discarded
         if (faded) break;                    // switched off and faded out: finished
     }
     clog_("soundscape: the jack is free");

@@ -10,8 +10,9 @@
 use cinder_core::settings::{read_settings, settings_mirror};
 use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct Store {
@@ -115,6 +116,77 @@ fn own(path: &str) -> String {
     }
 }
 
+/// What could not be written: a full drive, or one a computer has. One [`Save`] a file, with the
+/// newest value of each key.
+struct Late {
+    saves: Vec<Save>,
+    /// When a write last failed, while something is still waiting.
+    tried: Option<Instant>,
+    shown: u8,
+}
+
+static LATE: Mutex<Late> = Mutex::new(Late {
+    saves: Vec::new(),
+    tried: None,
+    shown: SAVED,
+});
+/// How long after a failed write the next try is.
+const AGAIN: Duration = Duration::from_secs(10);
+
+const SAVED: u8 = 0;
+const FAILING: u8 = 1;
+const FULL: u8 = 2;
+/// `Late::shown` for the screen, which must not wait for a write to finish.
+static SHOWN: AtomicU8 = AtomicU8::new(SAVED);
+/// It has just started to fail: one message is due.
+static NEWS: AtomicBool = AtomicBool::new(false);
+
+/// Settings' first line while changes are not saved.
+pub fn unsaved_note() -> Option<&'static str> {
+    Some(cinder_ui::i18n::text(match SHOWN.load(Ordering::SeqCst) {
+        SAVED => return None,
+        FULL => "Your last changes are not saved: the player is full. Free some space and Cinder saves them.",
+        _ => "Your last changes are not saved yet. Cinder keeps trying.",
+    }))
+}
+
+/// The message for when saving starts to fail, once.
+pub fn unsaved_news() -> Option<&'static str> {
+    let news = NEWS.swap(false, Ordering::SeqCst);
+    let words = match SHOWN.load(Ordering::SeqCst) {
+        FULL => "Settings not saved: the player is full",
+        _ => "Settings not saved yet",
+    };
+    news.then(|| cinder_ui::i18n::text(words))
+}
+
+/// Something is waiting to be saved and it is time to try. Never waits.
+pub fn again_due() -> bool {
+    !cinder_core::remote::usb_held()
+        && LATE
+            .try_lock()
+            .is_ok_and(|l| l.tried.is_some_and(|t| t.elapsed() >= AGAIN))
+}
+
+/// Try what could not be written.
+pub fn save_again() {
+    let late = LATE.lock().unwrap_or_else(|e| e.into_inner());
+    let files: Vec<String> = late.saves.iter().map(|s| s.file.clone()).collect();
+    drop(late);
+    for file in files {
+        let (lines, gone) = (vec![], vec![]);
+        Save { file, lines, gone }.write();
+    }
+}
+
+/// The files hold older values of what is still waiting: put the newer ones over them.
+fn put_late(map: &mut HashMap<String, String>) {
+    for s in &LATE.lock().unwrap_or_else(|e| e.into_inner()).saves {
+        s.gone.iter().for_each(|k| drop(map.remove(k)));
+        map.extend(s.lines.iter().cloned());
+    }
+}
+
 /// Lines of one file to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Save {
@@ -125,20 +197,59 @@ pub struct Save {
 }
 
 impl Save {
-    /// Put the lines in the file, touching no other. The file is read again here, so a line v0.4
-    /// or a person put there since stays. A read that fails is not an empty file: nothing is
-    /// written over what could not be read.
+    /// Put the lines in the file, touching no other, with what an earlier write could not. What
+    /// cannot be written now is kept for [`save_again`].
     pub fn write(&self) {
-        if let Err(e) = self.write_with_mirror(settings_mirror(&self.file)) {
-            eprintln!("cinder-app5: setting {} not saved: {e}", self.file);
+        // Held throughout: read, change and write are one (the backend, the drive's own thread and
+        // a theme trial write), and an older value never lands after a newer one.
+        let mut late = LATE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = match late.saves.iter().position(|s| s.file == self.file) {
+            Some(i) => late.saves.swap_remove(i),
+            None => Save {
+                file: self.file.clone(),
+                lines: vec![],
+                gone: vec![],
+            },
+        };
+        all.add(self);
+        if let Err(e) = all.write_with_mirror(settings_mirror(&self.file)) {
+            let full = e.kind() == std::io::ErrorKind::StorageFull;
+            // A full drive is sure. Anything else can be the moment a computer takes the drive or
+            // gives it back, so it is only said once it has failed again.
+            if (full || late.tried.is_some()) && !cinder_core::remote::usb_held() {
+                late.shown = if full { FULL } else { FAILING };
+            }
+            if late.tried.replace(Instant::now()).is_none() {
+                eprintln!("cinder-app5: {} not saved, will retry: {e}", self.file);
+            }
+            late.saves.push(all);
+        }
+        if late.saves.is_empty() {
+            if late.tried.take().is_some() {
+                eprintln!("cinder-app5: settings saved after all");
+            }
+            late.shown = SAVED;
+        }
+        let was = SHOWN.swap(late.shown, Ordering::SeqCst);
+        if was != late.shown {
+            NEWS.store(was == SAVED, Ordering::SeqCst);
+            REV.fetch_add(1, Ordering::SeqCst);
         }
     }
 
+    /// `newer`'s changes on top of these.
+    fn add(&mut self, newer: &Save) {
+        let theirs = |k: &String| newer.gone.contains(k) || newer.lines.iter().any(|l| l.0 == *k);
+        self.lines.retain(|(k, _)| !theirs(k));
+        self.gone.retain(|k| !theirs(k));
+        self.lines.extend(newer.lines.iter().cloned());
+        self.gone.extend(newer.gone.iter().cloned());
+    }
+
+    /// The file is read again here, so a line v0.4 or a person put there since stays. A read that
+    /// fails is not an empty file: nothing is written over what could not be read.
     fn write_with_mirror(&self, mirror: Option<&str>) -> std::io::Result<()> {
         use std::io::ErrorKind::NotFound;
-        // Read, change, write as one: the backend, the drive's own thread and a theme trial write.
-        static ONE: Mutex<()> = Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         // If a boot used the mirror, a missing primary must not turn that whole file into
         // a single setting. Never overwrite an existing file we could not read.
         let (body, missing) = match std::fs::read_to_string(&self.file) {
@@ -165,7 +276,10 @@ impl Save {
         }
         if let Some(m) = mirror {
             if std::fs::read_to_string(m).ok().as_deref() != Some(&new) {
-                cinder_core::write_atomic(m, &new)?;
+                // The setting is safe in the file itself. The next change writes the whole mirror.
+                if let Err(e) = cinder_core::write_atomic(m, &new) {
+                    eprintln!("cinder-app5: {m} not written: {e}");
+                }
             }
         }
         Ok(())
@@ -317,10 +431,11 @@ fn load(path: &str) {
 
 fn load_with_mirror(path: &str, mirror: Option<&str>) {
     let main = read_settings(path, mirror).unwrap_or_default();
-    let map = read_map(
+    let mut map = read_map(
         &main,
         &std::fs::read_to_string(own(path)).unwrap_or_default(),
     );
+    put_late(&mut map);
     *STORE.lock().unwrap() = Some(Store {
         path: path.to_string(),
         map,
@@ -349,18 +464,21 @@ pub fn reread(live: impl Fn(&str) -> bool) -> Vec<String> {
         Some(s) if !s.path.is_empty() => s.path.clone(),
         _ => return vec![],
     };
+    save_again();
     // Not the mirror's copy: that is what the player already has. A good read refreshes it.
     let main = match std::path::Path::new(&path).is_file() {
         true => read_settings(&path, settings_mirror(&path)).unwrap_or_default(),
         false => String::new(),
     };
     let own = std::fs::read_to_string(own(&path)).unwrap_or_default();
+    let mut map = read_map(&main, &own);
+    put_late(&mut map);
     let mut s = STORE.lock().unwrap();
     let Some(s) = s.as_mut() else {
         return vec![];
     };
     let mut changed = Vec::new();
-    for (k, v) in read_map(&main, &own) {
+    for (k, v) in map {
         if !live(&k) && s.map.get(&k) != Some(&v) {
             s.map.insert(k.clone(), v);
             changed.push(k);
@@ -489,6 +607,11 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     *STORE.lock().unwrap() = None;
+    let mut late = LATE.lock().unwrap_or_else(|e| e.into_inner());
+    (late.saves, late.tried, late.shown) = (vec![], None, SAVED);
+    SHOWN.store(SAVED, Ordering::SeqCst);
+    NEWS.store(false, Ordering::SeqCst);
+    drop(late);
     crate::device::reset();
     crate::wifi::reset();
     crate::bt::reset(); // a Bluetooth left "connecting" turns the busy ring on every screen
@@ -496,6 +619,12 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     crate::zone::take_shift();
     crate::clock::take_draft();
     turn
+}
+
+/// As if saving had been failing for a while.
+#[cfg(test)]
+pub fn pretend_unsaved(full: bool) {
+    SHOWN.store(if full { FULL } else { FAILING }, Ordering::SeqCst);
 }
 
 #[cfg(test)]
@@ -578,6 +707,71 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         set("brightness", "5").unwrap().write();
         assert!(path.is_dir());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A folder where the temporary file goes makes every write fail, as a full drive does.
+    #[test]
+    fn a_failed_save_is_kept_said_once_and_saved_when_it_can_be() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-late-{}", std::process::id()));
+        let block = dir.join("cinder_settings.conf.tmp");
+        std::fs::create_dir_all(&block).unwrap();
+        let path = dir.join("cinder_settings.conf");
+        std::fs::write(&path, "brightness=4\nkeep=me\nold=1\n").unwrap();
+        let p = path.to_str().unwrap();
+        load(p);
+        let file = || std::fs::read_to_string(&path).unwrap();
+
+        set("brightness", "2").unwrap().write();
+        assert_eq!(unsaved_note(), None, "one failure can pass by itself");
+        assert!(!again_due(), "not at once");
+        set("brightness", "1").unwrap().write();
+        put(vec![("new".into(), "5".into())], vec!["old".into()])
+            .unwrap()
+            .write();
+        assert!(unsaved_note().is_some());
+        assert!(unsaved_news().is_some());
+        save_again();
+        assert_eq!(unsaved_news(), None, "said once");
+        assert!(file().starts_with("brightness=4"), "the old file is whole");
+        // Its own file still saves, and does not hide that this one does not.
+        set("v5_size", "huge").unwrap().write();
+        assert!(unsaved_note().is_some());
+        // Read again meanwhile: what is waiting is newer than the file.
+        load(p);
+        assert_eq!((num("brightness", 0), num("new", 0)), (1, 5));
+        assert_eq!(get("old"), None);
+        assert_eq!(reread(|_| false), [""; 0]);
+
+        std::fs::remove_dir(&block).unwrap();
+        std::fs::write(&path, "brightness=4\nkeep=you\nold=1\n").unwrap();
+        save_again();
+        assert_eq!(file(), "brightness=1\nkeep=you\nnew=5\n");
+        assert_eq!((unsaved_note(), unsaved_news()), (None, None));
+        // Nothing older is left to come back.
+        set("brightness", "3").unwrap().write();
+        save_again();
+        assert_eq!(file(), "brightness=3\nkeep=you\nnew=5\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// While a computer has the drive nothing can be written, and that is no news.
+    #[test]
+    fn a_save_while_a_computer_has_the_drive_waits_quietly() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-held-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("cinder_settings.conf.tmp")).unwrap();
+        load(dir.join("cinder_settings.conf").to_str().unwrap());
+        crate::usb::hold(true);
+        for v in ["1", "2", "3"] {
+            set("brightness", v).unwrap().write();
+        }
+        LATE.lock().unwrap().tried = Instant::now().checked_sub(AGAIN);
+        assert!(!again_due());
+        crate::usb::hold(false);
+        assert!(again_due());
+        assert_eq!((unsaved_note(), unsaved_news()), (None, None));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

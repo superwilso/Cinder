@@ -458,7 +458,7 @@ The HTTP worker reads snapshots. Each edit is checked on arrival and again when 
 shell takes it through the normal queue or Like path. A new listener or library
 invalidates old selections. Likes and jumps also require a matching queue and playing
 song. Library edits are unavailable during external playback, including AirPlay.
-The shared listener's uploads now reach v0.5 (12-20, see below); account linking stays with v0.4 for now.
+The shared listener's uploads reach v0.5 since 12-20 and account linking since 12-23 (see below).
 Loopback browser tests passed. Check [71.6a](DEVICE_CHECKLIST.md) on hardware next.
 
 **Phone uploads, built 12-20.** The phone page has an Add music tab. Uploads use the one shared
@@ -468,7 +468,13 @@ Delete music. USB storage excludes them: the screen sets a flag as it opens, upl
 (423, shown on the page) and a running upload is stopped and its part file deleted before the
 shell unmounts. Stopping beats waiting because a slow phone would hold the computer, and a
 half-written file on a drive the computer reads cannot be taken back. Host tests cover both
-orders. Check [71.6b](DEVICE_CHECKLIST.md). Next bring across account linking.
+orders. Check [71.6b](DEVICE_CHECKLIST.md).
+
+**Phone account linking, built 12-23.** The page's More tab holds Add music and Accounts. Both
+versions share one path in `cinder-core` (`remote/account.rs`): paired browsers only, and refused
+(423) while a computer has the drive, so a linked account never looks unlinked. Check
+[72.61](DEVICE_CHECKLIST.md).
+
 Include Share the drive (WebDAV for internal storage and the card) and Play to this player
 (inbound UPnP/DLNA) in the Wi-Fi options review. v0.4 offers both.
 v0.5 reports casting and Phone remote in `cinder_wifi_serving`. Check idle timers while serving
@@ -481,8 +487,8 @@ It defaults off and honours a saved v0.4 choice. Options opens even with Wi-Fi o
 the listener can opt out before joining. While connected, switching it on asks the
 Wi-Fi worker to send immediately. Joining and the 15-minute poll also check for new plays.
 ListenBrainz and Last.fm use their existing account files and independent progress marks.
-Local logging continues with the switch off. Test real account delivery in 71.7. Linking
-an account from the v0.5 phone page remains open.
+Local logging continues with the switch off. Test real account delivery in 71.7. Accounts
+are linked from the phone page.
 
 Finish the library interactions, Preview and the remaining Sound, Look and System rows
 [listed below](#what-is-left). Compare every installed option with the feature map. Exercise the
@@ -556,7 +562,7 @@ and unknown lengths. Show the actual total. When every song is longer than the t
 closest list and say so. Preview the list,
 regenerate or save it without disturbing playback. Park the current queue on the Shelf before
 starting the new one. Test exact fits, a single oversized run, cancellation and restoration.
-*Built 12-21* (`play_for.rs`, `ui/play_for_ui.rs`, `playfor5.rs`). The From row can use a playing mood. A picker for all six sources is pending design review.
+*Built 12-21* (`play_for.rs`, `ui/play_for_ui.rs`, `playfor5.rs`). The From row can use a playing mood, and *Mood* under it opens the six in a sheet (12-23).
 
 **Listening journal · 3–5 days.** An optional, local history, off by default (session 10).
 Count actual listens and time once, excluding Preview and duplicate playback events. Group sessions
@@ -616,7 +622,7 @@ playable recordings, rounded down, with at least ten when available and no upper
 The quick action intersects that ranking with the current view. Song info ▸ Similar songs
 shows up to ten other recordings. Play, Shuffle, add to Up Next or Save an ordinary playlist.
 Settings ▸ Moods shows coverage and controls visibility and tap behaviour. A playing mood
-also appears in Play for… ▸ From. Song Radio follows the first listening trial.
+also appears in Play for… ▸ From, where *Mood* opens all six in a sheet (12-23). Song Radio follows the first listening trial.
 
 Flint matches recording keys on the mounted drives. Converted copies need a verified
 source and output pair unless directly analysed. The internal `cinder_moods` directory
@@ -908,7 +914,7 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 | # | Live player | v0.5 built |
 |---|---|---|
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. 12-21: editor join tap, Library song list brackets, the Up Next menu |
-| L2 | Play for… from Places or a collection, proposed | built 12-21 (72.27): one page, both ways in, closest list always shown, Save, the old queue on the Shelf. The playing mood can be used in *From*. Six direct choices pending |
+| L2 | Play for… from Places or a collection, proposed | built 12-21 (72.27): one page, both ways in, closest list always shown, Save, the old queue on the Shelf. The playing mood can be used in *From*. *Mood* there opens the six in a sheet (12-23, 72.60) |
 | L3 | Listening journal, proposed | planned, opt-in |
 | L4 | Moods and similar songs, selected | Flint, transfer and native v0.5 pages built 12-21. Hardware checks 72.29–72.30 pending |
 

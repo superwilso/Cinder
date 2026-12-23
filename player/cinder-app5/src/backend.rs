@@ -101,6 +101,8 @@ pub enum Cmd {
     Listen(bool, u64),
     /// Write a setting's line.
     Save(crate::settings::Save),
+    /// Try the settings that could not be written.
+    SaveAgain,
     Phone(crate::phone::Action),
     /// Delete these files (the song's, or an album's) and rescan; the title is for the toast.
     Delete(Vec<String>, String),
@@ -529,6 +531,15 @@ fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>, mut own: Own) {
     }
 }
 
+/// Say that settings have stopped saving, once; whether there was that to say.
+fn say_unsaved(s: &mut Snapshot) -> bool {
+    let news = crate::settings::unsaved_news();
+    if let Some(words) = news {
+        s.say = (s.say.0 + 1, words.into());
+    }
+    news.is_some()
+}
+
 /// Returns whether anything the UI shows changed.
 fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
     match c {
@@ -762,9 +773,13 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             crate::phone::run(action);
             return false;
         }
-        Cmd::Save(s) => {
-            s.write();
-            return false;
+        Cmd::Save(w) => {
+            w.write();
+            return say_unsaved(s);
+        }
+        Cmd::SaveAgain => {
+            crate::settings::save_again();
+            return say_unsaved(s);
         }
         Cmd::IgnoreThe(on) => {
             if s.library.ignore_the == on {

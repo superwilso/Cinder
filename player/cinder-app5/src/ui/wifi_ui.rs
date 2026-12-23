@@ -32,6 +32,9 @@ impl Ui {
             Some(SetHit::Opt(i, k)) => (i, k),
             None => return ACT_NONE,
         };
+        if self.row_moved(&rows, i) {
+            return ACT_NONE;
+        }
         match acts[i].clone() {
             wifi::Do::Open(to) => self.open_wifi(to),
             wifi::Do::Tile => self.open_wifi(wifi::TILES[k]),
@@ -89,6 +92,29 @@ mod tests {
     use crate::{airplay, backend::Snapshot};
     use cinder_ui::live::AIRPLAY;
     use std::{ptr::null, sync::Arc};
+
+    /// A scan ends between the frame and the tap: the tap is not for what took the row's place.
+    #[test]
+    fn a_tap_on_a_network_that_has_just_moved_does_nothing() {
+        let _turn = crate::settings::fresh();
+        wifi::cinder_set_wifi_installed(1);
+        let s = Arc::new(Snapshot::default());
+        let mut u = Ui::new(None, Default::default());
+        u.prefs_rev = None;
+        unsafe { wifi::cinder_set_wifi_status(c"state=idle\n".as_ptr(), null()) }
+        let scan = |t: &std::ffi::CStr| unsafe { wifi::cinder_set_wifi_scan(t.as_ptr()) };
+        scan(c"-50\topen\t6162\n-60\topen\t6364\n");
+        u.go(Screen::Wifi(Page::Networks));
+        u.draw(&s);
+        let (rows, _) = u.wifi_rows(Page::Networks);
+        let i = rows.iter().position(|r| r.label == "cd").unwrap();
+        let (top, h) = u.set_laid(&rows, false).row_y(i).unwrap();
+        let y = set5::top(u.size) + top + h / 2;
+        scan(c"-50\topen\t6162\n-55\topen\t6566\n-60\topen\t6364\n");
+        assert_eq!(u.tap(240, y), ACT_NONE, "`ef` is there now");
+        u.draw(&s);
+        assert_ne!(u.tap(240, y), ACT_NONE, "drawn, `ef` can be tapped");
+    }
 
     #[test]
     fn send_plays_uses_the_same_switch_offline_and_after_joining() {

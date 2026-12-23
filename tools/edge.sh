@@ -11,7 +11,7 @@
 # checksum list, uploads it to a DRAFT release (`edge-payload`, visible to maintainers only), and
 # starts .github/workflows/edge.yml. That workflow checks out the same commit, unpacks the payload
 # into it, builds the Windows, Linux and macOS installers as release.yml does, and replaces the
-# downloads on the public `edge` pre-release.
+# downloads on the public `edge` pre-release, once CI has passed for that commit.
 #
 # What it is not: a release. No version bump, no changelog fold, no tag a user's installer will
 # ever see — the installer's update check reads releases/latest, which skips pre-releases.
@@ -79,4 +79,5 @@ gh release upload edge-payload "$WORK/edge-payload.tar.gz" --clobber
 gh workflow run edge.yml -f sha="$SHA"
 echo "edge: uploaded and started the edge workflow for $SHORT"
 echo "      watch it:  gh run watch \$(gh run list --workflow edge.yml -L1 --json databaseId -q '.[0].databaseId')"
+echo "      it publishes only once CI has passed for $SHORT"
 echo "      result:    https://github.com/superwilso/Cinder/releases/tag/edge"

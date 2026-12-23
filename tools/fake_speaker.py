@@ -6,7 +6,8 @@ cover as a speaker would, keeps time, and makes no sound. It prints every reques
 asked for and when can be read afterwards. How it behaves changes while it runs:
 
     curl http://IP:PORT/mode/hang    takes connections and does not answer (a speaker that has hung)
-    curl http://IP:PORT/mode/ok      answers again
+    curl http://IP:PORT/mode/slow    takes 3 s over a Stop
+    curl http://IP:PORT/mode/ok      answers again, at once
     curl http://IP:PORT/mode/stop    the song stops, as when someone presses stop on the speaker
 
     tools/fake_speaker.py                 on this PC's LAN address, as "Test speaker"
@@ -49,6 +50,7 @@ class Speaker:
 
     def __init__(self, fast=1):
         self.lock, self.fast, self.hung = threading.Lock(), fast, False
+        self.stop_s = 0
         self.uri, self.dur, self.state, self.at, self.since, self.volume = "", 0, "NO_MEDIA_PRESENT", 0, 0, 20
 
     def pos(self):
@@ -123,7 +125,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sp = self.server.speaker
         if self.path.startswith("/mode/"):
             mode = self.path[6:]
-            sp.hung = mode == "hang"
+            sp.hung, sp.stop_s = mode == "hang", 3 if mode == "slow" else 0
             if mode == "stop":
                 sp.do("Stop", None)
             say("mode %s" % mode)
@@ -138,6 +140,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             say("%s%s" % (action, " (no answer)" if sp.hung else ""))
         while sp.hung:
             time.sleep(0.1)
+        if action == "Stop" and sp.stop_s:
+            time.sleep(sp.stop_s)
+            say("  stopped, %d s later" % sp.stop_s)
 
         def arg(name):
             m = re.search(r"<%s>(.*?)</%s>" % (name, name), body, re.S)

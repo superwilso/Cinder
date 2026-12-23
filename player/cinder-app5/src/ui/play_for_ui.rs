@@ -8,6 +8,7 @@ use crate::glue;
 use crate::moods::Mix as MoodMix;
 use crate::play_for::{self, From as Pool, Mix, Nothing};
 use crate::shelf::Place;
+use cinder_core::moods::Mood;
 use cinder_ui::i18n::text;
 use cinder_ui::set5::{self, Row, SetHit};
 use cinder_ui::shuffle::Rng;
@@ -26,6 +27,7 @@ pub(super) enum Src {
     Library,
     Forgotten,
     Unplayed,
+    Mood(Mood),
 }
 
 const POOLS: [Src; 3] = [Src::Library, Src::Forgotten, Src::Unplayed];
@@ -40,6 +42,8 @@ enum Role {
     Step,
     First,
     Pool,
+    /// Opens the six moods, and says which is chosen.
+    Mood,
     /// Why there is no list.
     Why,
     Total,
@@ -99,7 +103,16 @@ impl PlayFor {
             }
             (_, Src::Forgotten) => Pool::Forgotten,
             (_, Src::Unplayed) => Pool::Unplayed,
+            (_, Src::Mood(m)) => Pool::Mood(m),
             _ => Pool::Library,
+        }
+    }
+
+    /// The mood picked from the sheet.
+    pub(super) fn mood(&self) -> Option<Mood> {
+        match self.src {
+            Src::Mood(m) => Some(m),
+            _ => None,
         }
     }
 
@@ -108,6 +121,7 @@ impl PlayFor {
             (Some(f), Src::First) => f.0.clone(),
             (_, Src::Forgotten) => text("Forgotten").into(),
             (_, Src::Unplayed) => text("Unplayed").into(),
+            (_, Src::Mood(m)) => MoodMix::Ranked(m).title().into(),
             _ => text("Library").into(),
         }
     }
@@ -120,11 +134,12 @@ impl PlayFor {
         Some((ids, secs)).filter(|l| !l.0.is_empty())
     }
 
-    fn roles(&self, shown: &Option<(Vec<i64>, u32)>) -> Vec<Role> {
+    fn roles(&self, s: &Snapshot, shown: &Option<(Vec<i64>, u32)>) -> Vec<Role> {
         let mut r = vec![Role::Long];
         r.extend(self.other.then_some(Role::Step));
         r.extend(self.first.is_some().then_some(Role::First));
         r.push(Role::Pool);
+        r.extend(mood_ui::any(s).then_some(Role::Mood));
         match shown {
             None => r.push(Role::Why),
             Some((_, secs)) => {
@@ -178,6 +193,17 @@ impl PlayFor {
                 let label = if self.first.is_some() { "" } else { from };
                 pick(label, words, sel.unwrap_or(usize::MAX))
             }
+            Role::Mood => match self.mood() {
+                Some(m) => {
+                    let name = MoodMix::Ranked(m).title();
+                    pick(
+                        "",
+                        vec![cinder_ui::ui_format!("Mood: {name}", name = name)],
+                        0,
+                    )
+                }
+                None => pick("", vec![text("Mood").into()], usize::MAX),
+            },
             Role::Why => {
                 let why = match &self.mix {
                     Err(Nothing::NoLengths) => text("None of these songs has a known length."),
@@ -220,7 +246,10 @@ impl PlayFor {
     pub(super) fn build(&self, s: &Snapshot) -> Built {
         let shown = self.shown(s);
         let ids = shown.iter().flat_map(|l| l.0.iter().copied());
-        let above = self.roles(&shown).into_iter().map(|r| self.row(r, &shown));
+        let above = self
+            .roles(s, &shown)
+            .into_iter()
+            .map(|r| self.row(r, &shown));
         Built::over(text("Play for…"), above.collect(), ids.collect())
     }
 }
@@ -313,7 +342,7 @@ impl Ui {
         };
         let s = self.snap.clone();
         let shown = self.play_for.shown(&s);
-        let Some(role) = self.play_for.roles(&shown).get(i).copied() else {
+        let Some(role) = self.play_for.roles(&s, &shown).get(i).copied() else {
             return ACT_NONE;
         };
         let pf = &mut self.play_for;
@@ -327,6 +356,11 @@ impl Ui {
             (Role::Step, 1) => pf.mins = (pf.mins + STEP).min(MOST),
             (Role::First, 0) => pf.src = Src::First,
             (Role::Pool, k) if k < POOLS.len() => pf.src = POOLS[k],
+            (Role::Mood, 0) => {
+                self.sheet = Some(Sheet::PlayForMood);
+                self.dirty = true;
+                return ACT_NONE;
+            }
             (Role::Actions, 0) => {
                 let ids = shown.map(|l| l.0).unwrap_or_default();
                 return self.play(&ids, 0);
@@ -347,6 +381,21 @@ impl Ui {
         pf.rev += 1;
         self.dirty = true;
         ACT_NONE
+    }
+
+    /// A tap on the moods over the page: one makes its list, a tap above them changes nothing.
+    pub(super) fn tap_play_for_mood(&mut self, y: i32) {
+        let i = match sheet5::song_actions_hit(self.size, Mood::ALL.len(), y) {
+            SheetHit::Item(i) => i,
+            SheetHit::Panel => return,
+            SheetHit::Close => return self.sheet = None,
+        };
+        self.sheet = None;
+        let src = Src::Mood(Mood::ALL[i]);
+        if self.play_for.src != src {
+            self.play_for.src = src;
+            self.mix_again();
+        }
     }
 
     fn again(&mut self) -> i32 {

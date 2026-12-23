@@ -912,15 +912,18 @@ pub fn ask_stop() {
     }
 }
 
-/// [`ask_stop`], then waits at most a second for the cast to go.
+/// [`ask_stop`], then waits at most a second for the cast to go: v0.4 calls this on the screen's
+/// thread.
 pub fn stop() {
+    stop_within(Duration::from_secs(1));
+}
+
+/// [`ask_stop`], then waits at most `most` for the cast to go. Also when it was asked before: the
+/// next cast's `start` waits here, or the old one's late Stop could silence it on the same speaker.
+pub fn stop_within(most: Duration) {
     ask_stop();
-    // Also when it was asked before: the next cast's `start` waits here, or the old one's late
-    // Stop could silence it on the same speaker.
-    for _ in 0..20 {
-        if !active() {
-            break;
-        }
+    let t0 = Instant::now();
+    while active() && t0.elapsed() < most {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -1231,6 +1234,34 @@ pub mod test_support {
         format!("http://127.0.0.1:{port}/av")
     }
 
+    /// A speaker that takes `slow` ms over a Stop; `log` is what it has done, in order.
+    pub fn slow_speaker(log: Arc<Mutex<Vec<String>>>, slow: Arc<AtomicU64>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let av = format!("http://{}/av", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let (log, slow) = (log.clone(), slow.clone());
+                std::thread::spawn(move || {
+                    let mut r = BufReader::new(c.try_clone().unwrap());
+                    let Some(req) = crate::http_head::read_head(&mut r) else {
+                        return;
+                    };
+                    let n = req.header("content-length").and_then(|v| v.parse().ok());
+                    let _ = r.read_exact(&mut vec![0u8; n.unwrap_or(0)]);
+                    let action = req.header("soapaction").unwrap_or("");
+                    let action = action.rsplit('#').next().unwrap_or("").replace('"', "");
+                    if action == "Stop" {
+                        std::thread::sleep(Duration::from_millis(slow.load(Ordering::SeqCst)));
+                    }
+                    log.lock().unwrap().push(action);
+                    let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+                });
+            }
+        });
+        av
+    }
+
     pub fn fake_song(dir: &std::path::Path, id: i64) -> Song {
         let p = dir.join(format!("{id}.mp3"));
         std::fs::write(&p, b"mp3").unwrap();
@@ -1245,7 +1276,7 @@ pub mod test_support {
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::{fake_song, fake_sonos, E2E};
+    use super::test_support::{fake_song, fake_sonos, slow_speaker, E2E};
     use super::*;
 
     /// The shape of a Sonos ZonePlayer description: the renderer is an embedded device, the room
@@ -1680,35 +1711,9 @@ mod tests {
         let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("cinder-cast-ask-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        // A speaker that takes `slow` ms over a Stop; the log is what it has done, in order.
         let log = Arc::new(Mutex::new(Vec::new()));
         let slow = Arc::new(AtomicU64::new(300));
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let av = format!("http://{}/av", l.local_addr().unwrap());
-        {
-            let (log, slow) = (log.clone(), slow.clone());
-            std::thread::spawn(move || {
-                for c in l.incoming() {
-                    let Ok(mut c) = c else { break };
-                    let (log, slow) = (log.clone(), slow.clone());
-                    std::thread::spawn(move || {
-                        let mut r = BufReader::new(c.try_clone().unwrap());
-                        let Some(req) = crate::http_head::read_head(&mut r) else {
-                            return;
-                        };
-                        let n = req.header("content-length").and_then(|v| v.parse().ok());
-                        let _ = r.read_exact(&mut vec![0u8; n.unwrap_or(0)]);
-                        let action = req.header("soapaction").unwrap_or("");
-                        let action = action.rsplit('#').next().unwrap_or("").replace('"', "");
-                        if action == "Stop" {
-                            std::thread::sleep(Duration::from_millis(slow.load(Ordering::SeqCst)));
-                        }
-                        log.lock().unwrap().push(action);
-                        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-                    });
-                }
-            });
-        }
+        let av = slow_speaker(log.clone(), slow.clone());
         let cast = || {
             let sp = Speaker {
                 name: "Living Room".into(),

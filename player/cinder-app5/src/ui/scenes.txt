@@ -73,8 +73,8 @@ big-page-playlistinfo--5-end 5da7eb01716be565
 big-page-book-1 4c880efd65de9bb2
 big-page-book-1-part 852dd1f182b29275
 big-page-book-1-end 852dd1f182b29275
-big-page-playfor b34b21ff09297764
-big-page-playfor-part 5f121c7e1c59ac4f
+big-page-playfor 803d15682eb59185
+big-page-playfor-part fa47fb0f0873b591
 big-page-playfor-end 1dd59c9793d3205e
 big-page-moods d2f20a3ff96c2e93
 big-page-moods-part d2f20a3ff96c2e93
@@ -280,6 +280,7 @@ big-sheet-layout 0065c90eefb292df
 big-sheet-item c5049c27e5a39d15
 big-sheet-shuffleby 9f2087e9cdfe333f
 big-sheet-moods 3a0dcbf67cc7ed93
+big-sheet-playformood 6a1859c8343db1b9
 big-sheet-glue bd7e7ff4d1618a54
 big-sheet-cover--5 31205bd5a9af182d
 big-sheet-viz 9f62c1b6ddd128c9
@@ -290,6 +291,8 @@ big-sheet-preview f8542e3de8d149f9
 big-sheet-cover-pictures 9ba811e028d7bc9a
 big-sheet-actions-up-next 7b63878ce13d7462
 big-ask-bt-forget 41e41c8caf6d2368
+big-settings-unsaved-true b70683e8b02276a3
+big-settings-unsaved-false 57595e584eeca16b
 big-ask-wifi-forget 4bff425d9f395ec2
 big-ask-sound-delete ffbe0b4b7a091edf
 big-ask-up-next-clear c23b32db7b90e5e3
@@ -385,8 +388,8 @@ huge-page-playlistinfo--5-end d44b3e4e71d603d9
 huge-page-book-1 ff0cb4a470d9cbfc
 huge-page-book-1-part 34d1abb59e2542fc
 huge-page-book-1-end 5a9c1224113c3af0
-huge-page-playfor 502e001b2dd84d59
-huge-page-playfor-part 71db95ebadfbdbd4
+huge-page-playfor 0a60c199eb8bad5f
+huge-page-playfor-part 4e36b3379216fc74
 huge-page-playfor-end 86ce0b10e241eb20
 huge-page-moods cbebe9a7fb28f8cf
 huge-page-moods-part cbebe9a7fb28f8cf
@@ -592,6 +595,7 @@ huge-sheet-layout 8338c4c6d7146912
 huge-sheet-item c2826140e2d05a53
 huge-sheet-shuffleby 72f9244279b34d7f
 huge-sheet-moods 64e79cc9855457cc
+huge-sheet-playformood c2dee93bce9aa1cd
 huge-sheet-glue 76b7ffa284ab40ca
 huge-sheet-cover--5 58295ae7bbc728fd
 huge-sheet-viz 81bb94e1091a7c1b
@@ -602,6 +606,8 @@ huge-sheet-preview cf8b7d77b900f043
 huge-sheet-cover-pictures d64d74228a0d82f6
 huge-sheet-actions-up-next 77bb9222c458d129
 huge-ask-bt-forget 328dc43d62b4e912
+huge-settings-unsaved-true 02b1e316c22a90bb
+huge-settings-unsaved-false 0fcdcf3c0a8ebf14
 huge-ask-wifi-forget 85fc692ebb8869b4
 huge-ask-sound-delete 6791fc52b15f0dcf
 huge-ask-up-next-clear 6558148051494def

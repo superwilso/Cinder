@@ -49,11 +49,15 @@ impl Ui {
             Some(SetHit::Opt(i, k)) => (i, k),
             None => return ACT_NONE,
         };
+        if self.row_moved(&rows, i) {
+            return ACT_NONE;
+        }
         match acts[i] {
             bt::Do::Tile => self.open_bt(bt::tiles()[k]),
             bt::Do::Rx(d) => self.tap_receiver(i, d, k),
-            // Forgetting cannot be taken back, so it asks.
-            bt::Do::Forget(n) if self.asking != Some(n) || self.sure.is_none() => {
+            // Forgetting cannot be taken back, so it asks, about this device wherever its row goes.
+            bt::Do::Forget(n) if self.sure.and(self.asking).and_then(bt::asked) != Some(n) => {
+                bt::ask_forget(n);
                 (self.asking, self.sure) = (Some(n), Some(Instant::now()));
                 ACT_NONE
             }
@@ -91,5 +95,58 @@ impl Ui {
             }
         }
         act
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::Snapshot;
+
+    /// The paired list can change order between the two taps, just after a connection.
+    #[test]
+    fn forget_stays_with_the_device_it_was_first_tapped_on() {
+        let _turn = crate::settings::fresh();
+        let s = Arc::new(Snapshot::default());
+        let mut u = Ui::new(None, Default::default());
+        u.prefs_rev = None;
+        u.screen = Screen::Bt(Page::Forget);
+        let list = |names: &[&std::ffi::CStr]| {
+            bt::cinder_bt_paired_clear();
+            for n in names {
+                unsafe { bt::cinder_bt_paired_add(n.as_ptr(), c"".as_ptr(), 0) };
+            }
+        };
+        let tap = |u: &mut Ui, row: usize| {
+            u.draw(&s);
+            let (rows, _) = u.bt_rows(Page::Forget);
+            let (top, h) = u.set_laid(&rows, false).row_y(row).unwrap();
+            u.tap(240, set5::top(u.size) + top + h / 2)
+        };
+        let asks = |u: &Ui| -> Vec<String> {
+            let rows = u.bt_rows(Page::Forget).0.into_iter();
+            rows.filter(|r| r.kind == set5::Kind::Act(true))
+                .map(|r| r.label)
+                .collect()
+        };
+        list(&[c"Buds", c"Car"]);
+        assert_eq!(tap(&mut u, 0), ACT_NONE, "asks");
+        list(&[c"Car", c"Buds"]);
+        assert_eq!(asks(&u), ["Buds"], "the question went with it");
+        assert_eq!(tap(&mut u, 0), ACT_NONE, "Car is another device: asks");
+        assert_eq!(asks(&u), ["Car"]);
+        list(&[c"Buds", c"Car"]);
+        assert_ne!(tap(&mut u, 1), ACT_NONE);
+        assert_eq!(bt::cinder_pending_bt_device(), 1, "Car, tapped twice");
+        // Gone, and two alike: neither is guessed at.
+        assert_eq!(tap(&mut u, 0), ACT_NONE);
+        list(&[c"Car"]);
+        assert_eq!(asks(&u), [""; 0]);
+        list(&[c"Car", c"Buds", c"Buds"]);
+        assert_eq!(asks(&u), [""; 0]);
+        // Two alike that stay where they are can still be forgotten.
+        assert_eq!(tap(&mut u, 2), ACT_NONE);
+        assert_ne!(tap(&mut u, 2), ACT_NONE);
+        assert_eq!(bt::cinder_pending_bt_device(), 2);
     }
 }

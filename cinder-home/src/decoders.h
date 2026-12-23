@@ -279,14 +279,14 @@ static void* radio_thread(void*) {
             }
             return false;
         };
-        struct Pull { std::vector<unsigned char>* audio; size_t at; decltype(more)* more; };
+        struct Pull { std::vector<unsigned char>* audio; size_t at; decltype(more)* read_more; };
         Pull pull = { &audio, 0, &more };
         auto pull_read = [](void* c, unsigned char* o, size_t n) -> size_t {
             Pull* p = (Pull*)c;
             while (p->at == p->audio->size()) {
                 p->audio->clear();
                 p->at = 0;
-                if (!(*p->more)()) return 0;
+                if (!(*p->read_more)()) return 0;
             }
             size_t k = std::min(n, p->audio->size() - p->at);
             std::memcpy(o, p->audio->data() + p->at, k);

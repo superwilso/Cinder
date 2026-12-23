@@ -90,11 +90,21 @@ impl Drop for Running {
     }
 }
 
-fn locked() -> Refusal {
+pub(super) fn locked() -> Refusal {
     (
         "423 Locked",
         "The computer has the drive; try again when USB storage is off".into(),
     )
+}
+
+/// A short write to the drive from outside an upload (the account files): refused while a computer
+/// has it, and [`usb_storage`] waits for it as it does for an upload.
+pub(super) fn on_drive<T>(write: impl FnOnce() -> T) -> Result<T, Refusal> {
+    let _running = Running::new();
+    if usb_held() {
+        return Err(locked());
+    }
+    Ok(write())
 }
 
 /// Copy `len` bytes of `r` into `f`, stopping if the computer takes the drive or the phone goes

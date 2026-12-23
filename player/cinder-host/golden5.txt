@@ -33,7 +33,8 @@ a24fead537452043 v5/cinder-songs-linked-big
 108165906b8c034a v5/cinder-song-glue-big
 1004ce6ca6c796b4 v5/cinder-song-glue-scope-big
 b9802b4c50a4b5f5 v5/cinder-song-glue-unlink-big
-b6e9bbf8470952e5 v5/cinder-playfor-30-big
+ea7c1356a26717e9 v5/cinder-playfor-30-big
+ddb476a1f506417f v5/cinder-playfor-mood-big
 b1f3d7c8559c0e9b v5/cinder-playfor-other-big
 9699ddf3681b479e v5/cinder-playfor-over-big
 d3b0b0c0f1460b13 v5/cinder-playfor-none-big
@@ -186,7 +187,8 @@ fa20b925a6a754b5 v5/cinder-songs-linked-huge
 948039a8f1d74fdb v5/cinder-song-glue-huge
 76a884f42e3438ea v5/cinder-song-glue-scope-huge
 2f7b645255b10a04 v5/cinder-song-glue-unlink-huge
-4e015e91d8238ec8 v5/cinder-playfor-30-huge
+0ffd8313654649e6 v5/cinder-playfor-30-huge
+8d9e6b31b71a12ba v5/cinder-playfor-mood-huge
 91272a81b24041cb v5/cinder-playfor-other-huge
 ca691288e4e81eda v5/cinder-playfor-over-huge
 0872d3fef943c059 v5/cinder-playfor-none-huge
@@ -347,7 +349,8 @@ f9f31b2c4ff73eda v5/zz-look-term-up-edit-big
 f42ae6a173652804 v5/zz-look-term-song-glue-big
 ba1f723320bc30cf v5/zz-look-term-song-glue-scope-big
 db23122583c87a60 v5/zz-look-term-song-glue-unlink-big
-0bc207a8951eadfd v5/zz-look-term-playfor-30-big
+2143c22bff1d3f2d v5/zz-look-term-playfor-30-big
+66feb548bb0fc8ad v5/zz-look-term-playfor-mood-big
 00d7e0344615ebd1 v5/zz-look-term-playfor-other-big
 c85134f959743b96 v5/zz-look-term-playfor-over-big
 4d11d6a7aae4cd6e v5/zz-look-term-playfor-none-big
@@ -498,7 +501,8 @@ b51be1dbe85b0eff v5/zz-look-term-songs-linked-huge
 bafc7678f9ce086e v5/zz-look-term-song-glue-huge
 29bc0242f0b70f9c v5/zz-look-term-song-glue-scope-huge
 a3660a55ca01c3cb v5/zz-look-term-song-glue-unlink-huge
-112f77405071df13 v5/zz-look-term-playfor-30-huge
+1718fde8a5378003 v5/zz-look-term-playfor-30-huge
+d39c18bb013bf06e v5/zz-look-term-playfor-mood-huge
 188e8c51b1f149f3 v5/zz-look-term-playfor-other-huge
 2d1fae7a3e330a4a v5/zz-look-term-playfor-over-huge
 5df7f32920d335c9 v5/zz-look-term-playfor-none-huge
@@ -655,7 +659,8 @@ dc005de9b4839ea5 v5/zz-look-wide-up-linked-big
 e91d445c1a0b1e40 v5/zz-look-wide-song-glue-big
 e4d2c7469d57b9c9 v5/zz-look-wide-song-glue-scope-big
 8078e36c22cae47f v5/zz-look-wide-song-glue-unlink-big
-adb209bd67cf0a75 v5/zz-look-wide-playfor-30-big
+05e2ceceb2cd7dd9 v5/zz-look-wide-playfor-30-big
+251d7c25064345cf v5/zz-look-wide-playfor-mood-big
 902e3c4aca55f51b v5/zz-look-wide-playfor-other-big
 24b4818667bb841e v5/zz-look-wide-playfor-over-big
 b827e04e4681de93 v5/zz-look-wide-playfor-none-big
@@ -806,7 +811,8 @@ b547cc0e984f7c84 v5/zz-look-wide-up-linked-huge
 7224e7573e9acf1b v5/zz-look-wide-song-glue-huge
 ec993c7b5bda4c7a v5/zz-look-wide-song-glue-scope-huge
 d3cd4f013ef3a334 v5/zz-look-wide-song-glue-unlink-huge
-983a8cf0254a5418 v5/zz-look-wide-playfor-30-huge
+843e01c5b91fab66 v5/zz-look-wide-playfor-30-huge
+d4d8a2ec61c1f53a v5/zz-look-wide-playfor-mood-huge
 fc7994b7e764c84b v5/zz-look-wide-playfor-other-huge
 5061fc8d4d9b625a v5/zz-look-wide-playfor-over-huge
 33f945016cbf00d9 v5/zz-look-wide-playfor-none-huge
@@ -963,7 +969,8 @@ fc73bcb30053cf48 v5/zz-picks-songs-linked-big
 cba492a45540b34a v5/zz-picks-song-glue-big
 79b0d393cf0954b4 v5/zz-picks-song-glue-scope-big
 5a7c08bcd80271f5 v5/zz-picks-song-glue-unlink-big
-808898a19b6abd85 v5/zz-picks-playfor-30-big
+051c6536cc4433ca v5/zz-picks-playfor-30-big
+8391c0cd29bbdbb0 v5/zz-picks-playfor-mood-big
 3993c50af2b2236e v5/zz-picks-playfor-other-big
 18b5bcde58b80e0b v5/zz-picks-playfor-over-big
 c3ab0bcd1294353c v5/zz-picks-playfor-none-big
@@ -1114,7 +1121,8 @@ a8dc58426e5e832b v5/zz-picks-page-linked-huge
 1d5215439e8b25db v5/zz-picks-song-glue-huge
 09d23b41b555ecea v5/zz-picks-song-glue-scope-huge
 dd81ebf5a4c2ca04 v5/zz-picks-song-glue-unlink-huge
-34e4405538dd0148 v5/zz-picks-playfor-30-huge
+197a6cd0b3d48cf5 v5/zz-picks-playfor-30-huge
+0a3dc97fe8875154 v5/zz-picks-playfor-mood-huge
 1ab5f3c8a3335290 v5/zz-picks-playfor-other-huge
 f077b53a7607e930 v5/zz-picks-playfor-over-huge
 17910c452039e2ef v5/zz-picks-playfor-none-huge
@@ -1271,7 +1279,8 @@ e195b9e7e31030b2 v5/zz-picks-pill-up-linked-big
 cba492a45540b34a v5/zz-picks-pill-song-glue-big
 79b0d393cf0954b4 v5/zz-picks-pill-song-glue-scope-big
 5a7c08bcd80271f5 v5/zz-picks-pill-song-glue-unlink-big
-3b6595933a572bf9 v5/zz-picks-pill-playfor-30-big
+0e101b3f2e5f27cc v5/zz-picks-pill-playfor-30-big
+7373efaa00ff072e v5/zz-picks-pill-playfor-mood-big
 b55721a5cd5df114 v5/zz-picks-pill-playfor-other-big
 fa6fe18d82890747 v5/zz-picks-pill-playfor-over-big
 c3ab0bcd1294353c v5/zz-picks-pill-playfor-none-big
@@ -1422,7 +1431,8 @@ a8dc58426e5e832b v5/zz-picks-pill-page-linked-huge
 1d5215439e8b25db v5/zz-picks-pill-song-glue-huge
 09d23b41b555ecea v5/zz-picks-pill-song-glue-scope-huge
 dd81ebf5a4c2ca04 v5/zz-picks-pill-song-glue-unlink-huge
-34e4405538dd0148 v5/zz-picks-pill-playfor-30-huge
+197a6cd0b3d48cf5 v5/zz-picks-pill-playfor-30-huge
+0a3dc97fe8875154 v5/zz-picks-pill-playfor-mood-huge
 1ab5f3c8a3335290 v5/zz-picks-pill-playfor-other-huge
 f077b53a7607e930 v5/zz-picks-pill-playfor-over-huge
 17910c452039e2ef v5/zz-picks-pill-playfor-none-huge
@@ -1579,7 +1589,8 @@ c2c25cbecfd8851a v5/zz-topbar-songs-linked-big
 aad0b34d86c02d04 v5/zz-topbar-song-glue-big
 0fa83ef6bb0801ab v5/zz-topbar-song-glue-scope-big
 2b90699057bb6070 v5/zz-topbar-song-glue-unlink-big
-fe52a7b686961074 v5/zz-topbar-playfor-30-big
+cbc85abd4612f95b v5/zz-topbar-playfor-30-big
+d5d1d2c16e831741 v5/zz-topbar-playfor-mood-big
 3b364d1e0d7f82e8 v5/zz-topbar-playfor-other-big
 a50bbaf83959254f v5/zz-topbar-playfor-over-big
 34039ed79b69e4b3 v5/zz-topbar-playfor-none-big
@@ -1730,7 +1741,8 @@ fa20b925a6a754b5 v5/zz-topbar-songs-linked-huge
 948039a8f1d74fdb v5/zz-topbar-song-glue-huge
 76a884f42e3438ea v5/zz-topbar-song-glue-scope-huge
 2f7b645255b10a04 v5/zz-topbar-song-glue-unlink-huge
-4e015e91d8238ec8 v5/zz-topbar-playfor-30-huge
+0ffd8313654649e6 v5/zz-topbar-playfor-30-huge
+8d9e6b31b71a12ba v5/zz-topbar-playfor-mood-huge
 91272a81b24041cb v5/zz-topbar-playfor-other-huge
 ca691288e4e81eda v5/zz-topbar-playfor-over-huge
 0872d3fef943c059 v5/zz-topbar-playfor-none-huge
@@ -1887,7 +1899,8 @@ d60a37061a46087b v5/zz-slots-page-linked-big
 641f9aa993c998ea v5/zz-slots-song-glue-big
 c35ad21042af4f52 v5/zz-slots-song-glue-scope-big
 413f0a630c012c2c v5/zz-slots-song-glue-unlink-big
-a13753bfce4550d6 v5/zz-slots-playfor-30-big
+9ef47aa4f8aaaadc v5/zz-slots-playfor-30-big
+4c695e20ab407316 v5/zz-slots-playfor-mood-big
 23a07da279072477 v5/zz-slots-playfor-other-big
 3b96155257cec2eb v5/zz-slots-playfor-over-big
 b69a23c85c09530c v5/zz-slots-playfor-none-big
@@ -2038,7 +2051,8 @@ c6d9778080f02c5d v5/zz-slots-page-linked-huge
 6a050b1f093f9573 v5/zz-slots-song-glue-huge
 b026b8fc0c7314eb v5/zz-slots-song-glue-scope-huge
 caa6b6b34fae3a82 v5/zz-slots-song-glue-unlink-huge
-51e3ff5df1cc6eb9 v5/zz-slots-playfor-30-huge
+42176b75016aa913 v5/zz-slots-playfor-30-huge
+21bed099987a886f v5/zz-slots-playfor-mood-huge
 b2ccafc3c33d3f1c v5/zz-slots-playfor-other-huge
 bfc68dd2e02ebe6a v5/zz-slots-playfor-over-huge
 9446d57da9326409 v5/zz-slots-playfor-none-huge

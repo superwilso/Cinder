@@ -125,6 +125,25 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   cinder-rescue. `cinder_wifi.txt` stays on the drive if a line in it could not be used.
   *Host-tested.*
 
+- **Settings that could not be saved are kept, in v0.5.** On a full drive a change used to be lost
+  without a word. Cinder now says so once, keeps a line at the top of Settings, and tries again until
+  the change is saved. *Device-verified 2026-12-23 with writing blocked, not on a full drive.*
+- **Last.fm and ListenBrainz from the phone page, in v0.5.** Link or unlink an account under *More*,
+  as in v0.4. *Host-tested; a ListenBrainz test account on the player
+  2026-12-23.*
+- **Smaller v0.5 fixes.** *Tap again* to forget a Bluetooth device stays with the device you tapped,
+  even if the list changes order. A tap on a Wi-Fi network or Bluetooth device whose row
+  has just been taken by another does nothing. New music on a speaker that is slow to stop is no
+  longer silenced by the old stop. *Host-tested; the slow speaker on the player 2026-12-23.*
+- **The visualiser keeps time when turned on half way through a song (v0.4 and v0.5).** With wired
+  headphones it used to guess the delay until playback next stopped. Two overlapping pieces of sound
+  are no longer drawn twice. *Host-tested; turning it on mid-song on the player 2026-12-23.*
+- **The CPU sleeps deeply again after a soundscape, the radio or AirPlay on wired headphones (v0.4
+  and v0.5).** It used to stay lightly awake until the next song, which cost some
+  battery. *Device-verified 2026-12-23 with a soundscape; not yet with the radio or AirPlay.*
+- **A mood in Play for…, in v0.5.** *Mood* under *From* opens the six moods, and the list comes from
+  the one you pick. Tap it again to change. It shows once your music has been analysed with Flint.
+  *Device-verified 2026-12-23.*
 - **Play for…, in v0.5.** Choose 15, 30 or 60 minutes, or any time from 5 minutes to 3 hours, and
   Cinder picks whole songs that come as close to it as they can. Open it from Places, or hold an
   album, artist or playlist. Pick from that list, the library, songs you have forgotten or ones you
@@ -266,7 +285,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   pairing code. Forget phones clears remembered browsers after confirmation. A paired phone
   can now show cached covers, like the current song, search the library, browse artists,
   albums and songs, play a song now or next, add it to the end and jump in Up Next.
-  Library actions pause during external playback. Uploads and account linking remain open.
+  Library actions pause during external playback.
   *Host-tested, device-unverified.*
 
 - **AirPlay** has its switch and status under Wi-Fi, and Now Playing shows the sender's song,

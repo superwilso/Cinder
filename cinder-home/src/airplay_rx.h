@@ -297,6 +297,7 @@ static void* airplay_reader(void*) {
         }
         // Two seconds without audio: the sender paused or left. Give the output back.
         if ((g_ap_want || g_ap_granted || g_ap_yielded) && now - last_audio > 2000) {
+            if (g_ap_out_open && g_ap_direct) jack_allow_deep_idle();   // the receiver's own stream has stopped
             if (g_ap_out_open) { radio_out_close(out); g_ap_out_open = 0; clog_("airplay: idle — the output is free"); }
             g_ap_want = 0;
             g_ap_granted = 0;
@@ -317,6 +318,7 @@ static void airplay_bt_source(bool on) {
 
 static void airplay_stop(const char* why) {
     if (g_ap_pid < 0) return;
+    const bool had_jack = g_ap_direct && g_ap_out_open;
     g_ap_stop = 1;
     ::kill(g_ap_pid, SIGTERM);
     // The AirPlay 2 receiver takes ~9 s to exit on SIGTERM (measured 11-24), and this runs on the
@@ -325,6 +327,7 @@ static void airplay_stop(const char* why) {
     int i = 0;
     while (i < 20 && ::waitpid(g_ap_pid, nullptr, WNOHANG) == 0) { usleep(10000); i++; }
     if (i == 20) { ::kill(g_ap_pid, SIGKILL); ::waitpid(g_ap_pid, nullptr, 0); }
+    if (had_jack) jack_allow_deep_idle();   // its stream ended with it
     for (int k = 0; k < 200 && g_ap_reader_alive; k++) usleep(10000);
     if (g_ap_fd >= 0) ::close(g_ap_fd);
     g_ap_pid = -1;

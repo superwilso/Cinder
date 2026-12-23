@@ -341,7 +341,11 @@ impl Reader {
         self.packet_us = now;
         let rate = s.rate / s.thin() as u32;
         if rate != self.rate {
-            self.stop(now);
+            // With nothing kept this is the first packet since a start, a stop or a wake, not a
+            // change: the card may have been playing for minutes.
+            if !self.hist.is_empty() {
+                self.stop(now);
+            }
             self.rate = rate;
         }
         let pcm = s.frames(payload);
@@ -407,19 +411,19 @@ impl Reader {
     fn window(&self, now: i64, n: usize) -> Option<Window> {
         let frames = |us: i64| us * self.rate as i64 / 1_000_000;
         let want = frames(self.clock.heard(now + SCREEN_US)?) - n as i64 / 2;
-        let from = self
+        let (first, from) = self
             .stretches()
-            .filter(|(start, end)| end - start >= n as i64)
-            .map(|(start, end)| want.clamp(start, end - n as i64))
-            .min_by_key(|from| (from - want).abs())
-            .filter(|from| (from - want).abs() <= frames(SLIP_US))?;
+            .filter(|(_, start, end)| end - start >= n as i64)
+            .map(|(first, start, end)| (first, want.clamp(start, end - n as i64)))
+            .min_by_key(|(_, from)| (from - want).abs())
+            .filter(|(_, from)| (from - want).abs() <= frames(SLIP_US))?;
         let mut w = Window {
             rate: self.rate,
             samples: Vec::with_capacity(n),
             left: Vec::with_capacity(n),
             right: Vec::with_capacity(n),
         };
-        let first = self.hist.partition_point(|p| p.end() <= from);
+        // From the stretch's own packets: one before it can overlap it.
         let skip = usize::try_from(from - self.hist.get(first)?.at).ok()?;
         let kept = self.hist.range(first..).flat_map(|p| &p.pcm);
         for f in kept.skip(skip).take(n) {
@@ -432,18 +436,18 @@ impl Reader {
         (w.samples.len() == n).then_some(w)
     }
 
-    /// The unbroken stretches of what is kept, as (start, end).
-    fn stretches(&self) -> impl Iterator<Item = (i64, i64)> + '_ {
+    /// The unbroken stretches of what is kept, as (first packet, start, end).
+    fn stretches(&self) -> impl Iterator<Item = (usize, i64, i64)> + '_ {
         let mut i = 0;
         std::iter::from_fn(move || {
-            let first = self.hist.get(i)?;
+            let (at, first) = (i, self.hist.get(i)?);
             let mut end = first.end();
             i += 1;
             while let Some(p) = self.hist.get(i).filter(|p| p.at == end) {
                 end = p.end();
                 i += 1;
             }
-            Some((first.at, end))
+            Some((at, first.at, end))
         })
     }
 

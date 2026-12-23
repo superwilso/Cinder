@@ -1,4 +1,4 @@
-//! Wi-Fi ▸ Phone remote. v0.5 serves playback, library, queue and likes.
+//! Wi-Fi ▸ Phone remote. v0.5 serves playback, library, queue, likes and the accounts.
 //! v0.4 serves the full page,
 //! a page on the home network (`http://<player>:8080`) that does
 //! most of what Flint does, from a phone: the song playing with its cover, the transport, the
@@ -23,7 +23,9 @@
 //! ([`take_cmd`] or [`take_library_action`]) are queued, and the shell's frame loop carries them out through the same paths a
 //! tap takes. Uploads finished are counted for a rescan ([`take_uploaded`]).
 
+mod account;
 mod upload;
+pub use account::accounts_json;
 use upload::put_upload;
 pub use upload::{upload_name, usb_held, usb_storage, UPLOAD_DIR};
 
@@ -181,9 +183,11 @@ pub struct LibraryAction {
 pub struct LibraryApi {
     pub read: fn(&str, &str) -> Option<String>,
     pub prepare: fn(&str, &str) -> Option<LibraryAction>,
+    /// A refusal in the player's language. HTTP workers have none of their own.
+    pub say: fn(&str) -> String,
 }
 
-/// Only Full may link accounts. Full and Library may upload.
+/// Both may link accounts and upload.
 #[derive(Clone, Copy)]
 pub enum Api {
     Full(fn(&str, &str) -> Option<String>),
@@ -352,6 +356,15 @@ fn push_cmd(c: Cmd) -> bool {
     }
     s.cmds.push_back(c);
     true
+}
+
+/// Switch on Send plays. Not through [`push_cmd`]'s limit: a full queue must not leave a linked
+/// account with Send plays off. Once is enough, so this adds one entry at most.
+fn send_plays() {
+    let mut s = state().lock().unwrap();
+    if !s.cmds.contains(&Cmd::SendPlays) {
+        s.cmds.push_back(Cmd::SendPlays);
+    }
 }
 
 /// How many uploads finished since the last call (the shell rescans the library when it is > 0).
@@ -601,13 +614,6 @@ pub fn queue_json(ctx: &[SongRow], at: usize) -> String {
     )
 }
 
-pub fn accounts_json(send: bool) -> String {
-    let pending = state().lock().unwrap().lastfm.is_some();
-    let lf = crate::net::lf_user().map_or("null".into(), |u| json_str(&u));
-    let lb = std::path::Path::new(crate::net::LB_TOKEN).exists();
-    format!("{{\"lastfm\":{lf},\"lb\":{lb},\"send\":{send},\"pending\":{pending}}}")
-}
-
 /// A 24-bit BMP of `img`, top row first: what a browser shows with no encoder on this side.
 pub fn bmp(img: &cinder_ui::art::Image) -> Vec<u8> {
     let (w, h) = (img.w, img.h);
@@ -671,6 +677,11 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
         );
     }
     if req.method == "GET" {
+        // The account files are on the drive: without it, a linked account would look unlinked.
+        if path == "/api/accounts" && usb_held() {
+            let (status, why) = upload::locked();
+            return refuse(&mut c, status, &why);
+        }
         return match api {
             Api::Library(_, api) => get(&mut c, &path, &query, api.read),
             Api::Full(read) => get(&mut c, &path, &query, read),
@@ -707,6 +718,9 @@ fn serve(c: TcpStream, page: fn() -> std::borrow::Cow<'static, str>, api: Api, g
         }
     }
     if let Api::Library(_, api) = api {
+        if req.method == "POST" && account::PATHS.contains(&path.as_str()) {
+            return account::post(&mut c, &mut r, &req, &path, api.say);
+        }
         if req.method != "POST"
             || !matches!(
                 path.as_str(),
@@ -830,60 +844,7 @@ fn post(c: &mut TcpStream, r: &mut impl Read, req: &Request, path: &str, query: 
             )
         };
     }
-    match account(path, &body_text(r, req, 512)) {
-        Ok(Some(j)) => json(c, &j),
-        Ok(None) => done(c),
-        Err(why) => refuse(c, "400 Bad Request", &why),
-    }
-}
-
-/// Last.fm and ListenBrainz: link and unlink. Ok(Some(json)) for an answer, Ok(None) for done.
-fn account(path: &str, body: &str) -> Result<Option<String>, String> {
-    use crate::net;
-    let wrote = |p: &str, text: &str| {
-        std::fs::write(p, text)
-            .map_err(|_| "Could not write to the player (is it in USB storage?)".to_string())
-    };
-    match path {
-        "/api/lb" => {
-            let t = net::clean_token(body).ok_or("That is not a ListenBrainz token")?;
-            wrote(net::LB_TOKEN, &format!("{t}\n"))?;
-            push_cmd(Cmd::SendPlays);
-            Ok(None)
-        }
-        "/api/lb/unlink" => {
-            let _ = std::fs::remove_file(net::LB_TOKEN);
-            Ok(None)
-        }
-        "/api/lastfm/start" => {
-            let mut it = body.lines().map(str::trim);
-            let (key, secret) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
-            if !net::lf_key_ok(key) || !net::lf_key_ok(secret) {
-                return Err("The API key and the secret are 32 letters and digits each".into());
-            }
-            let (token, url) = net::lf_token(key, secret)?;
-            state().lock().unwrap().lastfm = Some((key.into(), secret.into(), token));
-            Ok(Some(format!("{{\"url\":{}}}", json_str(&url))))
-        }
-        "/api/lastfm/finish" => {
-            let (key, secret, token) = state()
-                .lock()
-                .unwrap()
-                .lastfm
-                .clone()
-                .ok_or("Start again: no sign-in is waiting")?;
-            let (sk, user) = net::lf_session(&key, &secret, &token)?;
-            wrote(net::LF_CREDS, &net::lf_conf(&key, &secret, &sk, &user))?;
-            state().lock().unwrap().lastfm = None;
-            push_cmd(Cmd::SendPlays);
-            Ok(Some(format!("{{\"user\":{}}}", json_str(&user))))
-        }
-        "/api/lastfm/unlink" => {
-            let _ = std::fs::remove_file(net::LF_CREDS);
-            Ok(None)
-        }
-        _ => Err("Not found".into()),
-    }
+    account::post(c, r, req, path, str::to_string)
 }
 
 const LOGIN: &str = r#"<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">

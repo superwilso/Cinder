@@ -548,19 +548,7 @@ pub fn choose(d: Do) -> Out {
             crate::play_to::sync();
             Out { save, ..out(0) }
         }
-        Do::SendPlays => {
-            let enable = cinder_wifi_lb() == 0;
-            let save = settings::set(SEND_PLAYS, if enable { "1" } else { "0" });
-            change(|s| s.plays_note.clear());
-            Out {
-                save,
-                ..out(if enable && connected() {
-                    ACT_SEND_PLAYS
-                } else {
-                    0
-                })
-            }
-        }
+        Do::SendPlays => set_send_plays(cinder_wifi_lb() == 0),
         Do::FetchLyrics | Do::FetchArt => {
             let key = if d == Do::FetchLyrics {
                 crate::fetch::LYRICS_KEY
@@ -580,6 +568,20 @@ pub fn choose(d: Do) -> Out {
                 ..out(0)
             }
         }
+    }
+}
+
+/// Send plays on or off: the switch on Options, and on when a phone links an account.
+pub fn set_send_plays(enable: bool) -> Out {
+    let save = settings::set(SEND_PLAYS, if enable { "1" } else { "0" });
+    change(|s| s.plays_note.clear());
+    Out {
+        save,
+        ..out(if enable && connected() {
+            ACT_SEND_PLAYS
+        } else {
+            0
+        })
     }
 }
 

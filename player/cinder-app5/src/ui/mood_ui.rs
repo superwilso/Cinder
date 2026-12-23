@@ -5,24 +5,40 @@ use crate::shelf::Place;
 use cinder_core::moods::Mood;
 use cinder_ui::shuffle::ShuffleBy;
 
-/// Shuffle by ▸ Mood: one row a mood.
-pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size) {
+/// There are moods to pick from.
+pub(super) fn any(s: &Snapshot) -> bool {
+    crate::moods::enabled() && !s.moods.is_empty()
+}
+
+/// Shuffle by ▸ Mood, and Play for… ▸ Mood: one row a mood, the chosen one marked.
+pub(super) fn draw(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    title: &str,
+    chosen: Option<Mood>,
+) {
     let rows: Vec<_> = NAMES
         .iter()
         .zip(pages::MOOD_ICONS)
-        .map(|(name, g)| {
+        .zip(Mood::ALL)
+        .map(|((name, g), mood)| {
             let name = cinder_ui::i18n::text(name);
-            cinder_ui::kit::Row::new(name).icon(Some(cinder_ui::set5::icon_of(g)))
+            let row = cinder_ui::kit::Row::new(name).icon(Some(cinder_ui::set5::icon_of(g)));
+            let sel = chosen == Some(mood);
+            cinder_ui::kit::Row { sel, ..row }
         })
         .collect();
-    let title = cinder_ui::i18n::text("Shuffle by mood");
     sheet5::song_actions(c, t, f, size, "", title, &rows);
 }
 
 impl Ui {
     fn mood(&self, i: usize) -> Option<Mix> {
-        let there = crate::moods::enabled() && !self.snap.moods.is_empty();
-        Mood::ALL.get(i).filter(|_| there).map(|m| Mix::Ranked(*m))
+        Mood::ALL
+            .get(i)
+            .filter(|_| any(&self.snap))
+            .map(|m| Mix::Ranked(*m))
     }
 
     /// Places ▸ Moods. With no analysis yet, its settings say how to get one.

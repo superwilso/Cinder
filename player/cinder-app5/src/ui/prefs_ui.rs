@@ -109,7 +109,7 @@ impl Ui {
     }
 
     pub(super) fn tap_settings(&mut self, g: Group, x: i32, y: i32) -> i32 {
-        let (_, acts) = self.set_rows(g);
+        let (rows, acts) = self.set_rows(g);
         let hit = self.set_hit(g, x, y);
         let (i, k) = match hit {
             Some(SetHit::Back) => {
@@ -125,6 +125,14 @@ impl Ui {
             Some(SetHit::Opt(i, k)) => (i, k),
             None => return ACT_NONE,
         };
+        // Restart and the like rename themselves to ask, so only when rows came or went.
+        let same = self
+            .kept
+            .as_ref()
+            .is_none_or(|k| k.rows.len() == rows.len());
+        if !same && self.row_moved(&rows, i) {
+            return ACT_NONE;
+        }
         match acts[i] {
             What::Open(to) => self.open_settings(to),
             What::NightTile if k == 0 => {

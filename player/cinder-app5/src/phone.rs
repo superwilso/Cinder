@@ -114,6 +114,15 @@ pub extern "C" fn cinder_remote_take_button() -> libc::c_int {
 /// Called after the transport keys even while the panel is asleep.
 #[no_mangle]
 pub extern "C" fn cinder_remote_take_action() -> libc::c_int {
+    // Ahead of the checks below: the account is linked, whatever the remote or the network has done
+    // since. Linking is all that queues a command for this page.
+    if remote::take_cmd() == Some(remote::Cmd::SendPlays) {
+        let out = wifi::set_send_plays(true);
+        if let Some(save) = out.save {
+            crate::backend().send(Cmd::Save(save));
+        }
+        return out.act;
+    }
     if !remote::running() {
         return 0;
     }
@@ -202,6 +211,7 @@ pub fn rows(asking: bool) -> (Vec<Row>, Vec<wifi::Do>) {
 
 #[cfg(test)]
 mod tests {
+    mod accounts;
     use super::*;
     use std::{
         io::{Read, Write},
@@ -305,8 +315,8 @@ mod tests {
         assert!(html.contains("id=\"play\"") && !html.contains("{{"));
         assert!(request("GET", "/api/now").contains("\"playing\":"));
         assert!(request("GET", "/api/albums").starts_with("HTTP/1.1 200"));
-        assert!(request("GET", "/api/accounts").starts_with("HTTP/1.1 404"));
-        assert!(request("POST", "/api/lastfm/start").starts_with("HTTP/1.1 404"));
+        assert!(request("GET", "/api/accounts").starts_with("HTTP/1.1 200"));
+        assert!(request("POST", "/api/lastfm/start").starts_with("HTTP/1.1 400"));
         assert!(request("POST", "/api/like").starts_with("HTTP/1.1 409"));
         // Uploads: whole, broken off, refused, and stopped by USB storage.
         let up = dir.join("Uploads");

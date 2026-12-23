@@ -34,6 +34,7 @@ pub(super) fn previews(
         )
     };
     let from = |sel| Kind::Pick(words(&["Library", "Forgotten", "Unplayed"]), sel);
+    let mood = |w: &str, sel| row("", "", Kind::Pick(words(&[w]), sel));
     let acts = || row("", "", Kind::Actions(words(&["Play", "Mix again", "Save"])));
     let step = |v: &str| row("", "", Kind::Stepper(v.into()));
     let total = |l: &str, s: &str| row(l, s, Kind::Total);
@@ -66,10 +67,19 @@ pub(super) fn previews(
     let r30 = [
         long(1),
         row("From", "", from(0)),
+        mood("Mood", usize::MAX),
         total("29:55", "8 songs from Library"),
         acts(),
     ];
     save("30", &r30, &songs, &joined);
+    let calm = [
+        long(1),
+        row("From", "", from(usize::MAX)),
+        mood("Mood: Calm", 0),
+        total("30:00", "6 songs from Calm"),
+        acts(),
+    ];
+    save("mood", &calm, &songs, &joined);
     let other = [
         long(3),
         step("45 min"),

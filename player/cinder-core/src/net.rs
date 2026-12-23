@@ -28,7 +28,7 @@ pub fn pct_encode(s: &str) -> String {
 
 pub const WIFI_DIR: &str = "/system/vendor/cinder/wifi";
 /// The user's ListenBrainz token (listenbrainz.org/settings), one line, put on the drive by them.
-pub const LB_TOKEN: &str = "/contents/cinder_listenbrainz.txt";
+const LB_TOKEN: &str = "/contents/cinder_listenbrainz.txt";
 /// The newest `listened_at` (log time, before the zone is taken off) already sent. Beside the log,
 /// so a log cleared by an uploader on the computer does not resend what came before it.
 pub const LB_STATE: &str = "/contents/.scrobbler.log.listenbrainz";
@@ -36,11 +36,25 @@ const LB_URL: &str = "https://api.listenbrainz.org/1/submit-listens";
 /// The Last.fm session Flint puts on the drive (`flint scrobble --player-sends`), in Flint's own
 /// `lastfm.conf` format, and the newest log time sent, which Flint reads so it never sends a play
 /// twice (flint-core `lastfm_sync::PLAYER_MARK`).
-pub const LF_CREDS: &str = "/contents/cinder_lastfm.txt";
+const LF_CREDS: &str = "/contents/cinder_lastfm.txt";
 pub const LF_STATE: &str = "/contents/.scrobbler.log.lastfm";
 const LF_URL: &str = "https://ws.audioscrobbler.com/2.0/";
 /// `track.scrobble` takes at most 50 plays.
 const LF_BATCH: usize = 50;
+
+/// The two account files. Tests keep them in a folder of their own.
+fn account_file(path: &str) -> String {
+    match std::env::var("CINDER_ACCOUNT_DIR") {
+        Ok(dir) => format!("{dir}/{}", path.rsplit('/').next().unwrap_or(path)),
+        Err(_) => path.to_string(),
+    }
+}
+pub fn lb_token_path() -> String {
+    account_file(LB_TOKEN)
+}
+pub fn lf_creds_path() -> String {
+    account_file(LF_CREDS)
+}
 const LATEST_URL: &str = "https://api.github.com/repos/superwilso/Cinder/releases/latest";
 /// ListenBrainz takes up to 1000 listens a request; 100 keeps each request small on a weak link.
 const BATCH: usize = 100;
@@ -191,7 +205,7 @@ pub type Http<'a> = &'a dyn Fn(&[&str]) -> Result<(u32, String), String>;
 
 /// Run curl with the CA list, a 30 s cap, and `args`. Returns (HTTP status, body).
 pub fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
-    let curl = format!("{WIFI_DIR}/curl");
+    let curl = std::env::var("CINDER_CURL").unwrap_or_else(|_| format!("{WIFI_DIR}/curl"));
     if !Path::new(&curl).exists() {
         return Err("Wi-Fi is not installed".into());
     }
@@ -232,7 +246,7 @@ pub fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
 
 /// Send every listen not yet sent. Ok(n) = n sent (0 = nothing new); Err = why not, for the page.
 pub fn lb_submit(log_path: &str, offset_s: i64, version: &str) -> Result<usize, String> {
-    let token = std::fs::read_to_string(LB_TOKEN)
+    let token = std::fs::read_to_string(lb_token_path())
         .ok()
         .and_then(|t| clean_token(&t))
         .ok_or_else(|| "No token in cinder_listenbrainz.txt".to_string())?;
@@ -366,6 +380,14 @@ fn md5_hex(cmd: &[&str], data: &str) -> Result<String, String> {
         .ok_or_else(|| "md5sum failed".into())
 }
 
+/// The player's `md5sum`; tests name the computer's.
+fn md5sum(data: &str) -> Result<String, String> {
+    match std::env::var("CINDER_MD5SUM") {
+        Ok(cmd) => md5_hex(&[&cmd], data),
+        Err(_) => md5_hex(&[BUSYBOX, "md5sum"], data),
+    }
+}
+
 /// application/x-www-form-urlencoded, byte by byte.
 fn form(params: &[(String, String)]) -> String {
     let enc = |s: &str| pct_encode(s).replace('/', "%2F");
@@ -389,7 +411,7 @@ fn lf_error(body: &str) -> Option<u32> {
 
 /// Send every play not yet sent to Last.fm, as [`lb_submit`] does for ListenBrainz.
 pub fn lf_submit(log_path: &str, offset_s: i64) -> Result<usize, String> {
-    let (key, secret, sk) = std::fs::read_to_string(LF_CREDS)
+    let (key, secret, sk) = std::fs::read_to_string(lf_creds_path())
         .ok()
         .and_then(|b| lf_creds(&b))
         .ok_or("Last.fm: no session in cinder_lastfm.txt")?;
@@ -406,7 +428,7 @@ pub fn lf_submit(log_path: &str, offset_s: i64) -> Result<usize, String> {
             break;
         };
         let mut p = lf_params(&batch, offset_s, &key, &sk);
-        let sig = md5_hex(&[BUSYBOX, "md5sum"], &lf_sign_base(&p, &secret))?;
+        let sig = md5sum(&lf_sign_base(&p, &secret))?;
         p.push(("api_sig".into(), sig));
         p.push(("format".into(), "json".into()));
         std::fs::write(&body, form(&p)).map_err(|e| e.to_string())?;
@@ -452,7 +474,7 @@ fn lf_call(
         ("method".to_string(), method.to_string()),
     ];
     p.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    let sig = md5_hex(&[BUSYBOX, "md5sum"], &lf_sign_base(&p, secret))?;
+    let sig = md5sum(&lf_sign_base(&p, secret))?;
     p.push(("api_sig".into(), sig));
     p.push(("format".into(), "json".into()));
     let (_, body) = run_curl(&[&format!("{LF_URL}?{}", form(&p))])?;
@@ -491,7 +513,7 @@ pub fn lf_conf(key: &str, secret: &str, sk: &str, user: &str) -> String {
 
 /// Who `cinder_lastfm.txt` signs in as, or None.
 pub fn lf_user() -> Option<String> {
-    let body = std::fs::read_to_string(LF_CREDS).ok()?;
+    let body = std::fs::read_to_string(lf_creds_path()).ok()?;
     lf_creds(&body)?;
     let user = body
         .lines()

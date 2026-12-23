@@ -7,10 +7,10 @@ use std::path::Path;
 /// Both apps use the same log, credential files, device clock correction and progress marks.
 /// The shell checks connectivity and the user's Send plays preference before calling this.
 pub fn submit(log: &str, offset_s: i64) -> (i32, String) {
-    let lb = Path::new(net::LB_TOKEN)
+    let lb = Path::new(&net::lb_token_path())
         .exists()
         .then(|| net::lb_submit(log, offset_s, cinder_ui::cinder_version!()));
-    let lf = Path::new(net::LF_CREDS)
+    let lf = Path::new(&net::lf_creds_path())
         .exists()
         .then(|| net::lf_submit(log, offset_s));
     report(lb, lf)

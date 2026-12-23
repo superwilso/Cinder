@@ -6,8 +6,9 @@ name: edge
 # uploads it to the draft release `edge-payload`, and starts this with the commit it came from.
 #
 # This checks the payload is for that commit and arrived intact, builds the Windows, Linux and
-# macOS installers around it exactly as release.yml does, and replaces the downloads on the
-# `edge` pre-release (its tag moved to the commit). The installer's update check reads
+# macOS installers around it exactly as release.yml does, waits for ci.yml to pass on that commit
+# (tools/wait_for_ci.sh), and replaces the downloads on the `edge` pre-release (its tag moved to
+# the commit). The installer's update check reads
 # releases/latest, which skips pre-releases, so nobody is offered an edge build who did not go
 # looking for it.
 #
@@ -179,6 +180,7 @@ jobs:
     needs: [payload, build, build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
+      actions: read     # to see whether ci passed
       contents: write
       id-token: write
       attestations: write
@@ -189,6 +191,12 @@ jobs:
           pattern: cinder-installer-*
           merge-multiple: true
           path: dist
+      # "Untested" below means on a player. A commit that fails its own checks is not published: the
+      # downloads there now stay. The installers are built meanwhile, so this only waits for the rest.
+      - name: Wait for this commit's checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/wait_for_ci.sh "$GITHUB_SHA"
       - name: Checksums
         run: ( cd dist && sha256sum -- * | tee SHA256SUMS )
       - name: Attest build provenance

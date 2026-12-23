@@ -105,6 +105,14 @@ impl Ui {
         }
     }
 
+    /// Row `i` is not the one on screen: the list changed since it was drawn, as when a
+    /// network or device comes or goes, and the finger was after another.
+    pub(super) fn row_moved(&self, rows: &[set5::Row], i: usize) -> bool {
+        let label = |rows: &[set5::Row]| rows.get(i).map(|r| r.label.clone());
+        let drawn = self.kept.as_ref().filter(|k| k.screen == self.screen);
+        drawn.is_some_and(|k| label(&k.rows) != label(rows))
+    }
+
     /// What `draw` keeps of the page it draws.
     pub(super) fn keep_page(&self, rows: Vec<set5::Row>, settings: bool) -> Kept {
         Kept {
@@ -272,7 +280,7 @@ mod tests {
         assert!(en.contains(&1));
         assert_eq!(en, held("zh-CN"));
 
-        // A network turns up above the one tapped, between the frame and the tap.
+        // A network turns up above another, between the frame and the tap.
         let scan = |t: &std::ffi::CStr| unsafe { wifi::cinder_set_wifi_scan(t.as_ptr()) };
         unsafe { wifi::cinder_set_wifi_status(c"state=on\n".as_ptr(), c"".as_ptr()) };
         scan(c"-50\twpa2\t6162\n-60\twpa2\t6364\n");
@@ -284,8 +292,12 @@ mod tests {
         let i = rows.iter().position(|r| r.label == "cd").expect("the row");
         let l = set5::lay(&u.fonts, &u.theme, u.size, &rows);
         let (top, h) = l.row_y(i).unwrap();
-        // Low in the row: the old layout has nothing there.
-        u.tap(100, set5::top(u.size) + top + h - 6);
+        // Low in the row: as drawn, nothing is there yet.
+        let y = set5::top(u.size) + top + h - 6;
+        u.tap(100, y);
+        assert_eq!(u.screen, Screen::Wifi(wifi::Page::Networks), "not drawn");
+        u.draw(&s);
+        u.tap(100, y);
         assert_eq!(u.screen, Screen::Name(Naming::WifiPassword(b"cd".to_vec())));
         let _ = std::fs::remove_dir_all(&dir);
     }

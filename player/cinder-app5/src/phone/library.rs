@@ -8,7 +8,17 @@ use cinder_core::net::json_str;
 use cinder_core::remote::{self, query_get, Cmd, LibraryAction};
 use std::sync::Arc;
 
-pub(super) const API: remote::LibraryApi = remote::LibraryApi { read, prepare };
+pub(super) const API: remote::LibraryApi = remote::LibraryApi { read, prepare, say };
+
+fn say(why: &str) -> String {
+    say_in(crate::prefs::language(), why)
+}
+
+pub(super) fn say_in(language: cinder_ui::i18n::Language, why: &str) -> String {
+    // HTTP workers run outside the renderer's thread-local language context.
+    let _guard = cinder_ui::i18n::enter(language);
+    cinder_ui::i18n::text(why).to_string()
+}
 
 fn revision(s: &Snapshot) -> String {
     // A saved browser tab can outlive a process restart, which resets both counters.
@@ -75,6 +85,10 @@ fn now(s: &Arc<Snapshot>, live: crate::live::Source) -> String {
 }
 
 fn read(path: &str, query: &str) -> Option<String> {
+    // Needs no library, and no say in what is playing.
+    if path == "/api/accounts" {
+        return Some(remote::accounts_json(crate::wifi::cinder_wifi_lb() != 0));
+    }
     let s = crate::backend().snapshot();
     if path == "/api/now" {
         let _guard = cinder_ui::i18n::enter(crate::prefs::language());

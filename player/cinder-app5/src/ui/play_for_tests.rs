@@ -487,3 +487,77 @@ fn places_lists_it_after_folders_and_the_place_survives_the_file() {
         [a]
     );
 }
+
+#[test]
+fn a_mood_from_the_sheet_makes_its_list_and_the_other_choices_drop_it() {
+    let _one = crate::tests::SERIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _turn = crate::settings::fresh();
+    // No analysis on the player: no button.
+    let plain = threes(600);
+    let mut u = ui_on(&plain);
+    open(&mut u, &plain);
+    let rows = u.page.above.len();
+
+    let dir = std::env::temp_dir().join(format!("cinder-playfor-moods-{}", std::process::id()));
+    let mut s = (*plain).clone();
+    s.moods = Arc::new(scene_tests::moods(&dir, &s));
+    let s = Arc::new(s);
+    let _ = std::fs::remove_dir_all(&dir);
+    u.draw(&s);
+    open(&mut u, &s);
+    assert_eq!(u.page.above.len(), rows + 1);
+    let button = |u: &Ui| match &u.page.above[2].kind {
+        set5::Kind::Pick(words, sel) => (words.join("|"), *sel == 0),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(button(&u), ("Mood".to_string(), false));
+    let before = (u.page.songs.clone(), state(&u));
+    let mood_y = |i| {
+        (0..800)
+            .find(|&y| sheet5::song_actions_hit(Size::Big, 6, y) == SheetHit::Item(i))
+            .unwrap()
+    };
+
+    // The sheet opens over the same list; a tap above it changes nothing.
+    u.tap_play_for(set5::SetHit::Opt(2, 0));
+    u.draw(&s);
+    assert_eq!(u.sheet, Some(Sheet::PlayForMood));
+    u.tap(240, 60);
+    u.draw(&s);
+    assert_eq!((u.sheet, &u.page.songs), (None, &before.0));
+
+    // A mood: its songs only, named on the button and in the total. The queue is not touched.
+    u.tap_play_for(set5::SetHit::Opt(2, 0));
+    u.tap(240, mood_y(3));
+    u.draw(&s);
+    assert_eq!(u.sheet, None);
+    assert_eq!(button(&u), ("Mood: Energetic".to_string(), true));
+    assert_eq!(total(&u).1, "10 songs from Energetic");
+    let of = s.moods.songs(cinder_core::moods::Mood::Energetic);
+    assert!(u.page.songs.iter().all(|id| of.contains(id)));
+    assert_eq!(state(&u), before.1);
+    assert!(matches!(&u.page.above[1].kind, set5::Kind::Pick(_, sel) if *sel == usize::MAX));
+
+    // The same one again keeps the list; Mix again stays in the mood.
+    let songs = u.page.songs.clone();
+    u.tap_play_for(set5::SetHit::Opt(2, 0));
+    u.tap(240, mood_y(3));
+    u.draw(&s);
+    assert_eq!(u.page.songs, songs);
+    act(&mut u, &s, 1);
+    assert_eq!(total(&u).1, "10 songs from Energetic");
+
+    // Forgotten, then Library: the button is Mood again.
+    for k in [1, 0] {
+        u.tap_play_for(set5::SetHit::Opt(1, k));
+        u.draw(&s);
+        assert_eq!(button(&u), ("Mood".to_string(), false));
+    }
+
+    // Show moods off: no button.
+    let _ = crate::settings::set("v5_moods", "0");
+    open(&mut u, &s);
+    assert_eq!(u.page.above.len(), rows);
+}

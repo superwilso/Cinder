@@ -1056,6 +1056,14 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
     let chosen = chosen(s);
     let mut out = Vec::new();
     let mut acts = Vec::new();
+    if let Some(note) = settings::unsaved_note().filter(|_| g == Group::All) {
+        out.push(Row {
+            label: note.into(),
+            sub: String::new(),
+            kind: Kind::Note,
+        });
+        acts.push(Sec);
+    }
     for (label, sub, what) in lines(g) {
         let words = |o: &[(&str, &str)]| o.iter().map(|o| text(o.1).to_string()).collect();
         let kind = match *what {

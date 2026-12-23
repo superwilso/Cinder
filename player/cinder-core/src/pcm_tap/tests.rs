@@ -226,6 +226,50 @@ fn an_overlap_does_not_change_the_missed_packet_count() {
     assert_eq!(r.lost, 1);
 }
 
+/// A packet that overlaps the stretch drawn is not part of it: B then C are drawn, not A then B.
+#[test]
+fn an_overlapped_stretch_is_read_from_its_own_packets() {
+    let p = Player::new("stretch");
+    let mut r = p.reader();
+    // (timestamp, first frame): each frame's sample is its own place in the stream.
+    for (pts, first) in [(0, 0i16), (23_220, 1024), (69_660, 3072)] {
+        let pcm: Vec<u8> = (first..first + FRAMES as i16)
+            .flat_map(|f| [f.to_le_bytes(), (-f).to_le_bytes()].concat())
+            .collect();
+        let h = header(44_100, 16, 2, pts, pcm.len() as u32);
+        r.take(0, &Slot::parse(&h).unwrap(), &pcm);
+    }
+    r.clock = EarClock::default();
+    r.clock.queued(0, 0);
+    r.clock
+        .queued(2_000_000, LEAD_NO_CARD + 3072 * 1_000_000 / 44_100);
+    r.clock.tick(2_000_000);
+    let w = r.window(2_000_000 - SCREEN_US, 4096).expect("a window");
+    let ints = |side: &[f32]| -> Vec<i16> { side.iter().map(|v| (v * 32768.0) as i16).collect() };
+    assert!(ints(&w.left).into_iter().eq(1024..5120));
+    assert!(ints(&w.right).into_iter().eq((1024..5120).map(|f| -f)));
+}
+
+/// The visualiser turned on half way through a song, for the first time or after one at another
+/// rate: the card has been playing since before the reader looked, and is still this stream's.
+#[test]
+fn a_start_half_way_through_a_song_finds_the_card() {
+    for (rate_before, bits) in [(0, 16), (0, 32), (48_000, 16)] {
+        let mut p = Player::new("half-way");
+        let mut r = p.reader();
+        r.rate = rate_before;
+        p.card_starts(5_000_000);
+        r.wake();
+        let bytes = FRAMES * 2 * bits as usize / 8;
+        for i in 0..40 {
+            let h = header(44_100, bits, 2, 60_000_000 + i * STEP_US, bytes as u32);
+            p.put(&h, &vec![0; bytes]);
+            r.step(65_000_000 + i * STEP_US);
+        }
+        assert!(r.clock.card().is_some(), "{bits}-bit after {rate_before}");
+    }
+}
+
 /// Whatever the timestamps say, a picture is `n` samples or none: the caller slices it.
 #[test]
 fn senseless_timestamps_never_give_a_short_window() {

@@ -201,7 +201,7 @@ pub(super) fn bt_devices() {
 }
 
 /// Six moods to pick from: an analysis of `n` of the library's songs, as Flint writes one.
-fn moods(dir: &std::path::Path, s: &Snapshot) -> cinder_core::moods::transfer::Library {
+pub(super) fn moods(dir: &std::path::Path, s: &Snapshot) -> cinder_core::moods::transfer::Library {
     fn adler32(body: &[u8]) -> u32 {
         let (mut a, mut b) = (1u32, 0u32);
         for &byte in body {
@@ -332,7 +332,7 @@ fn page(u: &mut Ui, s: &mut Arc<Snapshot>, kind: &Kind, dir: &std::path::Path) {
             };
             w.extra = Some(Arc::new((kind.clone(), extra)));
         }
-        Kind::Moods | Kind::Mix(crate::moods::Mix::Ranked(_)) => {
+        Kind::Moods | Kind::PlayFor | Kind::Mix(crate::moods::Mix::Ranked(_)) => {
             w.moods = Arc::new(moods(dir, w));
         }
         Kind::Mix(crate::moods::Mix::Similar(id)) => {
@@ -575,6 +575,7 @@ fn sheets(t: &mut Shots) {
         Sheet::Item => [Sheet::Item],
         Sheet::ShuffleBy => [Sheet::ShuffleBy],
         Sheet::Moods => [Sheet::Moods],
+        Sheet::PlayForMood => [Sheet::PlayForMood],
         Sheet::Glue => [Sheet::Glue],
         Sheet::Cover(_) => [Sheet::Cover(LIST)],
         Sheet::Viz => [Sheet::Viz],
@@ -596,6 +597,7 @@ fn sheets(t: &mut Shots) {
                     u.set_view(View::Albums);
                     u.screen = Screen::Library;
                 }
+                Sheet::PlayForMood => u.open_play_for(None),
                 Sheet::Cover(id) => u.screen = Screen::Page(Kind::Playlist(id)),
                 Sheet::Glue => {
                     u.screen = Screen::Page(pages::album_of(&s.library.songs[0]));
@@ -671,8 +673,18 @@ fn states(t: &mut Shots) {
     t.take("ask-bt-forget", |u, _| {
         bt_devices();
         u.screen = Screen::Bt(bt::Page::Forget);
-        asking(u, |a| bt::rows(bt::Page::Forget, a).0);
+        // Its question belongs to a device, as the tap notes it.
+        asking(u, |a| {
+            a.into_iter().for_each(bt::ask_forget);
+            bt::rows(bt::Page::Forget, a).0
+        });
     });
+    for full in [true, false] {
+        t.take(&format!("settings-unsaved-{full}"), |u, _| {
+            crate::settings::pretend_unsaved(full);
+            u.screen = Screen::Settings(crate::prefs::Group::All);
+        });
+    }
     t.take("ask-wifi-forget", |u, _| {
         wifi_connected();
         u.screen = Screen::Wifi(wifi::Page::Networks);
