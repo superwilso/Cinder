@@ -10,10 +10,31 @@ Bands half of step 5 are built and host-tested the same day; the device run is
 > `spectrum::from_pcm` (2048-point FFT, log bands 40 Hz–16 kHz by energy), the switch-over in
 > `lib.rs` (`viz_tap`, `tap_fresh`, `cinder_viz_wants_analyzer`), and Settings ▸ Visualiser ▸
 > Bands. **Measured before:** Sony's analyzer used 160 CPU ticks in 20 s (7.9% of one of the
-> two cores) with the visualiser on screen. **Open:** `TAP_LEAD_MS` is 0 until §24.2 measures
-> it. **2026-10-04:** the tap now returns both channels, and five styles draw from the samples —
+> two cores) with the visualiser on screen. **The timing** was measured
+> 2026-12-23, below. **2026-10-04:** the tap now returns both channels, and five styles draw from the samples —
 > Scope, Stereo field, Spectrogram, Meters and Radial (`cinder-ui/src/viz.rs`, `cinder-ffi/src/vizsig.rs`;
 > checklist §29).
+
+## In time with the ear (2026-12-23)
+
+Measured on the player, wired, with 16- and 24-bit 44.1 kHz FLACs. The code is
+`cinder-core/src/pcm_tap.rs` and `ear_clock.rs`; each says why in its own words.
+
+| Found | So |
+|---|---|
+| Sony's position report comes in whole seconds, about once a second, 0.6 to 1.06 s ahead of the sound | It is not used. The picture was early, by an amount that kept changing |
+| The newest packet is ahead of the ear by the sound card's buffer plus about 206 ms at every refill (1,199 ms at 16 bit, about 910 ms at 24) | The queue is the clock when a song is joined part way: within about 50 ms |
+| `/proc/asound/card*/pcm*p/sub0/status` gives the moment the card started, and any program can read it | A song read from its first packet is timed by that |
+| A pause, seek or skip leaves a `track::stop` message in a slot (+0 is 1, text at +264); an album's next song follows with no message, its timestamps starting again | A stop clears what was kept; a gapless change runs on |
+| Timestamps are 64-bit; the first packet of a track says 92,879 µs | Only differences are used |
+| 24-bit samples are the top three bytes of 32, low byte 0 | Read; before, a 24-bit song fell back to Sony's 12 bands |
+| `SoundServiceFw` runs at nice -15 and takes the core for 40 to 60 ms, three times a second | The tap has its own thread at -19; the drawing runs at -12 while the visualiser moves, wired only |
+
+On the player after the change: no packet missed in 15 s windows (up to 33 before), 29.5 and 45
+frames a second at the 30 and 45 settings, the longest frame standing 36 to 80 ms once the music
+plays. The spectrum is a 4096-point real FFT, 1.6 to 1.8 ms, where the 2048-point one took 1.6.
+All of it costs about 40 % of a core at 30 frames a second, nearly all of that drawing and showing
+the page. Not measured: Bluetooth (its lead is a guess, checklist 24.6), rates above 44.1 kHz.
 
 ## Why
 
@@ -69,11 +90,10 @@ borrows Wampy's preload. This player has no Wampy. The shm queue needs neither.
 - **Library playback only.** The queue is `TK_MUSIC`. FM, USB-DAC input and the Bluetooth receiver
   do not go through it. For those, keep Sony's analyzer as the fallback, so nothing that works today
   stops working.
-- **About 230 ms ahead.** Five slots of 46 ms are queued ahead of the DAC. Draw from the slot whose
+- **About 230 ms ahead** *(it is 0.9 to 1.2 s: see above)*. Five slots of 46 ms are queued ahead of the DAC. Draw from the slot whose
   timestamp matches the playback position, or the newest slot SoundServiceFw has taken, plus a fixed
   output delay found on the device.
-- **Formats not yet seen:** 24-bit, hi-res rates, DSD, and what happens across a gapless track
-  change. Anything not recognised as PCM falls back to the analyzer.
+- **Formats not yet seen:** hi-res rates and DSD. Anything not recognised as PCM falls back to the analyzer.
 
 ## Safety rules
 

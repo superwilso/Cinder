@@ -12,6 +12,7 @@ pub mod chromecast;
 pub mod cue;
 pub mod display;
 pub mod drive;
+pub mod ear_clock;
 pub mod fetch_missing;
 pub mod flac;
 pub mod http_head;

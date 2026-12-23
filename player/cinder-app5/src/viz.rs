@@ -155,11 +155,21 @@ pub fn bands_arrived() -> bool {
     BANDS_NEW.swap(false, Ordering::Relaxed)
 }
 
-/// One frame from the decoded audio at `pos_ms`; false when the queue has none (the analyzer's
-/// frames draw then).
-pub fn from_tap(pos_ms: i64, playing: bool) -> bool {
+/// One frame of the audio being heard; false when the tap has none (the analyzer's frames draw then).
+pub fn from_tap() -> bool {
     let cfg = cfg();
-    feed().from_tap(pos_ms, playing, &cfg)
+    feed().from_tap(&cfg)
+}
+
+/// Let the drawing keep up while the visualiser moves (`present::smooth`). Called every frame, from
+/// the thread that draws; the tap turns it off when the frames stop.
+pub fn smooth(playing: bool) {
+    cinder_core::present::smooth(playing && feed().tap.on_card());
+}
+
+/// Keep the tap reading, so that the page opens with the music already in hand.
+pub fn keep() {
+    feed().tap.want();
 }
 
 /// Age the spectrum; true if it moved.

@@ -16,13 +16,11 @@ const FRESH_MS: u128 = 250;
 /// rather than vanishing: bars dropping away reads as "the music stopped", bars blinking out reads
 /// as the UI breaking.
 const DECAY_MS: f32 = 400.0;
-/// How far ahead of the reported position the audible sample is, in ms. 0 until the device run
-/// measures it (`DEVICE_CHECKLIST.md` §24); the tuning log line says what it would need to be.
-const TAP_LEAD_MS: i64 = 0;
-/// The tap counts as live for this long after its last frame. Longer than the analyzer's
-/// freshness, because the shell looks at `cinder_viz_wants_analyzer` only once a second: a shorter
-/// window would start and stop the analyzer on every hiccup.
-const TAP_FRESH_MS: u128 = 1500;
+/// The tap counts as live for this long after the last packet it could read. Longer than the
+/// analyzer's freshness, because the shell looks at `cinder_viz_wants_analyzer` only once a second:
+/// a shorter window would start and stop the analyzer on every skip, and each start holds the
+/// screen for a quarter of a second.
+const TAP_FRESH_MS: i64 = 1500;
 const TAP_LOG_EVERY_S: u64 = 15;
 
 pub struct VizFeed {
@@ -39,9 +37,11 @@ pub struct VizFeed {
     pub sig: SigState,
     /// When the last frame arrived, from either source.
     at: Instant,
-    /// When the tap last produced a frame. While that is recent, Sony's analyzer is not wanted.
-    tap_at: Option<Instant>,
     tap_log_at: Option<Instant>,
+    /// Frames drawn from the tap since the last log line.
+    drawn: u32,
+    /// The longest any of them stood, in ms.
+    stood_ms: f32,
 }
 
 impl VizFeed {
@@ -55,8 +55,9 @@ impl VizFeed {
             tap_peak: 0.0,
             sig: SigState::default(),
             at: Instant::now(),
-            tap_at: None,
             tap_log_at: None,
+            drawn: 0,
+            stood_ms: 0.0,
         }
     }
 
@@ -67,9 +68,10 @@ impl VizFeed {
         (self.at.elapsed().as_millis().min(500) as f32).max(1.0)
     }
 
+    /// The tap has the music, so Sony's analyzer is not wanted: even in the second before the first
+    /// packet is heard, when there is nothing to draw yet.
     pub fn tap_fresh(&self) -> bool {
-        self.tap_at
-            .is_some_and(|t| t.elapsed().as_millis() <= TAP_FRESH_MS)
+        self.tap.receiving(TAP_FRESH_MS)
     }
 
     /// Age out the spectrum. True if anything moved (so the caller repaints). Runs unconditionally,
@@ -95,26 +97,23 @@ impl VizFeed {
         self.held_ms = held;
     }
 
-    /// One frame from the decoded audio at `pos_ms`. False when the queue does not hold that moment
-    /// in a form the tap reads, which leaves the frame to the analyzer.
-    pub fn from_tap(&mut self, pos_ms: i64, playing: bool, cfg: &VizCfg) -> bool {
-        let Some(w) = self
-            .tap
-            .window((pos_ms + TAP_LEAD_MS) * 1000, spectrum::PCM_FFT)
-        else {
-            // SAY WHY, at the tuning line's rate. Until 2026-10-04 a miss was silent, and a whole
-            // session of misses looked exactly like a build without the tap.
-            if playing && self.log_due() {
-                match self.tap.held() {
-                    Some((a, b)) => eprintln!(
-                        "viz: pcm tap MISS — pos {pos_ms} ms, the queue holds {}..{} ms ({} ms away)",
-                        a / 1000,
-                        b / 1000,
-                        if pos_ms * 1000 < a { (a - pos_ms * 1000) / 1000 } else { (pos_ms * 1000 - b) / 1000 }
-                    ),
-                    None => eprintln!("viz: pcm tap MISS — pos {pos_ms} ms, no queue in a format the tap reads"),
-                }
-            }
+    /// One frame of the audio being heard now. False when the tap has none: nothing has sounded yet,
+    /// or it is in no form the tap reads, which leaves the frame to the analyzer.
+    pub fn from_tap(&mut self, cfg: &VizCfg) -> bool {
+        self.tap.want();
+        // What the tap sees, drawn or not: a miss must not look like a build without the tap.
+        let since = self.tap_log_at.map(|t| t.elapsed());
+        if since.is_none_or(|t| t.as_secs() >= TAP_LOG_EVERY_S) {
+            self.tap_log_at = Some(Instant::now());
+            eprintln!(
+                "viz: pcm tap: {}; {} frames in {:.1} s, the longest stood {} ms",
+                self.tap.state(),
+                std::mem::take(&mut self.drawn),
+                since.unwrap_or_default().as_secs_f32(),
+                std::mem::take(&mut self.stood_ms)
+            );
+        }
+        let Some(w) = self.tap.window(spectrum::PCM_FFT) else {
             return false;
         };
         let dt = self.dt_ms();
@@ -122,33 +121,19 @@ impl VizFeed {
         let mut peak = self.tap_peak;
         self.levels = spectrum::from_pcm(&w.samples, w.rate, cfg.bands, &prev, &mut peak, cfg, dt);
         self.tap_peak = peak;
-        self.sig.update(&w.samples, &w.left, &w.right, dt);
+        // The trace, the stereo field and the meters want the moment itself: the middle half.
+        let mid = spectrum::PCM_FFT / 4..spectrum::PCM_FFT * 3 / 4;
+        self.sig.update(
+            &w.samples[mid.clone()],
+            &w.left[mid.clone()],
+            &w.right[mid],
+            dt,
+        );
         self.after_frame(cfg, dt);
-        let now = Instant::now();
-        self.at = now;
-        self.tap_at = Some(now);
-        if self.log_due() {
-            eprintln!(
-                "viz: pcm tap — pos {pos_ms} ms, slot {} holds {}..{} ms ({} ms off), {} Hz, {} bands",
-                w.slot,
-                w.first_us / 1000,
-                w.last_us / 1000,
-                w.off_us / 1000,
-                w.rate,
-                cfg.bands
-            );
-        }
+        self.at = Instant::now();
+        self.drawn += 1;
+        self.stood_ms = self.stood_ms.max(dt);
         true
-    }
-
-    fn log_due(&mut self) -> bool {
-        let due = self
-            .tap_log_at
-            .is_none_or(|t| t.elapsed().as_secs() >= TAP_LOG_EVERY_S);
-        if due {
-            self.tap_log_at = Some(Instant::now());
-        }
-        due
     }
 
     /// One frame of Sony's analyzer bands. False, and nothing taken, while the tap is drawing: the

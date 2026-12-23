@@ -18,6 +18,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **The visualiser moves with the music.** It used to run up to a second early, by an amount that
+  changed. It now follows what you hear through starts, skips, seeks and gapless albums, draws
+  24-bit songs in full detail, and no longer stops for a moment several times a second. The Frame
+  rate setting gives the rate it says, the low bands show twice the detail, and with Level scale on
+  Auto a fade-out sinks. v0.4 shares the timing, the 24-bit songs and the detail.
+  *Device-verified 12-23 on v0.5, wired; over Bluetooth the timing is a guess.*
 - **Moods and Similar songs, in v0.5.** Send offline analysis from Flint, then open Places ▸
   Moods or Song info ▸ Similar songs. Shuffle the full mood, add songs to Up Next or save a
   playlist. Hold Library Shuffle to use a mood once. Settings ▸ Moods controls visibility and

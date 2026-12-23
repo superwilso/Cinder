@@ -682,11 +682,13 @@ the bars are in time with what you hear.
 
 | # | Item | Do | PASS | If it fails |
 |---|---|---|---|---|
-| 24.1 | **The tap draws** | Play a library track, Now Playing, visualiser on. `adb shell 'grep "pcm tap" /contents/cinderhome.log \| tail -3'` | A line every 15 s: `pcm tap — pos N ms, slot k holds A..B ms` with A ≤ N < B | No line = the tap never covered the position: send the log lines around `viz: analyzer`; the lead (`TAP_LEAD_MS`) is off |
-| 24.2 | **In time** | A track with a hard kick drum; watch the lowest bars | Each kick lifts the left bars as you hear it, not before or after | Bars early or late: note by roughly how much; that is `TAP_LEAD_MS` |
+| 24.1 | **The tap draws** | Play a library track, Now Playing, visualiser on. `adb shell 'grep "pcm tap" /contents/cinderhome.log \| tail -3'` | A line every 15 s: `heard N ms (+D by the queue) … the card played M ms …, 0 packets missed; F frames in 15.0 s`, with N within 50 of M for a song started with the visualiser on, and F near 15 times the Frame rate | Packets missed: the reading thread is held up. N far from M: send the lines. **PASS 12-23**, 16 and 24 bit, start, pause, seek, skip and gapless |
+| 24.2 | **In time** | Wired. A track with a hard kick drum; watch the lowest bars, then skip and seek | Each kick lifts the left bars as you hear it, not before or after; nothing moves in the silence after a skip | Bars early or late: note by roughly how much |
 | 24.3 | **Bands** | Settings ▸ Display ▸ Visualiser ▸ Bands: step through 12, 24, 36, 48, 64, going back to Now Playing each time | That many columns, every one moving, none stuck at the bottom | A column that never moves = a band with no bin; note the count |
 | 24.4 | **Sony's analyzer is off** | While playing with the visualiser on: `adb shell 'cut -d" " -f14,15 /proc/$(pgrep -f "hagodaemon AudioAnalyzerService" \| tail -1)/stat; sleep 20; cut -d" " -f14,15 /proc/$(pgrep -f "hagodaemon AudioAnalyzerService" \| tail -1)/stat'` (or the owner's own before/after) | The analyzer's CPU ticks barely move (was 160 ticks in 20 s, 7.9% of a core) | Ticks still climbing = the shell is still starting it; the tap is not staying fresh |
 | 24.5 | **Fallback** | Play FM radio (or USB-DAC) with the visualiser on | The visualiser still moves (Sony's analyzer, interpolated) | Flat bars = the switch-over left nothing drawing |
+| 24.6 | **In time over Bluetooth** | The same as 24.2 with earbuds | As 24.2 | The lead is a guess here (`LEAD_NO_CARD_US`): say early or late and by roughly how much, and which earbuds |
+| 24.7 | **Smooth** | Wired, Frame rate 45, any style, a minute of a busy song | No stops and no jumps; no click or gap in the sound | Note the song and the time, then the log |
 
 ## 25 — 2026-10-04 — R4: ratings, play counts, smart playlists, the playlist editor
 

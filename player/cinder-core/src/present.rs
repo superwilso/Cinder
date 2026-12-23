@@ -30,8 +30,56 @@
 //! (see `cinder_render_init`) — strictly less machinery, per the ladder rule.
 
 use crate::display::FRAMES_PRESENTED;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+
+/// The present thread's id and that of the thread that last asked for [`smooth`], 0 for none.
+static PRESENTER: AtomicI32 = AtomicI32::new(0);
+static DRAWER: AtomicI32 = AtomicI32::new(0);
+
+fn thread_id() -> i32 {
+    // SAFETY: no arguments, cannot fail. (glibc 2.23 has no gettid of its own.)
+    unsafe { libc::syscall(libc::SYS_gettid) as i32 }
+}
+
+/// Sony's sound thread runs at nice -15 and takes the core for some 40 ms, three times a second:
+/// with everything else at 0, a moving picture stops each time (2026-12-23). A little under it, the
+/// screen gets a third of the core meanwhile, and the sound card holds 700 ms or more.
+const SMOOTH_NICE: i32 = -12;
+
+/// Give the calling thread its place in the queue for the processor: -20 is first, 0 is usual. The
+/// player lets any program ask (RLIMIT_NICE 40). Threads and programs it starts begin at 0 again.
+pub fn renice(nice: i32) {
+    renice_thread(0, nice);
+}
+
+fn renice_thread(tid: i32, nice: i32) {
+    const SCHED_RESET_ON_FORK: libc::c_int = 0x4000_0000;
+    // SAFETY: two plain system calls on a thread id; a refusal leaves things as they were.
+    unsafe {
+        let normal: libc::sched_param = std::mem::zeroed();
+        libc::sched_setscheduler(tid, libc::SCHED_OTHER | SCHED_RESET_ON_FORK, &normal);
+        libc::setpriority(libc::PRIO_PROCESS, tid as _, nice);
+    }
+}
+
+/// Smooth motion from now until it is turned off, for the thread that asks, which draws, and the
+/// present thread. Only for a picture that moves by itself and a sound with a long buffer: not
+/// Bluetooth. Any thread may turn it off. Costs a swap when nothing changes.
+pub fn smooth(on: bool) {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    if on {
+        DRAWER.store(thread_id(), Ordering::Relaxed);
+    }
+    for tid in [&DRAWER, &PRESENTER].map(|t| t.load(Ordering::Relaxed)) {
+        if tid != 0 {
+            renice_thread(tid, if on { SMOOTH_NICE } else { 0 });
+        }
+    }
+}
 
 /// Anything that can push a finished frame to the panel. `Framebuffer` on device; mocks in the
 /// tests below.
@@ -76,6 +124,7 @@ impl PresentThread {
         let handle = std::thread::Builder::new()
             .name("cinder-present".into())
             .spawn(move || {
+                PRESENTER.store(thread_id(), Ordering::Relaxed);
                 let mut presenter = match open() {
                     Ok(p) => {
                         let _ = tx.send(Ok(()));
@@ -202,6 +251,24 @@ mod tests {
             assert!(t0.elapsed().as_secs() < 5, "present thread never caught up");
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
+    }
+
+    /// On for the thread that draws, off again from any other, as the screen going dark needs.
+    #[test]
+    fn smooth_motion_is_turned_off_from_another_thread() {
+        // SAFETY: reads a number.
+        let nice = |tid| unsafe { libc::getpriority(libc::PRIO_PROCESS, tid as _) };
+        std::thread::spawn(move || {
+            let me = thread_id();
+            smooth(true);
+            // A computer may refuse the raise itself; the player does not.
+            assert!([0, SMOOTH_NICE].contains(&nice(me)));
+            assert_eq!(DRAWER.load(Ordering::Relaxed), me);
+            std::thread::spawn(|| smooth(false)).join().unwrap();
+            assert_eq!(nice(me), 0);
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

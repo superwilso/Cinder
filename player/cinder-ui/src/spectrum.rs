@@ -1,99 +1,124 @@
 //! Spectrum extraction: turn what the audio source gives us into per-bar levels for the
-//! visualiser. Two entry points, because there are two sources —
+//! visualiser. Two entry points, because there are two sources:
 //!
 //!   * `from_pcm`: our own FFT over the decoded audio read from PlayerService's queue
 //!     (`pcm_tap.rs`) — any number of bands, for library playback;
 //!   * `from_bands`: Sony's AudioAnalyzerService band magnitudes (a bank of twelve IIR bandpasses,
-//!     no FFT) — the fallback for what the queue does not carry (FM, USB-DAC), and
-//!   * `levels`: our own radix-2 FFT over a PCM window, for the host preview harness and for any
-//!     future path that hands us samples directly.
+//!     no FFT) — the fallback for what the queue does not carry (FM, USB-DAC).
 //!
 //! Both end in the same place: `bars` values in 0..1, dB-mapped, smoothed with real time
 //! constants. The settings that steer them live in `crate::vizcfg`, next to the settings
 //! screen that edits them.
 //!
-//! The FFT is hand-rolled (no rustfft crate — it keeps the ARM/glibc-2.23 cross-build clean) and
-//! costs a 512-point transform a few times a second.
+//! The FFT is hand-rolled (no rustfft crate — it keeps the ARM/glibc-2.23 cross-build clean).
 
 use crate::vizcfg::{Interp, Scale, VizCfg};
 
-/// In-place iterative radix-2 Cooley-Tukey FFT. `re`/`im` length must be a power of two.
-fn fft(re: &mut [f32], im: &mut [f32]) {
-    let n = re.len();
-    if n <= 1 {
-        return;
-    }
-    // bit-reversal permutation
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
+/// The transform size for the PCM tap: 4096 points is 93 ms at 44.1 kHz and gives 10.8 Hz bins. The
+/// window weights the middle, so what is seen is the 45 ms round the moment being heard.
+pub const PCM_FFT: usize = 4096;
+/// A real transform of N points is a complex one of half that.
+const HALF: usize = PCM_FFT / 2;
+
+/// What a transform needs that never changes, worked out once: 28 kB.
+struct Tables {
+    /// Hann, over the whole window.
+    window: Vec<f32>,
+    /// cos and sin of -2πk/N for the first half turn.
+    turn: Vec<(f32, f32)>,
+    /// Where each point of the half-size transform goes before it starts.
+    order: Vec<u16>,
+}
+
+fn tables() -> &'static Tables {
+    static T: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let angle = |k: usize| 2.0 * std::f64::consts::PI * k as f64 / PCM_FFT as f64;
+        let shift = usize::BITS - HALF.trailing_zeros();
+        Tables {
+            window: (0..PCM_FFT)
+                .map(|i| (0.5 - 0.5 * angle(i).cos()) as f32)
+                .collect(),
+            turn: (0..HALF)
+                .map(|k| (angle(k).cos() as f32, -angle(k).sin() as f32))
+                .collect(),
+            order: (0..HALF)
+                .map(|i| (i.reverse_bits() >> shift) as u16)
+                .collect(),
         }
-        j ^= bit;
-        if i < j {
-            re.swap(i, j);
-            im.swap(i, j);
-        }
-    }
-    // butterflies
+    })
+}
+
+/// The power in each of the first half of the bins of `samples` (exactly [`PCM_FFT`] of them),
+/// windowed; a full-scale sine reads 1 in its own.
+fn power(samples: &[f32]) -> Vec<f32> {
+    let t = tables();
+    // Even samples as the real part, odd ones as the imaginary: half the work of a complex FFT.
+    let mut z: Vec<(f32, f32)> = t
+        .order
+        .iter()
+        .map(|&o| {
+            let i = o as usize * 2;
+            (samples[i] * t.window[i], samples[i + 1] * t.window[i + 1])
+        })
+        .collect();
     let mut len = 2;
-    while len <= n {
-        let ang = -2.0 * std::f32::consts::PI / len as f32;
-        let (wr, wi) = (ang.cos(), ang.sin());
-        let half = len / 2;
-        let mut i = 0;
-        while i < n {
-            let (mut cr, mut ci) = (1.0f32, 0.0f32);
-            for k in 0..half {
-                let a = i + k;
-                let b = a + half;
-                let (tr, ti) = (cr * re[b] - ci * im[b], cr * im[b] + ci * re[b]);
-                re[b] = re[a] - tr;
-                im[b] = im[a] - ti;
-                re[a] += tr;
-                im[a] += ti;
-                let ncr = cr * wr - ci * wi;
-                ci = cr * wi + ci * wr;
-                cr = ncr;
+    while len <= HALF {
+        let step = PCM_FFT / len;
+        for block in z.chunks_exact_mut(len) {
+            let (lo, hi) = block.split_at_mut(len / 2);
+            for ((a, b), &(wr, wi)) in lo.iter_mut().zip(hi).zip(t.turn.iter().step_by(step)) {
+                let (tr, ti) = (wr * b.0 - wi * b.1, wr * b.1 + wi * b.0);
+                *b = (a.0 - tr, a.1 - ti);
+                *a = (a.0 + tr, a.1 + ti);
             }
-            i += len;
         }
         len <<= 1;
     }
+    // Take the two halves apart again. A full-scale sine through the window reads N/4.
+    let norm = (4.0 / PCM_FFT as f32).powi(2);
+    (0..HALF)
+        .map(|k| {
+            let (a, b) = (z[k], z[(HALF - k) % HALF]);
+            let (er, ei) = ((a.0 + b.0) * 0.5, (a.1 - b.1) * 0.5);
+            let (or, oi) = ((a.1 + b.1) * 0.5, (b.0 - a.0) * 0.5);
+            let (wr, wi) = t.turn[k];
+            let (re, im) = (er + wr * or - wi * oi, ei + wr * oi + wi * or);
+            (re * re + im * im) * norm
+        })
+        .collect()
 }
 
-/// Largest power of two <= n (and >= 1).
-fn pow2_floor(n: usize) -> usize {
-    if n == 0 {
-        return 1;
-    }
-    let mut p = 1;
-    while p << 1 <= n {
-        p <<= 1;
-    }
-    p
-}
-
-/// The lowest and highest frequencies the PCM bands span. 40 Hz: a 2048-point FFT at 44.1 kHz has
-/// 21.5 Hz bins, so below this a band is one bin of mostly window leakage. 16 kHz: above it most
-/// lossy sources have nothing, and a column that never moves reads as broken.
+/// The lowest and highest frequencies the PCM bands span. Below 40 Hz a band is one bin of mostly
+/// window leakage. 16 kHz: above it most lossy sources have nothing, and a column that never moves
+/// reads as broken.
 pub const PCM_LO_HZ: f32 = 40.0;
 pub const PCM_HI_HZ: f32 = 16_000.0;
-/// The transform size for the PCM tap: 2048 points is 46 ms at 44.1 kHz, one of the queue's slots.
-pub const PCM_FFT: usize = 2048;
 
-/// `bars` levels (0..1) from mono samples at `rate`, for the PCM tap (`pcm_tap.rs`).
+/// How fast `Scale::Dynamic`'s top comes down once the music is quieter. Slowly: at the old 5 % a
+/// frame (9 to 20 dB a second, by the frame rate) it followed a fade-out all the way down and the
+/// bars never sank with it.
+const TOP_FALL_DB_S: f32 = 2.0;
+/// …and how far, for the PCM tap: 40 dB under full scale. Hiss does not fill the screen.
+const PCM_TOP_FLOOR: f32 = 0.01;
+
+/// `Scale::Dynamic`'s top after a frame whose loudest band is `loudest`.
+fn follow_top(top: f32, loudest: f32, floor: f32, dt_ms: f32) -> f32 {
+    let fallen = top * 10f32.powf(-TOP_FALL_DB_S * dt_ms / 20_000.0);
+    loudest.max(fallen).max(floor)
+}
+
+/// `bars` levels (0..1) from [`PCM_FFT`] mono samples at `rate`, for the PCM tap (`pcm_tap.rs`).
 ///
 /// The bands are placed in HERTZ, log
-/// spaced from `PCM_LO_HZ` to `PCM_HI_HZ`, and each band is the ENERGY of the bins inside it. Summed
+/// spaced from `PCM_LO_HZ` to `PCM_HI_HZ`, and each band is the ENERGY inside it. Summed
 /// energy is what makes pink noise — the rough shape of music — read level across the display,
 /// instead of the treble always sitting low. A band narrower than a bin (the bottom of a 64-band
-/// display) takes the bin under its centre, so no column is ever permanently empty.
+/// display) is one bin wide round its own centre, shared between the two bins it lies across: no
+/// column is empty and no two are copies of each other.
 ///
 /// The scale is the analyzer path's: `Scale::Fixed` puts a full-scale sine at the top, `Dynamic`
-/// follows a slow-decaying peak (`peak`), and the same attack/decay applies.
+/// follows a slow-falling peak (`peak`), and the same attack/decay applies.
 pub fn from_pcm(
     samples: &[f32],
     rate: u32,
@@ -103,56 +128,45 @@ pub fn from_pcm(
     cfg: &VizCfg,
     dt_ms: f32,
 ) -> Vec<f32> {
-    if samples.len() < 64 || bars == 0 || rate == 0 {
+    if samples.len() != PCM_FFT || bars == 0 || rate == 0 {
         return Vec::new();
     }
-    let n = pow2_floor(samples.len()).min(PCM_FFT);
-    let mut re = vec![0.0f32; n];
-    let mut im = vec![0.0f32; n];
-    for (i, slot) in re.iter_mut().enumerate() {
-        let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos();
-        *slot = samples[i] * w;
+    // The energy below each bin's lower edge; bin k reaches from k - ½ to k + ½.
+    let mut below = Vec::with_capacity(HALF + 1);
+    let mut sum = 0.0f32;
+    below.push(0.0);
+    for p in power(samples) {
+        sum += p;
+        below.push(sum);
     }
-    fft(&mut re, &mut im);
-    let half = n / 2;
-    // A full-scale sine through a Hann window peaks at n/4 in its bin; dividing by that puts it at 1.
-    let norm = 4.0 / n as f32;
-    let power: Vec<f32> = (0..half)
-        .map(|k| (re[k] * re[k] + im[k] * im[k]) * norm * norm)
-        .collect();
-    let hz_per_bin = rate as f32 / n as f32;
+    let up_to = |bin: f32| {
+        let x = (bin + 0.5).clamp(0.0, HALF as f32);
+        let k = (x as usize).min(HALF - 1);
+        below[k] + (below[k + 1] - below[k]) * (x - k as f32)
+    };
+    let hz_per_bin = rate as f32 / PCM_FFT as f32;
     let hi_hz = PCM_HI_HZ.min(rate as f32 * 0.45);
-    let edge = |b: usize| PCM_LO_HZ * (hi_hz / PCM_LO_HZ).powf(b as f32 / bars as f32);
-    let mut mag = vec![0.0f32; bars];
-    for (b, m) in mag.iter_mut().enumerate() {
-        let (f0, f1) = (edge(b), edge(b + 1));
-        let k0 = (f0 / hz_per_bin).ceil() as usize;
-        let k1 = ((f1 / hz_per_bin).ceil() as usize).min(half);
-        *m = if k1 > k0 {
-            power[k0..k1].iter().sum::<f32>().sqrt()
-        } else {
-            let k = (((f0 * f1).sqrt() / hz_per_bin).round() as usize).clamp(1, half - 1);
-            power[k].sqrt()
-        };
-    }
-    let frame_max = mag.iter().fold(0.0f32, |a, &x| a.max(x));
-    *peak = frame_max.max(*peak * 0.95).max(1e-4);
+    let edge = |b: usize| PCM_LO_HZ * (hi_hz / PCM_LO_HZ).powf(b as f32 / bars as f32) / hz_per_bin;
+    let mag: Vec<f32> = (0..bars)
+        .map(|b| {
+            let (f0, f1) = (edge(b), edge(b + 1));
+            let (mid, half) = ((f0 + f1) * 0.5, ((f1 - f0) * 0.5).max(0.5));
+            (up_to(mid + half) - up_to(mid - half)).max(0.0).sqrt()
+        })
+        .collect();
+    let loudest = mag.iter().fold(0.0f32, |a, &x| a.max(x));
+    *peak = follow_top(*peak, loudest, PCM_TOP_FLOOR, dt_ms);
     let reference = match cfg.scale {
         Scale::Dynamic => *peak,
         Scale::Fixed => 1.0,
     };
-    let mut out = vec![0.0f32; bars];
-    for (b, slot) in out.iter_mut().enumerate() {
-        *slot = smooth_dt(
-            to_frac(mag[b], reference, cfg.range_db),
-            prev,
-            bars,
-            b,
-            cfg,
-            dt_ms,
-        );
-    }
-    out
+    mag.iter()
+        .enumerate()
+        .map(|(b, &m)| {
+            let v = to_frac(m, reference, cfg.range_db);
+            smooth_dt(v, prev, bars, b, cfg, dt_ms)
+        })
+        .collect()
 }
 
 /// The magnitude that maps to the top of the display in `Scale::Fixed`.
@@ -258,8 +272,7 @@ fn smooth_dt(v: f32, prev: &[f32], bars: usize, b: usize, cfg: &VizCfg, dt_ms: f
 
 /// Map Sony's `AudioAnalyzerService::OnSpectrumUpdate` band magnitudes (an arbitrary-length
 /// `vector<int>`) into `bars` normalised 0..1 levels for the visualiser — NO FFT on our side
-/// (Sony's service already ran its filter bank, so this is both the cheapest path and the only
-/// one: the device has no PCM tap).
+/// (Sony's service already ran its filter bank).
 ///
 /// The magnitudes are converted to DECIBELS before anything else touches them. Sony's analyzer
 /// reports raw filter amplitudes spanning three decades within a single frame, so a linear
@@ -289,7 +302,7 @@ pub fn from_bands(
     } else {
         let frame_max = bands.iter().fold(0.0f32, |m, &x| m.max(x as f32));
         // Floor of 1.0 keeps silence flat and the division defined.
-        *peak = frame_max.max(*peak * 0.95).max(1.0);
+        *peak = follow_top(*peak, frame_max, 1.0, dt_ms);
         let reference = match cfg.scale {
             Scale::Dynamic => *peak,
             Scale::Fixed => FIXED_REF,
@@ -360,16 +373,80 @@ mod tests {
     }
     const DT: f32 = 5000.0;
 
+    /// The fast transform is the slow one, bin for bin, on a window with something everywhere.
     #[test]
-    fn fft_dc() {
-        // constant signal -> all energy in bin 0
-        let mut re = vec![1.0f32; 8];
-        let mut im = vec![0.0f32; 8];
-        fft(&mut re, &mut im);
-        assert!((re[0] - 8.0).abs() < 1e-3);
-        for k in 1..8 {
-            assert!(re[k].abs() < 1e-3 && im[k].abs() < 1e-3);
+    fn the_transform_matches_the_sum_it_stands_for() {
+        let s: Vec<f32> = (0..PCM_FFT)
+            .map(|i| ((i * i) as f32 * 0.013).sin() * 0.5 + 0.1)
+            .collect();
+        let fast = power(&s);
+        let n = PCM_FFT as f64;
+        for k in [0, 1, 2, 5, 100, 777, 1024, 2000, HALF - 1] {
+            let (mut re, mut im) = (0.0f64, 0.0f64);
+            for (i, x) in s.iter().enumerate() {
+                let a = 2.0 * std::f64::consts::PI * i as f64 / n;
+                let w = *x as f64 * (0.5 - 0.5 * a.cos());
+                re += w * (a * k as f64).cos();
+                im -= w * (a * k as f64).sin();
+            }
+            let slow = (re * re + im * im) * (4.0 / n) * (4.0 / n);
+            assert!(
+                (fast[k] as f64 - slow).abs() < 1e-6 + slow * 1e-3,
+                "bin {k}: {} against {slow}",
+                fast[k]
+            );
         }
+    }
+
+    /// The low columns of 64 bands are narrower than a bin. Each still shows its own place: a note
+    /// between two of them does not light a flat block of copies.
+    #[test]
+    fn low_columns_are_not_copies_of_each_other() {
+        let cfg = VizCfg {
+            scale: Scale::Fixed,
+            ..cfg()
+        };
+        let mut peak = 0.0;
+        let out = from_pcm(&sine(70.0, 44100, 0.5), 44100, 64, &[], &mut peak, &cfg, DT);
+        for b in 0..12 {
+            assert!((out[b] - out[b + 1]).abs() > 1e-4, "{b}: {:?}", &out[..14]);
+        }
+    }
+
+    /// Auto: a fade-out sinks on the screen, at any frame rate, and hiss stays small.
+    #[test]
+    fn a_fade_out_sinks_on_the_auto_scale() {
+        let top = |out: Vec<f32>| out.iter().fold(0.0f32, |a, &x| a.max(x));
+        for hz in [20.0, 45.0] {
+            let dt = 1000.0 / hz;
+            let (mut peak, mut last) = (0.0, 0.0);
+            // 6 dB a second for 5 s: a song's usual ending.
+            for i in 0..(5.0 * hz) as i32 {
+                let amp = 10f32.powf(-6.0 * i as f32 / hz / 20.0);
+                last = top(from_pcm(
+                    &sine(1000.0, 44100, amp),
+                    44100,
+                    36,
+                    &[],
+                    &mut peak,
+                    &cfg(),
+                    dt,
+                ));
+            }
+            // 30 dB down, 10 of them followed: 20 of the window's 60.
+            assert!((last - 0.667).abs() < 0.03, "{hz} a second: {last}");
+        }
+        let mut peak = 0.0;
+        let hiss = from_pcm(
+            &sine(1000.0, 44100, 0.0002),
+            44100,
+            36,
+            &[],
+            &mut peak,
+            &cfg(),
+            DT,
+        );
+        assert!(top(hiss) < 0.5, "-74 dB is not the top of the screen");
     }
 
     #[test]

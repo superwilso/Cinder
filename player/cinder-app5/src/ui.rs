@@ -362,6 +362,8 @@ pub struct Ui {
     /// The style's name is showing since then (it changed), and when the visualiser last drew.
     viz_label: Option<Instant>,
     viz_at: Instant,
+    /// When the visualiser's last frame was due, on `ear_clock::now_us`.
+    viz_due_us: i64,
 }
 
 impl Ui {
@@ -469,6 +471,7 @@ impl Ui {
             laid: None,
             viz_label: None,
             viz_at: Instant::now(),
+            viz_due_us: 0,
         }
     }
 

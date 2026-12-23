@@ -13,6 +13,17 @@ const FADE_MS: u128 = 150;
 /// The chooser's tiles move at about this many frames a second.
 const TILES_MS: u128 = 66;
 
+/// The screen's loop comes round about this often, so a frame due within half of it is due now.
+const LOOP_US: i64 = 16_000;
+
+/// Is a frame due, `since` µs after the last one was, at one every `every` µs? Then how far past its
+/// time it is: the next is counted from when this one was due, not from when it was drawn, or 30 a
+/// second on a 16 ms loop would come out as 20-odd. More than a frame late, the count starts afresh.
+fn frame_due(since: i64, every: i64) -> Option<i64> {
+    let late = since - every;
+    (late >= -LOOP_US / 2).then_some(if late < every { late } else { 0 })
+}
+
 /// The chooser's tiles move with this.
 pub(super) fn seed() -> f32 {
     static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -40,6 +51,10 @@ impl Ui {
         // A live source's sound is not in the player's own buffer: the bars rest.
         let playing = shown && self.snap.playing && self.live.0 == 0;
         viz::set_wanted(playing);
+        viz::smooth(playing);
+        if viz::on() && self.live.0 == 0 {
+            viz::keep();
+        }
         if self.sheet == Some(Sheet::Viz) {
             // The tiles are drawn moving.
             if self.viz_at.elapsed().as_millis() >= TILES_MS {
@@ -55,14 +70,14 @@ impl Ui {
             self.viz_label = None;
             moved = true;
         }
-        let every = 1000 / viz::hz().max(1) as u128;
-        let due = self.viz_at.elapsed().as_millis() >= every;
-        if due && (playing || self.viz_label.is_some()) {
-            self.viz_at = Instant::now();
-            if playing {
-                viz::from_tap(self.snap.now_ms() as i64, true);
+        if playing || self.viz_label.is_some() {
+            let every = 1_000_000 / viz::hz().max(1) as i64;
+            // Signed: a frame drawn a little early leaves `viz_due_us` ahead of the clock.
+            let now = cinder_core::ear_clock::now_us();
+            if let Some(late) = frame_due(now - self.viz_due_us, every) {
+                self.viz_due_us = now - late;
+                moved |= viz::from_tap() || self.viz_label.is_some();
             }
-            moved = true;
         }
         moved
     }
@@ -154,6 +169,29 @@ mod tests {
         u.size = Size::Big;
         u.prefs_rev = None;
         u
+    }
+
+    /// 20, 30 and 45 a second are what they say, on a loop that comes round every 16 ms or so.
+    #[test]
+    fn the_frame_rate_is_the_one_chosen() {
+        for hz in [20, 30, 45] {
+            for pass in [14_000, 16_000, 17_300] {
+                let (mut last, mut frames) = (0, 0);
+                for now in (0..10_000_000).step_by(pass) {
+                    if let Some(late) = frame_due(now - last, 1_000_000 / hz) {
+                        (last, frames) = (now - late, frames + 1);
+                    }
+                }
+                let off = (frames - hz * 10).abs();
+                assert!(off <= 2, "{hz} a second, a pass of {pass} µs: {frames}");
+            }
+        }
+        assert_eq!(
+            frame_due(900_000, 33_333),
+            Some(0),
+            "no burst after a stall"
+        );
+        assert_eq!(frame_due(10_000, 33_333), None);
     }
 
     /// The tile or row the chooser answers `want` at, as a listener would find it: scrolled to

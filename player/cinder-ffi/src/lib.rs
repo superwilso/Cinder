@@ -773,7 +773,7 @@ fn bake_gradient_art(r: &mut Render) {
 }
 
 /// Where playback is now, in ms: the service's last report carried forward by the clock. The
-/// once-a-second `play_pos_ms` is too coarse to pick a 46 ms packet with.
+/// once-a-second `play_pos_ms` is too coarse for a skip inside a CUE file.
 fn live_pos_ms(r: &Render) -> i64 {
     if r.real_pos_ms >= 0 && r.np.playing {
         let since = r.real_pos_at.elapsed().as_millis() as i64;
@@ -788,12 +788,11 @@ fn live_pos_ms(r: &Render) -> i64 {
     }
 }
 
-/// One visualiser frame from the decoded audio. False when the queue does not hold the playing
-/// moment in a form the tap reads, which leaves the frame to the analyzer.
+/// One visualiser frame from the decoded audio. False when the tap has none, which leaves the frame
+/// to the analyzer.
 fn viz_tap(r: &mut Render) -> bool {
-    let pos_ms = live_pos_ms(r);
     let cfg = r.app.viz_cfg();
-    r.feed.from_tap(pos_ms, r.np.playing, &cfg)
+    r.feed.from_tap(&cfg)
 }
 
 /// Render the current state to the panel (call once per frame from the pump). No-op when
@@ -919,6 +918,10 @@ pub extern "C" fn cinder_render_tick() {
     // Visualiser: advance + force a repaint ONLY while playing on the Now Playing screen (and
     // enabled), and at most ~20 fps (the pump may tick at 60) — that bounds the battery cost.
     let animate = r.app.viz_visible() && r.np.playing;
+    // Kept reading between songs and on other pages, or each return would wait a second for music.
+    if r.app.wants_spectrum() {
+        r.feed.tap.want();
+    }
     // A cassette tape's reel turns while the song plays, on the same clock as the visualiser.
     let reel_turns =
         r.app.tape_view() && r.app.current() == cinder_ui::nav::Screen::NowPlaying && r.np.playing;
@@ -933,8 +936,7 @@ pub extern "C" fn cinder_render_tick() {
             r.viz_phase += 0.18 * (since.min(250.0) / 50.0);
             r.last_viz = std::time::Instant::now();
             r.dirty = true;
-            // The visualiser's own FFT, at the same ~20 fps: a pread of one queue slot and a
-            // 2048-point transform. When it has nothing, the analyzer's frames draw instead.
+            // The visualiser's own FFT, at the same ~20 fps. When it has nothing, the analyzer's frames draw instead.
             if animate {
                 viz_tap(r);
             }
