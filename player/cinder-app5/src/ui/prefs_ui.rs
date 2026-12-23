@@ -26,16 +26,16 @@ impl Ui {
     /// Put the settings to use when one changed: size, toolbar, theme, sorting.
     pub(super) fn apply_prefs(&mut self) {
         let rev = settings::rev();
-        let same = Arc::ptr_eq(&self.looks_seen, &self.snap.looks);
+        let same = Arc::ptr_eq(&self.trial.looks_seen, &self.snap.looks);
         if self.prefs_rev.is_none_or(|was| was == rev && same) {
             return;
         }
         self.prefs_rev = Some(rev);
-        self.looks_seen = self.snap.looks.clone();
+        self.trial.looks_seen = self.snap.looks.clone();
         self.size = prefs::size();
         self.load_layouts();
         cinder_ui::rail5::set_edge(prefs::edge());
-        self.moving_bars = settings::flag("v5_bars", true);
+        self.motion.moving_bars = settings::flag("v5_bars", true);
         self.q().no_park = !settings::flag("v5_park", true);
         self.q().by = ShuffleBy::from_token(&settings::get("shuffle_by").unwrap_or_default());
         self.night = settings::night();
@@ -102,14 +102,9 @@ impl Ui {
         prefs::rows(g, &self.snap, asking)
     }
 
-    pub(super) fn set_max(&self, g: Group) -> i32 {
-        let (rows, _) = self.set_rows(g);
-        set5::settings(&self.fonts, &self.theme, self.size, &rows).max_scroll(self.size)
-    }
-
     pub(super) fn set_hit(&self, g: Group, x: i32, y: i32) -> Option<SetHit> {
         let (rows, _) = self.set_rows(g);
-        let l = set5::settings(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, true);
         set5::hit(self.size, &rows, &l, self.page_scroll, x, y)
     }
 
@@ -292,7 +287,7 @@ impl Ui {
         let (saves, act) = prefs::choose(acts[i], k, &self.snap);
         self.cmds.extend(saves.into_iter().map(Cmd::Save));
         if acts[i] == What::UseCinder {
-            self.trial = None;
+            self.trial.at = None;
             self.say(cinder_ui::i18n::text("Cinder’s theme is on"));
         }
         if sheet == Sheet::Power {

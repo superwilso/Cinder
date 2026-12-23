@@ -79,6 +79,8 @@
 #include "cinder_codec.h"
 #include "discover.h"
 #include "preload_glue.h"
+#include "shell.h"      // what the parts compiled on their own borrow from this file
+#include "bt_nfc.h"     // NFC tap-to-pair: the reader, and when it looks for a tag (bt_nfc.cpp)
 #include "airplay_meta.h"   // the AirPlay sender's song, from shairport-sync's metadata pipe (host-tested)
 // The playback-control shim over Sony's PlayerService (cinder-audio/player_shim.cpp).
 #include "cinder_audio.h"
@@ -92,7 +94,7 @@ static const int IPC_RESTART_RC = 43;            // the launcher's `43)` in inst
 // fault_handler ends the process as the restart it already was, not as a crash.
 static volatile sig_atomic_t g_ipc_leaving = 0;
 
-namespace {
+// What shell.h lends the parts compiled on their own: one definition each, outside the namespace.
 
 // Lifecycle tracer -> /contents/cinderhome.log (the launcher redirects stdout/stderr there).
 // Flushed every line so a hang/crash still leaves the last reached step on disk.
@@ -109,6 +111,23 @@ void clog_(const char* m) {
     std::fprintf(stderr, "[cinder-home] %8.3f %s\n", now - t0, m);
     std::fflush(stderr);
 }
+
+// 64-bit: `long` is 32 bits here, and milliseconds since boot pass 2^31 after 24.8 days awake —
+// every "retry at" / "until" compared against it would then stick (goal 10's audit, 10-23).
+long long now_ms() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+bool g_screen_on = true;       // panel lit? (power_idle.h turns it)
+
+// Makes the ~1 Hz housekeeping block run on the NEXT frame instead of waiting out its interval.
+// Set alongside g_np_poll_now so a freshly-started track reaches the screen in one frame rather
+// than up to a second later.
+bool g_house_due = false;
+
+namespace {
 
 // ONE FILE FOR THE SWITCHES. Each of these was an empty file of its own on /contents
 // (cinder_no_suspend, cinder_ram_suspend, ...), found only by reading this source. They are now
@@ -465,8 +484,9 @@ void install_diagnostics() {
 // alternative this replaces, which was a SIGSEGV, `_exit(42)`, the bad-boot counter latching to
 // MAXBAD, and the user's next boot landing on stock with the escape ladder spent.
 static bool g_ipc_dead = false;
-long long now_ms();                  // defined with the touch state, far below
 volatile int g_ipc_poisoned = 0;     // transport_tick drops its backlog on this
+
+}  // namespace: guard.h gives shell.h its run_guarded
 
 static void ipc_died(const char* what) {
     // A call was abandoned mid-flight, so something of the client's is half-built. There is no
@@ -495,6 +515,8 @@ static void ipc_died(const char* what) {
 }
 
 #include "guard.h"
+
+namespace {
 
 bool g_bt_on_restored = false;      // did the settings file actually carry a bt_on? (default is ON)
 bool g_bt_restore_pending = false;  // deferred_up asked for the radio; the frame loop does it
@@ -529,9 +551,7 @@ static const unsigned DISPLAY_BL_NIGHT = 1u;
 /// a fallback, not a preference: a successful read still wins, because the point is to put back
 /// what was there rather than to impose a number.
 static const unsigned DISPLAY_BL_DAY = 2u;
-extern bool g_screen_on;      // panel lit? (defined with the screen state, below)
 extern long long g_last_input_ms;  // idle-screen-off clock; seeded by render_up, defined with the input state
-long long now_ms();           // CLOCK_MONOTONIC ms (defined with the touch state, below)
 bool g_render_ready = false;   // framebuffer/renderer open? (pump must not tick before this)
 easel::CuiAppModule* g_cui = nullptr;   // the UI module — used to drive the pump (OnPumpTrigger)
 easel::ApplicationBase* g_app = nullptr; // the app — for StopBootAnimation() (stop the boot-anim overlay)
@@ -755,7 +775,6 @@ void apply_dac_eq();     // defined below, beside hp_amp_tick: the codec's own E
 void write_bt_pref();    // defined below (carry_out helpers); published once at boot from deferred_up
 namespace fbsync { void start(); }  // defined below (before socsusp); the fb early-suspend handshake
 extern bool g_np_poll_now;  // defined with the pump state: force the next now-playing poll (see below)
-extern bool g_house_due;    // defined with the pump state: run the ~1 Hz housekeeping on the next frame
 void sync_volume_from_hw(); // defined below (volume backend); seeds the UI level from the mixer
 void volume_resync_soon(const char* why); // ditto — re-asserts the UI level if the mixer drifted
 void volume_forget_last_write();  // defined below: drop the write-dedupe (see volume_resync)
@@ -1255,13 +1274,6 @@ static bool  g_reorder_hold_tested = false;
 static bool  g_hold_queued = false;
 // Scrollbar drag: the bar at the right edge owns the contact, like the reorder handle does.
 static bool  g_sbar_active = false;
-// 64-bit: `long` is 32 bits here, and milliseconds since boot pass 2^31 after 24.8 days awake —
-// every "retry at" / "until" compared against it would then stick (goal 10's audit, 10-23).
-long long now_ms() {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
 // The actual touchscreen fd. Other input nodes report ABS_X/ABS_Y too (e.g. `m_batch_input`, a
 // sensor-batch device — ABS=13f), so we MUST only treat ABS/BTN_TOUCH from THIS fd as touch, or
 // the sensor stream overwrites the real finger coordinates and every tap lands at garbage.
@@ -1683,7 +1695,6 @@ void write_bt_pref() {
 #include "bt_radio.h"   // the radio switch, and the connect that follows it
 #include "bt_volume.h"   // the headphones' volume: listener, absolute or steps, the walk when an output switches
 #include "bt_link.h"   // the link: codec, who is connected, paired devices, the reconnect ladder, scan results
-#include "bt_nfc.h"   // NFC tap-to-pair: the reader, and when it looks for a tag
 #include "bt_connect.h"   // asking for a device (a Devices row or an NFC tap), forgetting one, and the output route
 
 #include "usb_dac.h"   // USB gadget owners, FuncMode, USB-DAC
@@ -1822,8 +1833,13 @@ void ipc_dead_restart_tick() {
         alarm(3);
         cinder_audio_shutdown();
         alarm(0);
-        ipc_mark("free");
-        clog_("guard: Sony's player let go");
+        // A player given up on (its thread hung or faulted) was not asked: the mark stays "held".
+        if (worker::stuck()) {
+            clog_("guard: Sony's player is stuck on its thread, so it was not let go");
+        } else {
+            ipc_mark("free");
+            clog_("guard: Sony's player let go");
+        }
         fsync(2);
         g_ipc_restart_exit(IPC_RESTART_RC);
         g_ipc_leaving = 0;                       // only the harness comes back
@@ -3156,10 +3172,7 @@ void* render_driver(void*) {
             nfc_tick();
             // Something was tapped. The callback ran on the framework looper and only copied the
             // address out; the Pairing call happens here, on the thread that owns the clients.
-            if (g_nfc_tapped) {
-                g_nfc_tapped = 0;
-                run_guarded("loop: NFC tap", 8, nfc_service_tap);
-            }
+            if (nfc_tapped()) run_guarded("loop: NFC tap", 8, nfc_service_tap);
             // A pairing prompt arrived on the looper; show it from the thread that owns the UI.
             if (g_bt_prompt_dirty) {
                 run_guarded("loop: BT pairing prompt", 4, flush_bt_prompt);
@@ -3190,10 +3203,10 @@ void* render_driver(void*) {
                     // link starts a beat after the pairing instead of a beat after the poll that
                     // notices the pairing. If it refuses, nothing is lost — the recheck below is
                     // unchanged and still does the connect the moment the key appears.
-                    if (!g_nfc_connect_after_pair.empty()) {
-                        const std::vector<unsigned char> want = g_nfc_connect_after_pair;
+                    if (!nfc_connect_after_pair().empty()) {
+                        const std::vector<unsigned char> want = nfc_connect_after_pair();
                         if (bt_request_connection(want, "nfc: paired, trying at once") == 1)
-                            g_nfc_connect_after_pair.clear();   // took; don't dial it twice
+                            nfc_set_connect_after_pair({});   // took; don't dial it twice
                     }
                 });
             }
@@ -3242,13 +3255,13 @@ void* render_driver(void*) {
                         // A tap-to-pair asked for a link, not just a bond. NOW is the first moment
                         // RequestConnection can work: before the link key is visible the radio has
                         // nothing to connect with. Cleared either way so it fires exactly once.
-                        if (!g_nfc_connect_after_pair.empty()) {
-                            std::vector<unsigned char> want;
-                            want.swap(g_nfc_connect_after_pair);
+                        if (!nfc_connect_after_pair().empty()) {
+                            const std::vector<unsigned char> want = nfc_connect_after_pair();
+                            nfc_set_connect_after_pair({});
                             bt_request_connection(want, "nfc: paired, now connecting");
                         }
                     } else if (g_bt_paired_recheck_left == 0) {
-                        g_nfc_connect_after_pair.clear();
+                        nfc_set_connect_after_pair({});
                         // …and the address itself, or it outlives the attempt it belonged to. A
                         // stale one sits there until the next pairing overwrites it, and the very
                         // next recheck — started by an UNRELATED pairing — can match it and report

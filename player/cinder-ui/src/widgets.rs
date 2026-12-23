@@ -134,7 +134,7 @@ pub fn draw_wrap2(
     line_h: f32,
 ) -> i32 {
     let w = (right - x).max(0.0);
-    let lines = crate::track_info::wrap(f, s, st, w);
+    let lines = crate::widgets::wrap(f, s, st, w);
     if lines.len() <= 1 {
         draw_fit(c, f, x, baseline, s, st, right);
         return 1;
@@ -346,6 +346,55 @@ pub fn marquee(
     text::draw(c, f, x - off, baseline, s, st);
     c.clear_clip_x();
     max_w
+}
+
+/// Split `v` into lines that each be `w` wide at most. Greedy by word, then by character for a
+/// single "word" longer than that — which is the normal case for a file path.
+pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut line = String::new();
+    let fits = |s: &str| text::measure(f, s, st) <= w;
+    for word in v.split_inclusive(['/', ' ']) {
+        let mut word = word;
+        // A single fragment wider than the column: break it at the last character that fits,
+        // repeatedly. Without this the loop would emit one over-wide line and draw past the edge.
+        while !fits(word) && word.chars().count() > 1 {
+            let mut cut = 0;
+            let mut acc = String::new();
+            for (i, ch) in word.char_indices() {
+                acc.push(ch);
+                if !fits(&acc) {
+                    break;
+                }
+                cut = i + ch.len_utf8();
+            }
+            if cut == 0 {
+                break; // one character does not fit — draw it anyway rather than loop forever
+            }
+            // "Rat-Tat-Tat-Tat": at a hyphen that fits, before a cut inside a syllable.
+            let cut = word[..cut].rfind('-').map_or(cut, |i| i + 1);
+            let (head, tail) = word.split_at(cut);
+            if !line.is_empty() {
+                out.push(std::mem::take(&mut line));
+            }
+            out.push(head.to_string());
+            word = tail;
+        }
+        let candidate = format!("{line}{word}");
+        if line.is_empty() || fits(&candidate) {
+            line = candidate;
+        } else {
+            out.push(std::mem::take(&mut line));
+            line = word.to_string();
+        }
+    }
+    if !line.is_empty() {
+        out.push(line);
+    }
+    if out.is_empty() {
+        out.push(String::new());
+    }
+    out
 }
 
 pub fn fit(f: &FontSet, s: &str, st: &TextStyle, max_w: f32) -> String {

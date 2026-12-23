@@ -101,6 +101,7 @@ pub mod skin;
 pub mod skins;
 pub mod slots;
 pub mod smooth;
+pub mod song_lists;
 pub mod sound;
 pub mod soundscape;
 pub mod spectrum;

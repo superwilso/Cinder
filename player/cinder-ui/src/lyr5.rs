@@ -51,7 +51,7 @@ pub fn lay(f: &FontSet, t: &Theme, size: Size, l: &Lyrics) -> Laid {
         let words = match line.text.trim() {
             // A break with no words: room, and the highlight gone for its length.
             "" => Vec::new(),
-            s => crate::track_info::wrap(f, s, &st, (W as i32 - 2 * SIDE) as f32),
+            s => crate::widgets::wrap(f, s, &st, (W as i32 - 2 * SIDE) as f32),
         };
         let h = words.len().max(1) as i32 * lh + 14;
         rows.push((y, words));

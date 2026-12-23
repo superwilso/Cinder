@@ -211,7 +211,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
     if l.hint {
         let words = text("Play something else and your Up Next waits here");
         let w = (W as i32 - 2 * SIDE) as f32;
-        for (i, line) in crate::track_info::wrap(f, words, &sub_st, w)
+        for (i, line) in crate::widgets::wrap(f, words, &sub_st, w)
             .iter()
             .take(2)
             .enumerate()
@@ -320,7 +320,7 @@ const KIND_PX: f32 = 17.0;
 
 fn name_lines(f: &FontSet, name: &str, st: &TextStyle) -> Vec<String> {
     let w = (PIN_W - 2 * LABEL_PAD) as f32;
-    let mut lines = crate::track_info::wrap(f, name, st, w);
+    let mut lines = crate::widgets::wrap(f, name, st, w);
     if lines.len() > 2 {
         let rest = lines[1..].join(" ");
         lines.truncate(1);

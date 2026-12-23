@@ -14,8 +14,8 @@
 use crate::library::{scrollbar, LIST_BOTTOM};
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::track_info::wrap;
 use crate::widgets::sty;
+use crate::widgets::wrap;
 use crate::Canvas;
 
 /// One line of lyrics. `at_ms` is when it starts, for synced lyrics; `None` for plain text.

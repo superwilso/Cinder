@@ -118,6 +118,21 @@ reports the missing cases as skipped. The individual binary returns 77 for a ski
 Pass a scenario name to either command to run just that case. Set `CINDER_HARNESS_TRACE=1`
 for the trace on failure.
 
+## The player's thread
+
+`CINDER_HARNESS_ASYNC=1` builds the shell with `CINDER_ASYNC_PLAYER` (`player_worker.h`) into its
+own folder, `.harness*-async`. Add it to any of the commands above; CI runs the stub one and v0.5 with it.
+
+The harness does not link `player_shim.cpp`: the player calls are stubs. In this build
+`gen_stubs.py --async` reads the shim for which calls it hands over and which wait, and puts the
+same `worker::via` / `worker::direct` in front of those stubs. A call made on the thread also leaves
+`player_thread:<name>` in the trace.
+
+It proves what the shell does when a start, a skip or a seek returns before the player has done it.
+It does not test the shim's own code on the thread (`tools/playershim_dev_selftest.cpp` and
+`player_worker_selftest.cpp` cover part of that), or how Sony's libraries take being called from it.
+A call handed to the thread is stamped with the virtual time it ran, not the time it was asked for.
+
 ## Calls that cost time
 
 Stubs answer instantly, and that is not a neutral default: it quietly makes every scenario a test of

@@ -297,7 +297,7 @@ fn track_h(size: Size) -> i32 {
 
 /// `s` on at most `n` lines, the last one cut.
 pub(crate) fn lines(f: &FontSet, s: &str, st: &text::TextStyle, w: f32, n: usize) -> Vec<String> {
-    let all = crate::track_info::wrap(f, s, st, w);
+    let all = crate::widgets::wrap(f, s, st, w);
     if all.len() <= n {
         return all;
     }
@@ -419,7 +419,7 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
                     y += h;
                     continue;
                 }
-                let n = crate::track_info::wrap(f, v, &fst, (end - field_x(g)) as f32);
+                let n = crate::widgets::wrap(f, v, &fst, (end - field_x(g)) as f32);
                 field_h(g, n.len())
             }
         };
@@ -902,7 +902,7 @@ fn item<'a>(
             );
             text::draw(c, f, SIDE as f32, base as f32, &name, &nst);
             let w = (W as i32 - SIDE - field_x(g)) as f32;
-            for (i, s) in crate::track_info::wrap(f, value, &st, w).iter().enumerate() {
+            for (i, s) in crate::widgets::wrap(f, value, &st, w).iter().enumerate() {
                 let y = base + i as i32 * lh;
                 text::draw(c, f, field_x(g) as f32, y as f32, s.trim_end(), &st);
             }

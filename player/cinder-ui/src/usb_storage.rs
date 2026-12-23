@@ -63,17 +63,17 @@ fn layout(f: &FontSet, st: &TextStyle) -> (Vec<(String, i32)>, i32) {
         if !s.is_empty() {
             // Balanced: the narrowest width that still takes as many lines, so a wrapped sentence
             // does not leave one word on a line of its own.
-            let n = crate::track_info::wrap(f, s, st, wrap_w).len();
+            let n = crate::widgets::wrap(f, s, st, wrap_w).len();
             let (mut lo, mut hi) = (wrap_w / 3.0, wrap_w);
             while n > 1 && hi - lo > 2.0 {
                 let mid = (lo + hi) / 2.0;
-                if crate::track_info::wrap(f, s, st, mid).len() > n {
+                if crate::widgets::wrap(f, s, st, mid).len() > n {
                     lo = mid;
                 } else {
                     hi = mid;
                 }
             }
-            for (i, part) in crate::track_info::wrap(f, s, st, hi).iter().enumerate() {
+            for (i, part) in crate::widgets::wrap(f, s, st, hi).iter().enumerate() {
                 if i > 0 {
                     y += step;
                 }

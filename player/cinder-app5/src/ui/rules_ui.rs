@@ -13,7 +13,7 @@ impl Ui {
 
     pub(super) fn tap_rules(&mut self, x: i32, y: i32) -> i32 {
         let (rows, acts) = smart::rows(&self.rules);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         let (i, k) = match set5::hit(self.size, &rows, &l, self.page_scroll, x, y) {
             Some(SetHit::Back) => {
                 self.back();

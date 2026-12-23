@@ -61,8 +61,8 @@ impl Ui {
             .iter()
             .position(|v| *v == self.lib.view)
             .unwrap_or(0);
-        self.views[at] = self.lib;
-        let words: Vec<String> = self.views.iter().map(|s| s.layout_word()).collect();
+        self.lists.views[at] = self.lib;
+        let words: Vec<String> = self.lists.views.iter().map(|s| s.layout_word()).collect();
         let save = settings::set("v5_layout", &words.join(","));
         self.cmds.extend(save.map(Cmd::Save));
     }
@@ -73,13 +73,14 @@ impl Ui {
         let Some(words) = settings::get("v5_layout").or_else(|| settings::get("lib_views")) else {
             return;
         };
-        for (st, w) in self.views.iter_mut().zip(words.split(',')) {
+        for (st, w) in self.lists.views.iter_mut().zip(words.split(',')) {
             st.set_layout_word(w);
         }
         let at = View::ALL
             .iter()
             .position(|v| *v == self.lib.view)
             .unwrap_or(0);
-        (self.lib.layout, self.lib.across) = (self.views[at].layout, self.views[at].across);
+        (self.lib.layout, self.lib.across) =
+            (self.lists.views[at].layout, self.lists.views[at].across);
     }
 }

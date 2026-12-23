@@ -46,7 +46,7 @@ impl Ui {
     /// Modal: Disconnect and Back leave, as v0.4's TURN OFF does.
     pub(super) fn tap_usb(&mut self, x: i32, y: i32) -> i32 {
         let rows = usb::rows();
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         match set5::hit(self.size, &rows, &l, 0, x, y) {
             Some(SetHit::Back | SetHit::Row(1)) => self.leave_usb_storage(),
             _ => ACT_NONE,
@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(u.input(BTN_BACK), usb::ACT_EXIT);
         assert_eq!(u.screen, Screen::NowPlaying);
         assert!(
-            u.toast.is_some(),
+            u.toast.on.is_some(),
             "the wait after Disconnect says what it is"
         );
     }

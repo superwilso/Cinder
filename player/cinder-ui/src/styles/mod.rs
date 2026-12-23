@@ -91,7 +91,7 @@ fn audio_page(
                 crate::viz::name_upper(np.viz_kind),
                 &caption,
             );
-            if np::viz_live(np) {
+            if crate::viz::viz_live(np) {
                 crate::viz::draw_any(
                     c,
                     x + 12,
@@ -114,7 +114,7 @@ fn audio_page(
                     f,
                     mid,
                     (y + h / 2) as f32,
-                    np::viz_absent_text(np).0,
+                    crate::viz::viz_absent_text(np).0,
                     &s(Family::Sans, Weight::Regular, 20.0, t.dim, 0.0),
                 );
             }

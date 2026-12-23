@@ -116,10 +116,6 @@ static void sd_watch_tick(long long now) {
 // Set when the user has just started something, to make the very next poll ask the service
 // immediately instead of waiting for the listener to tick. See g_np_poll_now's use below.
 bool g_np_poll_now = false;  // fwd-declared above
-// Makes the ~1 Hz housekeeping block run on the NEXT frame instead of waiting out its interval.
-// Set alongside g_np_poll_now so a freshly-started track reaches the screen in one frame rather
-// than up to a second later.
-bool g_house_due = false;    // fwd-declared above
 
 // How fast the audio shim's Framework::Pump() loop spins. It exists to deliver binder replies, so
 // the right rate is "as slow as the thing waiting on a reply can tolerate".

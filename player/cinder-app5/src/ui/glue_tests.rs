@@ -100,7 +100,7 @@ fn a_held_song_is_kept_with_the_next_and_unlinked_again() {
     u.glue_row();
     tap_row(&mut u, 2, 1);
     assert_eq!(crate::glue::links().0.len(), 1);
-    assert!(u.toast.is_some());
+    assert!(u.toast.on.is_some());
     crate::glue::reset();
 }
 
@@ -237,7 +237,7 @@ fn the_editor_tap_joins_a_song_to_the_one_above() {
     u.join_tap(-5, 2);
     u.join_tap(-5, 3);
     assert_eq!(joins(&u), [(2, true), (3, false)]);
-    let said = u.toast.as_ref().map(|t| t.0.clone());
+    let said = u.toast.on.as_ref().map(|t| t.0.clone());
     assert_eq!(said.as_deref(), Some("Unlinked: This playlist"));
 }
 

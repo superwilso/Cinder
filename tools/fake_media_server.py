@@ -244,8 +244,8 @@ class Server(http.server.ThreadingHTTPServer):
         print("%s %s dropped: %s" % (time.strftime("%H:%M:%S"), client_address[0], sys.exc_info()[1]), flush=True)
 
 
-def ssdp(ip, port, stop):
-    """Answer M-SEARCH for a media server on the interface that has `ip`."""
+def ssdp(ip, port, stop, udn=UDN, device="MediaServer", service="ContentDirectory"):
+    """Answer M-SEARCH for a media server (or another device) on the interface that has `ip`."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if hasattr(socket, "SO_REUSEPORT"):
@@ -253,8 +253,8 @@ def ssdp(ip, port, stop):
     s.bind(("", 1900))
     s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(GROUP) + socket.inet_aton(ip))
     s.settimeout(0.5)
-    mine = ("ssdp:all", "upnp:rootdevice", UDN, "urn:schemas-upnp-org:device:MediaServer:1",
-            "urn:schemas-upnp-org:service:ContentDirectory:1")
+    mine = ("ssdp:all", "upnp:rootdevice", udn, "urn:schemas-upnp-org:device:%s:1" % device,
+            "urn:schemas-upnp-org:service:%s:1" % service)
     while not stop.is_set():
         try:
             data, peer = s.recvfrom(2048)
@@ -269,7 +269,7 @@ def ssdp(ip, port, stop):
         hit = st in mine
         print("%s %s M-SEARCH %s -> %s" % (time.strftime("%H:%M:%S"), peer[0], st, "answered" if hit else "ignored"), flush=True)
         if hit:
-            usn = UDN if st == UDN else "%s::%s" % (UDN, st)
+            usn = udn if st == udn else "%s::%s" % (udn, st)
             s.sendto(("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://%s:%d/desc.xml\r\n"
                       "SERVER: Linux UPnP/1.0 fake_media_server/1\r\nST: %s\r\nUSN: %s\r\n\r\n"
                       % (ip, port, st, usn)).encode(), peer)

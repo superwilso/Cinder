@@ -72,8 +72,11 @@ echo
 echo "cinder-home (the shell, the probe):"
 check "$CXX" "src/main.cpp"     cinder-home/src/main.cpp     "${CXXFLAGS[@]}" "${INC[@]}"
 # …and again as the DEV channel builds it. take_req and the discovery dump only exist there, so a
-# warning (or an error) in that half would otherwise ship unseen.
-check "$CXX" "src/main.cpp [dev]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_DEV=1 "${INC[@]}"
+# warning (or an error) in that half would otherwise ship unseen. And as a stable build with the
+# player's thread (build.sh), which the dev one has too.
+check "$CXX" "src/main.cpp [stable, player thread]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
+check "$CXX" "src/main.cpp [dev]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
+check "$CXX" "src/bt_nfc.cpp"   cinder-home/src/bt_nfc.cpp   "${CXXFLAGS[@]}" "${INC[@]}"
 check "$CXX" "src/probe.cpp"    cinder-home/src/probe.cpp    "${CXXFLAGS[@]}" "${INC[@]}"
 check "$CXX" "src/discover.cpp" cinder-home/src/discover.cpp "${CXXFLAGS[@]}" "${INC[@]}"
 check "$CXX" "src/preload_glue.cpp" cinder-home/src/preload_glue.cpp "${CXXFLAGS[@]}" "${INC[@]}"
@@ -83,6 +86,9 @@ echo "cinder-audio (the Sony IPC shims — no tests, see SHORTCOMINGS.md §A2):"
 for f in cinder-audio/src/*.cpp; do
     check "$CXX" "${f#cinder-audio/}" "$f" "${CXXFLAGS[@]}" "${INC[@]}"
 done
+# The one shim that changes with the player's thread, in the other two builds.
+check "$CXX" "src/player_shim.cpp [stable, player thread]" cinder-audio/src/player_shim.cpp "${CXXFLAGS[@]}" -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
+check "$CXX" "src/player_shim.cpp [dev]" cinder-audio/src/player_shim.cpp "${CXXFLAGS[@]}" -DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
 
 echo
 echo "setuid helpers and C sources:"

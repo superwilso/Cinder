@@ -392,7 +392,7 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, sel: usize, v: &View) {
         0.0,
     );
     let mut y = NOTE_TOP() + 26;
-    for line in crate::track_info::wrap(f, reach_text(v.hook), &st, (kit::RIGHT - kit::LEFT) as f32)
+    for line in crate::widgets::wrap(f, reach_text(v.hook), &st, (kit::RIGHT - kit::LEFT) as f32)
         .iter()
         .take(3)
     {

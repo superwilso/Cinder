@@ -262,7 +262,7 @@ pub unsafe extern "C" fn cinder_zappin_confirm_handoff(
         .id
         .get(&uri)
         .and_then(|id| s.song(*id))
-        .and_then(|r| cinder_ui::library::dur_secs(&r.dur))
+        .and_then(|r| cinder_ui::song_lists::dur_secs(&r.dur))
         .map_or(0, |d| u64::from(d) * 1000);
     let bookmark = i64::from(crate::queue().position_ms());
     let released = with(|e| e.confirm_handoff(&uri, progress, playing != 0, duration_ms, bookmark));

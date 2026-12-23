@@ -810,7 +810,7 @@ fn a_genre_filter_shrinks_the_list_and_everything_derived_from_it() {
     let all = library::row_count(Tab::Songs, &a.lib);
     assert!(all > 0);
     assert_eq!(
-        library::song_order(&a.lib, 0).len(),
+        song_lists::song_order(&a.lib, 0).len(),
         all,
         "no filter = everything"
     );
@@ -822,11 +822,11 @@ fn a_genre_filter_shrinks_the_list_and_everything_derived_from_it() {
         "the sample data must have more than one genre"
     );
     // row_count, song_order and visible_songs are three doors onto one answer.
-    assert_eq!(library::song_order(&a.lib, 0).len(), some);
+    assert_eq!(song_lists::song_order(&a.lib, 0).len(), some);
     assert_eq!(a.lib.visible_songs(), some);
     // Every surviving index really carries the genre, and the indices stay ABSOLUTE — song_at
     // resolves through lib.songs, so a relative index would silently return the wrong track.
-    for i in library::song_order(&a.lib, 0) {
+    for i in song_lists::song_order(&a.lib, 0) {
         assert_eq!(a.lib.songs[i].genre_id, 1);
     }
     for rank in 0..some {
@@ -3268,7 +3268,7 @@ fn settings_scrolls_far_enough_to_reach_the_last_row() {
 #[test]
 fn az_jump_lands_on_a_row_in_that_bucket() {
     let app = unlocked();
-    for &letter in library::AZ_LETTERS {
+    for &letter in song_lists::AZ_LETTERS {
         for tab in [Tab::Songs, Tab::Albums, Tab::Artists, Tab::Playlists] {
             let Some(px) = library::az_scroll_for(
                 tab,
@@ -3313,8 +3313,9 @@ fn az_buckets_fold_case_and_accents_and_artists_follow_the_setting() {
         "a title keeps its The"
     );
 
-    let artist =
-        |lib: &crate::model::Library, s: &str| library::az_letter(lib, library::AzKey::Artist, s);
+    let artist = |lib: &crate::model::Library, s: &str| {
+        song_lists::az_letter(lib, song_lists::AzKey::Artist, s)
+    };
     let mut lib = crate::model::Library::default();
     assert_eq!(
         artist(&lib, "The Beatles"),
@@ -3445,7 +3446,7 @@ fn az_rail_hit_test_covers_every_letter() {
         }
         assert_eq!(
             seen,
-            library::AZ_LETTERS.to_vec(),
+            song_lists::AZ_LETTERS.to_vec(),
             "{tab:?}: rail letters unreachable"
         );
     }
@@ -7785,7 +7786,7 @@ fn right_swipe_on_an_expanded_album_track_queues_it() {
     a.stack = vec![Screen::Library];
     a.lib_tab = Tab::Albums;
     // Expand the first album in display order.
-    let flat = library::album_display_order(&a.lib, a.album_sort)[0];
+    let flat = song_lists::album_display_order(&a.lib, a.album_sort)[0];
     a.album_expanded = Some(flat);
     // Find the y of its first inline track row through the accordion's own layout.
     let want = a.lib.albums_flat()[flat].track_list[0].clone();
@@ -8396,7 +8397,7 @@ fn a_songs_row_plays_the_songs_list_in_the_order_drawn() {
         library::list_top(Tab::Songs) + library::row_h(Tab::Songs) + library::row_h(Tab::Songs) / 2;
     assert_eq!(a.tap(200, y), vec![Action::PlayListAt(1)]);
     let list = a.take_play_list();
-    let drawn: Vec<i64> = library::song_order(&a.lib, a.lib_sort)
+    let drawn: Vec<i64> = song_lists::song_order(&a.lib, a.lib_sort)
         .into_iter()
         .map(|i| a.lib.songs[i].object_id)
         .collect();
@@ -10650,7 +10651,7 @@ fn expanding_an_album_leaves_the_pressed_row_where_it_is() {
     let mut a = unlocked();
     a.go_for_preview(Screen::Library);
     a.lib_tab = Tab::Albums;
-    let order = crate::library::album_display_order(&a.lib, a.album_sort);
+    let order = crate::song_lists::album_display_order(&a.lib, a.album_sort);
     assert!(order.len() >= 3, "need a few albums");
     let (first, later) = (order[0], order[2]);
 

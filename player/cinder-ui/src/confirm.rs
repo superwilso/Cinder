@@ -382,7 +382,7 @@ fn render_menu(c: &mut Canvas, t: &Theme, f: &FontSet, ask: Ask) {
 fn body_layout(f: &FontSet, t: &Theme, body: &str) -> (crate::text::TextStyle, Vec<String>) {
     for size in (12..=16).rev() {
         let st = sty(Family::Sans, Weight::Regular, size as f32, t.dim, 0.0);
-        let lines = crate::track_info::wrap(f, body, &st, (CARD_W - 40) as f32);
+        let lines = crate::widgets::wrap(f, body, &st, (CARD_W - 40) as f32);
         let last = CARD_Y + 96 + (lines.len() as i32 - 1) * 24;
         if last + 6 < BTN_Y || size == 12 {
             return (st, lines);

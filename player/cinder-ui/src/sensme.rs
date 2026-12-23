@@ -372,7 +372,7 @@ pub fn render(
         let ts = sty(Family::Sans, Weight::SemiBold, 18.0, t.ink, 0.0);
         let bs = sty(Family::Sans, Weight::Regular, crate::scale::ROW, t.dim, 0.0);
         text::draw(c, f, 22.0, (y0 + 48) as f32, EMPTY_TITLE, &ts);
-        let lines = crate::track_info::wrap(f, EMPTY_BODY, &bs, 480.0 - 44.0);
+        let lines = crate::widgets::wrap(f, EMPTY_BODY, &bs, 480.0 - 44.0);
         for (i, line) in lines.iter().enumerate() {
             let y = y0 + 80 + (text::scaled(24.0) * i as f32) as i32;
             text::draw(c, f, 22.0, y as f32, line.trim_end(), &bs);

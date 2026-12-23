@@ -9,8 +9,8 @@
 
 use crate::canvas::{Canvas, W};
 use crate::lib5::{geo, Line, Src, State, View, SIDE};
-use crate::library::{az_letter, AzKey, AZ_LETTERS};
 use crate::np5::Size;
+use crate::song_lists::{az_letter, AzKey, AZ_LETTERS};
 use crate::text::{Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, sty};

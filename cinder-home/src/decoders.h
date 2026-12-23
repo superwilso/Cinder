@@ -698,7 +698,7 @@ static bool live_transport(int act) {
     return true;
 }
 
-// run_guarded for what the user pressed: in a development build the player calls in `fn` go to the
+// run_guarded for what the user pressed: with CINDER_ASYNC_PLAYER the player calls in `fn` go to the
 // player's thread and this returns at once, so `fn` sees 0 for them and what fails later comes
 // back through player_worker_tick(). A ZAPPIN preview acts on the answers, so it keeps waiting.
 static void run_handed_over(const char* what, unsigned timeout, void (*fn)()) {
@@ -985,7 +985,8 @@ void carry_out(int act) {
                 // Always taken, so an offset armed for a play that failed cannot reach the next one.
                 int book_ms = cinder_take_play_seek_ms();
                 if (started && book_ms > 0) {
-                    cinder_audio_seek_ms(book_ms);
+                    // After the start: handed over, it is not yet known to have worked.
+                    worker::after_start([book_ms] { cinder_audio_seek_ms(book_ms); });
                     cinder_notify_seek_ms(book_ms);
                 }
             });

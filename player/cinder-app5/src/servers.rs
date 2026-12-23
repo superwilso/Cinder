@@ -576,6 +576,32 @@ pub fn fake_levels(n: usize) {
     with(|s| s.levels = (0..n).map(|_| Level::default()).collect());
 }
 
+/// One open folder of `n` songs, for the pictures and the memory counts (`ui/scene_tests.rs`).
+#[cfg(test)]
+pub fn fake_folder(n: usize) {
+    let entry = |i| {
+        Entry::Song(cinder_core::media::Song {
+            title: format!("Track {i}"),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            url: format!("http://nas/{i}"),
+            dur_ms: 200_000,
+            ..Default::default()
+        })
+    };
+    with(|s| {
+        s.server = Some(Server {
+            name: "NAS".into(),
+            cd: "http://nas/cd".into(),
+        });
+        s.levels = vec![Level {
+            title: "NAS".into(),
+            entries: (1..=n).map(entry).collect(),
+            ..Default::default()
+        }];
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

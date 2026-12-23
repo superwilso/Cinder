@@ -16,13 +16,13 @@ impl Ui {
     /// Called every tick: advance the bars one frame when due, or lay them still once.
     pub(super) fn bars_tick(&mut self) {
         static T0: OnceLock<Instant> = OnceLock::new();
-        let step = (self.moving_bars && self.snap.playing && !self.locked && bars::seen())
+        let step = (self.motion.moving_bars && self.snap.playing && !self.locked && bars::seen())
             .then(|| step_at(T0.get_or_init(Instant::now).elapsed().as_millis()));
-        if step == self.bars {
+        if step == self.motion.bars {
             return;
         }
         // A frame is due. Forget that the bars were drawn: the frame it asks for says again.
-        (self.bars, self.dirty) = (step, true);
+        (self.motion.bars, self.dirty) = (step, true);
         bars::set(step);
         bars::clear_seen();
     }
@@ -48,16 +48,16 @@ mod tests {
         let mut c = Canvas::new();
         bars::draw(&mut c, &u.theme, (0, 0, 24, 24));
         u.bars_tick();
-        assert!(u.bars.is_some());
+        assert!(u.motion.bars.is_some());
         let _ = crate::settings::set("v5_bars", "0");
         u.apply_prefs();
         u.dirty = false;
         u.bars_tick();
-        assert!(u.dirty && u.bars.is_none());
+        assert!(u.dirty && u.motion.bars.is_none());
         bars::draw(&mut c, &u.theme, (0, 0, 24, 24));
         u.dirty = false;
         u.bars_tick();
-        assert!(!u.dirty && u.bars.is_none());
+        assert!(!u.dirty && u.motion.bars.is_none());
         bars::clear_seen();
     }
 }

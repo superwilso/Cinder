@@ -46,7 +46,7 @@ impl Ui {
 
     /// The card shows while a pass runs and nothing else is saying something at its place.
     fn preview_card(&self) -> bool {
-        preview::with(|e| e.active()) && self.fx.note.is_none() && self.toast.is_none()
+        preview::with(|e| e.active()) && self.fx.note.is_none() && self.toast.on.is_none()
     }
 
     /// `free`: no note or toast is at the card's place (the canvas is borrowed, so the caller says).
@@ -92,8 +92,8 @@ mod tests {
         u
     }
 
-    fn places() -> Vec<&'static str> {
-        places_list().iter().map(|p| p.0).collect()
+    fn places() -> Vec<Go> {
+        places_list().iter().map(|p| p.2).collect()
     }
 
     #[test]
@@ -103,11 +103,11 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         let _turn = crate::settings::fresh();
         preview::set_on(false);
-        assert!(!places().contains(&"Preview"));
+        assert!(!places().contains(&Go::Preview));
         preview::set_on(true);
-        assert!(places().contains(&"Preview"));
+        assert!(places().contains(&Go::Preview));
         preview::set_on(false);
-        assert!(!places().contains(&"Preview"));
+        assert!(!places().contains(&Go::Preview));
     }
 
     #[test]
@@ -151,13 +151,13 @@ mod tests {
         );
         // Stop: the card's body, on a new pass. Its words say how to get back.
         preview::reset();
-        u.toast = None;
+        u.toast.on = None;
         u.q().play(&[1, 2, 3], 0, &u.snap.files.clone());
         let snap = u.snap.clone();
         preview::begin(4_000, &u.q(), &snap);
         assert_eq!(u.tap(100, bot - NOTE_GAP - NOTE_H / 2), preview::ACT_END);
         assert!(!preview::with(|e| e.active()) && preview::holding());
-        assert!(u.toast.is_some());
+        assert!(u.toast.on.is_some());
         preview::reset();
     }
 }

@@ -44,6 +44,14 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   an empty pin that took one of the six places. *Device-verified 12-22 for Moods, a mood and Storage.*
 - **v0.5 uses about 13 MB less memory.** Memory it no longer needs goes back to the system when the
   screen goes off. *Device-verified 12-22: 64.5 MB before, 51.7 after.*
+- **Stopping a speaker no longer freezes the screen, in v0.5.** A speaker that was slow to answer
+  held the player for up to a second when you stopped it or played something here instead.
+  *Device-verified 12-23.*
+- **Lists stop at their end while you drag, with v0.5 in Chinese.** The end was measured from the
+  English page, so a drag could stop short of the last row or run past it. Holding − or + on Clock and
+  alarm missed its row for the same reason. *Covered by tests.*
+- **A Back swipe no longer moves a slider (v0.5).** Started at the left edge level with Balance, the FM
+  dial or the seek bar, it moved that instead of going back. *Device-verified 12-23 on Balance.*
 - **Play answers after you seek while paused (v0.4 and v0.5).** Pause, move the bar, and press Play
   within about three seconds: the press did nothing, because the jump looked like music playing.
   *Device-verified 12-22.*

@@ -14,7 +14,7 @@
 use crate::library::{scrollbar, LIST_BOTTOM};
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center, fill_rect, hline, sty};
+use crate::widgets::{center, fill_rect, hline, sty, wrap};
 use crate::Canvas;
 
 /// Screen-y of the first row (under the header).
@@ -63,55 +63,6 @@ fn label_style(t: &Theme) -> TextStyle {
 }
 fn value_style(t: &Theme) -> TextStyle {
     sty(Family::Sans, Weight::Regular, 17.0, t.ink, 0.0)
-}
-
-/// Split `v` into lines that each fit the value column. Greedy by word, then by character for a
-/// single "word" longer than the column — which is the normal case for a file path.
-pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut line = String::new();
-    let fits = |s: &str| text::measure(f, s, st) <= w;
-    for word in v.split_inclusive(['/', ' ']) {
-        let mut word = word;
-        // A single fragment wider than the column: break it at the last character that fits,
-        // repeatedly. Without this the loop would emit one over-wide line and draw past the edge.
-        while !fits(word) && word.chars().count() > 1 {
-            let mut cut = 0;
-            let mut acc = String::new();
-            for (i, ch) in word.char_indices() {
-                acc.push(ch);
-                if !fits(&acc) {
-                    break;
-                }
-                cut = i + ch.len_utf8();
-            }
-            if cut == 0 {
-                break; // one character does not fit — draw it anyway rather than loop forever
-            }
-            // "Rat-Tat-Tat-Tat": at a hyphen that fits, before a cut inside a syllable.
-            let cut = word[..cut].rfind('-').map_or(cut, |i| i + 1);
-            let (head, tail) = word.split_at(cut);
-            if !line.is_empty() {
-                out.push(std::mem::take(&mut line));
-            }
-            out.push(head.to_string());
-            word = tail;
-        }
-        let candidate = format!("{line}{word}");
-        if line.is_empty() || fits(&candidate) {
-            line = candidate;
-        } else {
-            out.push(std::mem::take(&mut line));
-            line = word.to_string();
-        }
-    }
-    if !line.is_empty() {
-        out.push(line);
-    }
-    if out.is_empty() {
-        out.push(String::new());
-    }
-    out
 }
 
 /// Height of one row, given how many lines its value wrapped to.

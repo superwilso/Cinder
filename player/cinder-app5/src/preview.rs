@@ -302,7 +302,7 @@ pub fn candidates(
         }
         let duration_ms = s
             .song(id)
-            .and_then(|r| cinder_ui::library::dur_secs(&r.dur))
+            .and_then(|r| cinder_ui::song_lists::dur_secs(&r.dur))
             .map(|d| u64::from(d) * 1000);
         out.push(Candidate {
             id,

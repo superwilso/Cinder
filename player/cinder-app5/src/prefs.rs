@@ -9,10 +9,10 @@ use crate::viz as V;
 use cinder_ui::accent5;
 use cinder_ui::i18n::{text, Language};
 use cinder_ui::lib5::n_songs;
-use cinder_ui::library::group_thousands;
 use cinder_ui::np5::Tool;
 use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
+use cinder_ui::song_lists::group_thousands;
 use cinder_ui::step5::Step;
 use cinder_ui::theme::Accent;
 

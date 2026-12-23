@@ -12,7 +12,7 @@ impl Ui {
 
     pub(super) fn tap_usbdac(&mut self, x: i32, y: i32) -> i32 {
         let (rows, acts) = usbdac::rows();
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         let i = match set5::hit(self.size, &rows, &l, self.page_scroll, x, y) {
             Some(SetHit::Back) => {
                 self.back();
@@ -133,7 +133,7 @@ mod tests {
         cinder_set_usb_dac(1);
         assert_eq!(tap_row(&mut u, 2, None), ACT_NONE);
         assert_eq!(cinder_get_usb_dac_low_latency(), 1, "refused while on");
-        assert!(u.toast.is_some());
+        assert!(u.toast.on.is_some());
         unsafe {
             cinder_set_usb_dac_ll_stats(c"state=streaming rate=48000 overrun=1 underrun=2".as_ptr())
         };

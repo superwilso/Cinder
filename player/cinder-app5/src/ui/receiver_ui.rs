@@ -77,7 +77,7 @@ mod tests {
         cinder_set_bt_on_off(false);
         assert_eq!(tap(&mut u, Do::Switch, None), ACT_NONE);
         assert!(
-            u.toast.is_some() && cinder_get_rx_on() == 0,
+            u.toast.on.is_some() && cinder_get_rx_on() == 0,
             "Bluetooth is off"
         );
         cinder_set_bt_on_off(true);
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(tap(&mut u, Do::Codec, Some(2)), ACT_CODEC);
         assert_eq!(cinder_get_rx_codec_pref(), 2);
         assert_eq!(crate::settings::num("rx_codec", 0), 2);
-        assert!(u.toast.as_ref().unwrap().0.starts_with("Saved"));
+        assert!(u.toast.on.as_ref().unwrap().0.starts_with("Saved"));
         assert_eq!(
             tap(&mut u, Do::Codec, Some(2)),
             ACT_NONE,

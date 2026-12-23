@@ -21,7 +21,9 @@ command -v clang++ >/dev/null 2>&1 && compilers+=(clang++)
 one() {   # one SRC COMPILER: build and run, result line (and any log) in $out/T.C.res
     local t="${1%_selftest.cpp}" c="$2" r="$out/${1%_selftest.cpp}.$2.res"
     # cinder-audio/include: effectshim_selftest compiles the real shim, which includes its header.
-    if ! "$c" -O2 -I ../../cinder-audio/include -o "$out/$t.$c" "$1" -lstdc++ -lm >"$r" 2>&1; then
+    # cinder-ffi/include: bt_nfc_selftest compiles the real bt_nfc.cpp, which includes cinder.h.
+    if ! "$c" -O2 -I ../../cinder-audio/include -I ../../player/cinder-ffi/include -o "$out/$t.$c" "$1" \
+            -lstdc++ -lm -ldl -lpthread >"$r" 2>&1; then
         echo "FAIL: $t did not build ($c)" >>"$r"
     elif "$out/$t.$c" >"$r" 2>&1; then echo "ok    $t ($c)" >"$r"
     else echo "FAIL: $t ($c)" >>"$r"; fi

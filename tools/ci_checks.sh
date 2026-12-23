@@ -26,20 +26,25 @@ for d in player installer rescue; do
     step "$d: clippy" bash -c "cd $d && cargo clippy -q --all-targets -- -D warnings"
     [ "$QUICK" = 1 ] || step "$d: test" bash -c "cd $d && cargo test -q --release"
 done
+# v0.5's previews again, for words drawn past their box or over each other (golden5.txt runs in the tests).
+[ "$QUICK" = 1 ] || step "audit5" bash -c "cd player && cargo run -q --release -p cinder-host -- --audit5"
 step "host syntax" tools/host_syntax_check.sh
-step "app5 stubs" python3 tools/gen_app5_stubs.py --check
+step "app5 stubs" bash -c "python3 tools/gen_app5_stubs.py --self-test && python3 tools/gen_app5_stubs.py --check"
 step "ffi header" bash -c "python3 tools/check_ffi_header.py --self-test && python3 tools/check_ffi_header.py"
 step "licences" python3 tools/third_party_licenses.py /dev/null
 step "reuse" bash -c "python3 tools/reuse_check.py --self-test && python3 tools/reuse_check.py"
 step "selftests" bash cinder-home/tools/selftests.sh
 step "fake media server" python3 -B tools/fake_media_server.py --selftest
+step "fake speaker" python3 -B tools/fake_speaker.py --selftest
 step "daylog" python3 -B tools/daylog.py --selftest
 command -v shellcheck >/dev/null && step "shell lint" tools/shell_check.sh
 step "payload attrs" tools/check_payload_attrs.sh
 if [ "$QUICK" = 0 ]; then
     step "harness (stub UI)" cinder-home/harness/run.sh
+    step "harness (stub UI, player thread)" env CINDER_HARNESS_ASYNC=1 cinder-home/harness/run.sh
     step "harness (real UI)" env CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
     step "harness (v0.5)" env CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+    step "harness (v0.5, player thread)" env CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 CINDER_HARNESS_ASYNC=1 cinder-home/harness/run.sh
 fi
 if [ ${#fails[@]} -eq 0 ]; then echo "ci_checks: all passed"; else
     printf 'ci_checks: FAILED — %s\n' "${fails[@]}"; exit 1; fi

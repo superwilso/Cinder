@@ -286,7 +286,7 @@ pub fn render(
     if title.is_empty() {
         // An instruction, not a title: the smaller type, wrapped (in title type it was cut).
         let hint = crate::i18n::text("Start an album or playlist");
-        let wrapped = crate::track_info::wrap(f, hint, &sub, right - lx);
+        let wrapped = crate::widgets::wrap(f, hint, &sub, right - lx);
         for (i, line) in wrapped.iter().take(2).enumerate() {
             let base = y(72) + i as f32 * crate::text::scaled(20.0);
             widgets::draw_fit(c, f, lx, base, line.trim_end(), &sub, right);
@@ -335,7 +335,7 @@ pub fn render(
     } else if !completed && has_queue {
         // With no queue, the state line, the hint and the LCD already say it.
         let why = crate::i18n::text("Preview will not change your queue");
-        lines = crate::track_info::wrap(f, why, &info, right - lx)
+        lines = crate::widgets::wrap(f, why, &info, right - lx)
             .into_iter()
             .take(2)
             .map(|l| l.trim_end().to_string())

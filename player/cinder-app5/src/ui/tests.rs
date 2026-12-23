@@ -62,7 +62,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     assert_eq!(u.tap(60, 780), ACT_NONE, "Library is the first tool");
     assert_eq!(u.screen, Screen::Library);
     draw(&mut u, &s);
-    assert!(!u.order.rows.is_empty());
+    assert!(!u.lists.order.rows.is_empty());
     u.tap(60, 30);
     assert_eq!(u.sheet, Some(Sheet::Views));
     let item = (0..800)
@@ -80,7 +80,7 @@ fn the_library_opens_scrolls_and_goes_back() {
     u.drag(-50);
     assert_eq!(u.lib.scroll_px, 0, "stops at the top");
     u.drag(100_000);
-    let max = lib5::max_scroll(u.size, &u.lib, u.order.rows.len());
+    let max = lib5::max_scroll(u.size, &u.lib, u.lists.order.rows.len());
     assert!(max > 0);
     assert_eq!(u.lib.scroll_px, max, "and at the bottom");
     u.fling(-3000);
@@ -127,8 +127,15 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
         (0..300)
             .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
             .find(|&(x, y)| {
-                lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y)
-                    == Some(want)
+                lib5::hit(
+                    &u.fonts,
+                    &u.theme,
+                    u.size,
+                    &u.lib,
+                    u.lists.order.rows.len(),
+                    x,
+                    y,
+                ) == Some(want)
             })
             .unwrap()
     };
@@ -168,8 +175,8 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
     u.tap(240, yg);
     assert_eq!(u.sheet, Some(Sheet::Genre));
     u.drag(100_000);
-    assert!(u.genre_scroll > 0, "forty genres scroll");
-    u.genre_scroll = 0;
+    assert!(u.lists.genre_scroll > 0, "forty genres scroll");
+    u.lists.genre_scroll = 0;
     let y2 = (0..800)
         .find(|&y| sheet5::genre_hit(41, 0, y) == SheetHit::Item(1))
         .unwrap();
@@ -181,6 +188,7 @@ fn sort_and_filter_open_sheets_that_change_the_list() {
     );
     draw(&mut u, &s);
     assert!(u
+        .lists
         .order
         .rows
         .iter()
@@ -208,12 +216,12 @@ fn the_plus_in_playlists_makes_a_plain_one() {
     let (x, y) = lib_at(&u, LibHit::New);
     assert_eq!(u.tap(x, y + 10), ACT_NONE);
     assert_eq!(u.screen, Screen::Name(Naming::New(Vec::new())));
-    u.typed.text = "Run".into();
+    u.typing.typed.text = "Run".into();
     let done = (468..800)
         .step_by(8)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y)
+            cinder_ui::keyboard5::hit(u.size, u.typing.typed.page, x, y)
                 == Some(cinder_ui::keyboard::Key::Done)
         })
         .unwrap();
@@ -255,6 +263,7 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     let (x, y) = lib_at(&u, LibHit::Row(2));
     assert_eq!(u.tap(x, y + 10), ACT_PLAY_INDEX);
     let want: Vec<String> = u
+        .lists
         .order
         .rows
         .iter()
@@ -281,7 +290,7 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     assert_eq!(u.tap(x, y), ACT_PLAY_INDEX, "Play");
 
     u.back();
-    let a = s.library.albums_flat()[u.order.rows[0]];
+    let a = s.library.albums_flat()[u.lists.order.rows[0]];
     assert_eq!(pending(&u).0.len(), a.track_list.len());
     assert_eq!(pending(&u).1, 0);
     // 600 songs, the 550th tapped: 512 of them, starting 128 before it.
@@ -325,7 +334,7 @@ fn up_next_edits_the_list() {
     let mut u = test_ui();
     u.go(Screen::Library);
     draw(&mut u, &s);
-    let first = s.library.songs[u.order.rows[0]].object_id;
+    let first = s.library.songs[u.lists.order.rows[0]].object_id;
     u.swipe(1, 240, lib_at(&u, LibHit::Row(0)).1 + 10);
     assert_eq!(u.q().list, [first]);
     assert!(u.fx_note().is_some(), "the card says where it went");
@@ -338,12 +347,12 @@ fn up_next_edits_the_list() {
     assert!(ids.len() > 4);
     u.q().play(&ids, 1, &s.files);
     draw(&mut u, &s);
-    assert!(!u.left.1.is_empty());
+    assert!(!u.up.left.1.is_empty());
     let find = |u: &mut Ui, want: UpHit| {
         for y in 44..800 {
             for x in (4..480).step_by(8) {
                 let q = u.q();
-                let v = up_view(u.size, &q, u.up_scroll, None, "");
+                let v = up_view(u.size, &q, u.up.scroll, None, "");
                 if up5::hit(&u.fonts, &u.theme, &v, x, y) == Some(want) {
                     return (x, y + 4);
                 }
@@ -386,7 +395,7 @@ fn up_next_edits_the_list() {
     assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
     assert_eq!(u.q().now(), Some(ids[1]));
     let title = s.song(ids[1]).unwrap().title.clone();
-    let said = u.toast.as_ref().map(|t| t.0.clone());
+    let said = u.toast.on.as_ref().map(|t| t.0.clone());
     assert_eq!(
         said,
         Some(format!("Playing again — {title}")),
@@ -466,7 +475,10 @@ fn the_song_sheet_leads_to_its_pages() {
     let chip = |u: &Ui, d: Do| u.page.acts.iter().position(|a| *a == d).unwrap();
     let (x, y) = find(&u, PageHit::Chip(chip(&u, Do::AddTo)));
     u.tap(x, y);
-    assert_eq!((u.sheet, &u.adding[..]), (Some(Sheet::Pick), &[id][..]));
+    assert_eq!(
+        (u.sheet, &u.typing.adding[..]),
+        (Some(Sheet::Pick), &[id][..])
+    );
     u.sheet = None;
     // The artist's page is behind the name.
     let (x, y) = find(&u, PageHit::Sub);
@@ -596,7 +608,9 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
         let at = (468..800)
             .step_by(8)
             .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
-            .find(|&(x, y)| cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y) == Some(want))
+            .find(|&(x, y)| {
+                cinder_ui::keyboard5::hit(u.size, u.typing.typed.page, x, y) == Some(want)
+            })
             .unwrap();
         u.tap(at.0, at.1);
     };
@@ -647,9 +661,10 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     let (x, y) = lib_at(&u, LibHit::Search);
     u.tap(x + 4, y + 4);
     assert_eq!(u.screen, Screen::Search);
-    u.typed.text = s.library.songs[2].title.to_lowercase();
+    u.typing.typed.text = s.library.songs[2].title.to_lowercase();
     draw(&mut u, &s);
     let at = u
+        .typing
         .found
         .1
         .iter()
@@ -657,14 +672,19 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     assert!(at.is_some());
     u.drag(1);
     assert!(
-        !u.typed.keys || u.found.1.is_empty(),
+        !u.typing.typed.keys || u.typing.found.1.is_empty(),
         "the list moved, the keys went"
     );
-    u.type_scroll = 0;
+    u.typing.scroll = 0;
     assert_eq!(
         u.tap(
             240,
-            cinder_ui::type5::row_y(Size::Big, u.typed.keys, &u.found.1, at.unwrap()) + 20
+            cinder_ui::type5::row_y(
+                Size::Big,
+                u.typing.typed.keys,
+                &u.typing.found.1,
+                at.unwrap()
+            ) + 20
         ),
         ACT_PLAY_INDEX
     );
@@ -675,7 +695,7 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     let (x, y) = find(&u, UpHit::Save);
     u.tap(x, y);
     assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
-    assert_eq!(u.typed.text, "Up Next");
+    assert_eq!(u.typing.typed.text, "Up Next");
 }
 
 /// A drag on the seek bar shows where it would go and answers the ms; a decoded cover is drawn in
@@ -806,14 +826,14 @@ fn the_words_follow_the_song() {
     u.go(Screen::Lyrics);
     s.pos_ms = 40_500;
     u.draw(&Arc::new(s.clone()));
-    assert_eq!(u.line, Some(40));
+    assert_eq!(u.lyr.line, Some(40));
     let at = u.page_scroll;
     assert!(at > 0);
     u.drag(-200);
     s.pos_ms = 41_500;
     u.draw(&Arc::new(s.clone()));
     assert_eq!(
-        (u.line, u.page_scroll),
+        (u.lyr.line, u.page_scroll),
         (Some(41), at - 200),
         "the finger has it"
     );
@@ -828,7 +848,7 @@ fn the_words_follow_the_song() {
     u.draw(&Arc::new(s.clone()));
     let line = match lyr5::hit(
         u.size,
-        Some(&u.words.as_ref().unwrap().2),
+        Some(&u.lyr.words.as_ref().unwrap().2),
         u.page_scroll,
         240,
         400,
@@ -851,7 +871,7 @@ fn the_words_follow_the_song() {
     assert_eq!(u.scrub_end(), -1);
     s.lyrics = None;
     u.draw(&Arc::new(s));
-    assert!(u.words.is_none());
+    assert!(u.lyr.words.is_none());
 }
 
 /// The side keys move the volume and show it; Hold locks the touch but not them; Power held opens
@@ -924,6 +944,7 @@ fn the_side_keys_hold_power_and_the_panel() {
     assert_eq!(u.sheet, None, "but opens nothing");
     assert!(u
         .toast
+        .on
         .as_ref()
         .is_some_and(|(t, _)| t.contains("Settings ▸ Controls")));
 }
@@ -969,7 +990,7 @@ fn bluetooth_opens_searches_and_answers() {
     assert_eq!(u.input(BTN_BACK), 31, "leaving stops the search");
     assert_eq!(bt::cinder_get_bt_scanning(), 0);
     draw(&mut u, &s);
-    assert!(u.ring.is_some(), "the ring turns while it connects");
+    assert!(u.motion.ring.is_some(), "the ring turns while it connects");
     unsafe { bt::cinder_set_bt_connected(c"Speaker".as_ptr()) };
     assert!(u.moved() && !bt::busy(), "linked: the ring comes down");
     draw(&mut u, &s);
@@ -1116,7 +1137,7 @@ fn the_shelf_pins_opens_and_carries_on() {
     u.go(Screen::Library);
     draw(&mut u, &s);
     u.play(&ids, 1);
-    assert!(u.toast.as_ref().is_some_and(|t| t.0.contains("Shelf")));
+    assert!(u.toast.on.as_ref().is_some_and(|t| t.0.contains("Shelf")));
     assert!(u.open_shelf());
     draw(&mut u, &s);
     let (x, y) = find(&u, ShelfHit::Carry(0), 1, 1, true);
@@ -1154,7 +1175,7 @@ fn the_shelf_pins_opens_and_carries_on() {
     assert_eq!(u.hold(x, y), None, "missing album");
     u.tap(x, y);
     assert_eq!(u.sheet, Some(Sheet::Shelf));
-    assert!(u.toast.is_some());
+    assert!(u.toast.on.is_some());
     u.tap(240, 790);
     u.locked = true;
     assert!(!u.open_shelf());
@@ -1249,7 +1270,7 @@ fn a_theme_is_tried_then_kept_or_given_back() {
     draw(&mut u, &s);
     let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
     u.tap(x, y);
-    u.trial = Some(Instant::now() - Duration::from_secs(16));
+    u.trial.at = Some(Instant::now() - Duration::from_secs(16));
     u.tick();
     draw(&mut u, &s);
     assert_eq!(crate::prefs::theme_id(), "cinder", "it went back by itself");
@@ -1261,7 +1282,7 @@ fn a_theme_is_tried_then_kept_or_given_back() {
     let x = bar(&u, theme5::TrialHit::Keep);
     u.tap(x, theme5::trial_top(Size::Big) + 40);
     draw(&mut u, &s);
-    assert!(u.trial.is_none());
+    assert!(u.trial.at.is_none());
     assert_eq!(
         crate::settings::get("v5_theme").as_deref(),
         Some("paper-soft")
@@ -1369,7 +1390,7 @@ fn night_has_a_theme_of_its_own() {
     );
     tap(&mut u, 0);
     assert_eq!(crate::prefs::night_theme_id(), None);
-    assert!(u.trial.is_none(), "Same as day needs no trial");
+    assert!(u.trial.at.is_none(), "Same as day needs no trial");
 }
 
 /// A start that finds a theme still on trial starts in Cinder's.
@@ -1431,7 +1452,7 @@ fn the_bars_leave_as_the_library_scrolls() {
     u.set_view(View::Songs);
     draw(&mut u, &s);
     let hit = |u: &Ui, y| {
-        let n = u.order.rows.len();
+        let n = u.lists.order.rows.len();
         lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, n, 200, y)
     };
     let chips = lib5::page_top(u.size) + 10;
@@ -1518,7 +1539,7 @@ fn the_rail_scrolls_the_library() {
     u.set_view(View::Songs);
     draw(&mut u, &s);
     let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
-    let max = lib5::max_scroll(u.size, &u.lib, u.order.rows.len());
+    let max = lib5::max_scroll(u.size, &u.lib, u.lists.order.rows.len());
     assert!(!u.sbar_begin(ax + 10, ay + 1), "not before a scroll");
     u.drag(20);
     draw(&mut u, &s);
@@ -1575,7 +1596,7 @@ fn the_chosen_theme_tapped_again_adjusts_it() {
         Screen::Settings(Group::Adjust),
         "Cinder is in use"
     );
-    assert!(u.trial.is_none(), "nothing on trial");
+    assert!(u.trial.at.is_none(), "nothing on trial");
     assert!(!u.np().crop);
     let (_, acts) = u.set_rows(Group::Adjust);
     let cover = acts
@@ -1637,7 +1658,15 @@ fn a_hold_on_a_song_row_opens_its_actions() {
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
             matches!(
-                lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y),
+                lib5::hit(
+                    &u.fonts,
+                    &u.theme,
+                    u.size,
+                    &u.lib,
+                    u.lists.order.rows.len(),
+                    x,
+                    y
+                ),
                 Some(LibHit::Row(0))
             )
         })
@@ -1647,7 +1676,7 @@ fn a_hold_on_a_song_row_opens_its_actions() {
     u.locked = false;
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
     assert_eq!(u.sheet, Some(Sheet::Actions));
-    assert_eq!(u.about, s.library.songs[u.order.rows[0]].object_id);
+    assert_eq!(u.about, s.library.songs[u.lists.order.rows[0]].object_id);
     assert_eq!(u.hold(x, y), None, "a sheet is open");
     u.sheet = None;
     // A song's page.
@@ -1669,15 +1698,15 @@ fn a_hold_on_a_song_row_opens_its_actions() {
     u.sheet = None;
     // A search result, keys down.
     u.go(Screen::Search);
-    u.typed.text = s.library.songs[2].title.to_lowercase();
-    u.typed.keys = false;
+    u.typing.typed.text = s.library.songs[2].title.to_lowercase();
+    u.typing.typed.keys = false;
     draw(&mut u, &s);
     let song = cinder_ui::search::Hit::Song(2);
     let (x, y) = (0..800)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let hit = cinder_ui::type5::hit(u.size, &u.typed, &u.found.1, 0, x, y);
-            matches!(hit, Some(cinder_ui::type5::TypeHit::Row(i)) if u.found.1[i] == song)
+            let hit = cinder_ui::type5::hit(u.size, &u.typing.typed, &u.typing.found.1, 0, x, y);
+            matches!(hit, Some(cinder_ui::type5::TypeHit::Row(i)) if u.typing.found.1[i] == song)
         })
         .unwrap();
     assert_eq!(u.hold(x, y), Some(ACT_NONE));
@@ -1709,7 +1738,7 @@ fn a_held_up_next_row_opens_actions_unless_it_moves() {
     u.sheet = None;
     // A grip drag that ends where it began does nothing new.
     assert!(u.reorder_begin(x.min(20), y, false) || u.reorder_begin(x, y, true));
-    u.held = false;
+    u.up.held = false;
     u.reorder_release();
     assert_eq!(u.sheet, None);
     // Held and moved: it reorders and opens nothing.
@@ -1746,13 +1775,13 @@ fn up_next_opens_on_now_and_folders_can_go() {
     draw(&mut u, &s);
     let hist = u.with_up(|v| v.home());
     assert!(hist > 0, "three songs above");
-    assert_eq!(u.up_scroll, hist, "opens at Now Playing");
+    assert_eq!(u.up.scroll, hist, "opens at Now Playing");
     assert!(
-        places_list().iter().any(|l| l.0 == "Folders"),
+        places_list().iter().any(|l| l.2 == Go::Folders),
         "on by default"
     );
     let _ = crate::settings::set("v5_folders", "0");
-    assert!(places_list().iter().all(|l| l.0 != "Folders"));
+    assert!(places_list().iter().all(|l| l.2 != Go::Folders));
 }
 
 /// A smart playlist opens as one: its rules in words, "Rules" in place of "Edit" (which opens the
@@ -1862,11 +1891,11 @@ fn tapping_the_playing_song_does_not_restart_it() {
     assert_eq!(u.q().list, [4, 2, 5]);
     // The toast's Undo puts the album back, the song still playing.
     let (rev, bot) = (u.q().shelf_rev, u.toast_bot());
-    assert!(u.toast_undo);
+    assert!(u.toast.undo);
     assert_eq!(u.tap(400, bot - 40), ACT_NONE);
     let idx = u.q().idx;
     assert_eq!((u.q().list.clone(), idx), (vec![1, 2, 3], 1));
-    assert!(u.toast.is_none() && u.q().shelf_rev > rev);
+    assert!(u.toast.on.is_none() && u.q().shelf_rev > rev);
     assert!(!u.q().undo_kept(), "once");
     assert_eq!(u.q().list, [1, 2, 3]);
     u.snap = Arc::new(Snapshot {
@@ -1992,9 +2021,9 @@ fn wifi_pages_switch_join_and_forget() {
     let s = Arc::new(Snapshot::default());
     let mut u = test_ui();
     // Not installed: five tiles, and Wi-Fi is not among them.
-    assert!(!super::tiles().iter().any(|t| t.0 == "Wi-Fi"));
+    assert!(!super::tiles().iter().any(|t| t.2 == Go::Wifi));
     crate::wifi::cinder_set_wifi_installed(1);
-    assert_eq!(super::tiles().iter().position(|t| t.0 == "Wi-Fi"), Some(4));
+    assert_eq!(super::tiles().iter().position(|t| t.2 == Go::Wifi), Some(4));
     unsafe { crate::wifi::cinder_set_wifi_status(c"state=off\n".as_ptr(), c"".as_ptr()) };
     u.sheet = Some(Sheet::Places);
     let at = (0..480)
@@ -2033,12 +2062,12 @@ fn wifi_pages_switch_join_and_forget() {
     unsafe { crate::wifi::cinder_set_wifi_scan(c"-50\twpa2\t6162\n".as_ptr()) };
     assert_eq!(u.tap(240, first), ACT_NONE);
     assert_eq!(u.screen, Screen::Name(Naming::WifiPassword(b"ab".to_vec())));
-    u.typed.text = "pw".into();
+    u.typing.typed.text = "pw".into();
     let key = cinder_ui::keyboard::Key::Done;
     let (x, y) = (0..480)
         .flat_map(|x| (0..800).map(move |y| (x, y)))
         .find(|&(x, y)| {
-            cinder_ui::type5::hit(u.size, &u.typed, &[], 0, x, y)
+            cinder_ui::type5::hit(u.size, &u.typing.typed, &[], 0, x, y)
                 == Some(cinder_ui::type5::TypeHit::Key(key))
         })
         .unwrap();
@@ -2211,13 +2240,13 @@ fn a_preset_is_named_loaded_and_deleted() {
     tap(&mut u, Do::Open(Page::Presets), 0);
     tap(&mut u, Do::Kept(Kept::Save), 0);
     assert_eq!(u.screen, Screen::Name(Naming::Sound(true)));
-    assert_eq!(u.typed.text, "Preset 1");
-    u.typed.text = "Bass".into();
+    assert_eq!(u.typing.typed.text, "Preset 1");
+    u.typing.typed.text = "Bass".into();
     let done = (468..800)
         .step_by(8)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            let k = cinder_ui::keyboard5::hit(u.size, u.typed.page, x, y);
+            let k = cinder_ui::keyboard5::hit(u.size, u.typing.typed.page, x, y);
             k == Some(cinder_ui::keyboard::Key::Done)
         });
     let (x, y) = done.unwrap();
@@ -2269,7 +2298,7 @@ fn swipe_choice_controls_both_slide_and_insertion() {
         let mut u = test_ui();
         u.go(Screen::Library);
         draw(&mut u, &s);
-        let id = s.library.songs[u.order.rows[0]].object_id;
+        let id = s.library.songs[u.lists.order.rows[0]].object_id;
         let mut expected = vec![-1, -2];
         u.q().list = expected.clone();
         let y = (0..800)
@@ -2279,7 +2308,7 @@ fn swipe_choice_controls_both_slide_and_insertion() {
                     &u.theme,
                     u.size,
                     &u.lib,
-                    u.order.rows.len(),
+                    u.lists.order.rows.len(),
                     240,
                     y,
                 ) == Some(LibHit::Row(0))
@@ -2349,11 +2378,11 @@ fn a_hold_on_an_album_or_shuffle_opens_its_sheet() {
     u.go(Screen::Library);
     u.set_view(View::Albums);
     draw(&mut u, &s);
-    let n = u.order.rows.len();
+    let n = u.lists.order.rows.len();
     let (x, y) = find_at(|x, y| {
         lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, n, x, y) == Some(LibHit::Row(0))
     });
-    let want: Vec<i64> = s.library.albums_flat()[u.order.rows[0]]
+    let want: Vec<i64> = s.library.albums_flat()[u.lists.order.rows[0]]
         .track_list
         .iter()
         .map(|t| t.object_id)
@@ -2472,12 +2501,15 @@ fn the_playing_bars_move_only_while_playing_and_drawn() {
     u.snap = Arc::new(snap.clone());
     bars::clear_seen();
     u.bars_tick();
-    assert_eq!(u.bars, None, "no frame has drawn them");
+    assert_eq!(u.motion.bars, None, "no frame has drawn them");
     let mut c = cinder_ui::Canvas::new();
     bars::draw(&mut c, &u.theme, (0, 0, 22, 20));
     u.dirty = false;
     u.bars_tick();
-    assert!(u.bars.is_some() && u.dirty, "playing and drawn: it steps");
+    assert!(
+        u.motion.bars.is_some() && u.dirty,
+        "playing and drawn: it steps"
+    );
     assert!(!bars::seen(), "the next frame says again");
     // Paused: one frame to lay them still, then nothing.
     bars::draw(&mut c, &u.theme, (0, 0, 22, 20));
@@ -2485,7 +2517,7 @@ fn the_playing_bars_move_only_while_playing_and_drawn() {
     u.snap = Arc::new(snap);
     u.dirty = false;
     u.bars_tick();
-    assert!(u.bars.is_none() && u.dirty);
+    assert!(u.motion.bars.is_none() && u.dirty);
     u.dirty = false;
     u.bars_tick();
     assert!(!u.dirty);
@@ -2497,7 +2529,15 @@ fn lib_at(u: &Ui, want: LibHit) -> (i32, i32) {
     (0..800)
         .flat_map(|y| (0..480).step_by(4).map(move |x| (x, y)))
         .find(|&(x, y)| {
-            lib5::hit(&u.fonts, &u.theme, u.size, &u.lib, u.order.rows.len(), x, y) == Some(want)
+            lib5::hit(
+                &u.fonts,
+                &u.theme,
+                u.size,
+                &u.lib,
+                u.lists.order.rows.len(),
+                x,
+                y,
+            ) == Some(want)
         })
         .unwrap_or_else(|| panic!("nothing answers {want:?}"))
 }

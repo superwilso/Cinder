@@ -902,18 +902,26 @@ pub fn start(sp: Speaker, mut songs: Vec<Song>, start: usize, start_ms: i64) -> 
     Ok(())
 }
 
-/// End the cast (the speaker is told to stop). Waits at most a second for it to go.
-pub fn stop() {
+/// Ask the cast to end (the speaker is told to stop) and go on: a speaker that doesn't answer
+/// must not hold the screen. [`status`] says `on` until it has gone.
+pub fn ask_stop() {
     *ENDED.lock().unwrap() = None;
     let tx = CMD.lock().unwrap().take();
     if let Some(tx) = tx {
         let _ = tx.send(Cmd::Stop);
-        for _ in 0..20 {
-            if !active() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// [`ask_stop`], then waits at most a second for the cast to go.
+pub fn stop() {
+    ask_stop();
+    // Also when it was asked before: the next cast's `start` waits here, or the old one's late
+    // Stop could silence it on the same speaker.
+    for _ in 0..20 {
+        if !active() {
+            break;
         }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -1662,6 +1670,81 @@ mod tests {
             "the queued song played too"
         );
         assert_eq!(status().note, PLAYED_TO_THE_END);
+        stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A new cast on the same speaker, started straight after [`ask_stop`].
+    #[test]
+    fn a_cast_started_after_asking_is_not_silenced_by_the_old_one() {
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("cinder-cast-ask-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A speaker that takes `slow` ms over a Stop; the log is what it has done, in order.
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let slow = Arc::new(AtomicU64::new(300));
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let av = format!("http://{}/av", l.local_addr().unwrap());
+        {
+            let (log, slow) = (log.clone(), slow.clone());
+            std::thread::spawn(move || {
+                for c in l.incoming() {
+                    let Ok(mut c) = c else { break };
+                    let (log, slow) = (log.clone(), slow.clone());
+                    std::thread::spawn(move || {
+                        let mut r = BufReader::new(c.try_clone().unwrap());
+                        let Some(req) = crate::http_head::read_head(&mut r) else {
+                            return;
+                        };
+                        let n = req.header("content-length").and_then(|v| v.parse().ok());
+                        let _ = r.read_exact(&mut vec![0u8; n.unwrap_or(0)]);
+                        let action = req.header("soapaction").unwrap_or("");
+                        let action = action.rsplit('#').next().unwrap_or("").replace('"', "");
+                        if action == "Stop" {
+                            std::thread::sleep(Duration::from_millis(slow.load(Ordering::SeqCst)));
+                        }
+                        log.lock().unwrap().push(action);
+                        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+                    });
+                }
+            });
+        }
+        let cast = || {
+            let sp = Speaker {
+                name: "Living Room".into(),
+                model: "Sonos One".into(),
+                av: av.clone(),
+                rc: None,
+            };
+            start(sp, vec![fake_song(&dir, 1)], 0, 0).unwrap();
+        };
+        let plays = |n: usize| {
+            let t0 = Instant::now();
+            while log.lock().unwrap().iter().filter(|a| *a == "Play").count() < n {
+                assert!(t0.elapsed() < Duration::from_secs(5), "no Play");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        cast();
+        plays(1);
+        ask_stop();
+        cast();
+        plays(2);
+        std::thread::sleep(Duration::from_millis(400));
+        let did: Vec<String> = log.lock().unwrap().clone();
+        let of = |w: &str| did.iter().rposition(|a| a == w).unwrap();
+        assert!(of("Stop") < of("Play"), "{did:?}");
+        // Slower than the wait: the old one ends under the new one, and leaves its status alone.
+        slow.store(1500, Ordering::SeqCst);
+        ask_stop();
+        cast();
+        let new = status().gen;
+        std::thread::sleep(Duration::from_millis(900));
+        assert_eq!(
+            (status().gen, active(), status().note),
+            (new, true, "".into())
+        );
+        slow.store(0, Ordering::SeqCst);
         stop();
         let _ = std::fs::remove_dir_all(&dir);
     }

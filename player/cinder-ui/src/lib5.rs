@@ -6,7 +6,7 @@
 //! return bar at the bottom with its own play button. The chips are two rows (owner 12-16, canvas
 //! "Library header"): Sort, Filter, layout and Search share the top row, Shuffle spans the one under
 //! it (in Playlists it stops short of a + that makes a new one). The orders are v0.4's own functions
-//! (`library::song_order`, `album_display_order`), with fewer sorts on offer.
+//! (`song_lists::song_order`, `album_display_order`), with fewer sorts on offer.
 //!
 //! Every number lives in [`Geo`]; [`render`] and [`hit`] both read it, so a target cannot drift
 //! from what is drawn.
@@ -337,7 +337,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
     let stat = |id: i64| lib.stat(id);
     let mut rows: Vec<usize> = match st.view {
         View::Songs => {
-            let mut r: Vec<usize> = crate::library::song_order(lib, v4(by))
+            let mut r: Vec<usize> = crate::song_lists::song_order(lib, v4(by))
                 .into_iter()
                 .filter(|&i| keep(&lib.songs[i]))
                 .collect();
@@ -352,7 +352,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
             let flat = lib.albums_flat();
             let by_id: std::collections::HashMap<i64, &crate::model::SongRow> =
                 lib.songs.iter().map(|s| (s.object_id, s)).collect();
-            let mut r: Vec<usize> = crate::library::album_display_order(lib, v4(by))
+            let mut r: Vec<usize> = crate::song_lists::album_display_order(lib, v4(by))
                 .into_iter()
                 .filter(|&i| {
                     st.filters() == 0
@@ -711,7 +711,7 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
     let k = n as u32;
     Some(match view {
         View::Songs => n_songs(n),
-        View::Albums => crate::library::n_albums(k),
+        View::Albums => crate::song_lists::n_albums(k),
         View::Artists if k == 1 => crate::ui_format!("{} artist", k),
         View::Artists => crate::ui_format!("{} artists", k),
         View::Playlists if k == 1 => crate::ui_format!("{} playlist", k),
@@ -724,7 +724,7 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
 pub fn n_songs(n: usize) -> String {
     match n {
         1 => crate::i18n::text("1 song").to_string(),
-        n => crate::ui_format!("{n} songs", n = crate::library::group_thousands(n)),
+        n => crate::ui_format!("{n} songs", n = crate::song_lists::group_thousands(n)),
     }
 }
 
@@ -1137,7 +1137,7 @@ pub fn render(
                 let a = &lib.artists[i];
                 let id = artist_cover_id(src.thumbs, a);
                 let art = a.arts.first().map_or("", |s| s);
-                Item::plain(&a.name, crate::library::n_albums(a.albums), id, art)
+                Item::plain(&a.name, crate::song_lists::n_albums(a.albums), id, art)
             }
             View::Playlists => {
                 let p = &src.playlists[i];
@@ -1754,14 +1754,14 @@ mod tests {
         let mut st = State::default();
         let mut o = Order::default();
         let az = o.update(&src(&l), &st).to_vec();
-        assert_eq!(az, crate::library::song_order(&l, 0));
+        assert_eq!(az, crate::song_lists::song_order(&l, 0));
         st.set_sort(1);
         assert_eq!(
             o.update(&src(&l), &st),
-            crate::library::song_order(&l, 1).as_slice()
+            crate::song_lists::song_order(&l, 1).as_slice()
         );
         st.desc = true;
-        let mut rev = crate::library::song_order(&l, 1);
+        let mut rev = crate::song_lists::song_order(&l, 1);
         rev.reverse();
         assert_eq!(
             o.update(&src(&l), &st),
@@ -1776,7 +1776,7 @@ mod tests {
         st.set_view(View::Albums);
         assert_eq!(
             o.update(&src(&l), &st),
-            crate::library::album_display_order(&l, 0).as_slice()
+            crate::song_lists::album_display_order(&l, 0).as_slice()
         );
         // A genre keeps only its songs, and the albums and artists that have one.
         let g = l.songs[0].genre_id;

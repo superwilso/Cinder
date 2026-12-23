@@ -60,6 +60,50 @@ def default_return(rt):
         return ZERO[rt]
     return '0'
 
+def hand_over(root, decls):
+    """--async: the player calls go through player_worker.h as they do in player_shim.cpp, which is
+    read for which call is handed over (and as what kind) and which waits. Linked with --wrap, so
+    the recording stubs, generated or hand-written, run behind it unchanged."""
+    shim = (root / 'cinder-audio/src/player_shim.cpp').read_text()
+    public = re.finditer(r'^(?:int|void) (cinder_audio_\w+)\([^)]*\)\s*\{(?:[^\n]*\}[ \t]*$|.*?^\})',
+                         shim, re.M | re.S)
+    sigs = {n: (rt, a) for rt, n, a in decls}
+    out, names = ['#include <string>', '#include <vector>', '#include "player_worker.h"', 'extern "C" {'], []
+    for m in public:
+        name = m.group(1)
+        k = re.search(r'worker::(?:via\(worker::(k\w+)|direct\()', m.group(0))
+        if not k:
+            continue
+        rt, args = sigs[name]
+        kind = k.group(1)
+        params = [] if args in ('', 'void') else [p.strip() for p in args.split(',')]
+        vals = ', '.join(re.search(r'\w+$', p).group() for p in params)
+        out.append(f'{rt} __real_{name}({args or "void"});')
+        out.append(f'{rt} __wrap_{name}({args or "void"}) {{')
+        real = f'__real_{name}({vals})'
+        mark = f'if (worker::here()) cinder_harness_record("player_thread:{name}", 0); '
+        body = f'{mark}{real}; return 0;' if rt == 'void' else f'{mark}return {real};'
+        ret = '' if rt == 'void' else 'return '
+        if kind == 'kStart':   # the caller's list may be gone by then, as in the shim
+            out.append(f'    if (!uris || count <= 0) return {real};')
+            out.append(f'    for (int i = 0; i < count; ++i) if (!uris[i]) return {real};')
+            out.append('    const std::vector<std::string> list(uris, uris + count);')
+            out.append('    return worker::via(worker::kStart, [list, count, start] {')
+            out.append('        std::vector<const char*> p;')
+            out.append('        for (const std::string& u : list) p.push_back(u.c_str());')
+            out.append('        const char* const* uris = p.data();')
+            out.append(f'        {body}')
+            out.append('    });')
+        elif kind:
+            out.append(f'    {ret}worker::via(worker::{kind}, [=] {{ {body} }});')
+        else:
+            out.append(f'    {ret}worker::direct([=] {{ {body} }});')
+        out.append('}')
+        names.append(name)
+    if not names:
+        sys.exit('gen_stubs: found no worker:: calls in player_shim.cpp')
+    return out + ['} // extern "C"'], names
+
 def root_rel(h):
     # stubs.cpp lives in cinder-home/harness/; the headers are named relative to the repo root.
     return '../../' + h
@@ -188,6 +232,14 @@ def main():
         out.append('}')
         out.append('')
     out += ['} // extern "C"']
+    flags = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--async=')), None)
+    if flags:
+        # Every header's declaration: the hand-written fakes are wrapped too.
+        every = [(m.group(1).strip(), m.group(2), m.group(3).strip()) for h in HEADERS
+                 if (root / h).exists() for m in map(DECL.match, (root / h).read_text().split('\n')) if m]
+        wraps, names = hand_over(root, every)
+        out += wraps
+        pathlib.Path(flags).write_text(' '.join(f'-Wl,--wrap={n}' for n in names))
     print('\n'.join(out))
     print(f'// {len(decls)} stubs generated', file=sys.stderr)
 

@@ -346,7 +346,6 @@ void apply_backlight() { set_backlight(cinder_get_night()); }
 // Power button = screen on/off. OFF writes backlight 0 (panel dark; the app keeps rendering so
 // playback/Hold-state continue); ON restores the current theme's level. Pure sysfs write, no Sony
 // service. Locking is independent (the Hold switch) — waking the screen never unlocks the touch.
-bool g_screen_on = true;      // see the fwd decl above
 // True while we are dropping the remainder of the contact that woke the panel. See the touch pump:
 // waking must never also press whatever the finger landed on.
 static bool g_touch_wake_swallow = false;

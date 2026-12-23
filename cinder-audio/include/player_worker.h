@@ -1,7 +1,8 @@
 // player_worker.h: one thread for the Sony player calls the screen must not wait for. A skip takes
 // about 1 s and a pick over a playing song 0.8 s (measured 2026-12-14), all inside Sony's player.
 //
-// Development builds only (CINDER_DEV): in a stable build via() runs the call where it stands.
+// In the build with CINDER_ASYNC_PLAYER: every dev build, and a stable build that asked for it
+// (cinder-home/build.sh). Without it via() runs the call where it stands.
 //
 // ONE CALL AT A TIME, as before. The shell asks for a hand-over around the calls it can do without
 // the answer of (defer()); any other call waits for the thread to finish and then runs on its
@@ -12,7 +13,7 @@
 // the fault handler, stuck() tells the shell about either, and every later call answers -1.
 #pragma once
 
-#ifndef CINDER_DEV
+#ifndef CINDER_ASYNC_PLAYER
 
 namespace worker {
 enum Kind { kCall, kStart, kPrev, kState, kSeek };

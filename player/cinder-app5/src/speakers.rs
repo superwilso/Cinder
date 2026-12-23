@@ -391,7 +391,7 @@ fn reach(
         }
         Err(e) => {
             eprintln!("cinder-app5: cast: could not start on {name}: {e}");
-            over(pos);
+            over(pos, cast::status().dur_ms);
             say(cinder_ui::ui_format!("{name} did not answer", name = name));
         }
     }
@@ -406,16 +406,19 @@ fn say(words: String) {
 
 /// End the cast: the next ▶ goes on here, from the speaker's song and place.
 fn stop() {
+    // Read before asking: from then on the status is a cast that is going.
+    let st = cast::status();
     let pos = match on() {
-        true => cast::status().pos_ms,
+        true => st.pos_ms,
         false => queue().position_ms() as i64,
     };
-    cast::stop();
-    over(pos);
+    cast::ask_stop();
+    over(pos, st.dur_ms);
 }
 
-/// The music is the player's again, paused at `pos_ms` of the song the speaker was on.
-fn over(pos_ms: i64) {
+/// The music is the player's again, paused at `pos_ms` of the song the speaker was on, which is
+/// `dur_ms` long.
+fn over(pos_ms: i64, dur_ms: i64) {
     {
         let mut q = queue();
         q.moved_to(pos_ms as i32);
@@ -425,12 +428,12 @@ fn over(pos_ms: i64) {
         s.asked += 1;
         (s.phase, s.sent) = (Phase::Over, None);
     });
-    backend().send(report(pos_ms, cast::status().dur_ms, false));
+    backend().send(report(pos_ms, dur_ms, false));
 }
 
 /// The player takes a list of its own: no speaker, and nothing held back.
 pub fn let_go() {
-    cast::stop();
+    cast::ask_stop();
     change(|s| {
         s.asked += 1;
         (s.phase, s.sent) = (Phase::Off, None);
@@ -547,7 +550,7 @@ pub fn tick() {
     if !st.on {
         // Played to the end: ▶ plays the last song again, not its last second.
         let ended = st.note == cast::PLAYED_TO_THE_END;
-        over(if ended { 0 } else { st.pos_ms });
+        over(if ended { 0 } else { st.pos_ms }, st.dur_ms);
         if st.note == cast::PLAYED_TO_THE_END {
             say(cinder_ui::ui_format!(
                 "Played to the end. Songs you play in the next 10 minutes go to {name}",
@@ -765,6 +768,61 @@ mod tests {
         choose(Do::Speaker("Living Room".into()), &mut u);
         assert!(!busy() && !on());
         *LIVE.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn a_speaker_that_does_not_answer_never_holds_the_screen() {
+        use cast::test_support::fake_song;
+        // The shell-call tests read the same player: not while a cast mutes it.
+        let _shell = crate::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = settings::fresh();
+        *LIVE.lock().unwrap() = None;
+        *queue() = Default::default();
+        assert!(queue().play(&[1, 2], 0, &files()));
+        let dir = std::env::temp_dir().join(format!("cinder-app5-hung-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Takes the connection and says nothing until told to go.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let sp = Speaker {
+            av: format!("http://{}/av", l.local_addr().unwrap()),
+            ..sonos()
+        };
+        let (go, gone) = std::sync::mpsc::channel::<()>();
+        let speaker = std::thread::spawn(move || {
+            let c = l.accept();
+            let _ = gone.recv();
+            drop((c, l));
+        });
+        let songs = || Ok((vec![fake_song(&dir, 1), fake_song(&dir, 2)], 0));
+        let mut u = Ui::new(None, crate::queue_cell().clone());
+        for (asked, stops) in [(1, true), (2, false)] {
+            change(|s| (s.asked, s.phase) = (asked, Phase::Starting));
+            reach(sp.clone(), asked, 0, songs);
+            assert!(on());
+            // The speaker's last report.
+            cast::set_status(cast::status().gen, |s| s.pos_ms = 31_000);
+            let t0 = Instant::now();
+            if stops {
+                assert_eq!(choose(Do::Here, &mut u), ui::ACT_PLAYPAUSE);
+                assert_eq!((phase(), queue().position_ms()), (Phase::Over, 31_000));
+            } else {
+                let_go();
+                assert_eq!(phase(), Phase::Off);
+            }
+            let held = t0.elapsed();
+            assert!(held < Duration::from_millis(200), "held {held:?}");
+            tick();
+        }
+        drop(go);
+        speaker.join().unwrap();
+        cast::stop();
+        assert!(!cast::active());
+        let _ = std::fs::remove_dir_all(&dir);
+        *LIVE.lock().unwrap() = None;
+        BUSY.store(false, Ordering::SeqCst);
     }
 
     /// Two songs on a speaker, from the first request to the end of the list.

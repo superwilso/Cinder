@@ -193,7 +193,7 @@ pub fn name(
         &st,
     );
     let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
-    let lines = crate::track_info::wrap(f, note, &st, (W as i32 - 2 * SIDE) as f32);
+    let lines = crate::widgets::wrap(f, note, &st, (W as i32 - 2 * SIDE) as f32);
     for (i, l) in lines.iter().enumerate() {
         let y = y + 40.0 + i as f32 * (st.size * 1.3).round();
         text::draw(c, f, SIDE as f32, y, l, &st);
@@ -248,7 +248,7 @@ pub fn search(
                 let art = a.arts.first().map_or("", |s| s);
                 (
                     &a.name,
-                    Some(crate::library::n_albums(a.albums)),
+                    Some(crate::song_lists::n_albums(a.albums)),
                     id,
                     art,
                     true,

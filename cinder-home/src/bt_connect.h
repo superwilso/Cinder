@@ -88,10 +88,7 @@ static void nfc_service_tap() {
     enum { VIDX_Pairing = 7, VIDX_RequestDisconnection = 8 };
     std::vector<unsigned char> addr;
     std::string name;
-    pthread_mutex_lock(&g_nfc_mx);
-    addr.swap(g_nfc_addr);
-    name.swap(g_nfc_name);
-    pthread_mutex_unlock(&g_nfc_mx);
+    nfc_take_tap(addr, name);
     if (addr.size() != 6) { clog_("nfc: tap with no usable address"); return; }
     char m[192];
 
@@ -178,7 +175,7 @@ static void nfc_service_tap() {
     // you bonded and silent, which is not what someone who just tapped their headphones wanted.
     bt_reconnect_rearm();
     g_bt_pairing_addr = addr;
-    g_nfc_connect_after_pair = addr;
+    nfc_set_connect_after_pair(addr);
     try {
         void* c = bt_common();
         if (!c) return;

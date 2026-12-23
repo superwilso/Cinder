@@ -9,12 +9,28 @@ use cinder_ui::theme5::{self, TrialHit};
 /// How long a theme just tapped stays before it goes back by itself.
 pub(super) const TRIAL: Duration = Duration::from_secs(15);
 
+#[derive(Default)]
+pub(super) struct Trial {
+    /// A theme on trial since then.
+    pub(super) at: Option<Instant>,
+    /// It is tried for Night, so it is drawn in Night's colours.
+    pub(super) night: bool,
+    /// The seconds its bar last showed.
+    pub(super) shown: u32,
+    /// The Accent page's colour before the first tap there.
+    pub(super) accent_was: Option<String>,
+    /// A theme changed then: the freed heap goes back to the system a second later.
+    pub(super) trim_at: Option<Instant>,
+    /// The themes and palettes last put to use.
+    pub(super) looks_seen: Arc<crate::looks::Looks>,
+}
+
 impl Ui {
     /// Put the chosen theme and colours to use. The cover's placeholder is baked in the old
     /// colours, so it goes when they change.
     pub(super) fn restyle(&mut self) {
         let chosen = prefs::chosen(&self.snap);
-        let night = settings::night() || (self.trial.is_some() && self.trial_night);
+        let night = settings::night() || (self.trial.at.is_some() && self.trial.night);
         let theme = chosen.tokens.theme(night, prefs::accent());
         if theme != self.theme {
             self.theme = theme;
@@ -22,7 +38,7 @@ impl Ui {
         }
         if *cinder_ui::look::active() != chosen.look {
             cinder_ui::look::set_active(chosen.look);
-            self.trim_at = Some(Instant::now());
+            self.trial.trim_at = Some(Instant::now());
         }
     }
 
@@ -45,7 +61,7 @@ impl Ui {
             save.write();
         }
         eprintln!("cinder-app5: theme {id} on trial");
-        (self.trial, self.trial_night) = (Some(Instant::now()), night);
+        (self.trial.at, self.trial.night) = (Some(Instant::now()), night);
         (self.sheet, self.screen) = (None, Screen::NowPlaying);
         self.trail.clear();
         self.dirty = true;
@@ -53,7 +69,7 @@ impl Ui {
 
     /// Keep the theme on trial, or go back to the one before.
     pub(super) fn end_trial(&mut self, keep: bool) {
-        let Some(at) = self.trial.take() else {
+        let Some(at) = self.trial.at.take() else {
             return;
         };
         let ms = at.elapsed().as_millis();
@@ -61,7 +77,7 @@ impl Ui {
         let id = settings::get("v5_theme_trial").unwrap_or_default();
         let mut saves = Vec::new();
         if keep && !id.is_empty() {
-            let key = ["v5_theme", "v5_theme_night"][usize::from(self.trial_night)];
+            let key = ["v5_theme", "v5_theme_night"][usize::from(self.trial.night)];
             saves.extend(settings::set(key, &id));
         }
         saves.extend(settings::set("v5_theme_trial", ""));
@@ -80,39 +96,40 @@ impl Ui {
         // The old theme's fonts and layers are freed, but the allocator keeps the pages (+2.4 MB
         // RSS after trying all twelve shared themes): hand them back, once things have settled.
         if self
+            .trial
             .trim_at
             .is_some_and(|t| t.elapsed() >= Duration::from_secs(1))
         {
-            self.trim_at = None;
+            self.trial.trim_at = None;
             #[cfg(target_env = "gnu")]
             // SAFETY: no arguments to get wrong; glibc takes its own arena locks.
             unsafe {
                 libc::malloc_trim(0);
             }
         }
-        let Some(at) = self.trial else { return };
+        let Some(at) = self.trial.at else { return };
         if at.elapsed() >= TRIAL {
             self.end_trial(false);
-        } else if self.trial_left() != self.trial_shown {
+        } else if self.trial_left() != self.trial.shown {
             self.dirty = true;
         }
     }
 
     fn trial_left(&self) -> u32 {
-        let gone = self.trial.map_or(TRIAL, |at| at.elapsed());
+        let gone = self.trial.at.map_or(TRIAL, |at| at.elapsed());
         TRIAL.saturating_sub(gone).as_secs_f32().ceil() as u32
     }
 
     /// A tap while a theme is on trial: the bar's, or None for the screen under it.
     pub(super) fn trial_tap(&mut self, x: i32, y: i32) -> Option<i32> {
         let accent = self.accent_trial();
-        if self.trial.is_none() && !accent {
+        if self.trial.at.is_none() && !accent {
             return None;
         }
         match theme5::trial_hit(&self.fonts, self.size, x, y)? {
             TrialHit::Keep if accent => self.back(),
             TrialHit::Back if accent => {
-                let was = self.accent_was.take().unwrap_or_default();
+                let was = self.trial.accent_was.take().unwrap_or_default();
                 let save = settings::set("v5_accent", &was);
                 self.cmds.extend(save.map(Cmd::Save));
             }
@@ -129,8 +146,8 @@ impl Ui {
         let Some(hex) = prefs::accent_at(&self.snap, k) else {
             return;
         };
-        if self.accent_was.is_none() {
-            self.accent_was = Some(settings::get("v5_accent").unwrap_or_default());
+        if self.trial.accent_was.is_none() {
+            self.trial.accent_was = Some(settings::get("v5_accent").unwrap_or_default());
         }
         let save = settings::set("v5_accent", &hex);
         self.cmds.extend(save.map(Cmd::Save));
@@ -139,18 +156,18 @@ impl Ui {
     /// Whether the bar on the screen is the Accent page's. Forgets the old colour once the page is left.
     pub(super) fn accent_trial(&mut self) -> bool {
         if self.screen != Screen::Settings(prefs::Group::Accent) {
-            self.accent_was = None;
+            self.trial.accent_was = None;
         }
-        self.accent_was.is_some()
+        self.trial.accent_was.is_some()
     }
 
     pub(super) fn draw_trial(&mut self) {
         let text = cinder_ui::i18n::text;
         let (name, words) = if self.accent_trial() {
             (text("Your accent").into(), text("Trying it now").into())
-        } else if self.trial.is_some() {
+        } else if self.trial.at.is_some() {
             let left = self.trial_left();
-            self.trial_shown = left;
+            self.trial.shown = left;
             let words = cinder_ui::ui_format!("Goes back in {n} s", n = left);
             (prefs::chosen(&self.snap).look.name, words)
         } else {

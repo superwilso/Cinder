@@ -13,7 +13,7 @@ impl Ui {
 
     pub(super) fn tap_fm(&mut self, x: i32, y: i32) -> i32 {
         let (rows, acts) = fm::rows();
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         let (i, k) = match set5::hit(self.size, &rows, &l, self.page_scroll, x, y) {
             Some(SetHit::Back) => {
                 self.back();
@@ -50,7 +50,7 @@ impl Ui {
             return false;
         }
         let (rows, _) = fm::rows();
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         let Some(SetHit::Row(i)) = set5::hit(self.size, &rows, &l, self.page_scroll, x, y) else {
             return false;
         };
@@ -62,19 +62,19 @@ impl Ui {
             _ => false,
         };
         if on_dial {
-            self.sliding = Some(i);
+            self.slide.held = Some(i);
             self.dial_to(x);
         }
         on_dial
     }
 
     pub(super) fn dial_to(&mut self, x: i32) {
-        if self.sliding.is_none() {
+        if self.slide.held.is_none() {
             return;
         }
         let k = fm5::dial_khz(x);
         if let Some(act) = fm::choose(fm::Do::Tuner, 0, Some(fm5::TunerHit::Dial(k))) {
-            self.slide_act = act;
+            self.slide.act = act;
             sound_ui::SLID.store(act, std::sync::atomic::Ordering::SeqCst);
             self.dirty = true;
         }

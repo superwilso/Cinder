@@ -114,8 +114,8 @@ pub fn rows(s: &Snapshot, a: &AlbumRow) -> Vec<Item> {
 /// "N songs · M min" of a CUE album: its sheet's tracks, not its files.
 pub fn counts(a: &AlbumRow) -> String {
     let n = cinder_ui::lib5::n_songs(a.cue.len());
-    match cinder_ui::library::total_secs(a.cue.iter().map(|c| c.dur.as_str())) {
-        Some(secs) => format!("{n} · {}", cinder_ui::library::fmt_total(secs)),
+    match cinder_ui::song_lists::total_secs(a.cue.iter().map(|c| c.dur.as_str())) {
+        Some(secs) => format!("{n} · {}", cinder_ui::song_lists::fmt_total(secs)),
         None => n,
     }
 }

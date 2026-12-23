@@ -27,7 +27,7 @@ impl Ui {
 
     /// The song row `k` stands for, when it is a song (Songs, or a track in a folder).
     pub(super) fn lib_song(&self, k: usize) -> Option<i64> {
-        let (lib, i) = (&self.snap.library, self.order.rows[k]);
+        let (lib, i) = (&self.snap.library, self.lists.order.rows[k]);
         match self.lib.view {
             View::Songs => Some(lib.songs[i].object_id),
             View::Folders => folders5::song(lib, &self.lib, i).map(|s| s.object_id),
@@ -38,7 +38,7 @@ impl Ui {
     /// The open folder's tracks and the one row `k` is; none for a subfolder.
     pub(super) fn folder_songs(&self, k: usize) -> (Vec<i64>, usize) {
         let lib = &self.snap.library;
-        match (self.folder_here(), folders5::row(self.order.rows[k])) {
+        match (self.folder_here(), folders5::row(self.lists.order.rows[k])) {
             (Some(f), Row::Track(j)) => (
                 lib.folders[f].tracks.iter().map(|t| t.object_id).collect(),
                 j,
@@ -62,11 +62,11 @@ impl Ui {
 
     /// A tap on row `k`: a subfolder opens, a track plays its folder from there.
     pub(super) fn tap_folder_row(&mut self, k: usize) -> i32 {
-        match folders5::row(self.order.rows[k]) {
+        match folders5::row(self.lists.order.rows[k]) {
             Row::Dir(d) => {
                 self.lib.folder = Some(d);
                 self.lib.scroll_px = 0;
-                self.fling_v = 0.0;
+                self.motion.fling_v = 0.0;
                 self.dirty = true;
                 ACT_NONE
             }
@@ -83,7 +83,7 @@ impl Ui {
             (View::Folders, Some(f)) => folders5::up(&self.snap.library, f),
             _ => return false,
         };
-        (self.lib.folder, self.lib.scroll_px, self.fling_v) = (up, 0, 0.0);
+        (self.lib.folder, self.lib.scroll_px, self.motion.fling_v) = (up, 0, 0.0);
         self.dirty = true;
         true
     }
@@ -145,7 +145,7 @@ mod tests {
                     &u.theme,
                     u.size,
                     &u.lib,
-                    u.order.rows.len(),
+                    u.lists.order.rows.len(),
                     100,
                     y,
                 ) == Some(LibHit::Row(k))
@@ -163,12 +163,12 @@ mod tests {
             (Screen::Library, View::Folders)
         );
         assert_eq!(u.lib.folder, None, "the top level");
-        assert_eq!(u.order.rows.len(), 2, "the root's two folders");
+        assert_eq!(u.lists.order.rows.len(), 2, "the root's two folders");
         let y = row_y(&u, 0);
         u.tap(100, y);
         u.draw(&s);
         assert_eq!(u.lib.folder, Some(1));
-        assert_eq!(u.order.rows.len(), s.library.folders[1].tracks.len());
+        assert_eq!(u.lists.order.rows.len(), s.library.folders[1].tracks.len());
         assert_eq!(u.input(BTN_BACK), ACT_NONE);
         assert_eq!((u.lib.folder, u.screen.clone()), (None, Screen::Library));
         assert_eq!(u.input(BTN_BACK), ACT_NONE);
@@ -180,7 +180,7 @@ mod tests {
         let _turn = crate::settings::fresh();
         let s = snap(true);
         let u = open(&s);
-        assert_eq!(u.order.rows, s.library.folder_roots);
+        assert_eq!(u.lists.order.rows, s.library.folder_roots);
     }
 
     #[test]

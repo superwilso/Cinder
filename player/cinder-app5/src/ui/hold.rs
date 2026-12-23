@@ -2,7 +2,7 @@
 
 use super::*;
 use cinder_ui::search::Hit as Found;
-use cinder_ui::type5::TypeHit;
+use cinder_ui::type5::{self, TypeHit};
 use cinder_ui::up5::Drag;
 
 impl Ui {
@@ -37,7 +37,7 @@ impl Ui {
     fn song_at(&self, x: i32, y: i32) -> Option<i64> {
         match self.screen {
             Screen::Library if matches!(self.lib.view, View::Songs | View::Folders) => {
-                let n = self.order.rows.len();
+                let n = self.lists.order.rows.len();
                 match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y)? {
                     LibHit::Row(k) | LibHit::More(k) => self.lib_song(k),
                     _ => None,
@@ -52,13 +52,13 @@ impl Ui {
             },
             Screen::Search => match type5::hit(
                 self.size,
-                &self.typed,
-                &self.found.1,
-                self.type_scroll,
+                &self.typing.typed,
+                &self.typing.found.1,
+                self.typing.scroll,
                 x,
                 y,
             )? {
-                TypeHit::Row(i) | TypeHit::More(i) => match self.found.1[i] {
+                TypeHit::Row(i) | TypeHit::More(i) => match self.typing.found.1[i] {
                     Found::Song(k) => Some(self.snap.library.songs[k].object_id),
                     _ => None,
                 },
@@ -85,7 +85,7 @@ impl Ui {
     /// that song's actions instead of shifting it. True when it did.
     pub(super) fn lifted_in_place(&mut self, d: Drag) -> bool {
         let half = self.with_up(|u| u.row_h()) / 2;
-        if d.from != d.to || (d.y - self.reorder_y).abs() >= half {
+        if d.from != d.to || (d.y - self.up.reorder_y).abs() >= half {
             return false;
         }
         let id = match self.screen {

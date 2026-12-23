@@ -14,7 +14,7 @@ impl Ui {
 
     pub(super) fn tap_books(&mut self, x: i32, y: i32) -> i32 {
         let (rows, acts) = books::rows(&self.snap.library);
-        let l = set5::lay(&self.fonts, &self.theme, self.size, &rows);
+        let l = self.set_laid(&rows, false);
         match set5::hit(self.size, &rows, &l, self.page_scroll, x, y) {
             Some(SetHit::Back) => self.back(),
             Some(SetHit::Return) => self.go(Screen::NowPlaying),

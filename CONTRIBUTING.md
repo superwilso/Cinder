@@ -149,6 +149,7 @@ drifted apart.
 | Read a value from the renderer in an FFI getter | `read(\|r\| …)` (the default before init) | `player/cinder-ffi/src/lib.rs` |
 | Change the renderer from an FFI setter | `write(\|r\| …)`, or `repaint(\|r\| …)` to also draw a frame | `player/cinder-ffi/src/lib.rs` |
 | Make a word fit its button (v0.5): a little smaller first, then cut | `widgets::shrink`; centred in its own box, `widgets::center_in` | `player/cinder-ui/src/widgets.rs` |
+| A page that is one list of rows (v0.5) | an arm in `Ui::set_page`: title and rows. Drawing, dragging, scroll end and the kept layout come with it; taps lay out with `set_laid` | `player/cinder-app5/src/ui/set_page.rs` |
 | A − and + to step a number (v0.5) | `Kind::Step` in a Settings row; `step5::{opts, draw}` for the parts. Holding one repeats: `ui/step_ui.rs` | `player/cinder-ui/src/{set5,step5}.rs` |
 | Rank names against what was typed (v0.5) | `find5::close`; whole results: `find5::results` | `player/cinder-ui/src/find5.rs` |
 | Draw a line, ring, disc or shape with smooth edges | `smooth::{stroke, ring, disc, fill}` | `player/cinder-ui/src/smooth.rs` |
@@ -163,7 +164,7 @@ drifted apart.
 | Draw a box or outline with round corners | `look::fill_round`, `look::stroke_round` (square at radius 0, pixel-identical to `fill_rect`/`stroke_rect`) | `player/cinder-ui/src/look.rs` |
 | Give a kit part a variant a theme can pick | a value in its `variants!` enum in `look.rs` and its arm in `DataLook`'s `Look` method; it must stay in the kit's box (`every_variant_draws_inside_its_box`) | `player/cinder-ui/src/look.rs` |
 | Dress the kit's row, label or chips in a style | `kit::row_dressed` with a `RowDress`, `kit::section_label_in`, `kit::chip_text_size`; another style's whole kit: `kit_from!` | `player/cinder-ui/src/kit.rs`, `player/cinder-ui/src/styles/mod.rs` |
-| A track length in seconds, a total of lengths, "1 h 7 min" | `library::dur_secs` ("3:05", "1:02:03", "-2:31"; `None` = unknown), `library::total_secs` (`None` if any is unknown), `library::fmt_total` | `player/cinder-ui/src/library.rs` |
+| A track length in seconds, a total of lengths, "1 h 7 min"; the Songs and Albums orders and the A-Z letters | `song_lists::dur_secs` ("3:05", "1:02:03", "-2:31"; `None` = unknown), `total_secs` (`None` if any is unknown), `fmt_total`, `song_order`, `album_display_order`, `az_letter` | `player/cinder-ui/src/song_lists.rs` |
 | Shuffle, or pick something at random | `shuffle::Rng` (`below`, `shuffle`); deal rows by song/album/artist/spread with `shuffle::deal`, reorder with `shuffle::apply`; in the FFI `rng()` seeds one from the clock; `uri_index(r)` maps object id → path (cached per database) | `player/cinder-ui/src/shuffle.rs`, `player/cinder-ffi/src/lib.rs` |
 | Turn object ids into tracks in their order | `tracks_in_order(r, &ids, n)` (one query; counts survivors before row `n`) | `player/cinder-ffi/src/lib.rs` |
 | Write a file the player must never see half-written | `write_atomic` | `player/cinder-ffi/src/lib.rs` |

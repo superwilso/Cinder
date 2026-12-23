@@ -109,6 +109,12 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: cargo build --release
 
+      # v0.5's previews again, for words drawn past their box or over each other (golden5.txt, its
+      # --check5, runs in the tests above).
+      - name: v0.5 text audit
+        if: matrix.dir == 'player'
+        working-directory: player
+        run: cargo run --release -p cinder-host -- --audit5
       # Every preview, rendered from this commit, downloadable from the run. This replaces the
       # PNGs that used to be committed: golden.txt already fails the job on a pixel change, so the
       # images are for LOOKING at a change, and a run artifact is always current where a committed
@@ -173,7 +179,7 @@ jobs:
 
       # v0.5's app answers every cinder.h call: the ones it does not implement yet as stubs.
       - name: cinder-app5 stubs are up to date
-        run: python3 tools/gen_app5_stubs.py --check
+        run: python3 tools/gen_app5_stubs.py --self-test && python3 tools/gen_app5_stubs.py --check
 
       # Every licence file the release carries is there, and the script that joins them runs.
       - name: Third-party licences
@@ -229,6 +235,9 @@ jobs:
       - name: Off-device harness (boots main.cpp against fake services)
         run: cinder-home/harness/run.sh
 
+      - name: Off-device harness with the player's thread
+        run: CINDER_HARNESS_ASYNC=1 cinder-home/harness/run.sh
+
       # The same main.cpp with the REAL UI linked in place of cinder.h's recording stubs: the shell
       # and cinder-ffi boot together. It is also the only check that every cinder.h function the
       # shell calls is really defined by cinder-ffi or a shim — the stubs answer for anything, so a
@@ -239,6 +248,9 @@ jobs:
 
       - name: Off-device harness, v0.5's app linked
         run: CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 cinder-home/harness/run.sh
+
+      - name: Off-device harness, v0.5's app with the player's thread
+        run: CINDER_HARNESS_FIXTURE=1 CINDER_HARNESS_APP=5 CINDER_HARNESS_REAL_FFI=1 CINDER_HARNESS_ASYNC=1 cinder-home/harness/run.sh
 
       # The Bluetooth PCM rate monitor both the AAC library and the mono shim log from (#44).
       - name: Bluetooth PCM rate monitor

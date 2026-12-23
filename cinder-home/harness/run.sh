@@ -33,7 +33,10 @@ case "${CARGO_TARGET_DIR:-}" in
     *) TARGET="player/$CARGO_TARGET_DIR" ;;
 esac
 FFI_A="$TARGET/debug/lib${FFI_CRATE//-/_}.a"
-OUT="${CINDER_HARNESS_OUT:-$([ -n "$REAL_FFI" ] && echo ".harness-real${CINDER_HARNESS_APP:-}" || echo .harness)}"
+# CINDER_HARNESS_ASYNC=1: build with the player's thread (player_worker.h), and hand the stubbed
+# player calls to it as player_shim.cpp does (gen_stubs.py --async).
+ASYNC="${CINDER_HARNESS_ASYNC:-}"
+OUT="${CINDER_HARNESS_OUT:-$([ -n "$REAL_FFI" ] && echo ".harness-real${CINDER_HARNESS_APP:-}" || echo .harness)${ASYNC:+-async}}"
 mkdir -p "$OUT" || exit 1
 
 CXX="${CXX:-}"
@@ -61,6 +64,7 @@ if [ -n "$REAL_FFI" ]; then
     export CINDER_FFI_HEADLESS=1   # frames go nowhere: there is no fb0 here
 fi
 [ "${CINDER_HARNESS_APP:-}" = 5 ] && CXXFLAGS+=(-DCINDER_APP5=1)
+[ -n "$ASYNC" ] && CXXFLAGS+=(-DCINDER_ASYNC_PLAYER=1)
 [ -n "${CINDER_HARNESS_COVERAGE:-}" ] && { CXXFLAGS+=(--coverage); LDFLAGS+=(--coverage); }
 
 # The harness's own code is held to the same -Werror standard as the app it checks. Two exemptions,
@@ -76,7 +80,10 @@ echo "harness: $($CXX --version | head -1)"
 # Regenerate both tables every run, from the sources they describe: a header that grows a function
 # the app calls must not be able to leave a stale stub behind, and a vtable slot index that is
 # corrected in main.cpp must not leave the harness naming the old method.
-python3 cinder-home/harness/gen_stubs.py . ${REAL_FFI:+--no-ffi=$FFI_A} > "$OUT/stubs.cpp" || exit 1
+: > "$OUT/wrap.flags"
+python3 cinder-home/harness/gen_stubs.py . ${REAL_FFI:+--no-ffi=$FFI_A} ${ASYNC:+--async="$OUT/wrap.flags"} \
+    > "$OUT/stubs.cpp" || exit 1
+read -ra WRAPS < "$OUT/wrap.flags"
 python3 cinder-home/harness/gen_slotmap.py cinder-home/src/main.cpp > "$OUT/slotmap.h" || exit 1
 
 build() { # build <out.o> <src> [extra flags...]
@@ -88,6 +95,7 @@ build() { # build <out.o> <src> [extra flags...]
 # main.cpp's warnings are already gated by tools/host_syntax_check.sh, which compiles it with
 # -Werror in both channels; repeating that here would only slow the harness down.
 build "$OUT/main.o"       cinder-home/src/main.cpp -Dmain=cinder_app_main
+build "$OUT/bt_nfc.o"     cinder-home/src/bt_nfc.cpp
 build "$OUT/preload_glue.o" cinder-home/src/preload_glue.cpp
 build "$OUT/harness.o"    cinder-home/harness/harness.cpp   "${WARN[@]}"
 build "$OUT/fake_easel.o" cinder-home/harness/fake_easel.cpp "${WARN[@]}" -Wno-unused-private-field
@@ -101,9 +109,9 @@ build "$OUT/stubs.o"      "$OUT/stubs.cpp"                  "${WARN[@]}" -Wno-un
 # scenario with its own main, say) would otherwise break the link with a duplicate-symbol error
 # that says nothing about what is wrong.
 "$CXX" -o "$OUT/harness" \
-    "$OUT/main.o" "$OUT/preload_glue.o" "$OUT/harness.o" "$OUT/fake_easel.o" "$OUT/fake_pst.o" \
+    "$OUT/main.o" "$OUT/bt_nfc.o" "$OUT/preload_glue.o" "$OUT/harness.o" "$OUT/fake_easel.o" "$OUT/fake_pst.o" \
     "$OUT/fakefs.o" "$OUT/fakeinput.o" \
-    "$OUT/scenarios.o" "$OUT/stubs.o" "${FFI_LIB[@]}" "${LDFLAGS[@]}" -Wl,--wrap=pthread_create -lpthread || {
+    "$OUT/scenarios.o" "$OUT/stubs.o" "${FFI_LIB[@]}" "${LDFLAGS[@]}" -Wl,--wrap=pthread_create "${WRAPS[@]}" -lpthread || {
     echo "harness: FAILED to link" >&2; exit 1; }
 
 if [ -n "$REAL_FFI" ] && [ "${CINDER_HARNESS_FIXTURE:-}" = 1 ]; then

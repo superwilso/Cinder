@@ -1,0 +1,338 @@
+//! The Library: its views' lists, drawn, tapped, swiped and scrolled, with the A–Z rail an album
+//! page shares.
+
+use super::*;
+
+/// What the Library keeps beside the view on show (`Ui::lib`).
+pub(crate) struct LibraryUi {
+    /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
+    pub(super) views: [lib5::State; 5],
+    pub(super) order: lib5::Order,
+    /// How far the genre picker is scrolled, px.
+    pub(super) genre_scroll: i32,
+    /// Where a drag on the A–Z rail or scroll bar began (y), while it lasts.
+    pub(super) sbar: Option<i32>,
+    /// The letter the A–Z rail last showed in the toast, so a drag says each letter once.
+    rail_letter: Option<u8>,
+}
+
+impl Default for LibraryUi {
+    fn default() -> Self {
+        LibraryUi {
+            views: View::ALL.map(|view| {
+                let mut st = lib5::State::default();
+                st.set_view(view);
+                st
+            }),
+            order: lib5::Order::default(),
+            genre_scroll: 0,
+            sbar: None,
+            rail_letter: None,
+        }
+    }
+}
+
+/// The view on show: its rows brought up to date, the scroll kept inside them, then drawn.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_library(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    s: &Snapshot,
+    size: Size,
+    lib: &mut lib5::State,
+    order: &mut lib5::Order,
+    hide: &mut cinder_ui::hide5::Hide,
+    joins: &glue_ui::Joins,
+    cmds: &mut Vec<Cmd>,
+    search_on: bool,
+    now: &lib5::Playing,
+) {
+    lib.search = search_on;
+    let mut src = lib5::Src {
+        lib: &s.library,
+        thumbs: &s.thumbs,
+        liked: &s.liked,
+        playlists: &s.playlists,
+        grid: &s.grid,
+        joined: &[],
+    };
+    let rows = order.update(&src, lib);
+    let joined = match lib.view {
+        lib5::View::Songs => joins.songs(rows.iter().map(|&i| s.library.songs[i].object_id)),
+        _ => Vec::new(),
+    };
+    src.joined = &joined;
+    let max = lib5::max_scroll(size, lib, rows.len());
+    lib.scroll_px = lib.scroll_px.clamp(0, max);
+    hide.fit(lib.scroll_px, max, size);
+    (lib.up, lib.rail) = (hide.chips(), hide.shade());
+    if let Some((albums, edge)) = lib5::grid_wants(&src, rows, lib, size) {
+        cmds.push(Cmd::GridWant(albums, edge));
+    }
+    lib5::render(c, t, f, &src, rows, lib, size, now);
+}
+
+impl Ui {
+    /// A tap on the Library.
+    pub(super) fn tap_library(&mut self, x: i32, y: i32) -> i32 {
+        if self.hide.rail() && self.rail_to(Some(x), y, true) {
+            return ACT_NONE;
+        }
+        let n = self.lists.order.rows.len();
+        match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
+            Some(LibHit::View) if self.lib.view == View::Folders && self.folder_up_at(x) => {
+                ACT_NONE
+            }
+            Some(LibHit::View) => {
+                self.sheet = Some(Sheet::Views);
+                ACT_NONE
+            }
+            Some(LibHit::Sort) => {
+                self.sheet = Some(Sheet::Sort);
+                ACT_NONE
+            }
+            Some(LibHit::Filter) => {
+                self.sheet = Some(Sheet::Filter);
+                ACT_NONE
+            }
+            Some(LibHit::Return) => {
+                self.go(Screen::NowPlaying);
+                ACT_NONE
+            }
+            Some(LibHit::PlayPause) => self.play_pause(),
+            Some(LibHit::Row(k)) => match self.lib.view {
+                View::Songs => {
+                    let (ids, start) = self.row_songs(k);
+                    self.play(&ids, start)
+                }
+                View::Albums => {
+                    let a = self.snap.library.albums_flat()[self.lists.order.rows[k]];
+                    self.go(Screen::Page(Kind::Album(a.album_id, a.art.clone())));
+                    ACT_NONE
+                }
+                View::Artists => {
+                    let name = self.snap.library.artists[self.lists.order.rows[k]]
+                        .name
+                        .clone();
+                    self.go(Screen::Page(Kind::Artist(name)));
+                    ACT_NONE
+                }
+                View::Playlists => {
+                    let id = self.snap.playlists[self.lists.order.rows[k]].id;
+                    match id {
+                        cinder_ui::lib5::NEW_LIST => self.open_rules(None),
+                        _ => self.go(Screen::Page(Kind::Playlist(id))),
+                    }
+                    ACT_NONE
+                }
+                View::Folders => self.tap_folder_row(k),
+            },
+            Some(LibHit::More(k)) if self.lib.view == View::Folders => {
+                // A subfolder has no •••: its row opens it.
+                match self.lib_song(k) {
+                    Some(id) => self.open_actions(id),
+                    None => return self.tap_folder_row(k),
+                }
+                ACT_NONE
+            }
+            Some(LibHit::More(k)) => {
+                let id = self.snap.library.songs[self.lists.order.rows[k]].object_id;
+                self.open_actions(id);
+                ACT_NONE
+            }
+            Some(LibHit::Shuffle) => {
+                let ids = self.shuffled();
+                self.play(&ids, 0)
+            }
+            Some(LibHit::New) => {
+                self.name(Naming::New(Vec::new()), "");
+                ACT_NONE
+            }
+            Some(LibHit::Layout) => {
+                self.sheet = Some(Sheet::Layout);
+                ACT_NONE
+            }
+            Some(LibHit::Search) if self.search_on => {
+                self.open_search();
+                ACT_NONE
+            }
+            _ => ACT_NONE,
+        }
+    }
+
+    /// The list follows the finger.
+    pub(super) fn drag_library(&mut self, dy: i32) {
+        let max = lib5::max_scroll(self.size, &self.lib, self.lists.order.rows.len());
+        self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
+        self.dirty = true;
+    }
+
+    /// A row swiped sideways: its songs go to Up Next.
+    pub(super) fn swipe_library(
+        &mut self,
+        swipe: Option<cinder_ui::swipe5::Kind>,
+        dir: i32,
+        x: i32,
+        y: i32,
+    ) {
+        let Some(kind) = swipe else { return };
+        let n = self.lists.order.rows.len();
+        let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
+        if let Some(LibHit::Row(k) | LibHit::More(k)) = hit {
+            // A subfolder row does not swipe: it has no songs.
+            let ids = self.lib_swipe_ids(k);
+            self.queued(&ids, kind.plays_next(dir > 0), None);
+        }
+    }
+
+    /// The Library's or album's A–Z rail or scroll bar: scroll to where `y` points on it. Whether (x, y) is
+    /// on it decides only when `x` is given. A `tap` is the letters' alone: the thin bar leaves the
+    /// rows' "•••" in sight, so a tap there is theirs.
+    pub(super) fn rail_to(&mut self, x: Option<i32>, y: i32, tap: bool) -> bool {
+        if matches!(self.screen, Screen::Page(Kind::Album(..))) {
+            use cinder_ui::rail5;
+            let rail = rail5::for_page(self.size, self.page_max());
+            let bounds = rail5::page_area(self.size);
+            if tap || x.is_some_and(|x| !rail5::in_rail(&rail, x, y, bounds)) {
+                return false;
+            }
+            let Some(px) = rail5::hit(&rail, bounds, 0, y) else {
+                return false;
+            };
+            (self.page_scroll, self.motion.fling_v, self.dirty) = (px as i32, 0.0, true);
+            self.hide.rail_used();
+            return true;
+        }
+        let s = self.snap.clone();
+        self.lib.search = self.search_on;
+        let src = lib5::Src {
+            lib: &s.library,
+            thumbs: &s.thumbs,
+            liked: &s.liked,
+            playlists: &s.playlists,
+            grid: &s.grid,
+            joined: &[],
+        };
+        let rows = self.lists.order.update(&src, &self.lib);
+        let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
+        if x.is_some_and(|x| {
+            !cinder_ui::rail5::in_rail(&rail, x, y, cinder_ui::rail5::area(self.size))
+        }) {
+            return false;
+        }
+        if tap && matches!(rail, cinder_ui::rail5::Rail::Bar { .. }) {
+            return false;
+        }
+        let letter = cinder_ui::rail5::letter_at(&rail, self.size, y);
+        let to = cinder_ui::rail5::scroll_for(&rail, &self.lib, rows.len(), self.size, y);
+        // A new touch on the rail says its letter even if it is the last one said.
+        if x.is_some() {
+            self.lists.rail_letter = None;
+        }
+        if let Some(l) = letter.filter(|&l| to.is_some() && Some(l) != self.lists.rail_letter) {
+            self.lists.rail_letter = Some(l);
+            self.say(&(l as char).to_string());
+        }
+        if let Some(px) = to {
+            (self.lib.scroll_px, self.motion.fling_v, self.dirty) = (px, 0.0, true);
+            self.hide.rail_used();
+        }
+        to.is_some()
+    }
+
+    /// A touch that starts on the rail: it owns the drag (the shell's scrollbar gesture).
+    pub fn sbar_begin(&mut self, x: i32, y: i32) -> bool {
+        let here = matches!(self.screen, Screen::Library | Screen::Page(Kind::Album(..)))
+            && self.sheet.is_none()
+            && !self.locked;
+        let on = here && self.hide.rail() && self.rail_to(Some(x), y, false);
+        self.lists.sbar = on.then_some(y);
+        on
+    }
+
+    pub fn sbar_track(&mut self, dy: i32) {
+        if let Some(y) = self.lists.sbar {
+            self.rail_to(None, y + dy, false);
+        }
+    }
+
+    pub fn sbar_release(&mut self) {
+        self.lists.sbar = None;
+    }
+
+    /// Show another view, with the sort and filter it had last.
+    pub(super) fn set_view(&mut self, v: View) {
+        let at = |v: View| View::ALL.iter().position(|w| *w == v).unwrap_or(0);
+        // Leaving a folder view puts it back at the top.
+        self.lists.views[at(self.lib.view)] = lib5::State {
+            folder: None,
+            ..self.lib
+        };
+        self.lib = self.lists.views[at(v)];
+        self.lib.scroll_px = 0;
+        self.hide = Default::default();
+    }
+
+    /// The songs a row stands for, in play order, and the one to start at.
+    pub(super) fn row_songs(&self, k: usize) -> (Vec<i64>, usize) {
+        let lib = &self.snap.library;
+        let rows = &self.lists.order.rows;
+        match self.lib.view {
+            View::Folders => self.folder_songs(k),
+            View::Songs => (rows.iter().map(|&i| lib.songs[i].object_id).collect(), k),
+            View::Albums => {
+                let a = lib.albums_flat()[rows[k]];
+                (a.track_list.iter().map(|t| t.object_id).collect(), 0)
+            }
+            View::Playlists => {
+                let p = &self.snap.playlists[rows[k]];
+                (p.track_list.iter().map(|t| t.object_id).collect(), 0)
+            }
+            View::Artists => {
+                let name = &lib.artists[rows[k]].name;
+                let ids = cinder_ui::song_lists::song_order(lib, 5)
+                    .into_iter()
+                    .filter(|&i| lib.songs[i].group_artist() == name)
+                    .map(|i| lib.songs[i].object_id)
+                    .collect();
+                (ids, 0)
+            }
+        }
+    }
+
+    /// The scope the Library shuffle bar represents.
+    pub(super) fn selection(&self) -> Vec<i64> {
+        let lib = &self.snap.library;
+        let rows = &self.lists.order.rows;
+        match self.lib.view {
+            View::Songs => rows.iter().map(|&i| lib.songs[i].object_id).collect(),
+            View::Albums => {
+                let flat = lib.albums_flat();
+                rows.iter()
+                    .flat_map(|&i| flat[i].track_list.iter().map(|t| t.object_id))
+                    .collect()
+            }
+            View::Artists => {
+                let names: std::collections::HashSet<_> =
+                    rows.iter().map(|&j| lib.artists[j].name.as_str()).collect();
+                lib.songs
+                    .iter()
+                    .filter(|r| names.contains(r.group_artist()))
+                    .map(|r| r.object_id)
+                    .collect()
+            }
+            View::Folders => self.folder_all(),
+            View::Playlists => rows
+                .iter()
+                .flat_map(|&i| self.snap.playlists[i].track_list.iter())
+                .map(|t| t.object_id)
+                .collect(),
+        }
+    }
+    pub(super) fn shuffled(&self) -> Vec<i64> {
+        let mut ids = self.selection();
+        self.q().deal_ids(&mut ids, self.source().as_ref());
+        ids
+    }
+}

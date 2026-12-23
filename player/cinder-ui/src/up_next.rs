@@ -476,13 +476,13 @@ pub struct QueueView<'a> {
 /// from [`left_secs`] because this walks the list (the whole library after "Shuffle all") and
 /// `App` memoises it, while the playing track's remainder changes every second.
 pub fn after_secs(tracks: &[SongRow], current: Option<usize>) -> Option<u32> {
-    crate::library::total_secs(tracks.get(current? + 1..)?.iter().map(|r| r.dur.as_str()))
+    crate::song_lists::total_secs(tracks.get(current? + 1..)?.iter().map(|r| r.dur.as_str()))
 }
 
 /// Time left in the queue: the playing track's remaining time (`"-2:31"`, as Now Playing shows
 /// it) plus [`after_secs`]. `None` if either is unknown.
 pub fn left_secs(after: Option<u32>, cur_remaining: &str) -> Option<u32> {
-    Some(after? + crate::library::dur_secs(cur_remaining)?)
+    Some(after? + crate::song_lists::dur_secs(cur_remaining)?)
 }
 
 /// The header caption: how much is still to come, or what a drag does.
@@ -575,7 +575,7 @@ pub fn render_view(c: &mut Canvas, t: &Theme, f: &FontSet, v: &QueueView) -> Lay
         // "92 MIN" fits, and the time says more than the count), then the count alone.
         let timed = match (v.drag, v.left_secs) {
             (None, Some(secs)) => {
-                let time = crate::library::fmt_total(secs).to_uppercase();
+                let time = crate::song_lists::fmt_total(secs).to_uppercase();
                 vec![
                     format!("{long} · {time}"),
                     crate::ui_format!("{time} LEFT", time = time),
@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(left(Some(1), ""), None);
         let gap = [row("3:00"), row(""), row("4:00")];
         assert_eq!(left_secs(after_secs(&gap, Some(0)), "-1:00"), None);
-        assert_eq!(crate::library::fmt_total(151 + 270 + 3600), "1 h 7 min");
-        assert_eq!(crate::library::fmt_total(20), "1 min");
+        assert_eq!(crate::song_lists::fmt_total(151 + 270 + 3600), "1 h 7 min");
+        assert_eq!(crate::song_lists::fmt_total(20), "1 min");
     }
 }

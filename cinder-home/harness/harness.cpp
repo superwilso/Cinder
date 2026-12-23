@@ -48,6 +48,9 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <time.h>
+#ifdef CINDER_ASYNC_PLAYER
+#include "player_worker.h"
+#endif
 
 namespace {
 
@@ -225,10 +228,44 @@ void drop_stuck_runners() {
     }
 }
 
+// The player's thread has a job and has not said when it wants to wake. The clock, and every other
+// thread's wake, waits for it: a virtual frame takes microseconds of real time, so the frame loop
+// ran seconds ahead while that thread was still on its way into a scripted delay, and the delay
+// then counted from there (rapid-skip-touch, 1 run in 7). Unlike a runner it is never forgotten:
+// it blocks in real time only between jobs. Caller holds the lock.
+bool player_due() {
+#ifdef CINDER_ASYNC_PLAYER
+    if (!worker::busy() || worker::here()) return false;
+    worker::State& s = worker::st();
+    if (s.up.load())
+        for (size_t i = 0; i < g_waiters->size(); i++)
+            if (pthread_equal((*g_waiters)[i].th, s.th)) return (*g_waiters)[i].target <= g_now_ms;
+    return true;
+#else
+    return false;
+#endif
+}
+
+void wait_a_moment(bool passive = false);
+
+// …and the other way round: a job's calls wait until every other thread is asleep. Run beside the
+// frame that handed it over, the job was sometimes done before that frame looked at busy() and
+// sometimes not, and the trace differed from run to run. Caller holds the lock.
+void player_turn() {
+#ifdef CINDER_ASYNC_PLAYER
+    if (!worker::here()) return;
+    while (g_running->size() != g_running->count(my_tid())) {
+        wait_a_moment();
+        watchdog_or_die();
+        drop_stuck_runners();
+    }
+#endif
+}
+
 // Jump to the earliest wake time anybody is waiting for, if nothing is still running. Caller holds
 // the lock.
 void try_advance() {
-    if (!g_waiters || g_waiters->empty()) return;
+    if (!g_waiters || g_waiters->empty() || player_due()) return;
     if (!g_running->empty()) {
         // Something is executing app code and has not said when it wants to wake. Normally we wait
         // for it — but a thread that exits without sleeping again would stall the clock for good,
@@ -260,7 +297,7 @@ void try_advance() {
     pthread_cond_broadcast(&g_tick);
 }
 
-void wait_a_moment(bool passive = false) {   // caller holds the lock; releases it while parked
+void wait_a_moment(bool passive) {   // caller holds the lock; releases it while parked
     struct timespec until;
     syscall(SYS_clock_gettime, CLOCK_REALTIME, &until);
     until.tv_nsec += 20 * 1000000L;
@@ -292,15 +329,18 @@ void sleep_for(long long ms) {
     g_running->erase(my_tid());
     Waiter w; w.th = pthread_self(); w.target = target;
     g_waiters->push_back(w);
+#ifdef CINDER_ASYNC_PLAYER
+    if (worker::busy()) pthread_cond_broadcast(&g_tick);   // player_turn may be waiting for this
+#endif
 
-    while (g_now_ms < target) {
+    while (g_now_ms < target || player_due()) {
         try_advance();
         // RE-CHECK BEFORE PARKING. In the common case this thread's own wake is the earliest one
         // pending, so try_advance has just moved the clock to exactly what it was waiting for and
         // there is nothing to park for. Parking anyway cost one wait per frame — with the wait
         // bounded at 20 ms of REAL time for the stall fallback, that made every 16 ms virtual frame
         // take 20 ms of wall clock, and a two-second suite ran for four minutes.
-        if (g_now_ms >= target) break;
+        if (g_now_ms >= target && !player_due()) break;
         wait_a_moment();
         watchdog_or_die();
     }
@@ -344,6 +384,7 @@ static void trace_push(int id, long long arg) {   // caller holds the lock
 void cinder_harness_record_cached(int* slot, const char* name, long long arg) {
     Lock l; ensure();
     mark_running();
+    player_turn();
     if (*slot < 0) *slot = intern(name);
     trace_push(*slot, arg);
 }
@@ -351,6 +392,7 @@ void cinder_harness_record_cached(int* slot, const char* name, long long arg) {
 void cinder_harness_record(const char* name, long long arg) {
     Lock l; ensure();
     mark_running();   // this thread is executing app code — the clock must not jump past it
+    player_turn();
     const int id = intern(name);
     trace_push(id, arg);
 }
@@ -601,6 +643,18 @@ int usleep(useconds_t us) {
 unsigned int sleep(unsigned int sec) {
     sleep_for((long long)sec * 1000);
     return 0;
+}
+
+// worker::settle() waits for the player's thread in 2 ms nanosleeps: on the virtual clock, or the
+// loop sits in real time until it is written off as stuck. Every other nanosleep is a real one.
+int nanosleep(const struct timespec* req, struct timespec* rem) {
+#ifdef CINDER_ASYNC_PLAYER
+    if (t_role != T_PASSIVE && worker::busy() && !worker::here()) {
+        sleep_for((long long)req->tv_sec * 1000 + req->tv_nsec / 1000000);
+        return 0;
+    }
+#endif
+    return (int)syscall(SYS_nanosleep, req, rem);
 }
 
 // A thread counts as running from the moment it is created, not from its first call into a fake:

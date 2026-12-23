@@ -495,7 +495,7 @@ pub fn render<'a>(
     if u.hint_h() > 0 {
         let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
         let width = (W as i32 - 2 * SIDE) as f32;
-        let lines = crate::track_info::wrap(f, crate::i18n::text(HINT), &st, width);
+        let lines = crate::widgets::wrap(f, crate::i18n::text(HINT), &st, width);
         let top = sy(u.next_span().1);
         for (i, l) in lines.iter().take(HINT_LINES).enumerate() {
             let y = top + 34 + i as i32 * HINT_LEAD;

@@ -5,8 +5,8 @@ use crate::backend::Snapshot;
 use crate::glue;
 use crate::queue::MAX;
 use crate::shelf::Place;
-use cinder_ui::library::dur_secs;
 use cinder_ui::shuffle::Rng;
+use cinder_ui::song_lists::dur_secs;
 use cinder_ui::views::{Played, SavedView};
 use std::collections::{HashMap, HashSet};
 

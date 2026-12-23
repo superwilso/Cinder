@@ -288,7 +288,7 @@ impl Snapshot {
         let secs = self
             .now_id
             .and_then(|id| self.song(id))
-            .and_then(|r| cinder_ui::library::dur_secs(&r.dur));
+            .and_then(|r| cinder_ui::song_lists::dur_secs(&r.dur));
         if let Some(secs) = secs {
             self.place(pos_ms, (secs as i32).saturating_mul(1000));
         }
@@ -470,7 +470,7 @@ impl Own {
         let Some(r) = s.now_id.and_then(|id| s.song(id)) else {
             return;
         };
-        let length_s = cinder_ui::library::dur_secs(&r.dur).unwrap_or(0);
+        let length_s = cinder_ui::song_lists::dur_secs(&r.dur).unwrap_or(0);
         if fresh {
             self.listen.restart_track(&s.uri, length_s);
         } else {

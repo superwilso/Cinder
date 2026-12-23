@@ -19,7 +19,7 @@ impl Ui {
         let (file, ms) = c;
         let ms = ms.clamp(0, i32::MAX as i64) as i32;
         if snap.now_id == Some(file) {
-            self.lyric_seek = Some(ms);
+            self.lyr.seek = Some(ms);
             return ACT_LYRIC_SEEK;
         }
         let songs = self.page.songs.clone();

@@ -150,8 +150,8 @@ fn songs_min<'a>(count: usize, rows: impl IntoIterator<Item = &'a SongRow>) -> S
     if count == 0 {
         return n;
     }
-    match cinder_ui::library::total_secs(rows.into_iter().map(|t| t.dur.as_str())) {
-        Some(secs) => format!("{n} · {}", cinder_ui::library::fmt_total(secs)),
+    match cinder_ui::song_lists::total_secs(rows.into_iter().map(|t| t.dur.as_str())) {
+        Some(secs) => format!("{n} · {}", cinder_ui::song_lists::fmt_total(secs)),
         None => n,
     }
 }
@@ -497,7 +497,7 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
 
 /// SONGS, LENGTH and PLAYS cells.
 fn stats(l: &[SongRow], plays: u32) -> Vec<(String, String)> {
-    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let secs = cinder_ui::song_lists::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
     let time = cinder_core::library::fmt_time(secs as i64 * 1000);
     vec![
         (l.len().to_string(), "SONGS".into()),
@@ -698,7 +698,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
         .into_iter()
         .filter(|a| a.artist == name)
         .collect();
-    b.songs = cinder_ui::library::song_order(lib, 5)
+    b.songs = cinder_ui::song_lists::song_order(lib, 5)
         .into_iter()
         .filter(|&i| lib.songs[i].group_artist() == name)
         .map(|i| lib.songs[i].object_id)
@@ -717,7 +717,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
     }
     b.facts.push(format!(
         "{} · {}",
-        cinder_ui::library::n_albums(albums.len() as u32),
+        cinder_ui::song_lists::n_albums(albums.len() as u32),
         n_songs(b.songs.len())
     ));
     b.queue_chips();
@@ -781,7 +781,7 @@ fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
         .map(|t| s.stat(t.object_id).last_played)
         .max()
         .unwrap_or(0);
-    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let secs = cinder_ui::song_lists::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
     let year = a.year.trim();
     let year = if year == "0" { "" } else { year };
     let hires = text(if l.iter().any(|t| t.is_hires) {
@@ -851,7 +851,7 @@ fn artist_info(s: &Snapshot, name: &str) -> Built {
         .map(|r| s.stat(r.object_id).last_played)
         .max()
         .unwrap_or(0);
-    let secs = cinder_ui::library::total_secs(rows.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let secs = cinder_ui::song_lists::total_secs(rows.iter().map(|t| t.dur.as_str())).unwrap_or(0);
     let albums = s
         .library
         .albums_flat()
@@ -908,7 +908,7 @@ fn playlist_info(s: &Snapshot, id: i64) -> Built {
     .map_or(0, |e| e.updated);
     let l = &p.track_list;
     let plays: u32 = l.iter().map(|t| s.stat(t.object_id).plays).sum();
-    let secs = cinder_ui::library::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
+    let secs = cinder_ui::song_lists::total_secs(l.iter().map(|t| t.dur.as_str())).unwrap_or(0);
     let artists: std::collections::HashSet<&str> = l.iter().map(|t| t.artist.as_str()).collect();
     let albums: std::collections::HashSet<i64> = l.iter().map(|t| t.album_id).collect();
     fields(

@@ -619,19 +619,18 @@ pub extern "C" fn cinder_rescan_refused() {}
 /// with it until it lifts.
 #[no_mangle]
 pub extern "C" fn cinder_reorder_begin(x: libc::c_int, y: libc::c_int) -> libc::c_int {
-    let mut g = ui().lock().unwrap();
-    g.as_mut().is_some_and(|u| u.reorder_begin(x, y, false)) as libc::c_int
+    with_ui(|u| u.reorder_begin(x, y, false) as i32)
 }
 
 #[no_mangle]
 pub extern "C" fn cinder_reorder_begin_hold(x: libc::c_int, y: libc::c_int) -> libc::c_int {
-    let mut g = ui().lock().unwrap();
-    g.as_mut().is_some_and(|u| u.reorder_begin(x, y, true)) as libc::c_int
+    with_ui(|u| u.reorder_begin(x, y, true) as i32)
 }
 
 /// A still hold the reorder did not take: a song row opens its actions (0, drawn); -1 = no hold here.
 #[no_mangle]
 pub extern "C" fn cinder_hold(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let _language = cinder_ui::i18n::enter(prefs::language());
     let mut g = ui().lock().unwrap();
     g.as_mut().and_then(|u| u.hold(x, y)).unwrap_or(-1)
 }
@@ -814,6 +813,7 @@ pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_in
 
 #[no_mangle]
 pub extern "C" fn cinder_scrub_to(x: libc::c_int, y: libc::c_int) -> libc::c_int {
+    let _language = cinder_ui::i18n::enter(prefs::language());
     let mut g = ui().lock().unwrap();
     g.as_mut().map_or(-1, |u| u.scrub_to(x, y))
 }
@@ -875,9 +875,10 @@ pub unsafe extern "C" fn cinder_uri_undecodable(uri: *const c_char) -> libc::c_i
 /// A vertical drag in progress, px (positive shows later rows).
 #[no_mangle]
 pub extern "C" fn cinder_touch_drag(dy_px: libc::c_int) {
-    if let Some(u) = ui().lock().unwrap().as_mut() {
+    with_ui(|u| {
         u.drag(dy_px);
-    }
+        0
+    });
 }
 
 /// The drag's release velocity, px/s, for momentum.

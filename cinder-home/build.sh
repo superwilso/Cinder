@@ -63,16 +63,18 @@ AUDIO="$REPO/cinder-audio"
 OUT="$HERE/cinder-home"
 
 # ── build channel: `stable` (default) or `dev`. Same tree, one flag. ────────────────────────
-#   stable: the lean player, no adb.
+#   stable: the lean player, no adb. `CINDER_ASYNC_PLAYER=1 build.sh stable` adds the player's thread
+#           (player_worker.h: Sony's player is called off the screen's thread); without it, not.
 #   dev:    adds a visible "CINDER DEV" marker (cargo `dev` feature) AND the dev binary enables
 #           adb at boot (guarded, dev-only) for push-and-run iteration. Both build from this tree;
 #           artifacts land in dist/<channel>/ so they never clobber each other.
 CHANNEL="${1:-stable}"
 case "$CHANNEL" in
-    stable) CARGO_FEATURES=();          CHANNEL_DEF=(); DISCOVER_MAIN=() ;;
+    stable) CARGO_FEATURES=();          CHANNEL_DEF=(); DISCOVER_MAIN=()
+            [ "${CINDER_ASYNC_PLAYER:-}" = 1 ] && CHANNEL_DEF=(-DCINDER_ASYNC_PLAYER=1) ;;
     # dev links the discovery dump into cinder-home (auto-runs at boot); stable doesn't (the probe
     # links it in both channels regardless).
-    dev)    CARGO_FEATURES=(--features dev); CHANNEL_DEF=(-DCINDER_DEV=1); DISCOVER_MAIN=("$HERE/discover.o") ;;
+    dev)    CARGO_FEATURES=(--features dev); CHANNEL_DEF=(-DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1); DISCOVER_MAIN=("$HERE/discover.o") ;;
     *) echo "usage: build.sh [stable|dev]"; exit 1 ;;
 esac
 DIST="$HERE/dist/$CHANNEL"
@@ -81,6 +83,10 @@ DIST="$HERE/dist/$CHANNEL"
 APP_CRATE=cinder-ffi
 if [ "${CINDER_APP:-}" = 5 ]; then APP_CRATE=cinder-app5; DIST="$HERE/dist/v5-$CHANNEL"; CHANNEL_DEF+=(-DCINDER_APP5=1); fi
 echo "── CINDER build channel: $CHANNEL ──"
+case " ${CHANNEL_DEF[*]} " in
+    *" -DCINDER_ASYNC_PLAYER=1 "*) echo "   player's thread: in this build" ;;
+    *) echo "   player's thread: not in this build" ;;
+esac
 
 TARGET=arm-linux-gnueabihf
 CXX=clang++-18
@@ -140,6 +146,7 @@ CXXINC=(-nostdinc++ -isystem "$LIBCXX_V1" \
         -isystem "$KHDR")
 CXX_PIDS=()
 for src in "$HERE/src/main.cpp:$HERE/main.o" \
+           "$HERE/src/bt_nfc.cpp:$HERE/bt_nfc.o" \
            "$AUDIO/src/player_shim.cpp:$HERE/player_shim.o" \
            "$AUDIO/src/effect_shim.cpp:$HERE/effect_shim.o" \
            "$AUDIO/src/sound_settings_shim.cpp:$HERE/sound_settings_shim.o" \
@@ -153,7 +160,8 @@ for src in "$HERE/src/main.cpp:$HERE/main.o" \
            "$HERE/src/preload_glue.cpp:$HERE/preload_glue.o"; do
     # main.cpp keeps its clock in `long long` (now_ms): `long` is 32 bits here and wraps after
     # 24.8 days awake. Storing a time in a `long` again fails the build rather than the player.
-    NARROW=(); [ "${src%%:*}" = "$HERE/src/main.cpp" ] && NARROW=(-Werror=shorten-64-to-32)
+    # The same for the parts compiled on their own.
+    NARROW=(); case "${src%%:*}" in "$HERE"/src/main.cpp|"$HERE"/src/bt_nfc.cpp) NARROW=(-Werror=shorten-64-to-32) ;; esac
     # All at once (same flags, same objects); any failure stops the build after they finish.
     $CXX --target=$TARGET -stdlib=libc++ "${CXXINC[@]}" "${T32[@]}" \
          -fPIC -O2 -Wall -std=c++14 -fno-rtti "${CHANNEL_DEF[@]}" "${INCLUDES[@]}" "${NARROW[@]}" \
@@ -172,7 +180,7 @@ CRT="$HERE/.crt223"; mkdir -p "$CRT"
 cp -f "$DEVSYS/usr/lib/arm-linux-gnueabihf"/{Scrt1.o,crt1.o,crti.o,crtn.o} "$CRT/"
 $CXX --target=$TARGET --sysroot="$DEVSYS" -B"$CRT" -nostdlib++ \
      -L"$DEVSYS/usr/lib/arm-linux-gnueabihf" -L"$DEVSYS/lib/arm-linux-gnueabihf" \
-     "$HERE/main.o" "$HERE/preload_glue.o" "$HERE/player_shim.o" "$HERE/effect_shim.o" "$HERE/tuner_shim.o" "$HERE/analyzer_shim.o" "$HERE/power_shim.o" "$HERE/storage_shim.o" "$HERE/codec_shim.o" "$HERE/volume_shim.o" "${DISCOVER_MAIN[@]}" "$HERE/glibc223_compat.o" \
+     "$HERE/main.o" "$HERE/bt_nfc.o" "$HERE/preload_glue.o" "$HERE/player_shim.o" "$HERE/effect_shim.o" "$HERE/tuner_shim.o" "$HERE/analyzer_shim.o" "$HERE/power_shim.o" "$HERE/storage_shim.o" "$HERE/codec_shim.o" "$HERE/volume_shim.o" "${DISCOVER_MAIN[@]}" "$HERE/glibc223_compat.o" \
      -L"$SONYLIB" -L"$RAMLIB" -L"$RUSTLIB" \
      -Wl,--allow-shlib-undefined -Wl,-rpath-link,"$SONYLIB:$RAMLIB" \
      -leaselcore -leaselcui -lpstcore -lappmgrservice -lPlayerServiceClient -lPlayerServiceClientUtil -lEffectCtrlDmp -lPowerMgrServiceClient \
@@ -229,6 +237,20 @@ echo "── verify: device glibc compatibility gate ──"
 gate_glibc "$OUT"
 cp "$OUT" "$OUT.unstripped"; ${TARGET}-strip "$OUT"
 echo "built: $OUT  ($(stat -c%s "$OUT") bytes)"; file "$OUT" | cut -d, -f1-3
+
+# A size limit per channel, about 5 % over 12-23's build (stable 8883264, dev 8948928, v5-dev
+# 10379088), so growth is noticed rather than shipped. No v5-stable has been built: it has v5-dev's.
+case "${DIST##*/}" in
+    stable)            SIZE_LIMIT=9330000 ;;
+    dev)               SIZE_LIMIT=9400000 ;;
+    v5-stable|v5-dev)  SIZE_LIMIT=10900000 ;;
+esac
+SIZE="$(stat -c%s "$OUT")"
+if [ "$SIZE" -gt "$SIZE_LIMIT" ]; then
+    echo "FAIL: cinder-home is $SIZE bytes, over the ${DIST##*/} limit of $SIZE_LIMIT."
+    echo "      If the growth is wanted, raise SIZE_LIMIT in cinder-home/build.sh."
+    exit 1
+fi
 
 echo "[5] build cinder-probe (standalone diagnostic — no easel lifecycle, no boot impact)…"
 PROBE="$HERE/cinder-probe"

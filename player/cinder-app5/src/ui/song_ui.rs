@@ -157,7 +157,7 @@ impl Ui {
             Act::Output => {}
             Act::Glue => self.glue_row(),
             Act::AddTo => {
-                (self.adding, self.pick_scroll) = (vec![id], 0);
+                (self.typing.adding, self.pick_scroll) = (vec![id], 0);
                 self.sheet = Some(Sheet::Pick);
             }
         }

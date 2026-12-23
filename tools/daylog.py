@@ -17,6 +17,13 @@ FILES = {"cinderhome.log.1": "/contents/cinderhome.log.1", "cinderhome.log": "/c
 LINE = re.compile(r"^\[[\w-]+\]\s+(\d+\.\d+) (.*)")
 STALL = re.compile(r"stall: loop pass (\d+) ms")
 FREEZE_MS = 200
+# The three lines the "Speed" part reads, and what each is held against (docs/AUDIT_2026-12-22.md).
+FIRST_FRAME = "render_driver: first frame painted"
+LIBRARY = re.compile(r"cinder-ffi: build_library (\d+) ms")
+# `stall: loop pass N ms`, `stall: call 'x' N ms`, `stall: housekeeping N ms`; the visualiser's gives
+# three parts instead of a total.
+ANY_STALL = re.compile(r"stall: (?!viz ).*?(\d+) ms")
+VIZ_STALL = re.compile(r"stall: viz \w+ poll=(\d+) stop=(\d+) start=(\d+) ms")
 BOOT_S = 15          # bring-up is slow by design; its stalls are not a freeze anyone sees
 # What each heading looks for. Lines that only mention a word ("default", "timeout -> panel off") must not match.
 PROBLEMS = [
@@ -150,9 +157,32 @@ def bt_links(log):
             asked = None
 
 
+def speed(log):
+    """The "Speed" lines; none for what the log does not have."""
+    first = next((s for s, t in log.lines if t.startswith(FIRST_FRAME)), None)
+    if first is not None:
+        yield f"first frame {first * 1000:.0f} ms after start (12-22: 573 ms)"
+    built = next((m[1] for _, t in log.lines if (m := LIBRARY.search(t))), None)
+    if built:
+        yield f"library built in {built} ms (12-22: 1358 ms)"
+    stalls = []
+    for s, t in log.lines:
+        if m := VIZ_STALL.search(t) or ANY_STALL.search(t):
+            stalls.append((sum(map(int, m.groups())), s, t))
+    if stalls:
+        yield "longest stalls (mark: pages no pause over 100 ms; play, skip, pause, seek 200 ms)"
+        for ms, s, t in sorted(stalls, key=lambda k: -k[0])[:5]:
+            yield f"  {log.when(s)}  {ms} ms  {t[:90]}"
+
+
 def report(name, log):
     end = log.lines[-1][0] if log.lines else 0
     print(f"\n{name}: {log.when(0)} to {log.when(end)}, {end / 3600:.1f} h awake")
+    lines = list(speed(log))
+    if lines:
+        print("  Speed (marks and 12-22 figures: docs/AUDIT_2026-12-22.md)")
+        for line in lines:
+            print("   ", line)
     fr = log.freezes()
     print(f"  Freezes over {FREEZE_MS} ms: {len(fr)}")
     for s, ms, last in fr[:5]:
@@ -247,6 +277,24 @@ def selftest():
     assert (a1, u1, w1, n1) == (1156.697, 1162.66, "bt-reconnect", 0)
     assert (a2, w2, n2) == (2583.068, "bt-reconnect", 1) and round(u2 - a2) == 57
     assert not list(bt_links(t))
+    # Shaped by the format strings: cinder-home/src/main.cpp (clog_, first frame, housekeeping),
+    # slow_call.h (call, loop pass), viz_analyzer.h (viz), player/cinder-core/src/library.rs
+    # (build_library, an eprintln with no time of its own).
+    f = Log("""[cinder-home]    0.573 render_driver: first frame painted (our own loop)
+cinder-ffi: build_library 1358 ms = sql 900 (years 2, tracks 800, album_order 50, albums 48) + model 458 (grouping 200)
+[cinder-home]    2.000 clock: 2026-12-22 09:00:00
+[cinder-home]    3.000 stall: call 'paint' 87 ms
+[cinder-home]    4.000 stall: loop pass 309 ms (worst 300 ms, ending at main.cpp:3309, cpu 20+5 ms)
+[cinder-home]    5.000 stall: housekeeping 746 ms (worst 700 ms, ending at main.cpp:4288)
+[cinder-home]    6.000 stall: viz stop poll=1 stop=120 start=0 ms busy=1
+[cinder-home]    7.000 stall: call 'present' 55 ms
+[cinder-home]    8.000 stall: loop pass 62 ms (worst 60 ms, ending at main.cpp:3320, cpu 1+0 ms)""")
+    out = list(speed(f))
+    assert out[0].startswith("first frame 573 ms") and out[1].startswith("library built in 1358 ms")
+    assert [line.split()[:2] for line in out[3:]] == [
+        ["09:00:03", "746"], ["09:00:02", "309"], ["09:00:04", "121"], ["09:00:01", "87"],
+        ["09:00:06", "62"]], out
+    assert not list(speed(Log("[cinder-home] 5.0 main: start")))
     print("daylog: ok")
 
 

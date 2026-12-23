@@ -4,7 +4,91 @@
 use super::*;
 use cinder_ui::keyboard;
 use cinder_ui::search::Hit as Found;
-use cinder_ui::type5::TypeHit;
+use cinder_ui::type5::{self, TypeHit, Typed};
+
+/// What the typing screens and the playlist sheet hold.
+#[derive(Default)]
+pub(super) struct TypingUi {
+    pub(super) typed: Typed,
+    /// Search's results, for this library and these words.
+    pub(super) found: ((usize, String), Vec<cinder_ui::search::Hit>),
+    pub(super) scroll: i32,
+    /// The songs the playlist sheet adds.
+    pub(super) adding: Vec<i64>,
+    /// Playlists made when the one being made was named (`Snapshot::made`).
+    pub(super) making: Option<u64>,
+}
+
+/// Search: the words, the results and the keys.
+pub(super) fn draw_search(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    s: &Snapshot,
+    size: Size,
+    typing: &TypingUi,
+    now: &lib5::Playing,
+) {
+    let (w, rows) = (&typing.typed, &typing.found.1);
+    type5::search(
+        c,
+        t,
+        f,
+        &s.library,
+        &s.thumbs,
+        size,
+        w,
+        rows,
+        typing.scroll,
+        now,
+    );
+}
+
+/// The one line being typed, and what Done does with it.
+pub(super) fn draw_name(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: Size,
+    typed: &Typed,
+    what: &Naming,
+) {
+    let text = cinder_ui::i18n::text;
+    let saves = text("Done saves it. Back leaves it as it was.").to_string();
+    let (title, hint, note) = match what {
+        Naming::New(_) => ("New playlist", "Its name", saves),
+        Naming::Rename(_) => ("Rename playlist", "Its name", saves),
+        Naming::Smart => ("Smart playlist", "Its name", saves),
+        Naming::Sound(true) => ("Save this sound", "Its name", saves),
+        Naming::Sound(false) => ("Rename", "Its name", saves),
+        Naming::WifiName => (
+            "Add a network",
+            "Its name",
+            text("Done asks for its password next").to_string(),
+        ),
+        Naming::RadioQuery => (
+            "Find a station",
+            "Station, genre or town",
+            text("Done searches radio-browser.info").to_string(),
+        ),
+        Naming::RadioAddress => (
+            "Add an address",
+            "The stream's link",
+            text("Done keeps it in Internet radio").to_string(),
+        ),
+        Naming::ServerQuery => (
+            "Search this server",
+            "Title, artist or album",
+            text("Done searches the server").to_string(),
+        ),
+        Naming::WifiPassword(ssid) => (
+            "Password",
+            "Its password",
+            cinder_ui::ui_format!("Done joins {name}", name = String::from_utf8_lossy(ssid)),
+        ),
+    };
+    type5::name(c, t, f, size, typed, text(title), text(hint), &note);
+}
 
 impl Ui {
     pub(super) fn edit(&mut self, e: Edit) {
@@ -12,7 +96,7 @@ impl Ui {
     }
 
     pub(super) fn open_search(&mut self) {
-        self.typed = Typed {
+        self.typing.typed = Typed {
             keys: true,
             ..Default::default()
         };
@@ -21,7 +105,7 @@ impl Ui {
 
     /// Ask for a name, starting from `start`.
     pub(super) fn name(&mut self, what: Naming, start: &str) {
-        self.typed = Typed {
+        self.typing.typed = Typed {
             text: start.to_string(),
             shift: start.is_empty(),
             keys: true,
@@ -32,28 +116,31 @@ impl Ui {
 
     /// The results for what is typed, found again only when it or the library changed.
     pub(super) fn settle_search(&mut self, s: &Snapshot) {
-        let key = (Arc::as_ptr(&s.library) as usize, self.typed.text.clone());
-        if self.found.0 != key {
-            self.found.1 = type5::results(&s.library, &key.1);
-            self.found.0 = key;
-            self.type_scroll = 0;
+        let key = (
+            Arc::as_ptr(&s.library) as usize,
+            self.typing.typed.text.clone(),
+        );
+        if self.typing.found.0 != key {
+            self.typing.found.1 = type5::results(&s.library, &key.1);
+            self.typing.found.0 = key;
+            self.typing.scroll = 0;
         }
     }
 
     /// The list moved: the keyboard makes room for it.
     pub(super) fn drag_search(&mut self, dy: i32) {
-        self.typed.keys &= dy == 0 || self.found.1.is_empty();
-        let max = type5::max_scroll(self.size, self.typed.keys, &self.found.1);
-        self.type_scroll = (self.type_scroll + dy).clamp(0, max);
+        self.typing.typed.keys &= dy == 0 || self.typing.found.1.is_empty();
+        let max = type5::max_scroll(self.size, self.typing.typed.keys, &self.typing.found.1);
+        self.typing.scroll = (self.typing.scroll + dy).clamp(0, max);
         self.dirty = true;
     }
 
     fn type_hit(&self, x: i32, y: i32) -> Option<TypeHit> {
         type5::hit(
             self.size,
-            &self.typed,
-            &self.found.1,
-            self.type_scroll,
+            &self.typing.typed,
+            &self.typing.found.1,
+            self.typing.scroll,
             x,
             y,
         )
@@ -61,25 +148,25 @@ impl Ui {
 
     /// A key; true when Done was.
     fn key(&mut self, k: keyboard::Key) -> bool {
-        let w = &mut self.typed;
+        let w = &mut self.typing.typed;
         keyboard::apply(k, &mut w.text, &mut w.shift, &mut w.page)
     }
 
     pub(super) fn tap_search(&mut self, x: i32, y: i32) -> i32 {
         match self.type_hit(x, y) {
             Some(TypeHit::Back) => self.back(),
-            Some(TypeHit::Field) => self.typed.keys = true,
+            Some(TypeHit::Field) => self.typing.typed.keys = true,
             Some(TypeHit::Clear) => {
-                self.typed.text.clear();
-                self.typed.keys = true;
+                self.typing.typed.text.clear();
+                self.typing.typed.keys = true;
             }
             Some(TypeHit::Key(k)) => {
                 if self.key(k) || k == keyboard::Key::Done {
-                    self.typed.keys = false;
+                    self.typing.typed.keys = false;
                 }
             }
             Some(TypeHit::More(i)) => {
-                if let Found::Song(k) = self.found.1[i] {
+                if let Found::Song(k) = self.typing.found.1[i] {
                     let id = self.snap.library.songs[k].object_id;
                     self.open_actions(id);
                 }
@@ -87,7 +174,7 @@ impl Ui {
             Some(TypeHit::Row(i)) => {
                 let snap = self.snap.clone();
                 let lib = &snap.library;
-                match self.found.1[i] {
+                match self.typing.found.1[i] {
                     Found::Artist(k) => {
                         self.go(Screen::Page(Kind::Artist(lib.artists[k].name.clone())));
                     }
@@ -98,6 +185,7 @@ impl Ui {
                     // The songs found, from this one.
                     Found::Song(k) => {
                         let songs: Vec<usize> = self
+                            .typing
                             .found
                             .1
                             .iter()
@@ -121,15 +209,15 @@ impl Ui {
     }
 
     pub(super) fn tap_name(&mut self, what: Naming, x: i32, y: i32) -> i32 {
-        match type5::hit(self.size, &self.typed, &[], 0, x, y) {
+        match type5::hit(self.size, &self.typing.typed, &[], 0, x, y) {
             Some(TypeHit::Back) => self.back(),
-            Some(TypeHit::Clear) => self.typed.text.clear(),
+            Some(TypeHit::Clear) => self.typing.typed.text.clear(),
             // An empty name is not saved: Done does nothing until there is one.
             Some(TypeHit::Key(k)) if self.key(k) => {
-                let name = self.typed.text.trim().to_string();
+                let name = self.typing.typed.text.trim().to_string();
                 match what {
                     Naming::New(ids) => {
-                        self.making = ids.is_empty().then_some(self.snap.made.0);
+                        self.typing.making = ids.is_empty().then_some(self.snap.made.0);
                         self.edit(Edit::New(name, ids));
                     }
                     Naming::Rename(id) => self.edit(Edit::Rename(id, name)),
@@ -169,7 +257,7 @@ impl Ui {
                     }
                     Naming::WifiPassword(ssid) => {
                         // The password is not trimmed: a space can be part of it.
-                        let pass = std::mem::take(&mut self.typed.text);
+                        let pass = std::mem::take(&mut self.typing.typed.text);
                         self.back();
                         return crate::wifi::join(ssid, pass);
                     }
@@ -187,7 +275,7 @@ impl Ui {
         match sheet5::genre_hit(items.len(), self.pick_scroll, y) {
             SheetHit::Item(i) => {
                 self.sheet = None;
-                let ids = std::mem::take(&mut self.adding);
+                let ids = std::mem::take(&mut self.typing.adding);
                 match items[i].0 {
                     Some(id) => self.edit(Edit::Add(id, ids)),
                     None => self.name(Naming::New(ids), ""),

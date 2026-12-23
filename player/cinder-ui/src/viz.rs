@@ -15,6 +15,7 @@
 //! cinder-ffi's viz_decay). `seed` only animates the host/sim previews.
 
 use crate::canvas::Canvas;
+use crate::now_playing::NowPlaying;
 use crate::widgets::fill_rect;
 use embedded_graphics::pixelcolor::Rgb888;
 
@@ -535,6 +536,38 @@ pub fn can_draw(kind: VizKind, levels: Option<&[f32]>, sig: Option<&Signal>) -> 
             sig.is_some_and(|s| s.has(kind))
         }
         _ => levels.is_some_and(|l| !l.is_empty()),
+    }
+}
+
+/// Can the spectrum page draw the chosen style right now?
+pub(crate) fn viz_live(np: &NowPlaying) -> bool {
+    crate::viz::can_draw(
+        crate::viz::from_index(np.viz_kind),
+        np.viz_levels,
+        np.viz_sig,
+    )
+}
+
+/// What the spectrum page says instead, `(headline, caption)`. Music is playing but the style needs
+/// the decoded samples, which only library playback provides: say that, not "no signal" — there IS
+/// one, and the other styles are drawing it.
+pub(crate) fn viz_absent_text(np: &NowPlaying) -> (&'static str, &'static str) {
+    let kind = crate::viz::from_index(np.viz_kind);
+    if np.viz_levels.is_some() && crate::viz::needs_samples(kind) {
+        (
+            crate::i18n::text("Needs library playback"),
+            crate::i18n::text("FM, USB-DAC AND RECEIVER: BANDS ONLY"),
+        )
+    } else if np.viz_levels.is_some() {
+        (
+            crate::i18n::text("Gathering"),
+            crate::i18n::text("THE PICTURE BUILDS AS THE MUSIC PLAYS"),
+        )
+    } else {
+        (
+            crate::i18n::text("No audio signal"),
+            crate::i18n::text("PLAY SOMETHING TO SEE THE SPECTRUM"),
+        )
     }
 }
 

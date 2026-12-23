@@ -13,6 +13,7 @@ use crate::model::{AlbumRow, Library, SongRow};
 use crate::now_playing::NowPlaying;
 use crate::opt::Opt;
 use crate::palette::Palette;
+use crate::song_lists;
 use crate::sound::Sound;
 use crate::theme::{Accent, Tokens, CINDER};
 use crate::{data, Canvas, FontSet, Theme};
@@ -2773,7 +2774,7 @@ impl App {
 
     /// The Songs tab as drawn — current sort, current filter — as object ids.
     fn songs_list_ids(&self) -> Vec<i64> {
-        library::song_order(&self.lib, self.lib_sort)
+        song_lists::song_order(&self.lib, self.lib_sort)
             .into_iter()
             .filter_map(|i| self.lib.songs.get(i).map(|s| s.object_id))
             .collect()
@@ -7395,7 +7396,7 @@ impl App {
     /// indices into `lib.songs` in title order. An empty query is every song. Shared by "Add tracks"
     /// and library search, so the two can never disagree about what matches.
     fn songs_matching(&self, query: &str) -> Vec<usize> {
-        let all = library::song_order(&self.lib, 0);
+        let all = song_lists::song_order(&self.lib, 0);
         let q = query.trim().to_lowercase();
         if q.is_empty() {
             all
@@ -8656,7 +8657,7 @@ impl App {
     /// The album DISPLAY rank (0-based over albums, under the current ORDER) of a `albums_flat()`
     /// index — for keeping the button cursor on a toggled row.
     fn album_rank_of(&self, flat: usize) -> Option<usize> {
-        library::album_display_order(&self.lib, self.album_sort)
+        song_lists::album_display_order(&self.lib, self.album_sort)
             .iter()
             .position(|&f| f == flat)
     }

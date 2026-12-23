@@ -599,7 +599,7 @@ static void rx_move_tick() {
 //
 // ClosePlayer takes 0.6 s and EnterFuncMode 0.5 s, and the screen stood still for both (12-21). So
 // they go to the player's thread and rx_move_tick() does the rest. `wait`: the caller needs the
-// music player back now, so everything happens here, as it does in a stable build.
+// music player back now, so everything happens here, as it does without the player's thread.
 void apply_receiver(bool wait = false) {
     if (g_rx_move != RX_SETTLED) {
         if (!wait) return;   // rx_tick looks again once it has settled

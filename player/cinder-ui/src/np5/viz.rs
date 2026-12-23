@@ -75,7 +75,7 @@ pub(super) fn veil(c: &mut Canvas, v: Shown) {
 /// nothing plays).
 pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown) {
     let (x, y, w, h) = inner(v);
-    if crate::now_playing::viz_live(np) {
+    if crate::viz::viz_live(np) {
         // Over the cover the lines sit on black, so the quiet colour is the panel's own ink.
         let dim = if np.viz_size == OVER { t.dim } else { t.line };
         viz::draw_any(
@@ -96,7 +96,7 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: S
         );
         return;
     }
-    let (head, cap) = crate::now_playing::viz_absent_text(np);
+    let (head, cap) = crate::viz::viz_absent_text(np);
     let (cx, cy) = ((x + w / 2) as f32, (y + h / 2) as f32);
     let hs = sty(Family::Sans, Weight::Regular, 20.0, t.dim, 0.0);
     let cs = sty(Family::Mono, Weight::Regular, 11.0, t.faint, 0.18);

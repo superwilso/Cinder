@@ -356,7 +356,7 @@ fn song_info_and_back_shows_the_same_list_and_a_deleted_song_drops_out() {
     // Typing a name for Save and Back: the same.
     act(&mut u, &s, 2);
     assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
-    assert_eq!(u.typed.text, "Play for 30 min");
+    assert_eq!(u.typing.typed.text, "Play for 30 min");
     u.back();
     u.draw(&s);
     assert_eq!(u.page.songs, songs);
@@ -396,7 +396,7 @@ fn a_held_album_comes_first_and_the_item_sheet_still_works() {
     u.go(Screen::Library);
     u.set_view(View::Albums);
     u.draw(&s);
-    let n = u.order.rows.len();
+    let n = u.lists.order.rows.len();
     let at = |u: &Ui| {
         (0..800)
             .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
@@ -435,10 +435,10 @@ fn a_held_album_comes_first_and_the_item_sheet_still_works() {
     u.go(Screen::Library);
     u.set_view(View::Artists);
     u.draw(&s);
-    let artist = s.library.artists[u.order.rows[0]].name.clone();
+    let artist = s.library.artists[u.lists.order.rows[0]].name.clone();
     let found = [(artist.clone(), std::path::PathBuf::from("/p.jpg"))];
     crate::artist_photo::install(found.into_iter().collect());
-    let n = u.order.rows.len();
+    let n = u.lists.order.rows.len();
     let (x, y) = (0..800)
         .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
         .find(|&(x, y)| {
@@ -460,9 +460,9 @@ fn places_lists_it_after_folders_and_the_place_survives_the_file() {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     let _turn = crate::settings::fresh();
-    let names: Vec<&str> = places_list().iter().map(|p| p.0).collect();
-    let folders = names.iter().position(|n| *n == "Folders").unwrap();
-    assert_eq!(names[folders + 1], "Play for…");
+    let list = places_list();
+    let folders = list.iter().position(|p| p.2 == Go::Folders).unwrap();
+    assert!(list[folders + 1].2 == Go::PlayFor);
 
     let s = threes(20);
     let mut q = Queue::default();

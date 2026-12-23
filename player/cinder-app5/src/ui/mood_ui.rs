@@ -145,7 +145,7 @@ mod tests {
         assert!(matches!(ui.screen, Screen::Settings(Group::Moods)));
         assert!(ui.q().list.is_empty());
         let _ = crate::settings::set("v5_moods", "0");
-        assert!(!places_list().iter().any(|p| p.0 == "Moods"));
+        assert!(!places_list().iter().any(|p| p.2 == Go::Moods));
         assert_eq!(item_ui::shuffle_options().len(), 4);
     }
 

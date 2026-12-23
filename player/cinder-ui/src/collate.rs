@@ -19,7 +19,7 @@
 //!      Latin Extended-A; a letter outside those sorts with the other scripts;
 //!   4. exact ties fall back to byte order, so the sort is total and the same on every run.
 //!
-//! Allocation-free on purpose: `library::song_order` sorts the whole Songs list every frame the
+//! Allocation-free on purpose: `song_lists::song_order` sorts the whole Songs list every frame the
 //! tab is drawn.
 
 use std::cmp::Ordering;

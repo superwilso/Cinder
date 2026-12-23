@@ -159,7 +159,7 @@ impl Ui {
     }
 
     fn note(&mut self, title: String, sub: String, undo: Snap, badge: u32) {
-        self.toast = None;
+        self.toast.on = None;
         let at = Instant::now();
         self.fx.note = Some(Note {
             title,
@@ -217,7 +217,7 @@ impl Ui {
                 .night_row(y)
                 .map(|(_, top, h)| ((top, h), (top, top + h), Kind::Up)),
             Screen::Library => {
-                let n = self.order.rows.len();
+                let n = self.lists.order.rows.len();
                 let hit = lib5::hit(&self.fonts, &self.theme, size, &self.lib, n, at, y);
                 match hit {
                     Some(LibHit::Row(k) | LibHit::More(k)) if !self.lib_swipe_ids(k).is_empty() => {
@@ -398,7 +398,7 @@ mod tests {
         u.tap(60, 780);
         assert_eq!(u.screen, Screen::Library);
         u.draw(&s);
-        let n = u.order.rows.len();
+        let n = u.lists.order.rows.len();
         let y = (0..800)
             .find(|&y| {
                 matches!(

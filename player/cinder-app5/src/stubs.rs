@@ -2,24 +2,31 @@
 //! this crate and rerun the script. Each stub is a cinder.h export v0.5 does not do yet.
 #![allow(clippy::missing_safety_doc)]
 
+// Dev only: `cinder-probe --bench`, and the probe links v0.4's library, never this one.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_render_bench(_a0: libc::c_int, _a1: libc::c_int) {}
+// Dev only: `cinder-probe --art`, and the probe links v0.4's library, never this one.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_art_probe(_a0: libc::c_longlong) -> libc::c_int {
     0
 }
+// Not built: a screenshot request is removed and no PNG written; screenshot.sh times out, then reads the screen itself.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_request_screenshot(_a0: *const libc::c_char) -> libc::c_int {
     0
 }
+// Dropped from v0.5: a held song row opens its actions, which have Play next.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_hold_play_next(_a0: libc::c_int) {}
+// Nothing to defer: v0.5 reads no cover thumbnails before cinder_art_cache_start.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_art_cache_defer() {}
+// Dropped from v0.5: there is no backlight-off level (brightness is 1 to 5), so nothing to wake.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_brightness_wake() -> libc::c_int {
     0
 }
+// Diagnostic, not built: the shell's `mem (…)` log line only lacks the app's own cache sizes.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_mem_report(
     _a0: *mut libc::c_char,
@@ -27,8 +34,10 @@ pub unsafe extern "C" fn cinder_mem_report(
 ) -> libc::c_int {
     0
 }
+// Dropped by the owner: Moods replaces SensMe channels (docs/PLAN_v0.5.md).
 #[no_mangle]
 pub unsafe extern "C" fn cinder_set_sensme_enabled(_a0: libc::c_int) {}
+// No A/B compare in v0.5: it never returns CINDER_ACT_SOUND_BYPASS, the only thing that reads this.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_get_sound_bypass() -> libc::c_int {
     0

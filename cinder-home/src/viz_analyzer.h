@@ -20,7 +20,7 @@ void viz_analyzer_tick() {
 
     if (!want && !running) return;
 
-#if defined(CINDER_DEV) && defined(CINDER_APP5)
+#ifdef CINDER_APP5
     // A skip interrupts the supply of samples. Starting a fallback or stopping
     // one while the player is still changing songs can block the display thread.
     // Re-evaluate on the next tick (player_worker_tick requests one on completion).

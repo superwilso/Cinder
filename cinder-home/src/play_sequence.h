@@ -127,7 +127,14 @@ static bool play_pending_sequence(const char* label, PendingSequenceMode mode) {
         g_last_play_started_uri[sizeof g_last_play_started_uri - 1] = 0;
     }
     if (restore_position && (resume_ms > 0 || mode == PendingSequenceMode::RestoreAfterPreview)) {
-        int seek_rc = cinder_audio_seek_ms(resume_ms);
+        // A preview restore acts on the answer (it never runs handed over). The others go after
+        // their start, which may not be known to have worked yet.
+        int seek_rc = 0;
+        if (mode == PendingSequenceMode::RestoreAfterPreview) seek_rc = cinder_audio_seek_ms(resume_ms);
+        else worker::after_start([label, resume_ms] {
+            const int rc = cinder_audio_seek_ms(resume_ms);
+            if (rc != 0) std::fprintf(stderr, "[cinder] %s: restoring saved position %d ms failed rc=%d\n", label, resume_ms, rc);
+        });
         // Outside a preview restore this is main's unconditional pair: the bar follows the
         // requested offset whatever the controller answered.
         if (seek_rc == 0 || mode != PendingSequenceMode::RestoreAfterPreview)

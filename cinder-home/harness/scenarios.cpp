@@ -508,7 +508,30 @@ static void s_real_resume_play(void) {
           "one press of ▶ hands the saved queue to the player service");
     check_restored_queue();
     check(cinder_harness_count("cinder_audio_pause") == 0, "the first press is not a Pause");
+#ifdef CINDER_ASYNC_PLAYER
+    check_eq(cinder_harness_count("player_thread:cinder_audio_play_tracks"), 1,
+             "…from the player's thread");
+#endif
 }
+
+#ifdef CINDER_ASYNC_PLAYER
+// A skip that never comes back: the thread is given up on, Cinder restarts, and the next one must
+// hear that Sony's player was never let go.
+static void s_real_stuck_player(void) {
+    if (!playback_fixture()) return;
+    cinder_harness_script_delay("cinder_audio_next_track", 100000);
+    tap_play_at(20000);
+    cinder_harness_key_at(22000, 106, 1);   // FF
+    cinder_harness_key_at(22060, 106, 0);
+    cinder_harness_set_budget_ms(45000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("ipc:restart"), 1, "a hung player call restarts Cinder");
+    check_eq(cinder_harness_count("cinder_audio_shutdown"), 0, "with no further call into the player");
+    char mark[16] = {};
+    cinder_harness_fs_read("/tmp/cinder_ipc_restarted", mark, (int)sizeof mark - 1);
+    check(std::strcmp(mark, "held") == 0, "and the mark says the player is still held");
+}
+#endif
 
 // Before the first Play the service has no sequence. Next must start the remainder itself.
 static void s_real_resume_skip(void) {
@@ -2600,6 +2623,25 @@ static void s_book_no_seek_when_play_failed(void) {
     check_eq(cinder_harness_count("cinder_take_play_seek_ms"), 1, "yet the offset was still taken, so it cannot leak");
 }
 
+// The same for the first ▶ after a boot. With the player's thread the start has only been handed
+// over when the seek is asked for.
+static void s_resume_no_seek_when_play_failed(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 1 /* CINDER_ACT_PLAYPAUSE */);
+    cinder_harness_script("cinder_resume_load", 1);
+    cinder_harness_script("cinder_resume_take_pending", 1);
+    cinder_harness_script("cinder_pending_play_count", 3);
+    cinder_harness_script("cinder_pending_play_uri", 5);
+    cinder_harness_script("cinder_play_position_ms", 98000);
+    cinder_harness_script("cinder_audio_play_tracks", -1);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the saved list was handed over");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 0, "a play that failed seeks nothing");
+}
+
 // ── the first ▶ after a boot starts at the saved place ────────────────────────────────────────
 // PlayerService is on no song then. The in-place rule ("another song at the front starts from
 // zero") took the saved offset with it, and every resume began at 0:00 (found 2026-12-01).
@@ -3669,6 +3711,7 @@ static const Scenario kScenarios[] = {
     {"zappin-restore-different-uri", s_zappin_restore_different_uri_checkpoint, "restore a bookmark belonging to another URI"},
     { "resume-same-song-elsewhere", s_resume_same_song_elsewhere, "Play goes on where a speaker left the same song" },
     { "resume-same-song-in-place", s_resume_same_song_in_place, "…and does not seek when it is there already" },
+    { "resume-no-seek-when-play-failed", s_resume_no_seek_when_play_failed, "a resume that did not start seeks nothing" },
     { "book-seek", s_book_seek, "an audiobook starts at the place the listener left it" },
     { "book-no-seek-for-music", s_book_no_seek_for_music, "…and music is never sought to" },
     { "book-no-seek-when-play-failed", s_book_no_seek_when_play_failed, "…nor is a play that did not start" },
@@ -3725,6 +3768,9 @@ static const Scenario kScenarios[] = {
     {"real-player",       s_real_player,             "boots on a real player's map (CINDER_HARNESS_MAP), lists what it lacks"},
     {"real-resume-play",  s_real_resume_play,        "the first ▶ after a restored boot plays the saved queue (real UI)"},
     {"real-resume-skip",  s_real_resume_skip,        "press Next before the first Play after a restart"},
+#ifdef CINDER_ASYNC_PLAYER
+    {"real-stuck-player", s_real_stuck_player,       "a hung player call leaves the player marked as held"},
+#endif
     {"real-night-dark",   s_real_night_dark,         "Night coming on with the panel dark keeps it dark (real UI)"},
     {"real-msc-play",     s_real_msc_then_play,      "▶ after a USB storage session plays the queue (real UI)"},
     {"real-bt-tap",       s_real_bt_tap_row,         "tap the connected headphones to hang up, again to connect (real UI)"},

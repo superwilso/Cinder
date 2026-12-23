@@ -618,8 +618,8 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
         if let Kind::Hero(_) = r.kind {
             let (st, sub_s) = (hero_st(t, size), style(size));
             let tw = wide - (HERO_TILE + 20) as f32;
-            let label = crate::track_info::wrap(f, &r.label, &st, tw);
-            let sub = crate::track_info::wrap(f, &r.sub, &sub_st(t, &sub_s), tw);
+            let label = crate::widgets::wrap(f, &r.label, &st, tw);
+            let sub = crate::widgets::wrap(f, &r.sub, &sub_st(t, &sub_s), tw);
             let text_h = label.len() as i32 * (st.size * 1.1) as i32
                 + 6
                 + sub.len() as i32 * (sub_s.sub * 1.3) as i32;
@@ -660,7 +660,7 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
             continue;
         }
         if r.kind == Kind::Note {
-            let lines = crate::track_info::wrap(f, &r.label, &sub_st(t, &s), wide);
+            let lines = crate::widgets::wrap(f, &r.label, &sub_st(t, &s), wide);
             let h = lines.len() as i32 * sh + 28;
             out.push(Laid1 {
                 y,
@@ -683,7 +683,7 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
         };
         let (lh, sh) = ((s.label * 1.2) as i32, (s.sub * 1.3) as i32);
         let room = wide - lead(&r.kind) as f32 - trail_w(f, t, &s, &r.kind);
-        let wrap = |v: &str, st: &TextStyle| crate::track_info::wrap(f, v, st, room);
+        let wrap = |v: &str, st: &TextStyle| crate::widgets::wrap(f, v, st, room);
         // No label (FM's step row): the choices start at the top, with no empty line above.
         let label = if r.label.is_empty() {
             vec![]

@@ -347,6 +347,7 @@ fn bench_library_tabs() {
 fn bench_derived_state() {
     use cinder_ui::library::{self, Tab};
     use cinder_ui::model::{AlbumRow, ArtistGroup, Library, SongRow};
+    use cinder_ui::song_lists;
 
     // The device library, at its measured size: 3746 tracks over 304 albums.
     let mut songs = Vec::new();
@@ -416,7 +417,7 @@ fn bench_derived_state() {
     // The three sorts a user can actually be sitting on.
     for (s, name) in [(0usize, "TITLE"), (1, "ARTIST A-Z"), (5, "ALBUM")] {
         time_it(&format!("song_order sort={name}"), n, || {
-            let _ = library::song_order(&lib, s).len();
+            let _ = song_lists::song_order(&lib, s).len();
         });
     }
     for (s, name) in [(0usize, "ARTIST"), (1, "A-Z"), (3, "YEAR")] {

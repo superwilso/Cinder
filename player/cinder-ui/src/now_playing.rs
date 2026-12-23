@@ -875,44 +875,12 @@ pub(crate) fn level_stats(np: &NowPlaying) -> (f32, f32) {
     }
 }
 
-/// Can the spectrum page draw the chosen style right now?
-pub(crate) fn viz_live(np: &NowPlaying) -> bool {
-    crate::viz::can_draw(
-        crate::viz::from_index(np.viz_kind),
-        np.viz_levels,
-        np.viz_sig,
-    )
-}
-
-/// What the spectrum page says instead, `(headline, caption)`. Music is playing but the style needs
-/// the decoded samples, which only library playback provides: say that, not "no signal" — there IS
-/// one, and the other styles are drawing it.
-pub(crate) fn viz_absent_text(np: &NowPlaying) -> (&'static str, &'static str) {
-    let kind = crate::viz::from_index(np.viz_kind);
-    if np.viz_levels.is_some() && crate::viz::needs_samples(kind) {
-        (
-            crate::i18n::text("Needs library playback"),
-            crate::i18n::text("FM, USB-DAC AND RECEIVER: BANDS ONLY"),
-        )
-    } else if np.viz_levels.is_some() {
-        (
-            crate::i18n::text("Gathering"),
-            crate::i18n::text("THE PICTURE BUILDS AS THE MUSIC PLAYS"),
-        )
-    } else {
-        (
-            crate::i18n::text("No audio signal"),
-            crate::i18n::text("PLAY SOMETHING TO SEE THE SPECTRUM"),
-        )
-    }
-}
-
 /// PAGE 2 — the spectrum, given the whole block instead of a strip. Same styles as the cover
 /// overlay, just with room: this is where a visualiser is worth looking at.
 fn spectrum_page(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, seed: f32) {
     let (x, w) = (24, 432);
     let (y, h) = (154, 348); // stands at 502, clear of the page dots at 524
-    if viz_live(np) {
+    if crate::viz::viz_live(np) {
         crate::viz::draw_any(
             c,
             x,
@@ -932,7 +900,7 @@ fn spectrum_page(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, seed: 
     } else {
         // No analyzer feeding us. Say so rather than drawing a still, empty graph that reads as a
         // broken screen — the same rule the rest of the app follows about showing what isn't there.
-        let (head, cap) = viz_absent_text(np);
+        let (head, cap) = crate::viz::viz_absent_text(np);
         crate::widgets::center(
             c,
             f,
@@ -965,7 +933,7 @@ fn spectrum_page(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, seed: 
 fn spectrum_page_night(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, seed: f32) {
     let (x, w) = (24, 432);
     let (y, h) = (220, 260); // stands at 480, clear of the page dots
-    if viz_live(np) {
+    if crate::viz::viz_live(np) {
         crate::viz::draw_any(
             c,
             x,
@@ -988,7 +956,7 @@ fn spectrum_page_night(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, 
             f,
             240.0,
             340.0,
-            viz_absent_text(np).0,
+            crate::viz::viz_absent_text(np).0,
             &s(Family::Sans, Weight::Regular, 20.0, t.dim, 0.0),
         );
     }

@@ -111,14 +111,14 @@ impl Ui {
     pub(super) fn collection_at(&self, x: i32, y: i32) -> Option<(Vec<i64>, String, Place)> {
         match self.screen {
             Screen::Library if !matches!(self.lib.view, View::Songs | View::Folders) => {
-                let n = self.order.rows.len();
+                let n = self.lists.order.rows.len();
                 let (LibHit::Row(k) | LibHit::More(k)) =
                     lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y)?
                 else {
                     return None;
                 };
                 let lib = &self.snap.library;
-                let at = self.order.rows[k];
+                let at = self.lists.order.rows[k];
                 let (name, place) = match self.lib.view {
                     View::Albums => {
                         let a = lib.albums_flat()[at];
@@ -223,7 +223,7 @@ impl Ui {
                 self.sheet = None;
             }
             Does::AddTo => {
-                (self.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick))
+                (self.typing.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick))
             }
             Does::Photo => {
                 let name = std::mem::take(&mut self.item.name);
@@ -320,7 +320,7 @@ fn first_album_shuffle_deals_every_album_in_track_order() {
         }),
         ..Default::default()
     });
-    u.order.rows = (0..1200).collect();
+    u.lists.order.rows = (0..1200).collect();
     u.sheet = Some(Sheet::ShuffleBy);
     let y = (0..800)
         .find(|&y| {

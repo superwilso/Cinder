@@ -1,6 +1,6 @@
 // player_worker.h with a slow stand-in for Sony's player: what is handed over runs in order and
 // one at a time, what needs an answer waits, and a call that never returns ends the calls.
-#define CINDER_DEV 1
+#define CINDER_ASYNC_PLAYER 1
 #include "player_worker.h"
 
 #include <cstdio>

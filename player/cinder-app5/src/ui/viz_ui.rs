@@ -26,8 +26,32 @@ fn frame_due(since: i64, every: i64) -> Option<i64> {
 
 /// The chooser's tiles move with this.
 pub(super) fn seed() -> f32 {
+    // A recorded picture cannot move with the clock (`ui/scene_tests.rs`).
+    #[cfg(test)]
+    if super::scene_tests::STILL.load(std::sync::atomic::Ordering::SeqCst) {
+        return 0.0;
+    }
     static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     T0.get_or_init(Instant::now).elapsed().as_secs_f32() * 2.0
+}
+
+pub(super) struct VizUi {
+    /// The style's name is showing since then (it changed).
+    pub(super) label: Option<Instant>,
+    /// When the visualiser last drew.
+    pub(super) at: Instant,
+    /// When the visualiser's last frame was due, on `ear_clock::now_us`.
+    pub(super) due_us: i64,
+}
+
+impl Default for VizUi {
+    fn default() -> Self {
+        VizUi {
+            label: None,
+            at: Instant::now(),
+            due_us: 0,
+        }
+    }
 }
 
 impl Ui {
@@ -57,8 +81,8 @@ impl Ui {
         }
         if self.sheet == Some(Sheet::Viz) {
             // The tiles are drawn moving.
-            if self.viz_at.elapsed().as_millis() >= TILES_MS {
-                self.viz_at = Instant::now();
+            if self.viz.at.elapsed().as_millis() >= TILES_MS {
+                self.viz.at = Instant::now();
                 return true;
             }
         }
@@ -66,17 +90,17 @@ impl Ui {
             return false;
         }
         let mut moved = decayed || viz::bands_arrived();
-        if self.viz_label.is_some_and(|t| t.elapsed() > LABEL) {
-            self.viz_label = None;
+        if self.viz.label.is_some_and(|t| t.elapsed() > LABEL) {
+            self.viz.label = None;
             moved = true;
         }
-        if playing || self.viz_label.is_some() {
+        if playing || self.viz.label.is_some() {
             let every = 1_000_000 / viz::hz().max(1) as i64;
-            // Signed: a frame drawn a little early leaves `viz_due_us` ahead of the clock.
+            // Signed: a frame drawn a little early leaves `due_us` ahead of the clock.
             let now = cinder_core::ear_clock::now_us();
-            if let Some(late) = frame_due(now - self.viz_due_us, every) {
-                self.viz_due_us = now - late;
-                moved |= viz::from_tap() || self.viz_label.is_some();
+            if let Some(late) = frame_due(now - self.viz.due_us, every) {
+                self.viz.due_us = now - late;
+                moved |= viz::from_tap() || self.viz.label.is_some();
             }
         }
         moved
@@ -97,7 +121,7 @@ impl Ui {
     /// Choose style `k`, and say which it is.
     pub(super) fn set_viz_kind(&mut self, k: u8) {
         self.cmds.extend(viz::set_kind(k).map(Cmd::Save));
-        self.viz_label = Some(Instant::now());
+        self.viz.label = Some(Instant::now());
         self.dirty = true;
     }
 
@@ -154,7 +178,7 @@ impl Ui {
 
     /// The style's name over the box's foot: how far in it is, 0..=255, while it shows.
     pub(super) fn viz_label_fade(&self) -> Option<u8> {
-        let ms = self.viz_label?.elapsed().as_millis();
+        let ms = self.viz.label?.elapsed().as_millis();
         (ms <= LABEL.as_millis()).then(|| (ms * 255 / FADE_MS).min(255) as u8)
     }
 }

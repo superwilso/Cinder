@@ -5,9 +5,9 @@
 
 use cinder_core::books::{self as core, Store};
 use cinder_ui::i18n::text;
-use cinder_ui::library::{dur_secs, fmt_total};
 use cinder_ui::model::{BookRow, Library};
 use cinder_ui::set5::{Glyph, Kind, Row};
+use cinder_ui::song_lists::{dur_secs, fmt_total};
 use cinder_ui::ui_format;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
