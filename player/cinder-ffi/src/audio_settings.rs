@@ -298,6 +298,19 @@ pub extern "C" fn cinder_get_bt_debug_log() -> libc::c_int {
 
 /// The shell stopped the HCI capture at its size limit and saved it: the switch goes off and the
 /// user is told.
+/// v0.4 has no Save a bug report row: nothing to say, and nothing it cleans.
+#[no_mangle]
+pub extern "C" fn cinder_report_done(_result: libc::c_int) {}
+
+#[no_mangle]
+pub extern "C" fn cinder_report_clean(
+    _src: *const std::ffi::c_char,
+    _dst: *const std::ffi::c_char,
+    _kernel_lines: libc::c_int,
+) -> libc::c_int {
+    0
+}
+
 #[no_mangle]
 pub extern "C" fn cinder_bt_debug_log_stopped() {
     repaint(|r| r.app.bt_debug_log_stopped());
@@ -616,6 +629,22 @@ pub extern "C" fn cinder_set_volume(level: libc::c_int) {
 #[no_mangle]
 pub extern "C" fn cinder_alarm_minutes() -> libc::c_int {
     read(|r| r.app.alarm().map_or(-1, |m| m as libc::c_int))
+}
+
+/// The alarm's time has come: with nothing heard, play the last song. Not over the Bluetooth
+/// receiver, which has Sony's player let go. v0.5 has more to choose from.
+#[no_mangle]
+pub extern "C" fn cinder_alarm_fired(audible: libc::c_int) -> libc::c_int {
+    if audible != 0 || read(|r| r.app.rx_on()) {
+        return 0;
+    }
+    1 // CINDER_ACT_PLAYPAUSE
+}
+
+/// v0.4 has no alarm volume to put back.
+#[no_mangle]
+pub extern "C" fn cinder_alarm_watch(_audible: libc::c_int) -> libc::c_int {
+    0
 }
 
 /// The headphone jack changed (the shell's 1 Hz watch saw an edge). Line out, when on, ends there;

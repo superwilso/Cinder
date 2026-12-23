@@ -115,6 +115,10 @@ static void bt_vol_listener_start() {
 // on this hardware (measured — see the SetCurrentVolume block below) — so the connect-time restore below closes its
 // loop on this value rather than on any return code.
 static int g_bt_vol_seen = -1;
+static int  g_bt_vol_walk_target = -1;   // UI level to reach, -1 = not walking
+// The walk is the alarm's (alarm_stop.h): what the sink says on the way is the walk's own, not a
+// level the listener chose, and a step gets longer to be answered before the sink counts as stuck.
+static bool g_bt_vol_walk_alarm  = false;
 
 // ── VOLUME THAT NEVER ARRIVES: the post-boot fault, noticed and repaired ─────────────────────────
 // Rarely, right after a boot, the rocker moves the bar and not the headphones; a disconnect and
@@ -149,6 +153,7 @@ static bool bt_vol_drain_notify() {
     // reaches the top of ours instead of stopping one step short.
     int lvl = (v * CINDER_BT_VOL_MAX + 63) / 127;
     g_bt_vol_seen = lvl;             // recorded even when the UI does not move — the walk needs it
+    if (g_bt_vol_walk_alarm && g_bt_vol_walk_target >= 0) return false;
     if (lvl == cinder_get_bt_volume()) return false;
     cinder_set_bt_volume(lvl);
     char m[96];
@@ -337,7 +342,6 @@ static void apply_bt_volume(bool up) {
 #define BT_VOL_WALK_WAIT_MS   6000   // how long to wait for the sink to volunteer a starting point
 #define BT_VOL_WALK_CLOSE     2      // within half a measured step: as close as stepping can get
 
-static int  g_bt_vol_walk_target = -1;   // UI level to reach, -1 = not walking
 static long long g_bt_vol_walk_at     = 0;    // when the next step may go out
 static long long g_bt_vol_walk_until  = 0;    // give up waiting for a starting point after this
 static int  g_bt_vol_walk_steps  = 0;    // steps spent, bounded by BT_VOL_WALK_MAX_STEPS
@@ -352,6 +356,7 @@ static void bt_vol_walk_start(int target) {
     g_bt_vol_walk_steps  = 0;
     g_bt_vol_walk_last   = -1;
     g_bt_vol_seen        = -1;   // this link's report, not the last one's
+    g_bt_vol_walk_alarm  = false;
 }
 
 static void bt_vol_walk_stop(void) { g_bt_vol_walk_target = -1; }
@@ -412,5 +417,5 @@ static void bt_vol_walk_tick(void) {
     } catch (...) { clog_("bt-vol: a walk step threw"); bt_vol_walk_stop(); return; }
     g_bt_vol_walk_last  = cur;
     g_bt_vol_walk_steps++;
-    g_bt_vol_walk_at    = now + BT_VOL_WALK_EVERY_MS;
+    g_bt_vol_walk_at    = now + (g_bt_vol_walk_alarm ? 3 : 1) * BT_VOL_WALK_EVERY_MS;
 }

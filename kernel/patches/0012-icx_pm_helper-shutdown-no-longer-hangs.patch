@@ -1,0 +1,48 @@
+icx_pm_helper: a shutdown no longer hangs when one of its files is being read
+
+The driver's shutdown took icx_pm_helper_global_sem and then removed its sysfs files. Removing them
+waits until nobody is reading one, and every one of their show functions takes the same semaphore:
+a read that starts at that moment waits for the shutdown, the shutdown waits for the read, and the
+player stays frozen until power is held. Seen on an NW-A55 on 2026-12-23 and forced again with a
+loop of reads of resume_count; sysrq showed the reader in down() and the restart in
+sysfs_addrm_finish().
+
+unregister_pm_notifier() had the same trouble with the notifier, which also takes the semaphore: a
+suspend starting during the shutdown could block both.
+
+Remove the files and the notifier first, then take the semaphore for what is left. Every callback
+that can still run after that finds no driver data and returns.
+
+--- a/drivers/power/icx_pm_helper.c
++++ b/drivers/power/icx_pm_helper.c
+@@ -938,21 +938,22 @@
+   destroy_workqueue(overcurrent_workqueue);
+ #endif /* CONFIG_USB_HOST_OC_DETECT */
+ 
+-	down(&icx_pm_helper_global_sem);
++	/* The driver core holds the device's lock here, so drvdata cannot change under us. */
+ 	pmh = platform_get_drvdata(pdev);
+ 	if (pmh == NULL) {
+ 		/* Not registered pm helper context. */
+ 		pr_err("%s: NULL points pm helper context.\n", __func__);
+-		goto out;
+-	}
++		return 0;
++	}
++	/* Both wait for callers that take icx_pm_helper_global_sem, so not while holding it. */
++	sysfs_remove_group(&pdev->dev.kobj, &icx_pm_helper_attr_group);
++	unregister_pm_notifier(&(pmh->pm_nb));
++
++	down(&icx_pm_helper_global_sem);
+ 	pmh->dev = NULL;
+-	/* registered drvdata. */
+-	unregister_pm_notifier(&(pmh->pm_nb));
++	platform_set_drvdata(pdev, NULL);
+ 	wake_lock_destroy(&(pmh->resume_wl));
+-	sysfs_remove_group(&pdev->dev.kobj, &icx_pm_helper_attr_group);
+-	platform_set_drvdata(pdev, NULL);
+ 	kfree(pmh);
+-out:
+ 	up(&icx_pm_helper_global_sem);
+ 	return 0;
+ }

@@ -279,6 +279,13 @@ jobs:
           bash tools/fetch_payload.sh "$GITHUB_REF_NAME"
           cp "$CINDER_PAYLOAD_TAR" dist/
 
+      # What a player checks before it installs an update over Wi-Fi: the list of files, and the
+      # maintainer's signature on it, made on their computer. Without them every player refuses.
+      - name: Check the maintainer's signature, and attach it
+        run: |
+          bash tools/sign_release.sh check
+          cp cinder-home/dist/PAYLOAD.sha256 cinder-home/dist/PAYLOAD.sha256.sig dist/
+
       # Beside the programs, ONE more download: the .UPG packages (already inside every installer;
       # these are for flashing by hand) and libusb's licence, so the release page lists the
       # programs and little else.

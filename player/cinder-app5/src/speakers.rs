@@ -60,6 +60,8 @@ struct Live {
     sent: Option<(usize, bool, i64)>,
     settle: Option<Instant>,
     volume: Option<u32>,
+    /// The volume under the finger on the page's slider, sent when it lifts.
+    drag: Option<u32>,
 }
 
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
@@ -172,6 +174,8 @@ pub enum Do {
     /// The music comes back to the player and goes on.
     Here,
     Search,
+    /// The playing speaker's slider: dragged ([`drag_volume`]), not tapped.
+    Volume,
 }
 
 pub fn rows() -> Vec<(Row, Option<Do>)> {
@@ -193,19 +197,11 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
             let here = matches!(s.phase, Phase::On | Phase::Starting) && s.to == *name;
             let found = s.found.iter().any(|f| f.name == *name);
             let (sub, word, d) = if here {
-                let sub = match (s.phase, s.sent, s.volume) {
-                    (Phase::Starting, ..) | (_, None, _) => text("Connecting\u{2026}").to_string(),
-                    (_, Some((_, p, _)), v) => {
-                        let state = text(["Paused", "Playing"][p as usize]);
-                        match v {
-                            Some(v) => {
-                                cinder_ui::ui_format!("{state}, volume {v}", state = state, v = v)
-                            }
-                            None => state.to_string(),
-                        }
-                    }
+                let sub = match (s.phase, s.sent) {
+                    (Phase::Starting, _) | (_, None) => text("Connecting\u{2026}"),
+                    (_, Some((_, p, _))) => text(["Paused", "Playing"][p as usize]),
                 };
-                (sub, "Stop", Do::Speaker(name.clone()))
+                (sub.to_string(), "Stop", Do::Speaker(name.clone()))
             } else if found {
                 (model.clone(), "Play here", Do::Speaker(name.clone()))
             } else if s.searching || !s.searched {
@@ -217,6 +213,11 @@ pub fn rows() -> Vec<(Row, Option<Do>)> {
             };
             let card = Kind::Card(Glyph::Speaker, text(word).to_string(), here);
             out.push((row(name, &sub, card), Some(d)));
+            if let Some(v) = s.volume.filter(|_| here && s.phase == Phase::On) {
+                let v = s.drag.unwrap_or(v) as i32;
+                let slider = Kind::Slider(0, 100, v, v.to_string());
+                out.push((row(text("Volume"), "", slider), Some(Do::Volume)));
+            }
         }
         if s.phase == Phase::On {
             let sub = text("The music goes on here, from the same place");
@@ -282,6 +283,7 @@ fn searched(found: Vec<Speaker>) {
 /// Carry a tap out: the action for the shell.
 pub fn choose(d: Do, u: &mut Ui) -> i32 {
     match d {
+        Do::Volume => {}
         Do::Search => search(),
         Do::Forget(name) => {
             let mut list = known();
@@ -338,6 +340,7 @@ fn start(sp: Speaker, u: &mut Ui) -> Option<i32> {
         let here = s.phase == Phase::Off;
         s.asked += 1;
         (s.phase, s.to, s.sent, s.rev) = (Phase::Starting, name.clone(), None, rev);
+        s.drag = None;
         (here, s.asked)
     });
     // Thousands of songs, their files and covers: not on the screen's time.
@@ -415,7 +418,7 @@ fn say(words: String) {
 }
 
 /// End the cast: the next ▶ goes on here, from the speaker's song and place.
-fn stop() {
+pub(crate) fn stop() {
     // Read before asking: from then on the status is a cast that is going.
     let st = cast::status();
     let pos = match on() {
@@ -436,7 +439,7 @@ fn over(pos_ms: i64, dur_ms: i64) {
     }
     change(|s| {
         s.asked += 1;
-        (s.phase, s.sent) = (Phase::Over, None);
+        (s.phase, s.sent, s.drag) = (Phase::Over, None, None);
     });
     backend().send(report(pos_ms, dur_ms, false));
 }
@@ -446,7 +449,7 @@ pub fn let_go() {
     cast::ask_stop();
     change(|s| {
         s.asked += 1;
-        (s.phase, s.sent) = (Phase::Off, None);
+        (s.phase, s.sent, s.drag) = (Phase::Off, None, None);
     });
 }
 
@@ -538,6 +541,36 @@ pub fn volume(u: &mut Ui, up: bool) -> bool {
         ));
     }
     true
+}
+
+/// The page's slider is under the finger, at `v`.
+pub fn drag_volume(v: i32) {
+    change(|s| {
+        if s.phase == Phase::On {
+            s.drag = Some(v.clamp(0, 100) as u32);
+        }
+    });
+}
+
+/// The finger lifted: one step there from what the speaker last said.
+pub fn drop_volume() {
+    if let Some(step) = dropped() {
+        cast::send(Cmd::Vol(step));
+    }
+}
+
+/// The step that is, if the drag changed anything.
+fn dropped() -> Option<i32> {
+    change(|s| {
+        let to = s.drag.take()?;
+        let step = to as i32 - s.volume? as i32;
+        if step == 0 {
+            return None;
+        }
+        // The speaker's next report may still be the old one.
+        (s.volume, s.settle) = (Some(to), Some(Instant::now()));
+        Some(step)
+    })
 }
 
 /// The bar was dragged to `ms`. False: it is the player's song.
@@ -656,6 +689,20 @@ fn edits() {
                 }
             });
         });
+}
+
+/// A known speaker playing at `volume`, or (None) no speaker at all, for the pictures and taps.
+#[cfg(test)]
+pub(crate) fn playing_for_test(volume: Option<u32>) {
+    *LIVE.lock().unwrap() = None;
+    BUSY.store(false, Ordering::SeqCst);
+    if volume.is_some() {
+        settings::remember(KNOWN, "Living Room|Sonos One");
+        change(|s| {
+            (s.phase, s.to) = (Phase::On, "Living Room".into());
+            (s.sent, s.volume) = (Some((0, true, 0)), volume);
+        });
+    }
 }
 
 #[cfg(test)]
@@ -831,6 +878,83 @@ mod tests {
         cast::stop();
         assert!(!cast::active());
         let _ = std::fs::remove_dir_all(&dir);
+        *LIVE.lock().unwrap() = None;
+        BUSY.store(false, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn the_volume_slider_sends_one_step_from_what_the_speaker_said_last() {
+        // The shell-call tests read the same player: not while a cast mutes it.
+        let _shell = crate::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _one = E2E.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = settings::fresh();
+        *LIVE.lock().unwrap() = None;
+        *queue() = Default::default();
+        searched(vec![sonos()]);
+        let slider = || {
+            rows().into_iter().find_map(|(r, d)| match r.kind {
+                Kind::Slider(0, 100, v, words) => {
+                    assert_eq!((d, words), (Some(Do::Volume), v.to_string()));
+                    Some(v)
+                }
+                _ => None,
+            })
+        };
+        let report = |v| {
+            set_status_for_test(Some(cast::Status {
+                volume: Some(v),
+                ..cast::Status {
+                    on: true,
+                    playing: true,
+                    av: sonos().av,
+                    gen: 1,
+                    ..Default::default()
+                }
+            }));
+            tick();
+        };
+        status(0, true, 0, true, "");
+        change(|s| (s.phase, s.to) = (Phase::On, "Living Room".into()));
+        assert_eq!(slider(), None, "no volume known");
+        report(34);
+        assert_eq!(slider(), Some(34));
+        // The row under the speaker's, which no longer says the volume itself.
+        let r = rows();
+        assert_eq!(
+            (r[0].0.sub.as_str(), r[1].0.label.as_str()),
+            ("Playing", "Volume")
+        );
+        for (from, to) in [(34, 100), (100, 0), (0, 100)] {
+            drag_volume((from + to) / 2);
+            drag_volume(to);
+            assert_eq!(dropped(), Some(to - from));
+            assert_eq!(dropped(), None, "one step a drag");
+            assert_eq!(slider(), Some(to));
+        }
+        drag_volume(100);
+        assert_eq!(dropped(), None, "no change");
+        // A report during the drag leaves the thumb, and is what the step is from.
+        with(|s| s.settle = None);
+        drag_volume(60);
+        report(40);
+        assert_eq!(slider(), Some(60));
+        assert_eq!(dropped(), Some(20));
+        // Just after, the old one may still come; later the speaker's wins.
+        report(40);
+        assert_eq!(slider(), Some(60));
+        with(|s| s.settle = None);
+        report(45);
+        assert_eq!(slider(), Some(45));
+        // It stops under the finger.
+        drag_volume(80);
+        status(0, false, 0, false, "");
+        tick();
+        assert_eq!((slider(), dropped()), (None, None));
+        drag_volume(70);
+        assert_eq!(dropped(), None, "gone");
+        set_status_for_test(None);
         *LIVE.lock().unwrap() = None;
         BUSY.store(false, Ordering::SeqCst);
     }

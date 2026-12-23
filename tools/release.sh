@@ -448,10 +448,10 @@ ok "all payload files present"
 # is `git log -1 -- cinder-home/dist/PAYLOAD.sha256` for anyone who wants it, and unlike a
 # self-referential field it is actually true.
 #
-# It is not a signature and does not pretend to be — anyone who can push can also rewrite the
-# manifest. It closes the ACCIDENT (a forgotten step, a stale payload), which is the failure this
-# project has actually had, and it makes the deliberate bypass an explicit act rather than a
-# default. Provenance proper is D7 and needs signing.
+# On its own it closes the ACCIDENT (a forgotten step, a stale payload), which is the failure this
+# project has actually had: anyone who can push can rewrite it. Its signature, made below, closes the
+# other case. A player's Wi-Fi update takes a release only if the list is signed with the
+# maintainer's key, which is on this computer and never on GitHub (tools/sign_release.sh).
 MANIFEST=cinder-home/dist/PAYLOAD.sha256
 {
     echo "# Cinder release payload manifest."
@@ -472,6 +472,14 @@ else
     mv "$MANIFEST.tmp" "$MANIFEST"
     act "payload manifest written for $TAG"
     CHANGED+=("payload manifest")
+fi
+
+# Signed here, where the key is; it asks for the key's password. The second run finds it signed.
+if [ -n "$DRY" ]; then
+    bash tools/sign_release.sh check >/dev/null 2>&1 || CHANGED+=("signature")
+elif ! bash tools/sign_release.sh check >/dev/null 2>&1; then
+    bash tools/sign_release.sh sign || die "the payload list is not signed, so no player would take this update over Wi-Fi"
+    CHANGED+=("signature")
 fi
 
 # ── 6. the installer itself must build and pass its tests ──────────────────────────────────

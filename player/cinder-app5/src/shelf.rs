@@ -49,6 +49,8 @@ pub enum Place {
     /// A song, and the ms in it.
     Moment(i64, i32),
     UpNext,
+    /// The liked songs: Library's songs with the Liked filter on.
+    Liked,
     Lyrics,
     Bt,
     Settings(Group),
@@ -70,7 +72,7 @@ const VIEWS: [(&str, View); 5] = [
     ("folders", View::Folders),
 ];
 /// Every page of Settings but the first start's.
-const GROUPS: [(&str, Group); 26] = [
+const GROUPS: [(&str, Group); 27] = [
     ("all", Group::All),
     ("look", Group::Look),
     ("playback", Group::Playback),
@@ -81,6 +83,7 @@ const GROUPS: [(&str, Group); 26] = [
     ("clock", Group::Clock),
     ("system", Group::System),
     ("about", Group::About),
+    ("licences", Group::Licences),
     ("device", Group::Device),
     ("storage", Group::Storage),
     ("language", Group::Language),
@@ -172,6 +175,7 @@ impl Place {
             Place::Search => "search".into(),
             Place::Moment(id, ms) => format!("moment|{id}|{ms}"),
             Place::UpNext => "upnext".into(),
+            Place::Liked => "liked".into(),
             Place::Lyrics => "lyrics".into(),
             Place::Bt => "bt".into(),
             Place::Settings(g) => format!("settings|{}", word(&GROUPS, g)),
@@ -198,6 +202,7 @@ impl Place {
             "search" => Place::Search,
             "moment" => Place::Moment(id()?, at(2).parse().ok().filter(|ms| *ms >= 0)?),
             "upnext" => Place::UpNext,
+            "liked" => Place::Liked,
             "lyrics" => Place::Lyrics,
             "bt" => Place::Bt,
             "settings" => Place::Settings(of(&GROUPS, at(1))?),
@@ -308,6 +313,7 @@ impl Place {
             Place::View(v) => place(&all_of(*v), icons::books),
             Place::Search => place(text("Search"), icons::search),
             Place::UpNext => place(text("Up Next"), icons::queue),
+            Place::Liked => place(text("Liked"), icons::heart),
             Place::Lyrics => place(text("Lyrics"), icons::lyrics),
             Place::Bt => place(text("Bluetooth"), icons::bt),
             Place::Settings(g) => place(crate::prefs::title(*g), icons::settings),

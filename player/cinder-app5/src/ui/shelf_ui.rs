@@ -267,6 +267,13 @@ impl Ui {
                 }
                 self.go_none(Screen::Library)
             }
+            Place::Liked => {
+                if self.lib.view != View::Songs {
+                    self.set_view(View::Songs);
+                }
+                (self.lib.liked, self.lib.scroll_px) = (true, 0);
+                self.go_none(Screen::Library)
+            }
             Place::Search => {
                 self.open_search();
                 ACT_NONE

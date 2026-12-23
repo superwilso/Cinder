@@ -3155,3 +3155,31 @@ fn a_saved_list_with_no_songs_in_the_library_is_not_written_over() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(kept.starts_with("ctx=9001,9002"), "{kept}");
 }
+
+#[test]
+fn the_alarm_leaves_the_bluetooth_receiver_alone() {
+    run_child(
+        "tests::the_alarm_leaves_the_bluetooth_receiver_alone_child",
+        "CINDER_ALARM_RX_CHILD",
+    );
+}
+
+#[test]
+fn the_alarm_leaves_the_bluetooth_receiver_alone_child() {
+    if std::env::var_os("CINDER_ALARM_RX_CHILD").is_none() {
+        return;
+    }
+    assert_eq!(cinder_render_init(), 0);
+    assert_eq!(cinder_alarm_fired(0), 1, "nothing heard: play");
+    assert_eq!(cinder_alarm_fired(1), 0, "something is playing already");
+    {
+        let mut guard = cell().lock().unwrap();
+        let app = &mut guard.as_mut().unwrap().app;
+        app.set_onboarding_seen(true);
+        app.set_bt_on(true);
+        app.go_for_preview(cinder_ui::nav::Screen::Receiver);
+        app.tap(240, cinder_ui::receiver::SWITCH_Y + 10);
+        assert!(app.rx_on());
+    }
+    assert_eq!(cinder_alarm_fired(0), 0, "the receiver is on");
+}

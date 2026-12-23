@@ -40,7 +40,12 @@ pub fn on_bt() -> bool {
 }
 
 fn key() -> (&'static str, u8) {
-    if on_bt() {
+    key_of(on_bt())
+}
+
+/// An output's setting and its highest level.
+pub fn key_of(bt: bool) -> (&'static str, u8) {
+    if bt {
         ("bt_volume127", BT_VOL_MAX)
     } else {
         ("volume", VOL_MAX)
@@ -80,6 +85,10 @@ fn substeps() -> i8 {
 pub fn step(up: bool) -> bool {
     if held() {
         return false;
+    }
+    // The level an alarm set is the user's from this press on: kept, and saved like any other.
+    if crate::alarm::user_key(on_bt()) {
+        *MOVED.lock().unwrap() = Some(Instant::now());
     }
     let (key, max) = key();
     let mut level = settings::num(key, 0).clamp(0, max.into()) as u8;
@@ -125,9 +134,26 @@ pub fn due() -> Vec<Cmd> {
         return Vec::new();
     }
     *m = None;
+    writes()
+}
+
+/// The write still waiting, now: before an alarm sets a level of its own.
+pub fn flush() -> Vec<Cmd> {
+    match MOVED.lock().unwrap().take() {
+        Some(_) => writes(),
+        None => Vec::new(),
+    }
+}
+
+/// Never the level an alarm holds: a restart then must find the old one.
+fn writes() -> Vec<Cmd> {
+    let held = crate::alarm::held_key();
     let keys = ["volume", "bt_volume127"];
-    let saves = keys.iter().filter_map(|k| settings::save_of(k));
-    saves.map(Cmd::Save).collect()
+    let saves = keys.iter().filter(|k| held != Some(**k));
+    saves
+        .filter_map(|k| settings::save_of(k))
+        .map(Cmd::Save)
+        .collect()
 }
 
 /// The mixer's own level at boot, or what the headphones report: no readout.
@@ -140,6 +166,9 @@ pub extern "C" fn cinder_set_volume(level: libc::c_int) {
 #[no_mangle]
 pub extern "C" fn cinder_set_bt_volume(level: libc::c_int) {
     let n = level.clamp(0, BT_VOL_MAX as libc::c_int);
+    if crate::alarm::echo(n) {
+        return;
+    }
     settings::keep("bt_volume127", &n.to_string());
     // The headphones' own report is the only true reading of their level, so it is kept.
     *MOVED.lock().unwrap() = Some(Instant::now());
@@ -152,6 +181,8 @@ pub extern "C" fn cinder_line_out_jack_change() -> libc::c_int {
     if !LINE_OUT.swap(false, Ordering::SeqCst) {
         return 0;
     }
+    // The level to make safe is the user's, not one the alarm holds in its place.
+    crate::alarm::jack_changed();
     let was = settings::num("volume", 0).clamp(0, VOL_MAX as i32);
     let now = was.min(LINE_OUT_SAFE);
     settings::keep("volume", &now.to_string());

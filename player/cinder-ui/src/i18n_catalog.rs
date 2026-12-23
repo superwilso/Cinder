@@ -121,6 +121,8 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "A profile for your headphones, from cinder_eq" => Some("来自 cinder_eq 的耳机配置文件"),
         "A profile is the EQ, every effect and the balance." => Some("每个配置包含均衡器、全部音效和声道平衡。"),
         "A replacement player for the Walkman." => Some("为 Walkman 打造的新播放器。"),
+        "A sound" => Some("声音"),
+        "A sound plays {name}." => Some("声音选项会播放{name}。"),
         "A stream's link, as its station gives it" => Some("电台提供的音频流地址"),
         "A tape: reels wind as it plays" => Some("卡带：播放时带盘会动"),
         "A to Z" => Some("A 到 Z"),
@@ -600,6 +602,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Help" => Some("帮助"),
         "Help & controls" => Some("帮助与操作"),
         "Hi-Fi audio" => Some("高保真音响"),
+        "Hide" => Some("不显示"),
         "Hide photo" => Some("不显示图片"),
         "High quality, if they have it" => Some("高音质，耳机支持时可用"),
         "History cleared" => Some("播放历史已清空"),
@@ -677,6 +680,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Language · boot to stock · reset · version" => Some("语言 · 启动原厂 · 重置 · 固件"),
         "Last checked" => Some("上次检查"),
         "Last screen" => Some("上次界面"),
+        "Last song" => Some("上次的歌曲"),
         "Last.fm does not know that API key" => Some("这个 API key 对 Last.fm 无效"),
         "Last.fm gives each person their own key." => Some("使用 Last.fm 需要你的 API key。"),
         "Last.fm sent no session" => Some("Last.fm 没有返回连接信息"),
@@ -689,8 +693,10 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Library controls are unavailable during loading or external playback." => Some("载入中或使用外部播放时，曲库控制不可用。"),
         "Library restored from backup" => Some("已从备份恢复曲库"),
         "Library · Now Playing · gestures · system" => Some("曲库 · 正在播放 · 手势 · 系统"),
+        "Licences" => Some("开源组件"),
         "Like" => Some("添加红心"),
         "Like {name}" => Some("与 {name} 相似"),
+        "Liked" => Some("已加红心"),
         "Line" => Some("线条"),
         "Line out" => Some("线路输出"),
         "Line out off: the plug was pulled" => Some("线路输出已关闭：插头已拔出"),
@@ -715,6 +721,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Locked" => Some("已上锁"),
         "Locks the screen; buttons work" => Some("锁定屏幕，实体按键仍可用"),
         "Log full (4 MB). " => Some("日志已满（4 MB）。"),
+        "Logs, to the drive root" => Some("日志，存到根目录"),
         "Look again" => Some("重新搜索"),
         "Look, playback" => Some("主题、播放"),
         "Looking for media servers…" => Some("正在查找音乐服务器…"),
@@ -885,6 +892,9 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Not on the first start after an install" => Some("安装后的首次启动除外"),
         "Not on this player · Clear Bass has its place" => Some("此设备未使用，由 Clear Bass 替代"),
         "Not saved" => Some("未保存"),
+        "Not saved: a computer is using the drive." => Some("未保存：电脑正在使用存储。"),
+        "Not saved: not enough space on the drive." => Some("未保存：存储空间已满。"),
+        "Not saved: the drive could not be written." => Some("未保存：无法写入存储。"),
         "Not sent" => Some("未发送"),
         "Not started, {n}" => Some("未开始，{n}"),
         "Not supported by the connected device" => Some("所连接的设备不支持"),
@@ -954,6 +964,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Opening…" => Some("正在打开…"),
         "Opens the screen you pick" => Some("打开你选的页面"),
         "Options" => Some("选项"),
+        "Options installed" => Some("已装选项"),
         "Or tap the device to the rear panel (NFC)" => Some("也可将设备贴近背面进行 NFC 配对"),
         "Or touch NFC" => Some("或轻触 NFC"),
         "Other" => Some("其他"),
@@ -1192,6 +1203,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Right adds" => Some("右滑添加"),
         "Right adds to Up Next, left plays it next. Swapped turns them round" => Some("右滑加入队尾，左滑设为下一首。可选择左右对调"),
         "Router's WPS button" => Some("路由器的 WPS 按钮"),
+        "Rust libraries: {n}, under {list}" => Some("{n} 个 Rust 库，使用 {list}"),
         "SABI POSITION" => Some("SABI 起点"),
         "SAFE LEVEL" => Some("安全音量"),
         "SAVE" => Some("保存"),
@@ -1261,6 +1273,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Saturday" => Some("星期六"),
         "Save" => Some("保存"),
         "Save Up Next" => Some("保存待播队列"),
+        "Save a bug report" => Some("保存故障记录"),
         "Save a preset first (Sound ▸ Presets)" => Some("请先保存预设（声音设置 ▸ 声音预设）"),
         "Save a sound, compare two" => Some("保存声音，对比两种"),
         "Save current sound" => Some("保存当前声音"),
@@ -1277,12 +1290,14 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Saved to Playlists · 1 song" => Some("已保存到播放列表 · 1 首曲目"),
         "Saved to Playlists · {n} songs" => Some("已保存到播放列表 · {n} 首曲目"),
         "Saved to Playlists · {songs}" => Some("已保存到播放列表 · {songs}"),
+        "Saved to cinder_reports. Look through it before you share it: it can name your songs and networks." => Some("已保存到 cinder_reports。发送前请先查看一下：其中可能包含歌曲和网络的名称。"),
         "Saved to clock; survives power-off." => Some("已保存至时钟，关机后仍保留。"),
         "Saved with the sound, per A and B" => Some("随声音预设保存，A 和 B 可分别设置"),
         "Saved — off in ClearAudio+ mode" => Some("已保存；ClearAudio+ 模式下停用"),
         "Saved — off in Direct mode" => Some("已保存；直通模式下停用"),
         "Saved; applies when receiver is on." => Some("已保存，开启接收模式后生效。"),
         "Saves how {} sounds now, under a name" => Some("将 {} 的当前声音以名称保存"),
+        "Saving the report…" => Some("正在保存故障记录…"),
         "Scale, range, response, bands" => Some("刻度、范围、响应、频段"),
         "Scan for networks" => Some("搜索无线网"),
         "Scan for new devices" => Some("搜索新设备"),
@@ -1326,6 +1341,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Settings reset" => Some("设置已重置"),
         "Shared secret" => Some("Shared secret"),
         "Shelf" => Some("书签架"),
+        "Show" => Some("显示"),
         "Show as" => Some("显示方式"),
         "Show moods and similar songs" => Some("显示心情与相似歌曲"),
         "Show more" => Some("显示更多"),
@@ -1525,12 +1541,14 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "The effects above are not in the path." => Some("以上音效未参与处理。"),
         "The first song's cover" => Some("第一首歌的封面"),
         "The full cover, dimmed, instead of the small one" => Some("显示调暗的完整封面"),
+        "The full texts are in cinder-extras.zip on the release page." => Some("完整原文在发行页的 cinder-extras.zip 中。"),
         "The library updates a minute or two after the last file." => Some("最后一个文件发送后，曲库会在一两分钟内更新。"),
         "The list is cinder_radio.txt on the player's drive. Edit or remove stations there." => Some("列表保存在播放器存储中的 cinder_radio.txt，可在其中修改或移除电台。"),
         "The music goes on here, from the same place" => Some("从同一位置继续播放"),
         "The newest. Checked over Wi-Fi" => Some("已是最新。已通过 Wi-Fi 检查"),
         "The newest. Checked today over Wi-Fi" => Some("已是最新。已通过 Wi-Fi 检查"),
         "The player changed. Choose again." => Some("播放器状态已更改，请重新选择。"),
+        "The player has no speaker: connect headphones or Bluetooth to hear the alarm." => Some("播放器没有扬声器：请连接耳机或蓝牙，否则听不到。"),
         "The player looks for DLNA servers on this Wi-Fi network" => Some("播放器会在此 Wi-Fi 网络中查找 DLNA 服务器"),
         "The playlist is deleted. The music in it stays on the device." => Some("将删除播放列表，列表内的音乐文件仍会保留。"),
         "The search failed" => Some("搜索失败"),
@@ -1550,6 +1568,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "This is the current song" => Some("这是当前歌曲"),
         "This is the newest Cinder" => Some("Cinder 已是最新"),
         "This palette sets its own accent" => Some("此配色方案自行指定强调色"),
+        "This update is not signed by Cinder, so it was not installed" => Some("此更新没有 Cinder 的签名，未安装"),
         "Three bands — Tone Control is off" => Some("三频段；音调控制已关闭"),
         "Three bands, ±10 dB" => Some("三频段，±10 dB"),
         "Through the jack" => Some("通过耳机插孔"),
@@ -1683,6 +1702,7 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "Waiting for the clock" => Some("等待时钟"),
         "Waiting for the computer" => Some("正在等待电脑"),
         "Wakes the player and plays at a time of day" => Some("在设定时间启动播放器并播放"),
+        "Wakes the player, even from sleep, and plays music or a sound" => Some("到时间自动开始播放音乐或声音，休眠时也可以"),
         "Walkman One" => Some("Walkman One"),
         "Wave" => Some("波形"),
         "Wednesday" => Some("星期三"),
@@ -1801,7 +1821,6 @@ fn simplifiedchinese(source: &str) -> Option<&'static str> {
         "{plays} PLAYS" => Some("播放 {plays} 次"),
         "{p} %" => Some("{p} %"),
         "{sony_count} Sony playlist(s) cannot be edited here" => Some("{sony_count} 个 SONY 列表无法在此编辑"),
-        "{state}, volume {v}" => Some("{state}，音量 {v}"),
         "{s} SEC" => Some("{s} 秒"),
         "{total} SONGS" => Some("共 {total} 首歌曲"),
         "{want} requested · {l} in use" => Some("请求 {want} · 正在使用 {l}"),
@@ -1872,6 +1891,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("来自{name}的 1 首歌" $(, $($args)*)?),
             _ => format!("1 song from {name}" $(, $($args)*)?),
+        }
+    };
+    ("A sound plays {name}." $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("声音选项会播放{name}。" $(, $($args)*)?),
+            _ => format!("A sound plays {name}." $(, $($args)*)?),
         }
     };
     ("ALBUMS · {}" $(, $($args:tt)*)?) => {
@@ -2346,6 +2371,12 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("已移除：{}" $(, $($args)*)?),
             _ => format!("Removed — {}" $(, $($args)*)?),
+        }
+    };
+    ("Rust libraries: {n}, under {list}" $(, $($args:tt)*)?) => {
+        match $crate::i18n::current() {
+            $crate::i18n::Language::SimplifiedChinese => format!("{n} 个 Rust 库，使用 {list}" $(, $($args)*)?),
+            _ => format!("Rust libraries: {n}, under {list}" $(, $($args)*)?),
         }
     };
     ("SCANNING… {}%" $(, $($args:tt)*)?) => {
@@ -2850,12 +2881,6 @@ macro_rules! ui_format {
         match $crate::i18n::current() {
             $crate::i18n::Language::SimplifiedChinese => format!("{sony_count} 个 SONY 列表无法在此编辑" $(, $($args)*)?),
             _ => format!("{sony_count} Sony playlist(s) cannot be edited here" $(, $($args)*)?),
-        }
-    };
-    ("{state}, volume {v}" $(, $($args:tt)*)?) => {
-        match $crate::i18n::current() {
-            $crate::i18n::Language::SimplifiedChinese => format!("{state}，音量 {v}" $(, $($args)*)?),
-            _ => format!("{state}, volume {v}" $(, $($args)*)?),
         }
     };
     ("{s} SEC" $(, $($args:tt)*)?) => {

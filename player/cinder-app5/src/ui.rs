@@ -774,6 +774,7 @@ impl Ui {
                 }
             }
             Screen::Lyrics => self.lyr.follow = true,
+            Screen::Settings(Group::About) => crate::about::opened(),
             Screen::Page(Kind::Info(id)) => self.cmds.push(Cmd::Info(*id)),
             Screen::Page(k) if pages::wants_extra(k) => self.cmds.push(Cmd::Extra(k.clone())),
             _ => {}

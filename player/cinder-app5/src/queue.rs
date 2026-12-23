@@ -234,7 +234,11 @@ impl Queue {
         };
         // A Play for… list plays in the order its page shows, whatever Shuffle says: the flag is
         // held off for the call (so nothing is dealt or kept to put back) and set as it was.
-        let hold = self.shuffle && matches!(place, Some(Place::PlayFor { .. } | Place::Mix(_)));
+        let hold = self.shuffle
+            && matches!(
+                place,
+                Some(Place::PlayFor { .. } | Place::Mix(_) | Place::Liked)
+            );
         self.shuffle &= !hold;
         let ok = self.play(ids, start, files);
         self.shuffle |= hold;
@@ -358,6 +362,12 @@ impl Queue {
     /// The shell has the list: where to start it, once.
     pub fn take_seek(&mut self) -> i32 {
         std::mem::take(&mut self.seek_ms)
+    }
+
+    /// A song of the list, from the playing one on, has its file here.
+    pub fn loaded(&self, files: &Files) -> bool {
+        let mut rest = self.list.iter().skip(self.idx);
+        rest.any(|id| files.path.contains_key(id))
     }
 
     /// Play the list from row `i` of it.

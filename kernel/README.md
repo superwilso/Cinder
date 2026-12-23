@@ -49,6 +49,7 @@ the ones the patches remove and two the compilers handle differently.
 | 0009 | Two builds of the same source give the same image. The Mali GPU driver wrote the build machine's git revision, commit date and clock into its version string; with `__DATE__` and `__TIME__` pinned in `build.sh`, the release check can compare the kernel byte for byte. |
 | 0010 | The voltage of the 1040, 747.5 and 598 MHz steps can be set at build time (`UNDERVOLT_MV`, below). Unset, build.sh passes Sony's 1150 mV and the image is byte for byte the same. |
 | 0011 | The low-power playback ring's largest size can be set at build time (`LP_RING_MB`, below). Unset, build.sh passes Sony's 2 MB and the image is byte for byte the same. |
+| 0012 | Restart and power off no longer hang when one of `icx_pm_helper`'s files is being read, or when the player is going to sleep at that moment: the driver waited for its readers while holding the lock they need. |
 
 ## czram.ko: working swap on the stock kernel
 

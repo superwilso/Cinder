@@ -9,8 +9,10 @@
 //! Exports land here one by one as screens are built. Until then the shell harness stubs the rest
 //! (`cinder-home/harness/gen_stubs.py --no-ffi=`).
 
+mod about;
 mod adjust;
 mod airplay;
+mod alarm;
 mod artist_photo;
 mod backend;
 mod books;
@@ -25,6 +27,7 @@ mod fetch;
 mod fm;
 mod glue;
 mod late;
+mod licence_list;
 mod likes_import;
 mod lists;
 mod live;

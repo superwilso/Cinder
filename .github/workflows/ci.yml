@@ -181,9 +181,10 @@ jobs:
       - name: cinder-app5 stubs are up to date
         run: python3 tools/gen_app5_stubs.py --self-test && python3 tools/gen_app5_stubs.py --check
 
-      # Every licence file the release carries is there, and the script that joins them runs.
+      # Every licence file the release carries is there, the script that joins them runs, and the
+      # list on the player's Licences page matches it.
       - name: Third-party licences
-        run: python3 tools/third_party_licenses.py /tmp/licences.txt
+        run: python3 tools/third_party_licenses.py --check && python3 tools/third_party_licenses.py /tmp/licences.txt
 
       # The pure-logic rules that decide whether the device pauses, reconnects, reboots, notices new
       # music or believes its own battery gauge. Every *_selftest.cpp, globbed — the same script
@@ -208,7 +209,10 @@ jobs:
         run: tools/shell_check.sh
 
       - name: Edge's wait for these checks
-        run: tools/wait_for_ci.sh --selftest
+        run: bash tools/wait_for_ci.sh --selftest
+
+      - name: Signing a release
+        run: bash tools/sign_release.sh --selftest
 
       # The release payload must be exempt from Git's EOL rewriting — and this has to be checked
       # HERE, on every push, not at release time.

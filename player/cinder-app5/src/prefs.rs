@@ -29,6 +29,8 @@ pub enum Group {
     Clock,
     System,
     About,
+    /// About ▸ Licences (`about.rs`).
+    Licences,
     Device,
     /// System ▸ Storage, and System ▸ Language.
     Storage,
@@ -85,10 +87,16 @@ pub enum What {
     Slots,
     /// The hour and minute of the clock being set, or of the alarm.
     Time(crate::clock::Which),
+    /// What the alarm plays, three tiles; its volume; the line under them.
+    AlarmPlay,
+    AlarmVol,
+    AlarmNote,
     /// Hands the shell an action; asks first when `true`.
     Do(i32, bool),
     Version,
     Songs,
+    /// How many installer options are on; no row when that cannot be read.
+    Options,
     /// The firmware Cinder is installed over.
     Base,
     /// The charge, and whether the cable is in.
@@ -452,10 +460,13 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("ALARM", "", Sec),
             (
                 "Alarm",
-                "Wakes the player, even from sleep, and plays what was playing",
+                "Wakes the player, even from sleep, and plays music or a sound",
                 Flag("alarm", false, 0),
             ),
             ("", "", Time(Which::Alarm)),
+            ("Play", "", AlarmPlay),
+            ("Volume", "", AlarmVol),
+            ("", "", AlarmNote),
         ],
         Group::System => &[
             ("Language", "", Open(Group::Language)),
@@ -502,6 +513,13 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("Cinder", "", Version),
             ("Installed on", "", Base),
             ("Songs", "", Songs),
+            ("Options installed", "", Options),
+            ("Licences", "", Open(Group::Licences)),
+            (
+                "Save a bug report",
+                "Logs, to the drive root",
+                Do(crate::about::ACT_REPORT, false),
+            ),
         ],
         // Shown once (`v5_intro`); Places ▸ Help ▸ First start opens it again.
         Group::Welcome => &[
@@ -535,7 +553,8 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 Open(Group::Welcome),
             ),
         ],
-        Group::Device
+        Group::Licences
+        | Group::Device
         | Group::Storage
         | Group::Themes
         | Group::ThemesNight
@@ -560,6 +579,7 @@ pub fn title(g: Group) -> &'static str {
         Group::Clock => "Clock and alarm",
         Group::System => "System",
         Group::About => "About",
+        Group::Licences => "Licences",
         Group::Device => "Device",
         Group::Storage => "Storage",
         Group::Language => "Language",
@@ -1015,6 +1035,11 @@ fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
 
 /// The rows of a page, and what each does. `asking` is the row that was tapped once.
 pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
+    if g == Group::Licences {
+        let r = crate::about::licence_rows();
+        let acts = vec![Sec; r.len()];
+        return (r, acts);
+    }
     if g == Group::Device {
         let r = crate::device::rows();
         let acts = vec![Sec; r.len()];
@@ -1077,6 +1102,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Open(Group::Language) => Kind::Nav(language().name().to_string()),
             Open(Group::Database) => Kind::Nav(n_songs(s.library.songs.len())),
             Open(Group::Updates) if !crate::wifi::installed() => continue,
+            Options if crate::about::options().is_none() => continue,
             Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
             Update => continue, // only `updates.rs` builds this row
             Open(Group::Viz) | VizStyle => Kind::Nav(crate::viz::current_name()),
@@ -1130,6 +1156,21 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                     .collect(),
             ),
             Time(w) => crate::clock::row(w),
+            AlarmPlay => Kind::Icons(
+                [
+                    (Glyph::Playback, "Last song"),
+                    (Glyph::Liked, "Liked"),
+                    (Glyph::Stream, "A sound"),
+                ]
+                .map(|(g, w)| (g, text(w).to_string()))
+                .into(),
+                Some(crate::alarm::choice()),
+            ),
+            AlarmVol => {
+                let v = crate::alarm::level();
+                Kind::Slider(0, 120, v, v.to_string())
+            }
+            AlarmNote => Kind::Note,
             Do(act, _) if g == Group::Power2 => Kind::Choice(match act {
                 ACT_RESTART => Glyph::System,
                 crate::ui::ACT_SLEEP => Glyph::Night,
@@ -1148,6 +1189,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             ),
             Start => Kind::Button(Chip::On),
             Songs => Kind::Info(group_thousands(s.library.songs.len())),
+            Options => Kind::Info(crate::about::options().unwrap_or(0).to_string()),
             Base => Kind::Info(
                 text(match cinder_core::net::base_firmware() {
                     "WALKMAN ONE" => "Walkman One",
@@ -1194,6 +1236,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }
             (Open(Group::Clock), _) => sub = crate::clock::summary(),
             (Version, _) => sub = crate::device::build_line(),
+            (Do(crate::about::ACT_REPORT, _), _) => {
+                if let Some(line) = crate::about::report_line() {
+                    sub = line.to_string();
+                }
+            }
             (Tip, _) if *label == "Queue a song" => match row_swipe() {
                 Some(cinder_ui::swipe5::Kind::Swapped) => {
                     sub = text("Swipe its row left for Up Next, right to play it next").into();
@@ -1202,6 +1249,17 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 _ => {}
             },
             (NetClock, _) => sub = crate::clock::net_sub(),
+            (AlarmNote, _) => {
+                sub = text(
+                    "The player has no speaker: connect headphones or Bluetooth to hear the alarm.",
+                )
+                .to_string();
+                if crate::alarm::choice() == 2 {
+                    let name = crate::sound_pages::scape_name();
+                    let plays = cinder_ui::ui_format!("A sound plays {name}.", name = name);
+                    sub = format!("{plays} {sub}");
+                }
+            }
             (Flag("bt_on", ..), _) => sub = crate::bt::tile_sub(),
             (WifiSwitch, _) => sub = crate::wifi::tile_sub(),
             (Open(Group::Colours), Some(id)) => {
@@ -1213,6 +1271,11 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Version => format!("Cinder {}", crate::device::VERSION),
             _ if kind == Kind::Button(Chip::Asking) => text("Tap again").to_string(),
             _ => text(label).to_string(),
+        };
+        // A note says its words as the label: the row has no other.
+        let (label, sub) = match *what {
+            AlarmNote => (sub, String::new()),
+            _ => (label, sub),
         };
         out.push(Row { label, sub, kind });
         acts.push(*what);
@@ -1344,6 +1407,12 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
         WifiSwitch => (vec![], crate::wifi::choose(crate::wifi::Do::Switch).act),
         NetClock => crate::clock::net_toggle(),
         Zone => crate::zone::step(k),
+        AlarmPlay => {
+            let saves = settings::set(crate::alarm::PLAY_KEY, &k.min(2).to_string());
+            (saves.into_iter().collect(), 0)
+        }
+        // Dragged, not tapped (`ui/sound_ui.rs`).
+        AlarmVol | AlarmNote => (vec![], 0),
         Lang => match installed().get(k) {
             Some(l) => (save("language", l.token()), 0),
             None => (vec![], 0),
@@ -1356,7 +1425,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             (saves, 0)
         }
         SizePick => (save("v5_size", ["big", "huge"][k.min(1)]), 0),
-        Sec | Update | Open(_) | OpenSound | Size | Version | Base | Songs | Battery
+        Sec | Update | Open(_) | OpenSound | Size | Version | Base | Songs | Options | Battery
         | ThemeTile | NightTile | Tip | Start | ColourTile | AccentTile | VizStyle | Slots => {
             (vec![], 0)
         }
@@ -1379,7 +1448,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Group; 24] = [
+    const ALL: [Group; 25] = [
         Group::Welcome,
         Group::Help,
         Group::Viz,
@@ -1403,6 +1472,7 @@ mod tests {
         Group::Clock,
         Group::System,
         Group::About,
+        Group::Licences,
         Group::Device,
     ];
 

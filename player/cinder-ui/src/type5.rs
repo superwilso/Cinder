@@ -23,6 +23,25 @@ pub struct Typed {
     pub page: u8,
     /// The keyboard is up.
     pub keys: bool,
+    pub secret: Secret,
+}
+
+/// Whether the text is a password, which is drawn as dots until Show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Secret {
+    #[default]
+    No,
+    Hidden,
+    Shown,
+}
+
+/// The ✕'s own room, from here to the right edge.
+const CLEAR_X: i32 = W as i32 - 80;
+/// Show / Hide, left of the ✕. It is there only for a password with something typed.
+const REVEAL_W: i32 = 88;
+
+fn reveals(w: &Typed) -> bool {
+    w.secret != Secret::No && !w.text.is_empty()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,6 +49,8 @@ pub enum TypeHit {
     Back,
     Field,
     Clear,
+    /// A password's Show / Hide.
+    Reveal,
     Key(Key),
     Row(usize),
     /// A song result's "…".
@@ -114,7 +135,8 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
     if y < list_top(size, w.keys) {
         return (y >= g.top).then_some(match x {
             x if x < lib5::BACK_W => TypeHit::Back,
-            x if x >= W as i32 - 80 && !w.text.is_empty() => TypeHit::Clear,
+            x if x >= CLEAR_X && !w.text.is_empty() => TypeHit::Clear,
+            x if (CLEAR_X - REVEAL_W..CLEAR_X).contains(&x) && reveals(w) => TypeHit::Reveal,
             _ => TypeHit::Field,
         });
     }
@@ -139,7 +161,11 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
     stroke_rect(c, x, mid - h / 2, fw, h, edge, 2);
     let base = mid as f32 + g.title_px * 0.35;
     let tx = (x + 16) as f32;
-    let room = (fw - 32 - 44) as f32;
+    let room = if reveals(w) {
+        (CLEAR_X - REVEAL_W - 8) as f32 - tx
+    } else {
+        (fw - 32 - 44) as f32
+    };
     let end = if w.text.is_empty() {
         let st = sty(Family::Sans, Weight::Regular, g.title_px, t.faint, 0.0);
         text::draw(c, f, tx, base, &fit(f, hint, &st, room), &st);
@@ -154,7 +180,32 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
             s = it.as_str();
         }
         icons::close(c, (W as i32 - SIDE - 28) as f32, mid as f32, 20.0, t.dim);
-        text::draw(c, f, tx, base, s, &st)
+        if reveals(w) {
+            let word = crate::i18n::text(if w.secret == Secret::Shown {
+                "Hide"
+            } else {
+                "Show"
+            });
+            let (bx, bw, bh) = (CLEAR_X - REVEAL_W + 4, REVEAL_W - 8, (h - 12).min(48));
+            let off = crate::parts5::Chip::Off;
+            let ink = crate::parts5::chip(c, t, bx, mid - bh / 2, bw, bh, off);
+            let st = sty(Family::Sans, Weight::Bold, g.sub_px, ink, 0.0);
+            let st = crate::widgets::shrink(f, word, &st, (bw - 12) as f32);
+            let base = mid as f32 + st.size * 0.35;
+            crate::widgets::center_in(c, f, (bx + 6, bw - 12), base, word, &st);
+        }
+        if w.secret == Secret::Hidden {
+            // Drawn: the font's own bullet is square.
+            let step = g.title_px * 0.42;
+            let n = w.text.chars().count().min((room / step) as usize);
+            for i in 0..n {
+                let at = (tx + step * (i as f32 + 0.5), mid as f32);
+                crate::smooth::disc(c, t.ink, at, g.title_px * 0.15);
+            }
+            tx + step * n as f32
+        } else {
+            text::draw(c, f, tx, base, s, &st)
+        }
     };
     if w.keys {
         fill_rect(c, end as i32 + 2, mid - h / 2 + 14, 2, h - 28, t.acc);
@@ -350,6 +401,65 @@ mod tests {
                 max_scroll(size, true, &[Hit::Song(0); 40])
                     > max_scroll(size, false, &[Hit::Song(0); 40])
             );
+        }
+    }
+
+    #[test]
+    fn a_passwords_button_has_its_own_room_and_only_a_password_has_it() {
+        for size in [Size::Big, Size::Huge] {
+            let g = lib5::geo(size);
+            let mut w = Typed {
+                text: "horse".into(),
+                keys: true,
+                secret: Secret::Hidden,
+                ..Default::default()
+            };
+            let at = |w: &Typed, x| hit(size, w, &[], 0, x, g.top + 1);
+            for secret in [Secret::Hidden, Secret::Shown] {
+                w.secret = secret;
+                assert_eq!(at(&w, CLEAR_X - REVEAL_W - 1), Some(TypeHit::Field));
+                assert_eq!(at(&w, CLEAR_X - REVEAL_W), Some(TypeHit::Reveal));
+                assert_eq!(at(&w, CLEAR_X - 1), Some(TypeHit::Reveal));
+                assert_eq!(at(&w, CLEAR_X), Some(TypeHit::Clear));
+                let foot = list_top(size, true) - 1;
+                let low = hit(size, &w, &[], 0, CLEAR_X - 1, foot);
+                assert_eq!(low, Some(TypeHit::Reveal), "the field's full height");
+            }
+            w.secret = Secret::No;
+            assert_eq!(at(&w, CLEAR_X - 1), Some(TypeHit::Field), "another name");
+            w.secret = Secret::Hidden;
+            w.text.clear();
+            assert_eq!(at(&w, CLEAR_X - 1), Some(TypeHit::Field), "nothing typed");
+        }
+    }
+
+    #[test]
+    fn a_hidden_password_is_only_its_length() {
+        let _turn = crate::text::scale_guard();
+        let f = FontSet::load();
+        let t = Theme::day();
+        let draw = |size, text: &str, secret| {
+            let w = Typed {
+                text: text.into(),
+                secret,
+                keys: true,
+                ..Default::default()
+            };
+            let mut c = Canvas::new();
+            field(&mut c, &t, &f, size, &w, "Its password");
+            assert_eq!(w.text, text);
+            c.buf
+        };
+        for size in [Size::Big, Size::Huge] {
+            let hidden = draw(size, "horse", Secret::Hidden);
+            assert!(hidden == draw(size, "mules", Secret::Hidden));
+            assert!(hidden != draw(size, "horses", Secret::Hidden));
+            assert!(hidden != draw(size, "horse", Secret::Shown));
+            assert!(draw(size, "horse", Secret::Shown) != draw(size, "mules", Secret::Shown));
+            // A long one keeps its end and the caret clear of the button.
+            let long = draw(size, &"w".repeat(63), Secret::Shown);
+            let more = draw(size, &"w".repeat(64), Secret::Shown);
+            assert!(long == more);
         }
     }
 }

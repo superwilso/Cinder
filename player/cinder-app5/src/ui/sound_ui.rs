@@ -1,4 +1,4 @@
-//! The Sound pages' taps, and their sliders under the finger.
+//! The Sound pages' taps, and the list pages' sliders under the finger.
 
 use super::*;
 use crate::presets::Act as Kept;
@@ -65,15 +65,14 @@ impl Ui {
         if self.screen == Screen::Fm {
             return self.dial_begin(x, y);
         }
-        let Screen::Sound(p) = self.screen else {
-            return false;
-        };
         if self.sheet.is_some() || self.locked {
             return false;
         }
-        let (rows, _) = sound::rows(p);
-        let l = self.set_laid(&rows, false);
-        self.slide.held = set5::slider_at(self.size, &rows, &l, self.page_scroll, (x, y));
+        let Some(p) = self.set_page(&self.snap) else {
+            return false;
+        };
+        let l = self.set_laid(&p.rows, p.settings);
+        self.slide.held = set5::slider_at(self.size, &p.rows, &l, self.page_scroll, (x, y));
         if self.slide.held.is_some() {
             self.slide_to(x, y);
         }
@@ -84,20 +83,49 @@ impl Ui {
         if self.screen == Screen::Fm {
             return self.dial_to(x);
         }
-        let (Screen::Sound(p), Some(i)) = (&self.screen, self.slide.held) else {
+        let Some(i) = self.slide.held else {
             return;
         };
-        let (rows, acts) = sound::rows(*p);
+        let (rows, acts, i) = match self.screen {
+            Screen::Sound(p) => {
+                let (rows, acts) = sound::rows(p);
+                (rows, Some(acts), i)
+            }
+            // A speaker found meanwhile moves the row, and one that stops takes it away.
+            Screen::Wifi(crate::wifi::Page::Speakers) => {
+                let rows = self.wifi_rows(crate::wifi::Page::Speakers).0;
+                let Some(i) = rows.iter().position(|r| matches!(r.kind, Row5::Slider(..))) else {
+                    return;
+                };
+                (rows, None, i)
+            }
+            // The alarm's volume: a setting, not the level playing now.
+            _ => {
+                let Some(p) = self.set_page(&self.snap) else {
+                    return;
+                };
+                (p.rows, None, i)
+            }
+        };
         if let Some(Row5::Slider(lo, hi, ..)) = rows.get(i).map(|r| &r.kind) {
-            // The file is written once, when the finger lifts.
             let (z, at) = (self.size, self.page_scroll);
             let l = self.set_laid(&rows, false);
             let v = set5::slider_value(z, &l, at, i, (*lo, *hi), (x, y));
-            let (saves, act) = sound::choose(acts[i], v);
-            self.slide.saves = saves;
-            self.slide.act = act;
-            if !crate::sound_pages::on_lift(acts[i]) {
-                SLID.store(act, Ordering::SeqCst);
+            match acts {
+                // The file is written once, when the finger lifts.
+                Some(acts) => {
+                    let (saves, act) = sound::choose(acts[i], v);
+                    self.slide.saves = saves;
+                    self.slide.act = act;
+                    if !crate::sound_pages::on_lift(acts[i]) {
+                        SLID.store(act, Ordering::SeqCst);
+                    }
+                }
+                None if matches!(self.screen, Screen::Wifi(_)) => crate::speakers::drag_volume(v),
+                None => {
+                    let save = crate::settings::set(crate::alarm::VOL_KEY, &v.to_string());
+                    self.slide.saves = save.into_iter().collect();
+                }
             }
             self.dirty = true;
         }
@@ -109,6 +137,7 @@ impl Ui {
             self.cmds.extend(saves.into_iter().map(Cmd::Save));
             // Once more: the shell drops moves that come too fast, and the last may be one.
             SLID.store(std::mem::take(&mut self.slide.act), Ordering::SeqCst);
+            crate::speakers::drop_volume();
         }
     }
 
@@ -132,6 +161,47 @@ use cinder_ui::set5::Kind as Row5;
 mod tests {
     use super::*;
     use crate::ui::tests::{draw, test_ui};
+
+    #[test]
+    fn a_finger_takes_the_speakers_volume_and_the_row_follows_it() {
+        // A cast mutes the reports the shell-call tests send.
+        let _shell = crate::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _one = cinder_core::cast::test_support::E2E
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
+        crate::wifi::cinder_set_wifi_installed(1);
+        let status = c"state=connected\nssid=6162\n";
+        unsafe { crate::wifi::cinder_set_wifi_status(status.as_ptr(), c"".as_ptr()) };
+        crate::speakers::playing_for_test(Some(34));
+        let s = Arc::new(Snapshot::default());
+        let mut u = test_ui();
+        u.go(Screen::Wifi(crate::wifi::Page::Speakers));
+        draw(&mut u, &s);
+        let level = || {
+            let rows = crate::speakers::rows();
+            rows.iter().find_map(|r| match r.0.kind {
+                Row5::Slider(.., v, _) => Some(v),
+                _ => None,
+            })
+        };
+        let y = (0..800).find(|&y| u.scrub_hit(240, y)).expect("a slider");
+        // Still under the finger, which left the track's end and its row.
+        assert_eq!(u.scrub_to(479, y + 200), -1);
+        assert_eq!(level(), Some(100));
+        u.scrub_to(0, y);
+        assert_eq!(level(), Some(0));
+        u.scrub_end();
+        assert_eq!(level(), Some(0), "the speaker's now");
+        // It goes away under the finger.
+        assert!(u.scrub_hit(240, y));
+        crate::speakers::playing_for_test(None);
+        assert_eq!(u.scrub_to(100, y), -1);
+        assert_eq!(u.scrub_end(), -1);
+        assert_eq!(level(), None);
+    }
 
     #[test]
     fn a_back_swipe_over_a_bar_does_not_move_it() {

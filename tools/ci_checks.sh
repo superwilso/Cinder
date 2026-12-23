@@ -31,13 +31,14 @@ done
 step "host syntax" tools/host_syntax_check.sh
 step "app5 stubs" bash -c "python3 tools/gen_app5_stubs.py --self-test && python3 tools/gen_app5_stubs.py --check"
 step "ffi header" bash -c "python3 tools/check_ffi_header.py --self-test && python3 tools/check_ffi_header.py"
-step "licences" python3 tools/third_party_licenses.py /dev/null
+step "licences" bash -c "python3 tools/third_party_licenses.py --check && python3 tools/third_party_licenses.py /dev/null"
 step "reuse" bash -c "python3 tools/reuse_check.py --self-test && python3 tools/reuse_check.py"
 step "selftests" bash cinder-home/tools/selftests.sh
 step "fake media server" python3 -B tools/fake_media_server.py --selftest
 step "fake speaker" python3 -B tools/fake_speaker.py --selftest
 step "daylog" python3 -B tools/daylog.py --selftest
-step "wait for ci" tools/wait_for_ci.sh --selftest
+step "wait for ci" bash tools/wait_for_ci.sh --selftest
+step "sign release" bash tools/sign_release.sh --selftest
 command -v shellcheck >/dev/null && step "shell lint" tools/shell_check.sh
 step "payload attrs" tools/check_payload_attrs.sh
 if [ "$QUICK" = 0 ]; then

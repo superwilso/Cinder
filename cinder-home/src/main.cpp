@@ -80,6 +80,7 @@
 #include "discover.h"
 #include "preload_glue.h"
 #include "shell.h"      // what the parts compiled on their own borrow from this file
+#include "report.h"     // the report folders on the drive (host-tested)
 #include "bt_nfc.h"     // NFC tap-to-pair: the reader, and when it looks for a tag (bt_nfc.cpp)
 #include "airplay_meta.h"   // the AirPlay sender's song, from shairport-sync's metadata pipe (host-tested)
 // The playback-control shim over Sony's PlayerService (cinder-audio/player_shim.cpp).

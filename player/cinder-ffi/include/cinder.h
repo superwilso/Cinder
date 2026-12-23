@@ -281,6 +281,9 @@ typedef enum {
     /* A timed lyric was tapped. Take its target once through cinder_scrub_end(), just
      * like a released seek bar. A cast handles its own seek and returns -1. */
     CINDER_ACT_LYRIC_SEEK = 76,
+    /* About ▸ Save a bug report (v0.5): the shell saves it on a thread of its own (report.h) and
+     * says how it goes through cinder_report_done(). */
+    CINDER_ACT_BUG_REPORT = 77,
     /* Receiver page ▸ Use Sony's receiver, CONFIRMED in the modal: store kFuncBtReceiver as stock's
      * resume function (Configuration 5008/5039), then boot to stock exactly as
      * CINDER_ACT_BOOT_TO_STOCK does. The next Cinder boot puts the key back. */
@@ -612,6 +615,17 @@ int cinder_device_wants_detail(void);
 void cinder_toast(const char *msg);
 /* Same toast, but the message is an English localization key rendered in the current UI language. */
 void cinder_toast_key(const char *key);
+/* How Settings > About > Save a bug report is going; the row says it. */
+#define CINDER_REPORT_SAVED 0
+#define CINDER_REPORT_NO_SPACE 1
+#define CINDER_REPORT_DRIVE_IN_USE 2
+#define CINDER_REPORT_CANNOT_WRITE 3
+#define CINDER_REPORT_SAVING 4
+void cinder_report_done(int result);
+/* One file of the report: `src` with its addresses, names and paths taken out, written to `dst`
+ * (cinder-core/src/report_clean.rs). `kernel_lines` keeps only timestamped lines. 1 = written;
+ * 0 = not, and the file is left out of the report, never copied as it is. v0.4: always 0. */
+int cinder_report_clean(const char *src, const char *dst, int kernel_lines);
 /* Copy the current 10-band EQ gains (dB) into `out` (>= 10 int8). Call after a
  * CINDER_ACT_EQ_CHANGED action, then apply them to the DSP via the effect shim. */
 void cinder_get_eq_bands(signed char *out);
@@ -731,6 +745,12 @@ void cinder_set_volume(int level);
 int cinder_line_out_jack_change(void);
 /* Settings ▸ Power ▸ Alarm: minutes after local midnight when on, -1 when off. */
 int cinder_alarm_minutes(void);
+/* The alarm's time has come; `audible` = anything is heard. The answer is the CINDER_ACT_* to carry
+ * out (PLAYPAUSE, PLAY_INDEX or AMBIENT_CHANGED), 0 = none. v0.5 sets the alarm's volume before it
+ * returns: write it first. */
+int cinder_alarm_fired(int audible);
+/* Once a second: 1 = the alarm's volume has just been put back; write the level. */
+int cinder_alarm_watch(int audible);
 /* Bottom-edge swipe UP opens the Shelf. Returns 1 if the UI took it, 0 if it declined (locked,
  * onboarding, or already open) — on 0 the shell should let the contact scroll as usual. */
 int  cinder_shelf_swipe(void);

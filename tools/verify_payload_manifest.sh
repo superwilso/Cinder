@@ -28,8 +28,8 @@
 # (A line beginning "# shellcheck" would be read as a directive, hence the wording above.)
 #
 # NOT A SIGNATURE. Anyone who can push can rewrite the manifest. This closes the ACCIDENT — the
-# forgotten step, the stale payload — which is the failure this project has actually had. Signing
-# and provenance are D7 and are a different job.
+# forgotten step, the stale payload — which is the failure this project has actually had. The
+# manifest's signature is checked by tools/sign_release.sh, and by every player that updates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

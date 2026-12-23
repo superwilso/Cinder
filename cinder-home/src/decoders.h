@@ -677,7 +677,10 @@ static void live_report() {
 // While a live source has the sound the transport keys are its own: Play/Pause pauses a stream
 // and ends AirPlay or FM; skips do nothing. They used to reach the hidden library, which stopped
 // the stream and resumed an album Now Playing was not showing.
+static bool g_alarm_carry = false;   // the alarm's Play is for the library, whatever else is on
+
 static bool live_transport(int act) {
+    if (g_alarm_carry) return false;
     if (act != CINDER_ACT_PLAYPAUSE && act != CINDER_ACT_NEXT && act != CINDER_ACT_PREV
         && act != CINDER_ACT_NEXT_ALBUM && act != CINDER_ACT_PREV_ALBUM) return false;
     bool playing;
@@ -922,6 +925,7 @@ void carry_out(int act) {
         case CINDER_ACT_PREV_ALBUM: run_handed_over("carry_out: prev album", 6, []() { cinder_audio_prev_group(); }); break;
         case CINDER_ACT_VOLUP:
         case CINDER_ACT_VOLDOWN:
+            if (g_bt_vol_walk_alarm) bt_vol_walk_stop();   // the listener's hand wins
             // The rocker drives whichever output is actually carrying audio, and the two levels are
             // kept apart end to end (separate UI fields, separate persisted keys). On Bluetooth the
             // codec master is left exactly where the jack had it, so unplugging headphones doesn't
@@ -1050,6 +1054,9 @@ void carry_out(int act) {
             if (ms >= 0) g_seek_pending_ms = ms;
             break;
         }
+        case CINDER_ACT_BUG_REPORT:
+            report_start(g_msc_active);
+            break;
         case CINDER_ACT_CLOCK_SET:
             run_guarded("carry_out: set clock", 8, apply_clock);
             break;

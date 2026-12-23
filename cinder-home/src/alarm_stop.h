@@ -7,20 +7,95 @@
 // Keeps the clock chip's wake alarm on the next time the alarm is due (`cinder-clock alarm`, setuid:
 // /dev/rtc0 is root's), so a player asleep in suspend to RAM wakes for it — the alarm interrupt
 // comes in through the PMIC, EINT 150, an armed wake source (memory: SPM wake sources). At the
-// time it plays what was playing. Runs in the 1 Hz housekeeping BEFORE the idle-suspend decision,
+// time the UI says what to play and how loud (cinder_alarm_fired). Runs in the 1 Hz housekeeping BEFORE the idle-suspend decision,
 // so the tick a wake lands in starts the music before the player could sleep again. The time is
 // the top bar's (local, mktime). An alarm missed by more than ten minutes (the player was off,
 // say) does not play late.
+// Is anything heard? g_playing alone is not it: it starts true and stays so on a boot with nothing
+// to resume, and a paused stream's thread stays alive. `starting`: a press just made counts.
+static bool alarm_heard(bool starting) {
+    const Audible a = audible_now();
+    return (starting ? amb_music_on() : a.library) || (g_rx_active && g_rx_phase == 3) || a.radio
+        || a.usb_dac || a.ambient || (g_radio_alive && !g_radio_paused) || g_ap_out_open;
+}
+
+// Write the level the UI holds now. The jack's is a register; the headphones have no "set", so they
+// are walked there (bt_volume.h), from `bt_was`, the level they are on if they have not said.
+static void alarm_volume(int bt_was) {
+    run_guarded("alarm: volume", 4, apply_volume);
+    const int want = cinder_get_bt_volume();
+    if (!cinder_get_bt_route() || want == bt_was) return;
+    struct stat st;
+    if (::stat("/tmp/cinder_a2dp_target", &st) == 0 && st.st_mtime >= ::time(nullptr) - 5) {
+        // Cinder's own Bluetooth stack has them (see own_bt_volume_step): it takes a level.
+        if (FILE* o = std::fopen("/tmp/cinder_bt_volume", "w")) {
+            std::fprintf(o, "%d\n", want);
+            std::fclose(o);
+        }
+        return;
+    }
+    const int seen = g_bt_vol_seen;
+    bt_vol_walk_start(want);
+    g_bt_vol_seen = seen >= 0 ? seen : bt_was;
+    g_bt_vol_walk_alarm = true;
+}
+
+static void alarm_play(int act) {
+    g_amb_hold_until = 0;
+    g_alarm_carry = true;
+    carry_out(act);
+    g_alarm_carry = false;
+}
+
 static void alarm_tick() {
     static long long armed = -1;      // what the chip holds: epoch, 0 = nothing, -1 = not yet set
     static long long fired_for = 0;
     const int m = cinder_alarm_minutes();
     const time_t now = time(nullptr);
+    // What the alarm plays waits for the headphones to get to its level: never louder first.
+    static int waiting = 0;
+    if (waiting && !(g_bt_vol_walk_alarm && g_bt_vol_walk_target >= 0)) {
+        const int act = waiting;
+        waiting = 0;
+        if (!alarm_heard(true)) alarm_play(act);
+    }
+    const int bt_was = cinder_get_bt_volume();
+    if (cinder_alarm_watch(alarm_heard(false) ? 1 : 0)) {
+        clog_("alarm: over — the volume it replaced is back");
+        alarm_volume(bt_was);
+    }
     if (armed > 0 && now >= armed && now - armed < 600 && fired_for != armed) {
         fired_for = armed;
-        clog_("alarm: it is time — playing");
         screen_auto_wake();
-        if (!g_playing) carry_out(CINDER_ACT_PLAYPAUSE);
+        const bool heard = alarm_heard(true);
+        const int before = cinder_get_bt_volume();
+        const int act = cinder_alarm_fired(heard ? 1 : 0);
+        char msg[128];
+        if (!act) {
+            std::snprintf(msg, sizeof msg, "alarm: it is time — %s",
+                          heard ? "something is playing, left as it is" : "nothing to do");
+        } else {
+            const bool bt = cinder_get_bt_route() != 0;
+            std::snprintf(msg, sizeof msg, "alarm: it is time — playing %s at %d/%d",
+                          act == CINDER_ACT_AMBIENT_CHANGED ? "the soundscape"
+                          : act == CINDER_ACT_PLAY_INDEX    ? "a new list"
+                                                            : "the last song",
+                          bt ? cinder_get_bt_volume() : cinder_get_volume(), bt ? CINDER_BT_VOL_MAX : 120);
+        }
+        clog_(msg);
+        if (act) {
+            // A stale "playing" would turn Play into Pause.
+            g_playing = false;
+            // A paused stream holds the output and the Play key: it lets go.
+            radio_yield("Stopped: other audio started");
+            alarm_volume(before);
+            if (g_bt_vol_walk_alarm && g_bt_vol_walk_target >= 0) {
+                waiting = act;
+                g_amb_hold_until = now_ms() + 15000;
+            } else {
+                alarm_play(act);
+            }
+        }
     }
     long long next = 0;
     if (m >= 0) {

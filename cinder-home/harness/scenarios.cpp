@@ -547,6 +547,107 @@ static void s_real_resume_skip(void) {
     check_restored_queue(true);
 }
 
+// ── the alarm (alarm_stop.h) ─────────────────────────────────────────────────────────────────
+// The harness's wall clock starts at 1756000000 and moves with virtual time, so an alarm two
+// minutes on rings at about 80 s.
+static std::string ambient_line();
+static const long long ALARM_MS = 80000;
+static void set_alarm(void) {
+    const time_t at = 1756000000 + 120;
+    struct tm lt;
+    localtime_r(&at, &lt);
+    char lines[64];
+    std::snprintf(lines, sizeof lines, "alarm=1\nalarm_at=%02d:%02d\nvolume=90\n", lt.tm_hour, lt.tm_min);
+    settings_append(lines);
+}
+// The jack's register as last written before `ms`: what was heard at.
+static long long master_at(long long ms) {
+    const int n = cinder_harness_count_between("cinder_codec_set_master_volume", 0, ms);
+    return n ? cinder_harness_arg("cinder_codec_set_master_volume", n - 1) : -1;
+}
+#ifdef CINDER_APP5
+static const long long ALARM_LEVEL = 40;   // v0.5's own, until the Volume slider says other
+#else
+static const long long ALARM_LEVEL = 90;   // v0.4 plays at the level there is
+#endif
+
+// Nothing has played and nothing waits to: g_playing is still the `true` it starts with.
+static void s_real_alarm_nothing(void) {
+    if (!real_ui_only()) return;
+    healthy_device();
+    off_cable();
+    cinder_harness_fs_mkdir("/tmp");
+    set_alarm();
+    cinder_harness_set_budget_ms(ALARM_MS + 45000);
+    cinder_harness_run();
+#ifdef CINDER_APP5
+    check(ambient_line().compare(0, 3, "0 0") != 0, "the soundscape is switched on");
+    check_eq(master_at(ALARM_MS + 5000), ALARM_LEVEL, "at the alarm's volume");
+    check_eq(master_at(ALARM_MS + 45000), 90, "never heard (no jack output here): the old level is back");
+#else
+    check(cinder_harness_count("cinder_audio_play") >= 1, "the player is told to play");
+    check_eq(cinder_harness_count("cinder_audio_pause"), 0, "not to pause");
+#endif
+}
+
+static void s_real_alarm_resume(void) {
+    if (!playback_fixture()) return;
+    set_alarm();
+    cinder_harness_set_budget_ms(ALARM_MS + 45000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the paused queue plays on");
+    check(cinder_harness_first_ms("cinder_audio_play_tracks") > ALARM_MS - 5000, "at the alarm's time");
+    check_restored_queue();
+    check_eq(cinder_harness_count("cinder_audio_pause"), 0, "and is not paused");
+    check_eq(master_at(cinder_harness_first_ms("cinder_audio_play_tracks") + 1), ALARM_LEVEL,
+             "the level is written before the music starts");
+    check_eq(master_at(ALARM_MS + 45000), 90, "the old level comes back when it is not heard");
+}
+
+static void s_real_alarm_playing(void) {
+    if (!playback_fixture()) return;
+    set_alarm();
+    cinder_harness_script("cinder_audio_is_playing", 1);
+    tap_play_at(20000);
+    cinder_harness_set_budget_ms(ALARM_MS + 10000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the listener's Play only");
+    check(cinder_harness_first_ms("cinder_audio_play_tracks") < ALARM_MS, "well before the alarm");
+    check_eq(cinder_harness_count("cinder_audio_pause"), 0, "no Pause");
+    check_eq(master_at(ALARM_MS + 10000), 90, "and the volume stays");
+}
+
+// The volume limit holds for an alarm as for the buttons.
+static void s_real_alarm_limit(void) {
+    if (!playback_fixture()) return;
+    settings_append("volume_limit=1\n");
+    set_alarm();
+    cinder_harness_script("cinder_volume_avls_threshold", 30);
+    cinder_harness_set_budget_ms(ALARM_MS + 5000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the alarm played");
+    check_eq(master_at(ALARM_MS + 5000), 30, "no louder than the limit");
+}
+
+#ifdef CINDER_APP5
+// Over Bluetooth there is no "set the volume": the headphones are stepped to the alarm's level,
+// and only then does the music start. These never say where they are, so one step is all.
+static void s_real_alarm_bt(void) {
+    if (!playback_fixture()) return;
+    settings_append("bt_on=1\nbt_volume127=100\n");
+    set_alarm();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
+    cinder_harness_set_budget_ms(ALARM_MS + 10000);
+    cinder_harness_run();
+    const long long played = cinder_harness_first_ms("cinder_audio_play_tracks");
+    check_eq(cinder_harness_count("cinder_audio_play_tracks"), 1, "the paused queue plays on");
+    check(cinder_harness_count_between("BtXmit::SetVolumeDown", ALARM_MS - 5000, played) >= 1,
+          "the headphones are turned down before the music starts");
+    check_eq(cinder_harness_count("BtXmit::SetVolumeUp"), 0, "and never up");
+}
+#endif
+
 #if defined(CINDER_APP5) && defined(CINDER_HARNESS_REAL_FFI)
 static void s_real_welcome(void) {
     healthy_device();
@@ -1235,6 +1336,18 @@ static void s_jack_unplug(void) {
 // the user's library". This does not check the ordering — that is shell, and the launcher's own
 // 44-case matrix covers it — but it does check the trigger: that the app notices a data host, that
 // it debounces rather than firing on the first sample, and that it goes exactly once.
+// About's row reaches the shell, and its thread answers. No /contents folder can be made here (only
+// fopen is faked), so the answer is "cannot write"; the folder itself is report_selftest's.
+static void s_bug_report(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 77 /* CINDER_ACT_BUG_REPORT */);
+    cinder_harness_tap_at(22000, 240, 400);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_report_done"), 2, "saving, then how it went");
+}
+
 static void s_usb_msc(void) {
     healthy_device();
     cinder_harness_fs_write_at(60000, "/sys/class/power_supply/usb/online", "1\n");
@@ -2103,6 +2216,46 @@ static void s_ram_suspend_not_on_cable(void) {
     cinder_harness_fs_write("/sys/class/power_supply/usb/online", "1\n");
     cinder_harness_run();
     check(!ram_unlocked(), "on the cable: the wakelock is kept");
+}
+// Reading any icx_pm_helper file while the kernel restarts hangs the player for good (12-23), so the
+// resume counter is left alone until the wakelock goes, the only time it can change.
+static const char kRc[] = "/sys/devices/platform/icx_pm_helper/resume_count";
+static void s_resume_count_left_alone(void) {
+    suspend_fixture();
+    cinder_harness_fs_write(kRc, "3\n");
+    cinder_harness_fs_write("/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_run();
+    char st[16] = {0};
+    cinder_harness_fs_read("/sys/power/state", st, sizeof st);
+    check(std::strncmp(st, "mem", 3) == 0, "stage 1 reached on the cable");
+    check_eq(cinder_harness_count((std::string("fopen:") + kRc).c_str()), 0, "the resume counter was never read");
+}
+// …and a resume is still seen: the counter moves after the wakelock went, and the SoC is brought out.
+static void s_ram_resume_seen(void) {
+    suspend_fixture();
+    cinder_harness_fs_write(kRc, "3\n");
+    cinder_harness_fs_write_at(290000, kRc, "4\n");
+    cinder_harness_set_budget_ms(293000);   // it goes idle again 5 s after the resume
+    cinder_harness_run();
+    check(ram_unlocked(), "the wakelock went first");
+    char st[16] = {0};
+    cinder_harness_fs_read("/sys/power/state", st, sizeof st);
+    check(std::strncmp(st, "on", 2) == 0, "the resume is noticed and early suspend is left");
+}
+// …also when Power is what woke it: the key takes the wakelock back before the next tick, so the
+// counter is owed one more read. eint_sta is read only when a resume was seen.
+static void s_ram_resume_by_key(void) {
+    suspend_fixture();
+    cinder_harness_input_enable();
+    cinder_harness_fs_write("/sys/devices/platform/icx_pm_helper/eint_sta", "0\n");
+    cinder_harness_fs_write(kRc, "3\n");
+    cinder_harness_fs_write_at(195400, kRc, "4\n");
+    cinder_harness_key_at(195400, 116, 1);
+    cinder_harness_key_at(195530, 116, 0);
+    cinder_harness_set_budget_ms(199400);
+    cinder_harness_run();
+    check(ram_unlocked(), "the wakelock went first");
+    check_eq(cinder_harness_count("fopen:/sys/devices/platform/icx_pm_helper/eint_sta"), 1, "the resume is noticed after the key");
 }
 static void s_ram_suspend_not_while_playing(void) {
     suspend_fixture();
@@ -3774,6 +3927,13 @@ static const Scenario kScenarios[] = {
     {"real-night-dark",   s_real_night_dark,         "Night coming on with the panel dark keeps it dark (real UI)"},
     {"real-msc-play",     s_real_msc_then_play,      "▶ after a USB storage session plays the queue (real UI)"},
     {"real-bt-tap",       s_real_bt_tap_row,         "tap the connected headphones to hang up, again to connect (real UI)"},
+    {"real-alarm-nothing", s_real_alarm_nothing,     "an alarm with nothing to resume makes sound"},
+    {"real-alarm-resume", s_real_alarm_resume,       "an alarm resumes a paused song at its own volume"},
+    {"real-alarm-playing", s_real_alarm_playing,     "an alarm over music changes nothing"},
+    {"real-alarm-limit",  s_real_alarm_limit,        "an alarm is held to the volume limit"},
+#ifdef CINDER_APP5
+    {"real-alarm-bt",     s_real_alarm_bt,           "on headphones the level goes down before the music starts"},
+#endif
 #if defined(CINDER_APP5) && defined(CINDER_HARNESS_REAL_FFI)
     {"real-welcome",      s_real_welcome,            "first start opens Welcome and saves the size"},
     {"real-usb-ask",      s_real_usb_ask,            "Ask waits for a choice, then restores playback after storage"},
@@ -3786,6 +3946,9 @@ static const Scenario kScenarios[] = {
     {"ram-suspend-conf-off", s_ram_suspend_conf_off,  "no_ram_suspend in cinder_advanced.conf switches it off"},
     {"ram-suspend-off",   s_ram_suspend_default_off, "the old empty no_ram_suspend file switches it off"},
     {"ram-suspend-cable", s_ram_suspend_not_on_cable, "stage 2 never runs on the cable"},
+    {"resume-count-idle", s_resume_count_left_alone, "the resume counter is not read before the wakelock goes (it can hang a restart)"},
+    {"ram-resume-seen",   s_ram_resume_seen,         "a resume from RAM is noticed"},
+    {"ram-resume-key",    s_ram_resume_by_key,       "…and when the Power key is what woke it"},
     {"ram-suspend-playing", s_ram_suspend_not_while_playing, "stage 2 never runs while music plays"},
     {"bt-drop-strikes",   s_bt_drop_strikes,         "a Bluetooth link lost in stage 1 stops stage 1 on Bluetooth"},
     {"bt-case-no-strike", s_bt_case_no_strike,       "…but not when the headphones paused first"},
@@ -3815,6 +3978,7 @@ static const Scenario kScenarios[] = {
     {"dark-playing",      s_dark_playing,            "panel dark, BT playing: the state the device lives in"},
     {"log-volume",        s_log_volume,              "the log is a flash write: keep it rare"},
     {"jack-unplug",       s_jack_unplug,             "headphones out mid-track pauses playback"},
+    {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},
     {"msc-update",        s_msc_update,              "an update package copied over USB stops the automatic scan"},

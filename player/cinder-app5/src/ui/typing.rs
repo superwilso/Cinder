@@ -4,7 +4,7 @@
 use super::*;
 use cinder_ui::keyboard;
 use cinder_ui::search::Hit as Found;
-use cinder_ui::type5::{self, TypeHit, Typed};
+use cinder_ui::type5::{self, Secret, TypeHit, Typed};
 
 /// What the typing screens and the playlist sheet hold.
 #[derive(Default)]
@@ -105,11 +105,16 @@ impl Ui {
 
     /// Ask for a name, starting from `start`.
     pub(super) fn name(&mut self, what: Naming, start: &str) {
+        let secret = match what {
+            Naming::WifiPassword(_) => Secret::Hidden,
+            _ => Secret::No,
+        };
         self.typing.typed = Typed {
             text: start.to_string(),
-            shift: start.is_empty(),
+            shift: start.is_empty() && secret == Secret::No,
             keys: true,
             page: 0,
+            secret,
         };
         self.go(Screen::Name(what));
     }
@@ -203,7 +208,8 @@ impl Ui {
             }
             Some(TypeHit::Return) => self.go(Screen::NowPlaying),
             Some(TypeHit::PlayPause) => return self.play_pause(),
-            None => {}
+            // Search is no password.
+            Some(TypeHit::Reveal) | None => {}
         }
         ACT_NONE
     }
@@ -212,6 +218,13 @@ impl Ui {
         match type5::hit(self.size, &self.typing.typed, &[], 0, x, y) {
             Some(TypeHit::Back) => self.back(),
             Some(TypeHit::Clear) => self.typing.typed.text.clear(),
+            Some(TypeHit::Reveal) => {
+                let s = &mut self.typing.typed.secret;
+                *s = match *s {
+                    Secret::Hidden => Secret::Shown,
+                    _ => Secret::Hidden,
+                };
+            }
             // An empty name is not saved: Done does nothing until there is one.
             Some(TypeHit::Key(k)) if self.key(k) => {
                 let name = self.typing.typed.text.trim().to_string();
@@ -331,5 +344,44 @@ impl Ui {
             _ => {}
         }
         ACT_NONE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::tests::test_ui;
+
+    #[test]
+    fn a_wifi_password_opens_as_dots_and_show_changes_only_that() {
+        let _turn = crate::settings::fresh();
+        let mut u = test_ui();
+        let what = Naming::WifiPassword(b"Home".to_vec());
+        u.name(what.clone(), "");
+        assert_eq!(u.typing.typed.secret, Secret::Hidden);
+        assert!(!u.typing.typed.shift, "no capital nobody can see");
+        u.typing.typed.text = "a horse".into();
+        let before = u.typing.typed.clone();
+        // Left of the ✕, level with the field.
+        let at = |y| type5::hit(u.size, &u.typing.typed, &[], 0, 360, y);
+        let y = (0..800).find(|&y| at(y) == Some(TypeHit::Reveal)).unwrap() + 10;
+        u.tap(360, y);
+        let shown = Typed {
+            secret: Secret::Shown,
+            ..before.clone()
+        };
+        assert_eq!(
+            (&u.typing.typed, &u.screen),
+            (&shown, &Screen::Name(what.clone()))
+        );
+        u.tap(360, y);
+        assert_eq!(u.typing.typed, before, "Hide");
+        u.tap(360, y);
+        u.name(what, "");
+        assert_eq!(u.typing.typed.secret, Secret::Hidden, "each time");
+        u.name(Naming::WifiName, "");
+        u.typing.typed.text = "a horse".into();
+        u.tap(360, y);
+        assert_eq!(u.typing.typed.secret, Secret::No);
     }
 }

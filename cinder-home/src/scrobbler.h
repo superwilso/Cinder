@@ -94,57 +94,10 @@ static void dev_compose_adb() {
 //     restart, a freeze, a flat battery, a held Power key; an `adb reboot` counts too, by design)
 //   * this boot's log shows the launcher restarting a crashed cinder-home
 // Keeps the newest ten.
-static bool dev_copy(const char* src, const std::string& dst, bool kernel_lines_only) {
-    FILE* in = std::fopen(src, "r");
-    if (!in) return false;
-    FILE* out = std::fopen(dst.c_str(), "w");
-    if (!out) { std::fclose(in); return false; }
-    char line[1024];
-    while (std::fgets(line, sizeof line, in)) {
-        // last_kmsg is the kernel's RAM log behind a header and unwritten filler bytes: keep the
-        // timestamped lines ("[   54.830123] ...") and drop the rest.
-        if (kernel_lines_only && !(line[0] == '[' && (line[1] == ' ' || (line[1] >= '0' && line[1] <= '9'))))
-            continue;
-        std::fputs(line, out);
-    }
-    std::fclose(in);
-    std::fclose(out);
-    return true;
-}
-
 static void dev_report(const char* why, const char* log) {
-    const std::string root = "/contents/cinder_reports";
-    char stamp[32];
-    const time_t t = std::time(nullptr);
-    struct tm tm;
-    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", localtime_r(&t, &tm));
-    const std::string d = root + "/" + stamp + "-" + why;
-    if (mkdir(d.c_str(), 0777) != 0) return;
-    dev_copy(log, d + "/cinderhome.log", false);
-    dev_copy("/proc/last_kmsg", d + "/last_kmsg.txt", true);
-    dev_copy("/proc/aed/reboot-reason", d + "/reboot-reason.txt", false);
-    // /proc/cmdline is root's; the same boot reason is a property.
-    std::system(("dmesg > '" + d + "/dmesg.txt' 2>/dev/null; echo \"bootreason=$(getprop ro.boot.bootreason)\" >> '" +
-                 d + "/reboot-reason.txt'").c_str());
-    // Newest ten: the names start with the time, so they sort oldest first. A report is one folder of
-    // plain files; anything else here (a computer can write to this drive) is left alone.
-    std::vector<std::string> all;
-    if (DIR* dir = opendir(root.c_str())) {
-        while (dirent* e = readdir(dir))
-            if (e->d_name[0] == '2') all.push_back(e->d_name);
-        closedir(dir);
-    }
-    std::sort(all.begin(), all.end());
-    for (size_t i = 0; i + 10 < all.size(); i++) {
-        const std::string old = root + "/" + all[i];
-        if (DIR* dir = opendir(old.c_str())) {
-            while (dirent* e = readdir(dir)) ::unlink((old + "/" + e->d_name).c_str());
-            closedir(dir);
-        }
-        ::rmdir(old.c_str());
-    }
-    sync();
-    clog_(("report: saved " + d).c_str());
+    std::string d;
+    if (report_gather(why, {{log, "cinderhome.log", false}}, "", nullptr, 0, d) == CINDER_REPORT_SAVED)
+        clog_(("report: saved " + d).c_str());
 }
 
 static bool dev_file_has(const char* path, const char* needle, long tail_bytes) {

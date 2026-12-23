@@ -34,6 +34,7 @@ pub mod png_rgba;
 pub mod present;
 pub mod remote;
 pub mod renderer;
+pub mod report_clean;
 pub mod scrobble;
 pub mod series;
 pub mod settings;

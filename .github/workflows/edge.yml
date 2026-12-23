@@ -196,7 +196,7 @@ jobs:
       - name: Wait for this commit's checks
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tools/wait_for_ci.sh "$GITHUB_SHA"
+        run: bash tools/wait_for_ci.sh "$GITHUB_SHA"
       - name: Checksums
         run: ( cd dist && sha256sum -- * | tee SHA256SUMS )
       - name: Attest build provenance

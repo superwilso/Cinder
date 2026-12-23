@@ -1459,11 +1459,8 @@ fn settings(
         note("Songs stream over Wi-Fi. Nothing is copied to the player."),
     ];
     let speakers = [
-        row(
-            "Living Room",
-            "Playing, volume 22",
-            live(Glyph::Speaker, "Stop"),
-        ),
+        row("Living Room", "Playing", live(Glyph::Speaker, "Stop")),
+        row("Volume", "", Kind::Slider(0, 100, 22, "22".into())),
         row("Kitchen", "Sonos One", card(Glyph::Speaker, "Play here")),
         row(
             "Bedroom TV",

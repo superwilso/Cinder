@@ -438,6 +438,12 @@ For software that flashes a device with no recovery path, that is the weakest li
 > repository, which is why it came before signing. Signing is still open, and so is the part no
 > attestation can close: the ARM payload is committed, so provenance for those bytes still rests on
 > D4's manifest.
+>
+> **2026-12-23 — the manifest is signed, and the player checks it.** `tools/release.sh` signs
+> `PAYLOAD.sha256` with an Ed25519 key that stays on the maintainer's computer
+> (`tools/sign_release.sh`), and an update over Wi-Fi is refused unless the signature, the release's
+> name and every file fit (`player/cinder-core/src/net/update.rs`). Unproven until the first signed
+> release. The Windows installer itself is still unsigned.
 
 ---
 

@@ -18,6 +18,29 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Updates over Wi-Fi are signed.** The player installs one only if the maintainer signed it on their
+  own computer, and every file matches. Before, it trusted whatever the release page held. v0.4 shares
+  this. *Device-unverified: needs the first signed release.*
+- **The Wi-Fi password shows as dots, in v0.5.** Show beside it reveals it until you leave the page.
+  *Device-unverified.*
+- **The alarm has its own sound and volume, in v0.5.** Clock and alarm chooses the last song, liked
+  songs shuffled, or your soundscape. Your old volume comes back once it stops. *Device-unverified.*
+- **The alarm plays after a restart with nothing to resume.** It stayed silent then, in v0.4 too.
+  *Covered by tests.*
+- **Save a bug report from the player, in v0.5.** Settings ▸ About ▸ Save a bug report puts the logs in
+  `cinder_reports` on the drive, with song names, paths, Bluetooth addresses and device names taken
+  out. The installer's report is cleaned the same way. Still look through it before you share it.
+  *The player's report is device-verified.*
+- **About says more, in v0.5:** how many options are installed, and a Licences page.
+  *Device-verified.*
+- **A restart no longer hangs now and then.** The screen froze and only holding Power helped. Sony's
+  kernel can lock up if a file Cinder read every second is read while the player shuts down. Cinder
+  now reads it only when it has to. v0.4 had this too. The `kernel`
+  option also mends Sony's driver, so nothing else can cause it. *The hang was forced on a player and
+  traced. Cinder's fix is covered by tests; the kernel's came back three times out of three under the
+  same test, where the old one hung both times.*
+- **A speaker's volume has a slider, in v0.5.** It is under the playing speaker in Wi-Fi ▸ Speakers.
+  *Device-verified against a test speaker.*
 - **The visualiser moves with the music.** It used to run up to a second early, by an amount that
   changed. It now follows what you hear through starts, skips, seeks and gapless albums, draws
   24-bit songs in full detail, and no longer stops for a moment several times a second. The Frame

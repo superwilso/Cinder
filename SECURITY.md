@@ -63,6 +63,17 @@ one is a security-relevant change even if it looks cosmetic:
 3. **Never guess vtable slot indices** into Sony services. Recover them, or leave the feature off.
 4. **An escape must depend on less than what it rescues.** See `docs/archive/AUDIT_2026-07-26.md`.
 
+## Updates over Wi-Fi are signed
+
+A player installs an update over Wi-Fi only if the maintainer signed it. `PAYLOAD.sha256` names the
+release and the SHA-256 of every file it installs; `PAYLOAD.sha256.sig` is an Ed25519 signature on it,
+made on the maintainer's computer with a key that is never on GitHub. The public key is in the app
+(`player/cinder-core/src/net/release_key.pem`). A wrong signature, a list for another release, or a
+file that does not match the list stops the update before anything reaches the drive.
+
+What it does not cover: installing from a computer, where the download is yours to check (below), and
+versions without this check, which trust the release's own checksums.
+
 ## Verifying a download
 
 ```sh

@@ -128,6 +128,7 @@ pub enum Glyph {
     Size,
     Look,
     Playback,
+    Liked,
     Sound,
     Library,
     Gestures,
@@ -241,6 +242,7 @@ pub fn icon_of(g: Glyph) -> crate::sheet5::Icon {
         Glyph::Size => icons::eq,
         Glyph::Look => icons::half_circle,
         Glyph::Playback => icons::play,
+        Glyph::Liked => icons::heart,
         Glyph::Sound => icons::sound,
         Glyph::Library => icons::library,
         Glyph::Book => icons::book,
@@ -838,7 +840,8 @@ fn grid(size: Size, k: &Kind) -> Option<(i32, i32, i32, usize)> {
         Kind::Themes(m, _) => Some((THEME_COLS, THEME_SIDE, theme_tile_h(size), m.len())),
         Kind::Swatches(s, _) => Some((SWATCH_COLS, SIDE, SWATCH_H, s.len())),
         Kind::Slots(t) => Some((t.len().max(1) as i32, SIDE, SLOT_H, t.len())),
-        Kind::Icons(t, _) => Some((5, SIDE, SLOT_H, t.len())),
+        // Three tiles share the width; more go five to a row.
+        Kind::Icons(t, _) => Some((t.len().clamp(3, 5) as i32, SIDE, SLOT_H, t.len())),
         // One tile takes the width: half a row of nothing is a dead band.
         Kind::Tiles(t, _) => {
             let icons = t.iter().any(|t| t.0.is_some());
@@ -1322,10 +1325,11 @@ pub fn draw_rows(
                 let cy = y + oy + CHIP_H / 2;
                 fill_rect(c, x, cy - 3, w, 6, t.line);
                 let px = |n: i32| x + (n - lo) * w / (hi - lo).max(1);
-                // From the middle for a slider that goes both ways, else from its low end.
+                // From the middle for a slider that goes both ways, else from its low end. The
+                // balance is 0 to 100 with words of its own; a plain number is a volume's.
                 let zero = px(if *lo < 0 {
                     0
-                } else if *hi == 100 {
+                } else if *hi == 100 && words.parse::<u32>().is_err() {
                     50
                 } else {
                     *lo

@@ -474,6 +474,7 @@ fn screens(t: &mut Shots) {
         Group::Moods => [Group::Moods], Group::Controls => [Group::Controls],
         Group::Power => [Group::Power], Group::Clock => [Group::Clock],
         Group::System => [Group::System], Group::About => [Group::About],
+        Group::Licences => [Group::Licences],
         Group::Device => [Group::Device], Group::Storage => [Group::Storage],
         Group::Language => [Group::Language], Group::Quick => [Group::Quick],
         Group::Power2 => [Group::Power2], Group::Themes => [Group::Themes],
@@ -723,6 +724,27 @@ fn states(t: &mut Shots) {
         u.queued(&[s.now_id.unwrap()], true, None);
     });
     t.take("volume", |u, _| u.vol_at = Some(Instant::now()));
+    for (name, shown) in [("password-hidden", false), ("password-shown", true)] {
+        t.take(name, |u, _| {
+            u.name(Naming::WifiPassword(b"Home".to_vec()), "");
+            u.typing.typed.text = "correct horse".into();
+            if shown {
+                u.typing.typed.secret = cinder_ui::type5::Secret::Shown;
+            }
+        });
+    }
+    t.take("speaker-playing", |u, _| {
+        wifi_connected();
+        crate::speakers::playing_for_test(Some(34));
+        u.screen = Screen::Wifi(wifi::Page::Speakers);
+    });
+    crate::speakers::playing_for_test(None);
+    t.take("alarm-sound", |u, _| {
+        crate::settings::remember("clock_draft", "870");
+        crate::settings::remember(crate::alarm::PLAY_KEY, "2");
+        u.screen = Screen::Settings(Group::Clock);
+        u.page_scroll = 100_000;
+    });
     t.take("theme-trial", |u, s| {
         u.draw(s);
         u.try_theme(1, false);

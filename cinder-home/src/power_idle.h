@@ -367,6 +367,7 @@ bool g_ram_released = false;   // stage 2: our wakelock is released and the kern
 // wakelock went. The loop watches the counter every pass for kResumeWatchMs instead of once a
 // second, so a key that wakes the player is acted on in ~0.1 s, not up to a second later.
 long      g_ram_rc = -1;
+bool      g_rc_due = false;    // the counter may have moved: it is owed a read (soc_suspend_tick)
 long long g_ram_at_ms = 0;
 const long long kResumeWatchMs = 5000;
 const char kResumeCount[] = "/sys/devices/platform/icx_pm_helper/resume_count";
@@ -619,18 +620,24 @@ static void soc_suspend_tick(bool idle, bool ram_idle) {
     if (!thr) return;                       // disabled — the default
     if (adv_on("no_suspend")) return;  // the escape hatch, checked every tick on purpose
 
-    static long last_rc   = -1;
     static int  idle_secs = 0;
     bool& early           = g_early;  // stage 1 active: `mem` written, wakelock held
     if (!early) resume_as_device(false);   // any way out of stage 1 or 2 puts the board ID back
 
     // Detect a resume FIRST, before deciding anything else: the tick that observes a resume is the
     // one running in the awake window, and it may be the only one we get.
-    const long rc = read_node_long(kResumeCount);
-    if (last_rc < 0) last_rc = rc;
-    if (rc >= 0 && rc != last_rc) {
+    //
+    // ONLY WHILE THE WAKELOCK IS GONE, and once more after: the key that woke the player takes it
+    // back before this tick runs. The count cannot move at any other time, and reading it is not
+    // free: Sony's icx_pm_helper removes these files at shutdown with its lock held, and every one
+    // of them takes that lock to answer. A read that lands there never returns and neither does the
+    // restart: player frozen, power held to get out (12-23, `adb shell reboot`; forced again with a
+    // loop of reads). It used to be read once a second.
+    const long rc = g_rc_due ? read_node_long(kResumeCount) : -1;
+    g_rc_due = g_ram_released;
+    if (rc >= 0 && rc != g_ram_rc) {
         const unsigned r12 = (unsigned)read_node_long(kSpmR12);
-        last_rc = rc;
+        g_ram_rc = rc;
         idle_secs = 0;
         // Came back from a full suspend. Take the wakelock straight away so the kernel cannot
         // drop us again before this loop has decided anything, then leave the state cleanly. The
@@ -750,6 +757,7 @@ static void soc_suspend_tick(bool idle, bool ram_idle) {
     resume_as_device(true);
     g_ram_released = true;
     g_ram_rc = read_node_long(kResumeCount);
+    g_rc_due = true;
     g_ram_at_ms = now_ms();
     write_node(kWakeUnlock, kLockName);
 }

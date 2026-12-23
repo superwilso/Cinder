@@ -80,6 +80,21 @@ else
     fi
 fi
 
+# ── 3. scripts CI starts by name ────────────────────────────────────────
+# A script a workflow runs as `tools/x.sh`, not `bash tools/x.sh`, needs its executable bit IN GIT.
+# With core.fileMode off (a Windows drive, WSL) a new file is committed without it and still runs
+# here, so only GitHub fails (2026-12-23: ci and edge, "Permission denied").
+bits=0
+while read -r f; do
+    case "$(git ls-files -s -- "$f")" in
+        100755*) ;;
+        *) echo "  FAIL (not executable in git)  $f: call it with bash, or git update-index --chmod=+x"
+           bits=1; fail=1 ;;
+    esac
+done < <(grep -hoE '^ *(- )?(run: *)?(\./)?[A-Za-z0-9_./-]+\.(sh|py)( |$)' .github/workflows/*.yml \
+         | sed -E 's/^ *(- )?(run: *)?(\.\/)?//; s/ *$//' | sort -u)
+[ "$bits" -eq 0 ] && echo "  ok    every script CI starts by name is executable in git"
+
 echo
 [ "$fail" -eq 0 ] && echo "── all clear ───────────────────────────────────────────────────────" \
                   || echo "── FAILURES above ──────────────────────────────────────────────────"

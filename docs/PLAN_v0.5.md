@@ -1,6 +1,6 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-22)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
+> **State (2026-12-23)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
 
 **Where it stands**
 
@@ -688,11 +688,11 @@ checks separately from shell calls.
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
 | Sizes | the choice sheets grow at Huge since 12-21; check them on the player. Also check theme adjustments. Skins and tapes come after v0.5.0 |
 | Now Playing | nothing left: the DLNA title was built 12-21 with Play to this player (`play_to.rs`, `live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
-| Wi-Fi | accounts. Fetch missing lyrics and album art were built 12-21 (72.23). Share the drive and Play to this player were built 12-21 (DEVICE_CHECKLIST 72.11, 72.14); phone uploads 12-20 (71.6b). Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
+| Wi-Fi | nothing left to build. Accounts from the phone page were built 12-23 (72.61); linking a real account is untested. Fetch missing lyrics and album art were built 12-21 (72.23). Share the drive and Play to this player were built 12-21 (DEVICE_CHECKLIST 72.11, 72.14); phone uploads 12-20 (71.6b). Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | nothing left: Remember for this song was built 12-21 (72.16). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
-| Device | Installed options: every option changeable on the player, installed over Wi-Fi with the update download (owner's choice 12-21, not built). The Bluetooth debug log and the Base row were built 12-21; the battery readings were already there. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | audiobook Speed and Moods need player tests, journal pending. Built 12-21: Play for… (72.27), Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Device | Installed options: every option changeable on the player, installed over Wi-Fi with the update download (owner's choice 12-21; comes after v0.5.0, decided 12-23). The Bluetooth debug log and the Base row were built 12-21; the battery readings were already there. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
+| Library | audiobook Speed and Moods need player tests; the journal comes after v0.5.0. Moods also needs a Flint release that makes the index without Python. Built 12-21: Play for… (72.27), Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 | Gestures | Test the new gestures on the player (DEVICE_CHECKLIST 69). Holds on whole items, Shelf music pins, Shuffle and a page's "+", night row removal, the live row slide, swipe choices and the A–Z letter popup were built 12-15. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
@@ -879,11 +879,11 @@ uses the cover tap, swipe and hold. Pick rows use equal columns of 56 px chips.
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
 | Playback: shuffle default, volume limit, line out, native DSD | Playback (Start on, Keep Up Next on the Shelf); volume limit, line out and native DSD under Sound ▸ Output | same | done (12-07) | keep |
 | Pull-down panel switch, Hold buttons | Controls (with the toolbar) | same | done (12-07), with the toolbar slot tiles (tap a tile, pick its button; a button already used swaps) and the swipe choices | keep |
-| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | alarm under Clock and alarm, cable choice under System ▸ Storage | keep |
+| Screen off, auto off, Bluetooth idle off, alarm, battery care | Power; the alarm under Clock and alarm | same | alarm under Clock and alarm, with its sound and volume (12-23), cable choice under System ▸ Storage | keep |
 | Battery, Device (vital signs), Storage, USB mode, clock | Power (battery), System (Device, Storage), Clock and alarm | same | Battery readings, Device, Storage, Clock and alarm built. USB mode is under Storage ▸ When a cable is in. | keep |
 | Restart, power off | System | same | done | keep |
 | Language, boot to stock, reset | System | same | done (12-07) | keep |
-| Firmware and Model rows | System ▸ About | same | done | merge: one row |
+| Firmware and Model rows | System ▸ About | same | done; also options installed, Licences and Save a bug report (12-23) | merge: one row |
 
 ### Designed after v0.4 (live only so far)
 Parts of the live player that v0.4 never had, or that it draws differently from v0.5 today.

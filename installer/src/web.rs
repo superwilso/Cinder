@@ -456,8 +456,9 @@ fn run_job((job, _): (Job, Vec<Comp>), target: &Path) {
                 Ok(p) => finish(
                     "ok",
                     &format!(
-                        "Saved {}. Attach it to an issue on GitHub so the problem can be found.",
-                        p.display()
+                        "Saved {}. Attach it to an issue on GitHub so the problem can be found. {}",
+                        p.display(),
+                        crate::report::LOOK_FIRST
                     ),
                 ),
                 Err(e) => finish("failed", &format!("Could not save the report: {e}")),

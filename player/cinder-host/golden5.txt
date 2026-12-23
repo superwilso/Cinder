@@ -89,7 +89,7 @@ e83b79050d5cf166 v5/cinder-eq-big
 728f478419bb0d66 v5/cinder-wifi-off-big
 8d400955d14eac5d v5/cinder-netradio-big
 b519752b9a9a1afa v5/cinder-radio-found-big
-faf280c779c77e95 v5/cinder-speakers-big
+51f7b902275fcc0b v5/cinder-speakers-big
 6b5bf58031609aa9 v5/cinder-servers-big
 7535ef5c9d6c5984 v5/cinder-servers-none-big
 f8d8c409bd4c4d2c v5/cinder-server-folder-big
@@ -243,7 +243,7 @@ a360e90507b74848 v5/cinder-scapes-huge
 066354f044222e73 v5/cinder-wifi-off-huge
 d94d92f0c2fcfb80 v5/cinder-netradio-huge
 e7f4328710e545f5 v5/cinder-radio-found-huge
-2024449d4f7b0c2d v5/cinder-speakers-huge
+1da9dd1110fd5d25 v5/cinder-speakers-huge
 37ae487c01afc14d v5/cinder-servers-huge
 d3f9f128569b06e1 v5/cinder-servers-none-huge
 0ebd3b9e7836b3cd v5/cinder-server-folder-huge
@@ -405,7 +405,7 @@ df9a86865953d5dc v5/zz-look-term-bt-quality-big
 ef2c8fa6d5d5b630 v5/zz-look-term-wifi-off-big
 a7645cac976d32ce v5/zz-look-term-netradio-big
 7fde52efa6ebde09 v5/zz-look-term-radio-found-big
-b74a3439be9f8248 v5/zz-look-term-speakers-big
+bc129632e9294683 v5/zz-look-term-speakers-big
 0970a6da58922ad4 v5/zz-look-term-servers-big
 908a19664d7363d5 v5/zz-look-term-servers-none-big
 91b5ed8c06a9e17c v5/zz-look-term-server-folder-big
@@ -557,7 +557,7 @@ cf8be88c85f5ef36 v5/zz-look-term-bluetooth-huge
 0dd9b2acc247eba0 v5/zz-look-term-wifi-off-huge
 737a2f712087111d v5/zz-look-term-netradio-huge
 4224a78d010b54cf v5/zz-look-term-radio-found-huge
-271b04dc7cf004b5 v5/zz-look-term-speakers-huge
+a3313681773f296f v5/zz-look-term-speakers-huge
 6324dbff64bebae8 v5/zz-look-term-servers-huge
 30a305ae938c5eae v5/zz-look-term-servers-none-huge
 752e132015ad95b6 v5/zz-look-term-server-folder-huge
@@ -715,7 +715,7 @@ f0cb27d5f1a55e8f v5/zz-look-wide-bt-quality-big
 36f4d8e5f3e63bf6 v5/zz-look-wide-wifi-off-big
 02308f3cc6f65b25 v5/zz-look-wide-netradio-big
 c8129b217908fdc4 v5/zz-look-wide-radio-found-big
-135dce8ca443983b v5/zz-look-wide-speakers-big
+10a00a0c4a3a9329 v5/zz-look-wide-speakers-big
 858406f33aff7335 v5/zz-look-wide-servers-big
 6d2843b4410d1fb0 v5/zz-look-wide-servers-none-big
 87232cad2c1e33ea v5/zz-look-wide-server-folder-big
@@ -867,7 +867,7 @@ b1002de888b05f04 v5/zz-look-wide-scapes-huge
 c6b5b98a470d8d4f v5/zz-look-wide-wifi-off-huge
 e34108a71f8833e0 v5/zz-look-wide-netradio-huge
 15b3cfd46d49e385 v5/zz-look-wide-radio-found-huge
-7944a388facb784f v5/zz-look-wide-speakers-huge
+97d7b6dee7da5b87 v5/zz-look-wide-speakers-huge
 a3c8ce983a4c7f9b v5/zz-look-wide-servers-huge
 eff87b44ef76fb8b v5/zz-look-wide-servers-none-huge
 d623726ffae55421 v5/zz-look-wide-server-folder-huge
@@ -1025,7 +1025,7 @@ a9884927cfaef0cf v5/zz-picks-wifi-big
 685b07a718ae7a0c v5/zz-picks-wifi-off-big
 d75d841bad748eb7 v5/zz-picks-netradio-big
 e7a1e641bdd53b61 v5/zz-picks-radio-found-big
-ae9fcca339ccb160 v5/zz-picks-speakers-big
+97a97feae68eb634 v5/zz-picks-speakers-big
 92f3d337d2e8b939 v5/zz-picks-servers-big
 312065aee86971c2 v5/zz-picks-servers-none-big
 b0008cafe6f090d6 v5/zz-picks-server-folder-big
@@ -1177,7 +1177,7 @@ ebd24ddd779b1be8 v5/zz-picks-bt-quality-huge
 83b33cbfd641874d v5/zz-picks-wifi-off-huge
 1917099f8848ba86 v5/zz-picks-netradio-huge
 612d352ec016df27 v5/zz-picks-radio-found-huge
-2d0d8523631509b9 v5/zz-picks-speakers-huge
+81ff8e03426b47c1 v5/zz-picks-speakers-huge
 8a0030a87696fb7b v5/zz-picks-servers-huge
 58353541b9b4e21b v5/zz-picks-servers-none-huge
 7f180a3c154891cb v5/zz-picks-server-folder-huge
@@ -1335,7 +1335,7 @@ a9884927cfaef0cf v5/zz-picks-pill-wifi-big
 685b07a718ae7a0c v5/zz-picks-pill-wifi-off-big
 d75d841bad748eb7 v5/zz-picks-pill-netradio-big
 e7a1e641bdd53b61 v5/zz-picks-pill-radio-found-big
-ae9fcca339ccb160 v5/zz-picks-pill-speakers-big
+97a97feae68eb634 v5/zz-picks-pill-speakers-big
 92f3d337d2e8b939 v5/zz-picks-pill-servers-big
 312065aee86971c2 v5/zz-picks-pill-servers-none-big
 b0008cafe6f090d6 v5/zz-picks-pill-server-folder-big
@@ -1487,7 +1487,7 @@ ebd24ddd779b1be8 v5/zz-picks-pill-bt-quality-huge
 83b33cbfd641874d v5/zz-picks-pill-wifi-off-huge
 1917099f8848ba86 v5/zz-picks-pill-netradio-huge
 612d352ec016df27 v5/zz-picks-pill-radio-found-huge
-2d0d8523631509b9 v5/zz-picks-pill-speakers-huge
+81ff8e03426b47c1 v5/zz-picks-pill-speakers-huge
 8a0030a87696fb7b v5/zz-picks-pill-servers-huge
 58353541b9b4e21b v5/zz-picks-pill-servers-none-huge
 7f180a3c154891cb v5/zz-picks-pill-server-folder-huge
@@ -1645,7 +1645,7 @@ cfdd7acf0096c26b v5/zz-topbar-nc-big
 8d970647592e8932 v5/zz-topbar-wifi-off-big
 de540aa96edc51b7 v5/zz-topbar-netradio-big
 ad6ffc494cab9d26 v5/zz-topbar-radio-found-big
-7bf572571f0a9855 v5/zz-topbar-speakers-big
+10d9555a139cef9d v5/zz-topbar-speakers-big
 3d70cf87b6fc49fd v5/zz-topbar-servers-big
 ea720f7372e1ea80 v5/zz-topbar-servers-none-big
 2d4a74e0257bc2fc v5/zz-topbar-server-folder-big
@@ -1797,7 +1797,7 @@ a360e90507b74848 v5/zz-topbar-scapes-huge
 066354f044222e73 v5/zz-topbar-wifi-off-huge
 d94d92f0c2fcfb80 v5/zz-topbar-netradio-huge
 e7f4328710e545f5 v5/zz-topbar-radio-found-huge
-2024449d4f7b0c2d v5/zz-topbar-speakers-huge
+1da9dd1110fd5d25 v5/zz-topbar-speakers-huge
 37ae487c01afc14d v5/zz-topbar-servers-huge
 d3f9f128569b06e1 v5/zz-topbar-servers-none-huge
 0ebd3b9e7836b3cd v5/zz-topbar-server-folder-huge
@@ -1955,7 +1955,7 @@ e90ea17bd6acc75d v5/zz-slots-bluetooth-big
 33f8bde1b5830ed9 v5/zz-slots-wifi-off-big
 6f6842586779ad62 v5/zz-slots-netradio-big
 f876e14c984ea285 v5/zz-slots-radio-found-big
-a0317c933683c6d2 v5/zz-slots-speakers-big
+d4cf6a34e3ea2e00 v5/zz-slots-speakers-big
 971b8719a2e83b5e v5/zz-slots-servers-big
 cfca84c7fc8e7f17 v5/zz-slots-servers-none-big
 2ee1479a82911fe7 v5/zz-slots-server-folder-big
@@ -2107,7 +2107,7 @@ c36a3893b4628a36 v5/zz-slots-wifi-huge
 2d4b34107e67fa6b v5/zz-slots-wifi-off-huge
 3c50287e369999c8 v5/zz-slots-netradio-huge
 5c8cbfbec392178d v5/zz-slots-radio-found-huge
-96f77797fcb7f645 v5/zz-slots-speakers-huge
+ec12716d18d48b5c v5/zz-slots-speakers-huge
 ce3da8a4642073a5 v5/zz-slots-servers-huge
 6e7a850b8b187cf1 v5/zz-slots-servers-none-huge
 f1331c15e0cbe925 v5/zz-slots-server-folder-huge

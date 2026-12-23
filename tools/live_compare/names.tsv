@@ -1,6 +1,6 @@
 # live shot	v0.5 preview (player/out/v5/cinder-<name>[-big|-huge].png)	v0.4 preview (player/out/<name>.png)	script that opens it on the live player (c = the player)
 # A blank v0.5 or v0.4 cell: that build has no preview of this screen yet. Why, for v0.5 (12-22):
-#   not built, after v0.5.0: page-skins page-tapes page-licences page-installed sheet-moodSurprise
+#   not built, after v0.5.0: page-skins page-tapes page-installed sheet-moodSurprise
 #   no such sheet, the size is picked in Settings: sheet-size
 #   made of the running app's own state, so they can only be seen on the player: page-playback page-device
 #     page-language page-effects page-tone page-themesNight page-moodSettings page-moodStatus

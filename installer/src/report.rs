@@ -3,6 +3,9 @@
 //! Every "the install did nothing" report has needed the same files off the drive, and asking for
 //! them one at a time cost days of an issue thread (#41). This gathers them in one click. It reads
 //! the drive and writes only the report, on the computer.
+//!
+//! The report is attached to public issues, so it goes through the player's own cleaning
+//! (`report_clean.rs`), and the listing of the drive names only Cinder's and Sony's files.
 
 use crate::{device, stage};
 use std::fmt::Write as _;
@@ -27,6 +30,38 @@ const FILES: &[(&str, usize)] = &[
 
 pub const NAME: &str = "cinder-report.txt";
 
+/// What a report's reader still has to do: the cleaning knows the logs' shapes, not every line.
+pub const LOOK_FIRST: &str =
+    "Look through it before you share it: it can still name your songs and networks.";
+
+/// The player's cleaning, the same file: the installer takes no dependencies.
+#[path = "../../player/cinder-core/src/report_clean.rs"]
+#[allow(dead_code)] // `clean_file` is the player's way in
+mod report_clean;
+
+/// Names at the top of the drive that Sony or Cinder make. Every other one is the owner's.
+fn known(name: &str) -> bool {
+    const KNOWN: &[&str] = &[
+        "MUSIC",
+        "PICTURES",
+        "PLAYLISTS",
+        "PODCASTS",
+        "CFW",
+        "NW_WM_FW.UPG",
+        "exec.txt",
+        ".scrobbler.log",
+        "System Volume Information",
+        "capability_00.xml",
+        "default-capability.xml",
+        "DevIcon.fil",
+        "DevLogo.fil",
+    ];
+    KNOWN.iter().any(|k| k.eq_ignore_ascii_case(name))
+        || ["cinder_", "cinder-", "cinderhome", ".cinder"]
+            .iter()
+            .any(|p| name.starts_with(p))
+}
+
 /// The report text. `session` is this run's own log, when there is one to add.
 pub fn build(root: Option<&Path>, session: &str) -> String {
     let mut r = format!(
@@ -38,7 +73,7 @@ pub fn build(root: Option<&Path>, session: &str) -> String {
     );
     let Some(root) = root else {
         r.push_str("No Walkman found: none was plugged in, or it is not in mass-storage mode.\n");
-        return with_session(r, session);
+        return cleaned(&with_session(r, session));
     };
     let _ = writeln!(r, "Player: {}", root.display());
     let _ = writeln!(r, "{}", device::package_line(root));
@@ -58,8 +93,13 @@ pub fn build(root: Option<&Path>, session: &str) -> String {
         .map(|d| d.flatten().collect())
         .unwrap_or_default();
     entries.sort_by_key(|e| e.file_name());
+    let (mut folders, mut files) = (0, 0);
     for e in entries {
         let Ok(m) = e.metadata() else { continue };
+        if !known(&e.file_name().to_string_lossy()) {
+            *(if m.is_dir() { &mut folders } else { &mut files }) += 1;
+            continue;
+        }
         let size = if m.is_dir() {
             "folder".to_string()
         } else {
@@ -72,6 +112,9 @@ pub fn build(root: Option<&Path>, session: &str) -> String {
             size,
             m.modified().map(ago).unwrap_or_default()
         );
+    }
+    if folders + files > 0 {
+        let _ = writeln!(r, "  {folders} other folders, {files} other files");
     }
 
     for (name, keep) in FILES {
@@ -89,7 +132,13 @@ pub fn build(root: Option<&Path>, session: &str) -> String {
             }
         }
     }
-    with_session(r, session)
+    cleaned(&with_session(r, session))
+}
+
+/// The whole report at once, so one address has one stand-in from end to end.
+fn cleaned(report: &str) -> String {
+    let bytes = report_clean::Cleaner::new().clean(report.as_bytes());
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 fn with_session(mut r: String, session: &str) -> String {
@@ -204,6 +253,7 @@ pub fn cli(root: &Path) -> i32 {
             println!(
                 "  Attach that file to your GitHub issue. It holds the player's logs, no music."
             );
+            println!("  {LOOK_FIRST}");
             0
         }
         Err(e) => {
@@ -224,6 +274,37 @@ mod tests {
             tail("a\nb\nc\n", 2),
             "  ... 1 earlier lines left out\nb\nc\n"
         );
+    }
+
+    #[test]
+    fn a_report_holds_no_addresses_names_or_the_owner_s_files() {
+        let dir = std::env::temp_dir().join(format!("cinder-clean-rep-{}", std::process::id()));
+        fs::create_dir_all(dir.join("Jo's holiday")).unwrap();
+        fs::create_dir_all(dir.join("cinder_reports")).unwrap();
+        fs::write(dir.join("diary.txt"), "x").unwrap();
+        fs::write(
+            dir.join(device::HOME_LOG),
+            "nfc: tapped AA:BB:CC:DD:EE:FF 'My Headphones' — bonded, connecting\n\
+             art: /contents/MUSIC/A - B/Cover.jpg\n",
+        )
+        .unwrap();
+        let r = build(Some(&dir), "Player: /home/jo/walkman\nAA-BB-CC-DD-EE-FF\n");
+        fs::remove_dir_all(&dir).unwrap();
+        for gone in [
+            "AA:BB",
+            "Headphones",
+            "holiday",
+            "diary",
+            "A - B",
+            "/home/jo/",
+        ] {
+            assert!(!r.contains(gone), "{gone} in {r}");
+        }
+        assert!(r.contains("  1 other folders, 1 other files\n"));
+        assert!(r.contains("cinder_reports"));
+        assert!(r.contains("bluetooth-1 '[removed]'"));
+        assert!(r.contains("/contents/[removed].jpg"));
+        assert!(r.ends_with("Player: /home/[user]/walkman\nbluetooth-1\n"));
     }
 
     #[test]

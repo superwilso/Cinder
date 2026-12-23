@@ -612,6 +612,7 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     SHOWN.store(SAVED, Ordering::SeqCst);
     NEWS.store(false, Ordering::SeqCst);
     drop(late);
+    crate::alarm::reset();
     crate::device::reset();
     crate::wifi::reset();
     crate::bt::reset(); // a Bluetooth left "connecting" turns the busy ring on every screen

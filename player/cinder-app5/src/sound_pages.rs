@@ -432,6 +432,23 @@ fn levels() -> (u8, u8) {
     }
 }
 
+/// An alarm's soundscape is heard: a level of 0 on its own would be a silent alarm.
+pub fn audible_alone() {
+    let (a, m) = levels();
+    if a == 0 {
+        settings::keep("ambient_levels", &list([scape::DEFAULT_ALONE, m]));
+    }
+}
+
+/// The soundscape picked, by name.
+pub fn scape_name() -> &'static str {
+    let id = scape_id();
+    scape::SOUNDS
+        .iter()
+        .find(|s| s.0 == id)
+        .map_or("", |s| text(s.1))
+}
+
 /// Where it is heard right now, which is not the same as being switched on.
 fn scape_now() -> &'static str {
     if !scape_on() {

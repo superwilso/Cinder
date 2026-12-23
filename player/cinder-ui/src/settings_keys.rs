@@ -1006,10 +1006,24 @@ fn power(l: &mut List, v: Ver) {
     l.switch(
         "alarm",
         "Alarm",
-        "Wakes the player, even from sleep, and plays what was playing",
+        if v4 {
+            "Wakes the player, even from sleep, and plays what was playing"
+        } else {
+            "Wakes the player, even from sleep, and plays music or a sound"
+        },
         false,
     );
     l.put("alarm_at", "Alarm time", "", Kind::Time, "07:00");
+    if !v4 {
+        let plays = [("0", "Last song"), ("1", "Liked"), ("2", "A sound")];
+        l.pick("v5_alarm_play", "Play", "", words(&plays), "0");
+        let level = Kind::Slider {
+            lo: 0,
+            hi: 120,
+            step: 1,
+        };
+        l.put("v5_alarm_vol", "Volume", "", level, 40);
+    }
 }
 
 fn bluetooth(l: &mut List, v: Ver) {
