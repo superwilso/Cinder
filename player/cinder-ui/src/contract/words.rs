@@ -37,6 +37,7 @@ mod tests {
         let _turn = crate::look::tests::TURN
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        let _size = crate::text::scale_guard(); // widths: another test's 140 % must not leak in
         let f = FontSet::load();
         let said = |line: &str| {
             let mut d = DataLook::parse("p", &format!("format = 2\n{line}\n")).unwrap();
