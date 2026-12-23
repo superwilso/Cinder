@@ -366,7 +366,10 @@ impl Reader {
         let newest = self.hist.back().map(|p| (p.at, p.end()));
         if newest.is_none_or(|(n, _)| at > n) {
             if let Some((_, end)) = newest {
-                self.lost += ((at - end) / packet.pcm.len().max(1) as i64) as u32;
+                // Timestamps can overlap. Only a gap can mean we missed packets.
+                let gap = (at - end).max(0);
+                let missed = gap / packet.pcm.len().max(1) as i64;
+                self.lost = self.lost.saturating_add(missed as u32);
             }
             self.newest_pts_us = s.pts_us;
             self.clock.queued(now, at * 1_000_000 / rate as i64);

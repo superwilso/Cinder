@@ -210,6 +210,22 @@ fn a_new_file_found_on_waking_is_not_a_stop() {
     assert!(r.clock.card().is_some());
 }
 
+/// A shorter packet can start before the previous one ends. That overlap isn't a gap.
+#[test]
+fn an_overlap_does_not_change_the_missed_packet_count() {
+    let p = Player::new("overlap");
+    let mut r = p.reader();
+    for (pts, frames) in [
+        (0, FRAMES),
+        (2 * STEP_US, FRAMES), // one missing packet
+        (2 * STEP_US + STEP_US / 2, FRAMES / 4),
+    ] {
+        let h = header(44_100, 16, 2, pts, (frames * 4) as u32);
+        r.take(0, &Slot::parse(&h).unwrap(), &vec![0; frames * 4]);
+    }
+    assert_eq!(r.lost, 1);
+}
+
 /// Whatever the timestamps say, a picture is `n` samples or none: the caller slices it.
 #[test]
 fn senseless_timestamps_never_give_a_short_window() {
