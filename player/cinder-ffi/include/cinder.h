@@ -472,6 +472,9 @@ int  cinder_scrub_hit(int x, int y);
  * horizontal, but the Equalizer and Tone Control band fields are VERTICAL. One entry point for
  * either orientation, so the shell does not have to know which slider it is dragging. */
 int  cinder_scrub_to(int x, int y);
+/* cinder_scrub_to's answer when the finger went down on a sideways slider and then moved up or
+ * down: it is scrolling the page. The slider has not changed; the contact is the shell's again. */
+#define CINDER_SCRUB_LET_GO (-2)
 int  cinder_scrub_end(void);
 /* Action produced by a SETTINGS-SLIDER drag (0 = none). Call after every cinder_scrub_to() and
  * after cinder_scrub_end(), and carry out whatever it returns.

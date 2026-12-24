@@ -177,6 +177,13 @@ pub fn cover_ref(db: &cinder_db::Db, object_id: i64) -> Option<CoverRef> {
     })
 }
 
+/// A number for the picture `load` would draw, from its bytes: songs that carry the same picture
+/// have the same one, so one decode serves them all. `None` where `cover_ref` has none.
+pub fn picture_id(db: &cinder_db::Db, object_id: i64) -> Option<u64> {
+    let at = cover_ref(db, object_id)?;
+    read_file_range(&at.path, at.off, at.len).map(|b| crate::art_cache::fnv(&b))
+}
+
 /// The cover as an IMAGE FILE beside the music — `Cover.jpg`, `folder.jpg` and the like.
 ///
 /// Sony's scanner reads only art embedded in the files, so an album that keeps its cover as a

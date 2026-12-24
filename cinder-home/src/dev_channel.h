@@ -298,17 +298,17 @@ static void touch_drag_motion() {
         g_scrub_tested = true;
         if (cinder_scrub_hit(touch_ui_x(g_touch_start_x), touch_ui_y(g_touch_start_y))) {
             g_scrub_active = true;
-            cinder_scrub_to(touch_ui_x(g_touch_cur_x), touch_ui_y(g_touch_cur_y));  // a tap on a slider also sets it
-            g_scrub_apply_pending = true;
-            return;
         }
     }
+    // A finger that went down on a slider and then moves up or down is scrolling the page: from here
+    // on it is any other drag, measured from where it went down.
+    if (g_scrub_active && cinder_scrub_to(touch_ui_x(g_touch_cur_x), touch_ui_y(g_touch_cur_y)) == CINDER_SCRUB_LET_GO)
+        g_scrub_active = false;
     if (g_scrub_active) {
         // The control owns this contact. Never promote to a list drag — wander during a scrub must
         // not start scrolling the screen underneath, and that matters MORE now that some sliders
         // are vertical: an EQ band drag is a vertical gesture over a screen that does not scroll,
         // and without this it would read as a list drag the moment it left the field.
-        cinder_scrub_to(touch_ui_x(g_touch_cur_x), touch_ui_y(g_touch_cur_y));
         g_scrub_apply_pending = true;
         return;
     }

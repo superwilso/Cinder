@@ -384,7 +384,7 @@ struct Own {
     tx: Sender<Cmd>,
     store: cinder_core::playlists::Store,
     path: String,
-    covers: Option<Sender<Want>>,
+    covers: Option<Sender<covers::Ask>>,
     queue: Arc<Mutex<Queue>>,
     listen: cinder_core::stats::Listen,
     scrob: Option<cinder_core::scrobble::Scrobbler>,
@@ -499,13 +499,23 @@ impl Own {
         }
     }
 
-    fn want(&mut self, w: Want) {
+    fn want(&mut self, s: &Snapshot, w: Want) {
         self.wanted[w.slot.index()] = Some(w);
         match &self.covers {
-            Some(tx) => drop(tx.send(w)),
+            Some(tx) => drop(tx.send((w, small_cover(s, w.song)))),
             None => self.wants.push(w),
         }
     }
+}
+
+/// The key the small cover of a big cover's `song` is cached under: its album's, or a photo's or
+/// playlist picture's own (their ids are under zero).
+fn small_cover(s: &Snapshot, song: i64) -> Option<u64> {
+    if song < 0 {
+        let key = covers::photo_grid_key(song).or_else(|| crate::playlist_picture::grid_key(song));
+        return key.map(|k| k.2);
+    }
+    s.album_art.get(&s.song(song)?.album_id).copied()
 }
 
 pub fn now_unix() -> i64 {
@@ -790,7 +800,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             lib.prepare_order();
         }
         Cmd::Want(w) => {
-            own.want(w);
+            own.want(s, w);
             return false;
         }
         Cmd::Fetched(crate::fetch::Fetched::Lyrics(path)) => {
@@ -809,7 +819,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 .copied()
                 .collect();
             for w in again {
-                own.want(w);
+                own.want(s, w);
             }
             return false;
         }
@@ -933,7 +943,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             (own.grid, own.grid_want) = (None, Vec::new());
             s.grid = Default::default();
             for w in std::mem::take(&mut own.wants) {
-                own.want(w);
+                own.want(s, w);
             }
             own.thumbs();
             s.rated = Default::default();

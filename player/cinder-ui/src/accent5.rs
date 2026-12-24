@@ -46,7 +46,7 @@ fn mix(a: u32, b: u32, k: f32) -> u32 {
 
 /// `c` lighter or darker, whichever it takes, until it stands out from `bg` by `want`, or by as much as
 /// white or black does.
-fn at_contrast(c: u32, bg: u32, want: f32) -> u32 {
+pub(crate) fn at_contrast(c: u32, bg: u32, want: f32) -> u32 {
     let (dark, on) = (luminance(rgb(bg)) < 0.18, rgb(bg));
     // From the background's end of the scale to the far one, through `c`: contrast only grows.
     let (near, far) = if dark {
@@ -209,7 +209,7 @@ pub fn draw(
 }
 
 /// The dot that opens the page, 40 px round (`cx`, `cy`): every hue, and the chosen colour in the middle.
-pub fn dot(c: &mut Canvas, bg: Rgb888, cx: i32, cy: i32, mine: Rgb888) {
+pub fn dot(c: &mut Canvas, t: &Theme, cx: i32, cy: i32, mine: Rgb888) {
     for dy in -20..20 {
         for dx in -20..20 {
             let (x, y) = (dx as f32 + 0.5, dy as f32 + 0.5);
@@ -217,16 +217,36 @@ pub fn dot(c: &mut Canvas, bg: Rgb888, cx: i32, cy: i32, mine: Rgb888) {
             let turn = (y.atan2(x) / std::f32::consts::TAU + 0.5) * COLS as f32;
             let i = turn as usize % COLS;
             let col = mix(HUES[i], HUES[(i + 1) % COLS], turn.fract());
-            c.blend(cx + dx, cy + dy, rgb(col), (a * 255.0) as u8);
+            // The wheel is no palette's: it takes Night's step here.
+            c.blend(cx + dx, cy + dy, t.scale_color(rgb(col)), (a * 255.0) as u8);
         }
     }
-    disc(c, cx, cy, 26, bg);
+    disc(c, cx, cy, 26, t.bg);
     disc(c, cx, cy, 20, mine);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::Accent;
+
+    /// White words on a deep accent were white at night too, three times as bright as the text
+    /// around them.
+    #[test]
+    fn at_night_the_words_on_a_deep_accent_are_dimmed_and_still_read() {
+        let cinder = &crate::palette::builtins()[0].tokens;
+        for deep in [0x2040c0, 0x8a1f4f, 0x0b5d3b] {
+            let t = wear(cinder, deep);
+            let (day, night) = (t.theme(false, Accent::Amber), t.theme(true, Accent::Amber));
+            assert_eq!(day.acc_ink, rgb(0xffffff), "{deep:06x} by day");
+            let reads = contrast(night.acc_ink, night.acc);
+            assert!((4.5..4.8).contains(&reads), "{deep:06x} at night: {reads}");
+        }
+        // A dark ink stays the dark half of the pair.
+        let own = cinder.accent_tokens(true, Accent::Amber).acc_ink;
+        let amber = cinder.theme(true, Accent::Amber).acc_ink;
+        assert!(luminance(amber) < 0.05 && amber == rgb(own));
+    }
 
     /// Every colour of the page, and each of the six dots, passes the readability check on every palette
     /// that ships, and stays the colour it was offered as.

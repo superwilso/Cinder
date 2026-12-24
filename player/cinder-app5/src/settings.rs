@@ -576,6 +576,16 @@ pub fn night() -> bool {
     flag("night_now", false)
 }
 
+/// `t` as the Brightness row leaves it at night. The shell pins the backlight to its floor then, so
+/// the colours are all the row has left (v0.4's ladder). By day `t` is as it was.
+pub fn night_dim(t: cinder_ui::theme::Theme) -> cinder_ui::theme::Theme {
+    if !night() {
+        return t;
+    }
+    let step = cinder_get_brightness().clamp(1, 5) as usize - 1;
+    t.scaled(cinder_ui::theme::Theme::NIGHT_LEVEL_PCT[step])
+}
+
 /// The minute of the local day.
 fn minute() -> u16 {
     let t = cinder_core::current_hhmm();

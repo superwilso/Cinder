@@ -31,7 +31,7 @@ impl Ui {
     pub(super) fn restyle(&mut self) {
         let chosen = prefs::chosen(&self.snap);
         let night = settings::night() || (self.trial.at.is_some() && self.trial.night);
-        let theme = chosen.tokens.theme(night, prefs::accent());
+        let theme = settings::night_dim(chosen.tokens.theme(night, prefs::accent()));
         if theme != self.theme {
             self.theme = theme;
             self.cover = None;

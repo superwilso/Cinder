@@ -24,7 +24,9 @@ step "locales" python3 tools/generate_locales.py --check
 for d in player installer rescue; do
     step "$d: fmt" bash -c "cd $d && cargo fmt --all -- --check"
     step "$d: clippy" bash -c "cd $d && cargo clippy -q --all-targets -- -D warnings"
-    [ "$QUICK" = 1 ] || step "$d: test" bash -c "cd $d && cargo test -q --release"
+    # A release build wraps a number that overflows and says nothing; GitHub's coverage job (a debug
+    # build) panics on it. So the tests check for it here too.
+    [ "$QUICK" = 1 ] || step "$d: test" bash -c "cd $d && CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test -q --release --no-fail-fast"
 done
 # v0.5's previews again, for words drawn past their box or over each other (golden5.txt runs in the tests).
 [ "$QUICK" = 1 ] || step "audit5" bash -c "cd player && cargo run -q --release -p cinder-host -- --audit5"

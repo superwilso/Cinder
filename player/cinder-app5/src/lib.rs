@@ -1151,9 +1151,14 @@ pub(crate) mod tests {
     }
 
     fn two_tracks(name: &str) -> std::ffi::CString {
+        two_tracks_in(name, "/music")
+    }
+
+    /// Two songs of one album, in folder `dir`.
+    pub(crate) fn two_tracks_in(name: &str, dir: &str) -> std::ffi::CString {
         store(
             name,
-            r#"
+            &r#"
             CREATE TABLE albums  (id INTEGER PRIMARY KEY, initial INTEGER, sort_str TEXT, search_str TEXT, value TEXT);
             CREATE TABLE artists (id INTEGER PRIMARY KEY, initial INTEGER, sort_str TEXT, search_str TEXT, value TEXT, imagefile TEXT, face_x INTEGER, face_y INTEGER, face_w INTEGER, face_h INTEGER);
             CREATE TABLE schema  (prop_type INTEGER, akey INTEGER, data_type INTEGER, prop_name TEXT, PRIMARY KEY(prop_type,akey));
@@ -1174,7 +1179,8 @@ pub(crate) mod tests {
               VALUES (1,1,1,'Atlas Hands','/music/atlas.flac',1,1,10,20,20);
             INSERT INTO object_body (object_id,object_type,media_type,title,filename,series_no,disc_no,album_id,artist_id,albumartist_id)
               VALUES (2,1,1,'Box of Stones','/music/box.flac',2,1,10,20,20);
-            "#,
+            "#
+            .replace("/music", dir),
         )
     }
 

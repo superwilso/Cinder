@@ -13,6 +13,9 @@ pub static SLID: AtomicI32 = AtomicI32::new(0);
 #[derive(Default)]
 pub(super) struct Slide {
     pub(super) held: Option<usize>,
+    /// Where the finger went down on a sideways one, until it is clear that it means the slider
+    /// and not a scroll of the page under it.
+    pub(super) unsure: Option<(i32, i32)>,
     pub(super) saves: Vec<crate::settings::Save>,
     pub(super) act: i32,
 }
@@ -60,6 +63,25 @@ impl Ui {
         act
     }
 
+    /// The finger that went down on a sideways slider is at (x, y): false when it turned out to be
+    /// scrolling the page, which then has the contact. Nothing has changed until it moves sideways
+    /// or lifts: a page dragged by its volume slider must not make the next song loud.
+    pub(super) fn slide_is_meant(&mut self, x: i32, y: i32) -> bool {
+        let Some((x0, y0)) = self.slide.unsure else {
+            return true;
+        };
+        let (dx, dy) = ((x - x0).abs(), (y - y0).abs());
+        // The shell's own test of a scroll (`touch_drag_motion`), so it goes straight into one.
+        if dy > 12 && dy > dx {
+            self.slide = Slide::default();
+            return false;
+        }
+        if dx >= 8 {
+            self.slide.unsure = None;
+        }
+        true
+    }
+
     /// A finger down on a slider's track takes the contact.
     pub(super) fn slide_begin(&mut self, x: i32, y: i32) -> bool {
         if self.screen == Screen::Fm {
@@ -73,13 +95,22 @@ impl Ui {
         };
         let l = self.set_laid(&p.rows, p.settings);
         self.slide.held = set5::slider_at(self.size, &p.rows, &l, self.page_scroll, (x, y));
-        if self.slide.held.is_some() {
+        let Some(i) = self.slide.held else {
+            return false;
+        };
+        // An equaliser band goes up and down itself.
+        if l.is_band(i) {
             self.slide_to(x, y);
+        } else {
+            self.slide.unsure = Some((x, y));
         }
-        self.slide.held.is_some()
+        true
     }
 
     pub(super) fn slide_to(&mut self, x: i32, y: i32) {
+        if self.slide.unsure.is_some() {
+            return;
+        }
         if self.screen == Screen::Fm {
             return self.dial_to(x);
         }
@@ -132,6 +163,10 @@ impl Ui {
     }
 
     pub(super) fn slide_end(&mut self) {
+        // It never moved: a tap, which puts the slider there.
+        if let Some((x, y)) = self.slide.unsure.take() {
+            self.slide_to(x, y);
+        }
         if self.slide.held.take().is_some() {
             let saves = std::mem::take(&mut self.slide.saves);
             self.cmds.extend(saves.into_iter().map(Cmd::Save));
@@ -201,6 +236,44 @@ mod tests {
         assert_eq!(u.scrub_to(100, y), -1);
         assert_eq!(u.scrub_end(), -1);
         assert_eq!(level(), None);
+    }
+
+    /// A page dragged by one of its sliders scrolls and leaves the slider alone: the alarm's volume
+    /// must not end up loud because a thumb landed on it.
+    #[test]
+    fn a_scroll_that_starts_on_a_slider_leaves_it_alone() {
+        let _turn = crate::settings::fresh();
+        let s = Arc::new(Snapshot::default());
+        let mut u = test_ui();
+        let key = crate::alarm::VOL_KEY;
+        crate::settings::keep(key, "40");
+        u.go(Screen::Settings(crate::prefs::Group::Clock));
+        draw(&mut u, &s);
+        u.drag(5000);
+        draw(&mut u, &s);
+        let y = (0..800).find(|&y| u.scrub_hit(240, y)).expect("a slider") + 4;
+        u.scrub_end();
+        crate::settings::keep(key, "40");
+        let now = || crate::settings::get(key).unwrap();
+
+        assert!(u.scrub_hit(400, y));
+        assert_eq!(u.scrub_to(400, y), -1);
+        assert_eq!(u.scrub_to(403, y - 10), -1, "it could be either yet");
+        assert_eq!(now(), "40");
+        assert_eq!(u.scrub_to(406, y - 14), SCRUB_LET_GO);
+        assert_eq!((u.scrub_end(), now().as_str()), (-1, "40"));
+
+        // Sideways it is the slider's, wherever the finger goes after that.
+        assert!(u.scrub_hit(400, y));
+        assert_eq!(u.scrub_to(479, y - 6), -1);
+        assert_eq!(u.scrub_to(479, y + 200), -1);
+        assert_eq!((u.scrub_end(), now().as_str()), (-1, "120"));
+
+        // A tap puts it there, when the finger lifts.
+        assert!(u.scrub_hit(24, y));
+        assert_eq!(now(), "120");
+        u.scrub_end();
+        assert_eq!(now(), "0");
     }
 
     #[test]

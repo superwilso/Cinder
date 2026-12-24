@@ -185,7 +185,7 @@ fn stat_h(g: &lib5::Geo) -> i32 {
 /// A smart playlist's cover: the live player's dark tile with an accent square in its middle.
 fn smart_tile(c: &mut Canvas, t: &Theme, x: i32, y: i32, size: i32) {
     let tile = embedded_graphics::pixelcolor::Rgb888::new(0x47, 0x43, 0x3e);
-    fill_rect(c, x, y, size, size, tile);
+    fill_rect(c, x, y, size, size, t.scale_color(tile));
     fill_rect(c, x + size / 4, y + size / 4, size / 2, size / 2, t.acc);
 }
 

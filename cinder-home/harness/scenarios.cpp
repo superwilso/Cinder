@@ -1866,6 +1866,22 @@ static void s_touch_gestures(void) {
           "…and ended in a fling");
 }
 
+// A finger that lands on a slider and then moves up is scrolling the page: the slider gives it back,
+// and the page scrolls and glides as from anywhere else.
+static void s_scroll_from_a_slider(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_scrub_hit", 1);
+    cinder_harness_script("cinder_scrub_to", -2 /* CINDER_SCRUB_LET_GO */);
+    cinder_harness_swipe_at(30000, 240, 600, 240, 200, 400);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("cinder_touch_drag", 29000, 40000) >= 4, "the page scrolled");
+    check(cinder_harness_count_between("cinder_touch_fling", 29000, 40000) >= 1, "…and glided on");
+    check_eq(cinder_harness_count_between("cinder_scrub_end", 29000, 40000), 0, "the slider was let go");
+}
+
 // Raw evdev codes are device-specific and the defaults are baked in from the NW-A50. This checks
 // the decode: 116 is Power, 115/114 the volume rocker, 106/105 next/prev.
 static void s_button_codes(void) {
@@ -4004,6 +4020,7 @@ static const Scenario kScenarios[] = {
     {"wake-on-touch",     s_wake_on_touch,           "a dark panel wakes on touch, without pressing anything"},
     {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},
     {"touch-gestures",    s_touch_gestures,          "a tap is a tap and a drag is a drag"},
+    {"slider-scroll",     s_scroll_from_a_slider,    "a scroll that starts on a slider scrolls the page"},
     {"button-codes",      s_button_codes,            "raw evdev codes decode to the right buttons"},
     {"volume-ramp",       s_volume_ramp,             "the rocker accelerates, stops on release, gives up when stuck"},
     {"library-changed",   s_library_changed,         "a database that changes underneath us is noticed and reloaded"},

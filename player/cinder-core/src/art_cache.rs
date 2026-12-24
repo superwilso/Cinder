@@ -63,10 +63,15 @@ const _: () = assert!(T96 == cinder_ui::library::COVER_PX as usize);
 /// rebuild. Identical covers dedupe for free; a file the user MOVES re-decodes once, which is the
 /// correct answer rather than a stale one.
 pub fn key_of(source_path: &str) -> u64 {
-    // FNV-1a. A hash, not the path itself: paths contain '/' and are far longer than a filename
-    // wants to be. Collisions cost one wrong thumbnail out of 2^64 and nothing else.
+    // A hash, not the path itself: paths contain '/' and are far longer than a filename wants to
+    // be. Collisions cost one wrong thumbnail out of 2^64 and nothing else.
+    fnv(source_path.as_bytes())
+}
+
+/// FNV-1a.
+pub(crate) fn fnv(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
-    for b in source_path.as_bytes() {
+    for b in bytes {
         h ^= *b as u64;
         h = h.wrapping_mul(0x100000001b3);
     }

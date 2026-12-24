@@ -1923,6 +1923,18 @@ fn now_playings_swipes_open_what_controls_picked() {
     assert!(u.np_swipe(200) && u.sheet == Some(Sheet::Places));
 }
 
+/// A swipe v0.4 offered and v0.5 does not: Controls shows the first choice (Shelf), so up does it.
+#[test]
+fn a_v04_swipe_word_does_what_controls_shows() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    for word in ["menu", "sound", "eq", "bluetooth", "folders"] {
+        let _ = crate::settings::set("np_swipe_up", word);
+        u.sheet = None;
+        assert!(u.np_swipe(-200) && u.sheet == Some(Sheet::Shelf), "{word}");
+    }
+}
+
 /// Delete on Song info and Album info: absent while the switch is off; the first tap arms it, the
 /// second sends the files to the backend (nothing is touched here), goes back and clears the
 /// songs from Up Next; the first tap lapses after 3 s.

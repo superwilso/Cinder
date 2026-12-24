@@ -87,10 +87,11 @@ impl Ui {
             "np_swipe_down"
         };
         match settings::get(key).as_deref() {
-            Some("shelf" | "off") | None if dy < 0 => return self.open_shelf(),
             Some("upnext") => self.go(Screen::UpNext),
             Some("library") => self.go(Screen::Library),
             Some("menu") if dy > 0 => self.open_places(),
+            // Up: anything else, v0.4's other words among them, is what Controls shows: the Shelf.
+            _ if dy < 0 => return self.open_shelf(),
             _ => return false,
         }
         self.dirty = true;

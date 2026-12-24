@@ -3,6 +3,18 @@
 mod page {
     use super::super::*;
 
+    /// The smart playlist's tile is no palette's colour: it still follows Night's step.
+    #[test]
+    fn the_smart_tile_follows_nights_step() {
+        let lit = |t: Theme| {
+            let mut c = Canvas::new();
+            smart_tile(&mut c, &t, 0, 0, 100);
+            c.to_rgb_bytes()[0]
+        };
+        assert_eq!(lit(Theme::night()), 0x47);
+        assert_eq!(lit(Theme::night().scaled(22)), 15);
+    }
+
     /// Every target answers where it is placed, scrolled or not; chips wrap inside the margins.
     #[test]
     fn taps_land_on_what_is_drawn() {

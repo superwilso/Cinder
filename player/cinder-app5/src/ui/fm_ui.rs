@@ -63,7 +63,7 @@ impl Ui {
         };
         if on_dial {
             self.slide.held = Some(i);
-            self.dial_to(x);
+            self.slide.unsure = Some((x, y));
         }
         on_dial
     }
@@ -134,8 +134,11 @@ mod tests {
         let g = set5::lay(&u.fonts, &u.theme, u.size, &fm::rows().0);
         let (ry, rh) = g.row_y(0).unwrap();
         let y = top + ry + rh - 10;
+        let was = fm::khz();
         assert!(u.scrub_hit(24, y), "the dial takes the finger");
-        assert_eq!(crate::ui::take_slid(), fm::ACT_TUNE);
+        assert_eq!(u.scrub_to(26, y + 40), SCRUB_LET_GO, "it scrolls the page");
+        assert!(u.scrub_hit(24, y));
+        assert_eq!((crate::ui::take_slid(), fm::khz()), (0, was));
         assert_eq!(
             u.scrub_to(240, y + 60),
             -1,

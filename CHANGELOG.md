@@ -18,6 +18,16 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Covers come up at once after a skip, in v0.5.** The next song on the same album keeps its sharp
+  cover; before, a plain stand-in showed for two seconds or more while the picture was read again.
+  Another album shows its small cover until the sharp one is ready. *Covered by a test.*
+- **Scrolling past a slider no longer moves it, in v0.5.** A scroll that began on a slider changed it,
+  the alarm's volume and the FM dial too, and did not scroll. *Covered by tests.*
+- **Night follows the Brightness row again, in v0.5.** Its five steps dim the colours and covers at
+  night, as in v0.4; before, the row did nothing then. White words on a deep accent colour are
+  dimmed at night too. *Covered by tests.*
+- **A swipe up chosen in v0.4 works in v0.5.** If it opened the menu, the sound pages, Bluetooth or
+  Folders, it did nothing; it now opens the Shelf, as Settings says. *Covered by a test.*
 - **Updates over Wi-Fi are signed.** The player installs one only if the maintainer signed it on their
   own computer, and every file matches. Before, it trusted whatever the release page held. v0.4 shares
   this. *Device-unverified: needs the first signed release.*
@@ -265,8 +275,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **The last volume step lands when you let go.** With the screen off, the final step of a held
   volume key could reach the 3.5 mm jack about half a second after the release. It is now written
   on the release itself. *Host-tested.*
-- **Keep with next in v0.5 (first piece).** Hold a song and choose *Keep with next* to make it play
-  right after the song below it, in order, in every shuffle mode (Songs, Albums, Artists, Spread,
+- **Keep with next in v0.5 (first piece).** Hold a song and choose *Keep with next* to keep it
+  with the song below it: that one always plays right after it, in every shuffle mode (Songs, Albums, Artists, Spread,
   the Shuffle buttons on pages, and Up Next's *Mix*). In an album or an artist's page you pick *This album* /
   *This artist* or *Everywhere*; in a playlist, *This playlist* (its own `#CINDER-GLUE`, as v0.4)
   or *Everywhere*. A thin bracket marks kept songs in Up Next, album and playlist lists, and

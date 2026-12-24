@@ -259,9 +259,7 @@ impl Tokens {
                 dim: d(n.dim),
                 faint: d(n.faint),
                 acc: d(ac.acc),
-                // NOT dimmed: this is the ink drawn ON the accent band, and it is already the dark
-                // half of that pair. Dimming both sides would collapse the contrast between them.
-                acc_ink: rgb(ac.acc_ink),
+                acc_ink: night_acc_ink(&ac),
                 row_sel: d(ac.row_sel),
                 night: true,
                 dim_pct: 100,
@@ -315,6 +313,19 @@ pub struct Theme {
 
 /// Scale an `0xRRGGBB` toward black by `pct`/100, per channel. Const so the palettes stay
 /// compile-time constants.
+/// The ink drawn ON the accent at night. A dark one stays: it is already the dark half of that pair,
+/// and dimming both sides would collapse the contrast between them. A light one (on a deep accent)
+/// would be the brightest thing on the screen, so it comes down to what still reads there.
+fn night_acc_ink(ac: &AccentTokens) -> Rgb888 {
+    use crate::palette::{contrast, luminance};
+    const READS: f32 = 4.5;
+    let (ink, acc) = (rgb(ac.acc_ink), dim_rgb(ac.acc, Theme::NIGHT_DIM_PCT));
+    if luminance(ink) > luminance(rgb(ac.acc)) && contrast(ink, rgb(acc)) > READS {
+        return rgb(crate::accent5::at_contrast(ac.acc_ink, acc, READS));
+    }
+    ink
+}
+
 const fn dim_rgb(c: u32, pct: u32) -> u32 {
     let r = ((c >> 16) & 0xff) * pct / 100;
     let g = ((c >> 8) & 0xff) * pct / 100;

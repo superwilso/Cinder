@@ -88,6 +88,9 @@ pub fn take_slid() -> i32 {
 
 /// The shell's action codes (`cinder.h`, `cinder_action_t`) the UI returns.
 pub const ACT_NONE: i32 = 0;
+
+/// `CINDER_SCRUB_LET_GO`: the finger on a slider is scrolling the page, so the shell takes it back.
+pub const SCRUB_LET_GO: i32 = -2;
 pub const ACT_PLAYPAUSE: i32 = 1;
 pub const ACT_NEXT: i32 = 2;
 pub const ACT_PREV: i32 = 3;
@@ -995,6 +998,9 @@ impl Ui {
 
     pub fn scrub_to(&mut self, x: i32, y: i32) -> i32 {
         if self.slide.held.is_some() {
+            if !self.slide_is_meant(x, y) {
+                return SCRUB_LET_GO;
+            }
             self.slide_to(x, y);
             return -1;
         }
@@ -1160,6 +1166,8 @@ fn set_link() {
 mod accent_tests;
 #[cfg(test)]
 mod glue_tests;
+#[cfg(test)]
+mod night_tests;
 #[cfg(test)]
 mod now_tests;
 #[cfg(test)]

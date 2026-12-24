@@ -350,6 +350,11 @@ pub struct Laid {
 }
 
 impl Laid {
+    /// Row `i` is one of the bands side by side: its slider goes up and down.
+    pub fn is_band(&self, i: usize) -> bool {
+        self.rows[i].col.is_some()
+    }
+
     /// Row `i`'s top (down the rows, before scrolling) and height.
     pub fn row_y(&self, i: usize) -> Option<(i32, i32)> {
         self.rows.get(i).map(|r| (r.y, r.h))
@@ -1363,7 +1368,7 @@ pub fn draw_rows(
                         disc(c, cx, cy, 48, t.bg);
                     }
                     if k == crate::theme::Accent::COUNT {
-                        crate::accent5::dot(c, t.bg, cx, cy, *col);
+                        crate::accent5::dot(c, t, cx, cy, *col);
                     } else {
                         disc(c, cx, cy, 40, *col);
                     }

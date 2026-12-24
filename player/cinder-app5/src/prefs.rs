@@ -705,7 +705,7 @@ fn accent_rows(s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     // As they will look now: at night, the night's version.
     let shown = |&g: &u32| {
         let t = accent5::wear(&c.tokens, g);
-        t.theme(settings::night(), accent()).acc
+        settings::night_dim(t.theme(settings::night(), accent())).acc
     };
     let row = Row {
         label: text("Your accent").to_string(),
@@ -723,10 +723,23 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     let nights = g == Group::ThemesNight;
     let day = |tokens: cinder_ui::theme::Tokens| {
         let t = tokens.theme(nights, accent());
-        if settings::night() && !nights {
+        let quiet = settings::night() && !nights;
+        let t = if quiet {
             cinder_ui::theme5::at_night(t)
         } else {
             t
+        };
+        let lit = settings::night_dim(t);
+        cinder_ui::theme::Theme {
+            // A day tile's background is a colour like any other here: it can be white.
+            bg: if quiet {
+                lit.scale_color(lit.bg)
+            } else {
+                lit.bg
+            },
+            // Not `dim_pct`: the tile's cover block would take the step twice.
+            dim_pct: 100,
+            ..lit
         }
     };
     let row = |label: &str, sub: String, kind| Row {
@@ -827,8 +840,11 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         }
         if own.is_none() || over_theirs() {
             let night = settings::night();
-            let mut dots: Vec<_> = Accent::ALL.map(|a| a.swatch(night)).into();
-            dots.push(chosen(s).tokens.theme(night, accent()).acc);
+            let step = settings::night_dim(chosen(s).tokens.theme(night, accent()));
+            let mut dots: Vec<_> = Accent::ALL
+                .map(|a| step.scale_color(a.swatch(night)))
+                .into();
+            dots.push(step.acc);
             out.push(row(
                 "Accent",
                 text("The last dot opens every colour").to_string(),

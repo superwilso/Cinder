@@ -39,8 +39,11 @@ pub struct Want {
     pub edge: i32,
 }
 
+/// A big cover to make, and the key its small one is cached under (`art_cache`), if known.
+pub type Ask = (Want, Option<u64>);
+
 /// The decoder. A new one per library: the song ids are the store's.
-pub fn start(path: String, out: Sender<Cmd>) -> Sender<Want> {
+pub fn start(path: String, out: Sender<Cmd>) -> Sender<Ask> {
     let (tx, rx) = channel();
     let run = move || {
         lower_thread_priority();
@@ -55,9 +58,15 @@ pub fn start(path: String, out: Sender<Cmd>) -> Sender<Want> {
     tx
 }
 
-/// Only the last want of each slot matters: five quick skips cost one decode.
-fn decode(db: &cinder_db::Db, rx: &Receiver<Want>, out: &Sender<Cmd>) {
-    let mut todo: Vec<Want> = Vec::new();
+/// Only the last want of each slot matters: five quick skips cost one decode. A big picture takes a
+/// second or two, so each want is answered at once where it can be: with the cover already made, if
+/// this song carries the same picture (the next one on the album), or with the small one, enlarged,
+/// until the sharp one is there.
+fn decode(db: &cinder_db::Db, rx: &Receiver<Ask>, out: &Sender<Cmd>) {
+    let mut todo: Vec<(Want, Option<u64>)> = Vec::new();
+    // Each slot's last cover: its picture (`art_load::picture_id`), its edge, and the image, which
+    // the screen holds too.
+    let mut made: [Option<(u64, i32, Arc<Image>)>; SLOTS] = Default::default();
     let mut tries = 0;
     loop {
         // A file that is not there yet (the SD card, at boot) is tried again for 40 s.
@@ -67,16 +76,41 @@ fn decode(db: &cinder_db::Db, rx: &Receiver<Want>, out: &Sender<Cmd>) {
             rx.recv_timeout(Duration::from_millis(if tries == 0 { 0 } else { 2_000 }))
         };
         match got {
-            Ok(w) => {
-                todo.retain(|t| t.slot != w.slot);
-                todo.push(w);
+            Ok((w, small)) => {
+                todo.retain(|(t, _)| t.slot != w.slot);
                 tries = 0;
+                let picture = (w.song >= 0)
+                    .then(|| art_load::picture_id(db, w.song))
+                    .flatten();
+                let same = made
+                    .iter()
+                    .flatten()
+                    .find(|(p, edge, _)| (Some(*p), *edge) == (picture, w.edge))
+                    .cloned();
+                let now = match same {
+                    Some(m) => {
+                        let img = m.2.clone();
+                        made[w.slot.index()] = Some(m);
+                        Some(img)
+                    }
+                    None => {
+                        todo.push((w, picture));
+                        let edge = w.edge.max(1) as usize;
+                        let small = small.and_then(art_cache::load_cover);
+                        small.map(|i| Arc::new(i.scaled_to(edge, edge)))
+                    }
+                };
+                if now.is_some_and(|img| out.send(Cmd::Cover(w, img)).is_err()) {
+                    return;
+                }
                 continue;
             }
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }
-        let Some(w) = todo.pop() else { continue };
+        let Some((w, picture)) = todo.pop() else {
+            continue;
+        };
         let edge = w.edge.max(1) as usize;
         // A negative id is an artist's own photo (`artist_photo_key`), not a song.
         let img = match w.song < 0 {
@@ -90,8 +124,9 @@ fn decode(db: &cinder_db::Db, rx: &Receiver<Want>, out: &Sender<Cmd>) {
         match img {
             Some(img) => {
                 tries = 0;
-                let img = img.center_square().scaled_to(edge, edge);
-                if out.send(Cmd::Cover(w, Arc::new(img))).is_err() {
+                let img = Arc::new(img.center_square().scaled_to(edge, edge));
+                made[w.slot.index()] = picture.map(|p| (p, w.edge, img.clone()));
+                if out.send(Cmd::Cover(w, img)).is_err() {
                     return;
                 }
             }
@@ -100,7 +135,7 @@ fn decode(db: &cinder_db::Db, rx: &Receiver<Want>, out: &Sender<Cmd>) {
                 let gone = file.is_some_and(|t| std::fs::metadata(&t.filename).is_err());
                 if gone && tries < 20 {
                     tries += 1;
-                    todo.insert(0, w);
+                    todo.insert(0, (w, picture));
                 } else {
                     tries = 0;
                 }
@@ -326,4 +361,66 @@ pub fn grid(path: String, out: Sender<Cmd>) -> Sender<GridWant> {
         .name("cinder-grid".into())
         .spawn(run);
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One pixel, blue and then green.
+    const BLUE: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\x60\x60\xf8\x0f\x00\x01\x03\x01\x00\x08\x89\xc2\xec\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+    const GREEN: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\x60\xf8\xcf\x00\x00\x02\x02\x01\x00\x7b\x09\x81\x78\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+    /// A skip shows the album's small cover until the sharp one is made, and the next song with
+    /// the same picture gets the sharp one straight away, not made again.
+    #[test]
+    fn a_cover_is_there_at_once() {
+        let _one = crate::tests::SERIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("app5-covers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cover.png"), BLUE).unwrap();
+        std::fs::write(
+            dir.join(format!("{:016x}.t96", 7)),
+            [200, 0, 0].repeat(96 * 96),
+        )
+        .unwrap();
+        std::env::set_var("CINDER_ART_CACHE", &dir);
+        let store = crate::tests::two_tracks_in("covers", dir.to_str().unwrap());
+        let db = cinder_db::Db::open(store.to_str().unwrap()).unwrap();
+        let (tx, rx) = channel();
+        let (out, got) = channel();
+        let worker = std::thread::spawn(move || decode(&db, &rx, &out));
+        let ask = |song| {
+            let (slot, edge) = (Slot::Now, 120);
+            tx.send((Want { slot, song, edge }, Some(7))).unwrap();
+        };
+        let next = || match got.recv_timeout(Duration::from_secs(10)) {
+            Ok(Cmd::Cover(w, img)) => (w.song, img),
+            _ => panic!("no cover"),
+        };
+        ask(1);
+        let (small, sharp) = (next(), next());
+        assert_eq!((small.0, small.1.w, small.1.rgb[0]), (1, 120, 200));
+        assert_eq!(
+            (sharp.0, sharp.1.w, &sharp.1.rgb[..3]),
+            (1, 120, &[0, 0, 255][..])
+        );
+        ask(2);
+        let same = next();
+        assert_eq!(same.0, 2);
+        assert!(Arc::ptr_eq(&same.1, &sharp.1), "made once");
+        // Another picture in its place is another cover.
+        std::fs::write(dir.join("cover.png"), GREEN).unwrap();
+        ask(1);
+        assert_eq!(next().1.rgb[0], 200);
+        assert_eq!(next().1.rgb[..3], [0, 255, 0]);
+        drop(tx);
+        worker.join().unwrap();
+        assert!(got.try_recv().is_err(), "nothing sent twice");
+        std::env::remove_var("CINDER_ART_CACHE");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_file(store.to_str().unwrap()).unwrap();
+    }
 }
