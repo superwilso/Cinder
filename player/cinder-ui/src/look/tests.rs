@@ -506,6 +506,23 @@ fn the_look_wide_keys_refuse_bad_values() {
     }
 }
 
+/// Tests run side by side: a theme one of them puts on is not on in another.
+#[test]
+fn a_theme_put_on_in_one_test_is_not_on_in_the_next() {
+    let other = DataLook {
+        row: RowV::Card,
+        ..DataLook::default()
+    };
+    assert!(*active() != other);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            set_active(other.clone());
+            assert!(*active() == other);
+        });
+    });
+    assert!(*active() != other);
+}
+
 /// The active look is process-wide: tests that draw with one take turns.
 pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

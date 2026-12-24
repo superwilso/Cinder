@@ -47,7 +47,7 @@ class Log:
             self.lines.append((at, m[2] if m else raw))
         self.clock = []
         for s, t in self.lines:
-            if t.startswith("clock: "):
+            if re.match(r"clock: \d{4}-", t):   # not "clock: set …", a change of the clock or zone
                 self.clock.append((s, datetime.datetime.strptime(t[7:26], "%Y-%m-%d %H:%M:%S")))
 
     def when(self, s):
@@ -236,6 +236,7 @@ def selftest():
 [cinder-home]  100.978 screen: idle timeout -> panel off (touch or Power wakes it)
 [cinder-home]  101.000 mono-shim: 108.1 [348] jack: pcm 0xb6e0 write of 960 frames failed: -32
 [cinder-home]  110.000 clock: 2026-12-20 15:30:00
+[cinder-home]  110.500 clock: set 1798111705 -> rc=0 (system clock + RTC set)
 [cinder-home]  111.000 wifi: act 63 -> rc=0
 [cinder-home]  112.000 wifi: act 64 -> rc=-110
 [cinder-home]  113.000 wifi: listenbrainz -> 27 Sent 27 songs""")
@@ -243,7 +244,7 @@ def selftest():
     p = {k: len(v) for k, v in t.problems().items()}
     assert p == {"Crashes": 0, "Sound errors": 1, "Bluetooth": 0, "Wi-Fi": 1, "Sleep": 0}, p
     assert t.when(45.9) == "14:00:25" and t.when(111) == "15:30:01"     # it slept in between
-    assert len(around(t, "15:31")) == 4 and not around(t, "18:00")
+    assert len(around(t, "15:31")) == 5 and not around(t, "18:00")
     assert Log("[cinder-home] 5.0 main: start").when(5) == "5 s"
     v = Log("""[cinder-home] 1.000 rocker: 1 down key=- age=90 hold=1 lit=0 early=1 locked=0 bt=0
 [cinder-home] 1.009 rocker: 1 want level=30 queued=1

@@ -200,7 +200,10 @@ static void scrub_carry() {
 // Playing (owner, 2026-11-03): a thumb that lands a few millimetres in starts on the artwork,
 // where a rightward swipe turns the page, or below it, where it skips back a track. 56 px is about
 // 5 mm. The live row swipe below never starts inside the band, so the two cannot both claim it.
-static const int EDGE_BACK_W = 56, EDGE_BACK_TRAVEL = 100;
+// 100 px was still too far: 14 Back swipes in four minutes started at 10 to 17 px, stopped at 70 to
+// 98 and did nothing (the owner's log, 12-24). 60 is what every other sideways swipe needs.
+static const int SWIPE_TRAVEL = 60;
+static const int EDGE_BACK_W = 56, EDGE_BACK_TRAVEL = SWIPE_TRAVEL;
 
 static void touch_release() {
     if (g_touch_down && g_scrub_active) {
@@ -250,7 +253,7 @@ static void touch_release() {
 #ifdef CINDER_DEV
         // Near misses, to tune the band from real thumbs: a rightward swipe that began close to
         // the edge but not inside it, or inside it and fell short.
-        if (dx >= 60 && adx > ady && sx <= EDGE_BACK_W + 40 && !(sx <= EDGE_BACK_W && dx >= EDGE_BACK_TRAVEL)) {
+        if (dx >= SWIPE_TRAVEL / 2 && adx > ady && sx <= EDGE_BACK_W + 40 && !(sx <= EDGE_BACK_W && dx >= EDGE_BACK_TRAVEL)) {
             char m[96];
             std::snprintf(m, sizeof m, "input: edge-back near miss: start x=%d (band %d), travel %d (need %d)",
                           sx, EDGE_BACK_W, dx, EDGE_BACK_TRAVEL);
@@ -263,11 +266,10 @@ static void touch_release() {
         } else if (adx < 26 && ady < 26) {           // ~stationary = tap (26: sloppy thumbs drift)
             int act = cinder_tap(cx, cy);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
-        } else if (adx > ady && adx >= 60 && !(sx <= EDGE_BACK_W && dx > 0)) {
+        } else if (adx > ady && adx >= SWIPE_TRAVEL) {
             // Horizontal swipe: onboarding pages, NP skip, rightward-on-a-song-row = add to queue
-            // (start point picks the row). A rightward swipe from the edge band is Back or
-            // nothing: one that falls short of EDGE_BACK_TRAVEL must not queue the row under the
-            // thumb (the row never followed it there, so the add came as a surprise).
+            // (start point picks the row). A rightward one from the edge band was Back, above: it
+            // must never queue the row under the thumb, which did not follow it there.
             int act = cinder_swipe(dx < 0 ? -1 : 1, sx, sy);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
         }

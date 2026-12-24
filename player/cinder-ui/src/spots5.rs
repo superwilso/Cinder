@@ -605,10 +605,9 @@ mod tests {
         buf
     }
 
-    /// The two draw alike. Other tests (`np5`, `type5`) set the process-wide look without taking
-    /// `look::tests::TURN`, which can swap it mid-draw; a real difference stays through retries.
+    /// The two draw alike.
     fn same_picture(a: &DataLook, b: &DataLook, screen: usize, huge: bool) -> bool {
-        (0..4).any(|_| picture(a, screen, huge) == picture(b, screen, huge))
+        picture(a, screen, huge) == picture(b, screen, huge)
     }
 
     /// `d` with `key`'s line set to `line`.

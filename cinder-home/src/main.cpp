@@ -1737,13 +1737,15 @@ static int  g_rescan_confirms    = 0;   // consecutive scans issued on a quiet s
 static void media_rescan();             // defined with the MediaStore block, far below
 static void media_scan_cancel();        // ditto
 
-// Arm the campaign right after a Scan() has been requested. Both signatures are taken now, before
+// Arm the campaign right after a Scan() has been requested. The file's signature is taken now, before
 // the scanner has had time to write, so the scan's own first write reads as "busy", not "settled".
 static void rescan_campaign_arm() {
     g_rescan_rounds_left = RESCAN_MAX_ROUNDS;
     g_rescan_checks_left = RESCAN_MAX_CHECKS;
     g_rescan_next_ms     = now_ms() + RESCAN_ROUND_MS;
-    g_rescan_sig         = cinder_db_content_signature(DB_LIVE);
+    // What the Library was built from: reading the store here froze the tap that asked for the scan.
+    // Unknown (0) costs one more Scan().
+    g_rescan_sig         = g_db_content;
     g_rescan_stat        = cinder_db_signature("/db/MTPDB.dat", "/db/MTPDB.dat-wal", "/db/MTPDB.dat-journal");
     g_rescan_quiet       = 0;
     g_rescan_confirms    = 0;
@@ -1960,6 +1962,11 @@ static void dev_adb_keepalive() {
 #include "bt_debug_log.h"   // Bluetooth debug log
 
 #include "contents_taken.h"   // /contents taken without us
+
+#include "db_content.h"   // what the library store holds, read off the render thread
+static DbContent g_store{[] { return (unsigned long long)cinder_db_content_signature(DB_LIVE); }};
+static const long STORE_READ_AGAIN_MS = 500;   // how soon to look again while g_store reads
+
 // ── the library store's fingerprint ─────────────────────────────────────────────────────────────
 //
 // The rule itself is in src/db_sig.h, host-tested by tools/dbsig_selftest.cpp — it is the thing
@@ -4417,12 +4424,15 @@ void* render_driver(void*) {
         static long long last_db_check_ms = 0;
         if (house_now - last_db_check_ms >= 10000 && !g_msc_active) {
             last_db_check_ms = house_now;
-            const unsigned long long sig = db_signature();
-            if (sig != 0 && g_db_sig != 0 && sig != g_db_sig) {
+            unsigned long long sig = db_signature(), content = 0;
+            const bool moved = sig != 0 && g_db_sig != 0 && sig != g_db_sig;
+            const bool known = !moved || g_store.ask(sig, content);
+            if (!known) {
+                last_db_check_ms = house_now - 10000 + STORE_READ_AGAIN_MS;
+            } else if (moved) {
                 // The file moved. Did the library? A scan that found nothing still rewrites the
                 // indexes, and rebuilding for it cost ~850 ms plus a 4.6 MB snapshot to eMMC every
                 // time (see g_db_content). Unknown (0) on either side means rebuild, as before.
-                const unsigned long long content = cinder_db_content_signature(DB_LIVE);
                 if (content != 0 && content == g_db_content) {
                     static int same = 0;
                     if (++same <= 3 || same % 100 == 0) {
@@ -4441,7 +4451,7 @@ void* render_driver(void*) {
                     library_reload_async();
                 }
             }
-            if (sig != 0) g_db_sig = sig;
+            if (known && sig != 0) g_db_sig = sig;
         }
 
         // ── Drive the rescan campaign ───────────────────────────────────────────────────────
@@ -4449,7 +4459,11 @@ void* render_driver(void*) {
         // round is issued from HERE rather than from a thread of its own for the same reason the
         // FM job and the BT ladder are: this block already runs at a known rate on a thread that
         // owns the watchdog, and a scan is not urgent enough to be worth a second one.
-        if (g_rescan_rounds_left > 0 && !g_msc_active && house_now >= g_rescan_next_ms) {
+        const bool rescan_due = g_rescan_rounds_left > 0 && !g_msc_active && house_now >= g_rescan_next_ms;
+        unsigned long long stat = rescan_due ? db_signature() : 0, content = 0;
+        if (rescan_due && !g_store.ask(stat, content)) {
+            g_rescan_next_ms = house_now + STORE_READ_AGAIN_MS;
+        } else if (rescan_due) {
             // THREE answers, not two. The old test compared the FILE's signature, and Sony's
             // scanner rewrites the file on every Scan() whether or not it found anything — so our
             // own scan made the store look like it was still growing, which issued another scan,
@@ -4461,8 +4475,6 @@ void* render_driver(void*) {
             //   neither moved              -> quiet; two quiet checks in a row earn one more Scan(),
             //                                 and RESCAN_CONFIRM_SCANS of those finding nothing ends it.
             // A store we cannot read (0) counts as busy, never as quiet.
-            const unsigned long long content = cinder_db_content_signature(DB_LIVE);
-            const unsigned long long stat    = db_signature();
             g_rescan_next_ms = house_now + RESCAN_ROUND_MS;
             if (content != 0 && content != g_rescan_sig) {
                 g_rescan_quiet = 0;

@@ -1808,5 +1808,8 @@
   "Not saved: a computer is using the drive.": "未保存：电脑正在使用存储。",
   "Not saved: the drive could not be written.": "未保存：无法写入存储。",
   "Rust libraries: {n}, under {list}": "{n} 个 Rust 库，使用 {list}",
-  "The full texts are in cinder-extras.zip on the release page.": "完整原文在发行页的 cinder-extras.zip 中。"
+  "The full texts are in cinder-extras.zip on the release page.": "完整原文在发行页的 cinder-extras.zip 中。",
+  "Pull down from the top: brightness, Night, sleep, Bluetooth, Wi-Fi": "从顶部向下拉：亮度、夜间、睡眠、蓝牙、Wi-Fi",
+  "Press Power while the Sony logo shows": "Sony 标志出现时按电源键",
+  "Off. Turn it on in Settings, Controls": "已关闭。可在“设置”的控制页中开启"
 }

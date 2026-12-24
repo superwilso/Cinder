@@ -110,9 +110,9 @@ big-settings-library-end 14033b4ac95ad1c9
 big-settings-moods b6bc7da551e13bad
 big-settings-moods-part b6bc7da551e13bad
 big-settings-moods-end b6bc7da551e13bad
-big-settings-controls d4702e96df47cd4f
-big-settings-controls-part c81d0b9d24be2837
-big-settings-controls-end c81d0b9d24be2837
+big-settings-controls 040debabfa472c3e
+big-settings-controls-part c5176c381f85f36e
+big-settings-controls-end c5176c381f85f36e
 big-settings-power 23bbd25037676b4f
 big-settings-power-part 23bbd25037676b4f
 big-settings-power-end 23bbd25037676b4f
@@ -173,9 +173,9 @@ big-settings-updates-end a1e36b028cd7c91c
 big-settings-welcome b75d6d7e6fdad27c
 big-settings-welcome-part ca16af9c5ebd6785
 big-settings-welcome-end cd7e46d40f77137f
-big-settings-help 13f29f4caff4cdfd
-big-settings-help-part 13f29f4caff4cdfd
-big-settings-help-end 13f29f4caff4cdfd
+big-settings-help ca965efd50c67e1d
+big-settings-help-part ec2eadcb4cac42f2
+big-settings-help-end 07acd7599f1893a7
 big-bt-main d411ff04ee2b6e70
 big-bt-main-part 5ac4338a78edad6f
 big-bt-main-end cb125cea8151a7fb
@@ -433,8 +433,8 @@ huge-settings-moods c98234db6b8d659d
 huge-settings-moods-part c98234db6b8d659d
 huge-settings-moods-end c98234db6b8d659d
 huge-settings-controls 4ab894c3cfd3c0d9
-huge-settings-controls-part 6c563d51906d76f4
-huge-settings-controls-end 8c9dc8ab1bfdd241
+huge-settings-controls-part e1815d6a288eedf2
+huge-settings-controls-end dc78b78e30f7da97
 huge-settings-power fc337f498bd34da1
 huge-settings-power-part fc337f498bd34da1
 huge-settings-power-end fc337f498bd34da1
@@ -495,8 +495,8 @@ huge-settings-updates-end a40c7e739158e2b2
 huge-settings-welcome 7a8ecd6b3e50d0de
 huge-settings-welcome-part a3346fdd7e9c1184
 huge-settings-welcome-end 34de0928368cd56d
-huge-settings-help d3749867620ad396
-huge-settings-help-part 799d8ee544b7769d
+huge-settings-help ba0f571c56682a94
+huge-settings-help-part 78d3db2914b8e70c
 huge-settings-help-end 799d8ee544b7769d
 huge-bt-main 63041e3e084ce7f8
 huge-bt-main-part 76cbdbfb4e55cb83

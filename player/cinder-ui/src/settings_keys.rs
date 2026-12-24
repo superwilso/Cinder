@@ -968,7 +968,7 @@ fn library_v5(l: &mut List) {
     l.switch(
         "v5_quick",
         "Pull-down panel",
-        "Pull down from the top: brightness, Night, sleep, Bluetooth",
+        "Pull down from the top: brightness, Night, sleep, Bluetooth, Wi-Fi",
         true,
     );
     l.switch(

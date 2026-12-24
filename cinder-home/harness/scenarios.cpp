@@ -1866,6 +1866,24 @@ static void s_touch_gestures(void) {
           "…and ended in a fling");
 }
 
+// The Back swipe from the left edge. 14 of the owner's stopped at 70 to 98 px and did nothing
+// (12-24). A short one is still nothing, and never the row swipe that queues a song.
+static void s_edge_back(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_swipe_at(30000, 12, 400, 84, 404, 120);    // 72 px from the edge
+    cinder_harness_swipe_at(35000, 12, 400, 52, 402, 120);    // 40 px: too short
+    cinder_harness_swipe_at(40000, 200, 400, 290, 404, 120);  // from the middle: the row's own swipe
+    cinder_harness_set_budget_ms(45000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("cinder_input", 29000, 34000), 1, "72 px from the edge is Back");
+    check_eq(cinder_harness_count_between("cinder_swipe", 29000, 39000), 0, "and queues nothing");
+    check_eq(cinder_harness_count_between("cinder_input", 34000, 39000), 0, "40 px is not Back");
+    check_eq(cinder_harness_count_between("cinder_input", 39000, 45000), 0, "nor is a swipe from the middle");
+    check_eq(cinder_harness_count_between("cinder_swipe", 39000, 45000), 1, "which is the row's");
+}
+
 // A finger that lands on a slider and then moves up is scrolling the page: the slider gives it back,
 // and the page scrolls and glides as from anywhere else.
 static void s_scroll_from_a_slider(void) {
@@ -2143,6 +2161,31 @@ static void s_library_touched_not_changed(void) {
     const int later = cinder_harness_count_between("cinder_db_open", 85000, 180000);
     std::printf("  .... %d rebuild(s) for two later touches with unchanged rows\n", later);
     check_eq(later, 0, "a rewritten store whose rows did not change is not rebuilt");
+}
+
+// ── a rescan must not freeze the screen ──────────────────────────────────────────────────────
+// Settings ▸ Database, then the campaign that watches the store. Reading the store takes 250-300 ms
+// on the player and was done by the frame loop, twice every 10 s, moved or not (the owner's log,
+// 12-24). Three seconds a read here, so that one on the frame loop's thread shows in the 1 Hz tick.
+static void s_rescan_keeps_drawing(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_fs_write("/db/MTPDB.dat", "the library");
+    cinder_harness_fs_write_at(45000, "/db/MTPDB.dat", "the library, indexes rebuilt");
+    cinder_harness_script("cinder_db_content_signature", 42);
+    cinder_harness_script_delay("cinder_db_content_signature", 3000);
+    cinder_harness_script("cinder_tap", 45 /* CINDER_ACT_LIBRARY_RESCAN */);
+    cinder_harness_tap_at(40000, 240, 400);
+    cinder_harness_set_budget_ms(190000);
+    cinder_harness_run();
+
+    const int ticks = cinder_harness_count_between("cinder_clock_tick", 40000, 160000);
+    const int reads = cinder_harness_count_between("cinder_db_content_signature", 40000, 190000);
+    const int scans = cinder_harness_count("pst:MediaScanner::Scan");
+    std::printf("  .... %d of 120 ticks, %d read(s) of the store, %d scan(s)\n", ticks, reads, scans);
+    check(ticks >= 115, "the frame loop never waited for the store to be read");
+    check_range(reads, 1, 3, "the store is read when its file moves, not at every check");
+    check(scans >= 3, "the campaign still ran: the scan asked for and the ones that confirm it");
 }
 
 // ── early suspend (stage 1) is on by default, and 0 turns it off ─────────────────────────────
@@ -3956,6 +3999,7 @@ static const Scenario kScenarios[] = {
     {"real-usb-charge",   s_real_usb_charge,         "Charge only leaves playback available on a PC cable"},
 #endif
     {"library-touched",   s_library_touched_not_changed, "a scan that changes no row does not rebuild the library"},
+    {"rescan-draws",      s_rescan_keeps_drawing,    "a rescan reads the store off the frame loop, once per change"},
     {"suspend-default",   s_suspend_by_default,      "stage 1 early suspend runs by default, under a wakelock"},
     {"ram-suspend",       s_ram_suspend_opt_in,      "stage 2 by default: idle, off the cable -> wakelock released"},
     {"ram-suspend-conf",  s_ram_suspend_conf,        "a comment and a longer key do not switch it off"},
@@ -4020,6 +4064,7 @@ static const Scenario kScenarios[] = {
     {"wake-on-touch",     s_wake_on_touch,           "a dark panel wakes on touch, without pressing anything"},
     {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},
     {"touch-gestures",    s_touch_gestures,          "a tap is a tap and a drag is a drag"},
+    {"edge-back",         s_edge_back,               "a Back swipe needs no more travel than any other swipe"},
     {"slider-scroll",     s_scroll_from_a_slider,    "a scroll that starts on a slider scrolls the page"},
     {"button-codes",      s_button_codes,            "raw evdev codes decode to the right buttons"},
     {"volume-ramp",       s_volume_ramp,             "the rocker accelerates, stops on release, gives up when stuck"},

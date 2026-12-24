@@ -18,11 +18,18 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **The screen keeps moving while the library is checked for new songs.** After a rescan or a USB
+  session it froze for about 0.3 s, up to twice every ten seconds for two minutes. v0.4 shares this.
+  *Device-verified, v0.5.*
+- **Swiping back from the left edge needs less travel.** 60 pixels instead of 100, as every other
+  sideways swipe; many ordinary swipes stopped short and did nothing. v0.4 shares this. *Device-verified, v0.5.*
+- **Help says how to get back to Sony's player, in v0.5.** Its first four lines, as in v0.4. The
+  Quick panel's line says when the panel is switched off. *Covered by a test.*
 - **Covers come up at once after a skip, in v0.5.** The next song on the same album keeps its sharp
   cover; before, a plain stand-in showed for two seconds or more while the picture was read again.
-  Another album shows its small cover until the sharp one is ready. *Covered by a test.*
+  Another album shows its small cover until the sharp one is ready. *Device-verified.*
 - **Scrolling past a slider no longer moves it, in v0.5.** A scroll that began on a slider changed it,
-  the alarm's volume and the FM dial too, and did not scroll. *Covered by tests.*
+  the alarm's volume and the FM dial too, and did not scroll. *Device-verified.*
 - **Night follows the Brightness row again, in v0.5.** Its five steps dim the colours and covers at
   night, as in v0.4; before, the row did nothing then. White words on a deep accent colour are
   dimmed at night too. *Covered by tests.*

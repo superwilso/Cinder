@@ -615,8 +615,27 @@ impl DataLook {
 
 // ── The active theme ────────────────────────────────────────────────────────────────────────
 
+#[cfg(not(test))]
 static ACTIVE: std::sync::atomic::AtomicPtr<DataLook> =
     std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Each test has its own (they run a thread each): one that puts a theme on moved the buttons under
+/// the test beside it (CI, 12-24).
+#[cfg(test)]
+struct PerTest;
+#[cfg(test)]
+static ACTIVE: PerTest = PerTest;
+#[cfg(test)]
+thread_local!(static MINE: std::cell::Cell<*mut DataLook> = const { std::cell::Cell::new(std::ptr::null_mut()) });
+#[cfg(test)]
+impl PerTest {
+    fn load(&self, _: std::sync::atomic::Ordering) -> *mut DataLook {
+        MINE.get()
+    }
+    fn store(&self, p: *mut DataLook, _: std::sync::atomic::Ordering) {
+        MINE.set(p);
+    }
+}
 
 /// Make `d` the look `Style::Data` draws with.
 // ponytail: each switch leaks one DataLook (~200 bytes) so the fn-pointer dress can read it without

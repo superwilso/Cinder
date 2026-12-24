@@ -398,7 +398,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ),
             (
                 "Pull-down panel",
-                "Pull down from the top: brightness, Night, sleep, Bluetooth",
+                "Pull down from the top: brightness, Night, sleep, Bluetooth, Wi-Fi",
                 Flag("v5_quick", true, 0),
             ),
             (
@@ -533,6 +533,25 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("Start", "", Start),
         ],
         Group::Help => &[
+            // First: it is what someone opens Help for when something is wrong (RECOVERY.md).
+            ("THE WAY BACK TO SONY", "", Sec),
+            (
+                "Switch on with the cable in",
+                "Not on the first start after an install",
+                Tip,
+            ),
+            (
+                "Press Power while the Sony logo shows",
+                "Once or twice, no PC needed",
+                Tip,
+            ),
+            (
+                "Four failed starts in a row",
+                "Cinder hands over by itself",
+                Tip,
+            ),
+            ("Boot to stock, in Settings", "For one start", Tip),
+            ("GETTING AROUND", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock, or the bar at the foot", Tip),
             ("Shelf", "Swipe up from the bottom edge", Tip),
@@ -1264,6 +1283,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => sub = text("Hold a song and choose Add to Up Next or Play next").into(),
                 _ => {}
             },
+            (Tip, _) if *label == "Quick panel" && !settings::flag("v5_quick", true) => {
+                sub = text("Off. Turn it on in Settings, Controls").into();
+            }
             (NetClock, _) => sub = crate::clock::net_sub(),
             (AlarmNote, _) => {
                 sub = text(
@@ -1504,6 +1526,26 @@ mod tests {
         assert_eq!(size(), cinder_ui::np5::Size::Huge);
         let (_, help) = rows(Group::Help, &s, None);
         assert_eq!(help.last(), Some(&Open(Group::Welcome)));
+    }
+
+    /// Help leads with the way back to Sony's player, and does not teach a panel that is off.
+    #[test]
+    fn help_leads_with_the_way_back() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        let sub = |name: &str| {
+            let (page, _) = rows(Group::Help, &s, None);
+            page.iter()
+                .find(|r| r.label == name)
+                .expect(name)
+                .sub
+                .clone()
+        };
+        let (page, _) = rows(Group::Help, &s, None);
+        assert_eq!(page[0].label, "THE WAY BACK TO SONY");
+        assert_eq!(sub("Quick panel"), "Pull down from the top edge");
+        let _ = settings::set("v5_quick", "0");
+        assert_eq!(sub("Quick panel"), "Off. Turn it on in Settings, Controls");
     }
 
     /// Every row of every page draws, and choosing option 0 of each then reading it back shows it.
