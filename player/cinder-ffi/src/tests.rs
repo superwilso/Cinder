@@ -3156,6 +3156,29 @@ fn a_saved_list_with_no_songs_in_the_library_is_not_written_over() {
     assert!(kept.starts_with("ctx=9001,9002"), "{kept}");
 }
 
+/// A rescan while a song plays: its place goes on being saved, under the new library's id. A song
+/// the new library does not have is dropped.
+#[test]
+fn the_place_is_still_saved_after_the_library_is_read_again() {
+    let _global = global_render();
+    let file = std::env::temp_dir().join(format!("resume-rescan-{}", std::process::id()));
+    let mut r = active_zappin_uri_fixture();
+    zappin_release_hold(&mut r);
+    r.last_track = r.db.as_ref().unwrap().track_by_object_id(1).unwrap();
+    r.last_track.as_mut().unwrap().object_id = 77; // what the old library called it
+    r.resume_pos_path = Some(file.to_str().unwrap().into());
+    r.play_pos_ms = 130_000;
+    find_song_again(&mut r);
+    save_resume_pos(&mut r, true);
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(saved, "track=1\npos=130000\n");
+    assert_eq!(r.art_key, Some(1));
+    r.last_track.as_mut().unwrap().filename = "/gone.flac".into();
+    find_song_again(&mut r);
+    assert!(r.last_track.is_none());
+}
+
 #[test]
 fn the_alarm_leaves_the_bluetooth_receiver_alone() {
     run_child(

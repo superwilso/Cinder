@@ -632,14 +632,10 @@ restore_cable_escape() {
         ok "rung 0 restored (cable-at-boot -> stock is armed again)"
     fi
 }
-# INT and TERM as well as EXIT: an untrapped SIGTERM kills the shell WITHOUT running an EXIT trap,
-# and that is exactly what happened on 2026-08-18 — the run was terminated while waiting for the
-# device and left rung 0 borrowed until the next session noticed. The escape must survive this
-# script being killed, or it is not much of an escape.
-trap 'restore_cable_escape; exit 143' INT TERM
-trap restore_cable_escape EXIT
 # --keep-escape: the two checks that come before any reboot of a player someone is using. A latched
-# bootcount boots to stock, and a reboot mid-scan corrupts /db/MTPDB.dat (0 tracks).
+# bootcount boots to stock, and a reboot mid-scan corrupts /db/MTPDB.dat (0 tracks). Before the trap
+# below is set: a refusal must leave the player as it was, and the trap would remove the owner's
+# cable_escape_off, so the next restart with the cable in went to stock (12-24).
 if [ "$KEEP_ESCAPE" = 1 ]; then
     BC="$(adb shell 'cat /data/cinder/bootcount 2>/dev/null' | tr -d '\r')"
     [ -z "$BC" ] || [ "$BC" = 0 ] || die "bootcount reads $BC, not 0 — the reboot would land on stock; look first"
@@ -647,6 +643,12 @@ if [ "$KEEP_ESCAPE" = 1 ]; then
         die "a library rescan campaign looks active (last rescan: line) — wait for it to finish"
     fi
 fi
+# INT and TERM as well as EXIT: an untrapped SIGTERM kills the shell WITHOUT running an EXIT trap,
+# and that is exactly what happened on 2026-08-18 — the run was terminated while waiting for the
+# device and left rung 0 borrowed until the next session noticed. The escape must survive this
+# script being killed, or it is not much of an escape.
+trap 'restore_cable_escape; exit 143' INT TERM
+trap restore_cable_escape EXIT
 info "cable pass: the next boot ignores the cable once (the launcher spends it)…"
 adb shell "echo 1 > $CABLE_PASS; sync" >/dev/null 2>&1 || warn "could not set $CABLE_PASS — this boot will land on STOCK if a cable is attached"
 

@@ -4,7 +4,8 @@ The Mali driver's Kbuild put the build tree's git revision, its last commit date
 __malidrv_build_info(), and lzop put the time into the compressed kernel's header (its input is a
 pipe, whose time is "now"). Either one meant two builds of the same source never matched, and the
 release check compares the kernel byte for byte with the maintainer's build. The Mali strings now
-carry the release name, and lzop reads a file dated 1970; the kernel's unpacker skips that field.
+carry the release name, and lzop reads a file dated 1970 whose mode is always 644 (it was 664 on
+GitHub, by its umask, and v0.4.6-rc4 did not match); the kernel's unpacker skips both fields.
 build.sh pins __DATE__ and __TIME__ for the other drivers that print them.
 
 diff --git a/drivers/gpu/mali/mt8590/mali/mali/Kbuild b/drivers/gpu/mali/mt8590/mali/mali/Kbuild
@@ -50,9 +51,9 @@ index ef2142a6..5a8acc6c 100644
 -cmd_lzo = (cat $(filter-out FORCE,$^) | \
 -	lzop -9 && $(call size_append, $(filter-out FORCE,$^))) > $@ || \
 -	(rm -f $@ ; false)
-+# Cinder: lzop puts its input's time in its header, and a pipe's time is "now". A file dated 1970
++# Cinder: lzop puts its input's time and mode in its header, and a pipe's time is "now". A 644 file dated 1970
 +# makes the same source give the same zImage (the kernel's unpacker skips that field).
-+cmd_lzo = (cat $(filter-out FORCE,$^) > $@.in && touch -d @0 $@.in && \
++cmd_lzo = (cat $(filter-out FORCE,$^) > $@.in && chmod 644 $@.in && touch -d @0 $@.in && \
 +	lzop -9 < $@.in && rm -f $@.in && $(call size_append, $(filter-out FORCE,$^))) > $@ || \
 +	(rm -f $@ $@.in ; false)
  

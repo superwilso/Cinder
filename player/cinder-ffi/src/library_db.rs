@@ -232,14 +232,6 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                     // the lock, frames keep running while it happens, and clearing the key early would just let
                     // those frames re-cache an answer derived from the library we are about to replace.
     r.art_key = None;
-    // …and make the next now-playing poll count as a TRACK CHANGE, because that is the only thing
-    // that re-reads the cover. The re-request is nested inside `if changed`, so clearing art_key on
-    // its own only helps the next song — the album sitting on screen right now, the one the user is
-    // actually looking at, would stay grey until they skipped away from it and back. Dropping
-    // last_track makes the very next poll re-derive everything for the current track.
-    // The only thing lost is one rewind-history push across a library reopen, which is not
-    // meaningful state after the library has been rebuilt underneath it.
-    r.last_track = None;
     // Sony's playlist rows are kept so a later edit can re-merge the two lists without re-querying;
     // ours come from the .m3u8 folder beside the liked list.
     r.db_playlists = lib.playlists.clone();
@@ -260,6 +252,7 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     }
     let ms_undec = t_sub.elapsed().as_millis();
     r.db = Some(db);
+    find_song_again(r);
     r.paths = paths.into();
     r.plists = plists;
     // Keep the memory if the flush above could not write it: it is newer than the file.
@@ -355,4 +348,26 @@ pub extern "C" fn cinder_scrub_hit(x: libc::c_int, y: libc::c_int) -> libc::c_in
         return 0;
     }
     1
+}
+
+/// The playing song as the library just opened has it; its ids are new. The shell reports a song
+/// only when it changes, so one dropped here stayed unknown until the next song, and its place was
+/// not saved: a restart after a rescan went back to where the rescan began (12-24).
+pub(crate) fn find_song_again(r: &mut Render) {
+    r.last_track = r
+        .last_track
+        .take()
+        .and_then(|t| r.db.as_ref()?.track_by_filename(&t.filename).ok().flatten());
+    if let Some(id) = r
+        .last_track
+        .as_ref()
+        .map(|t| t.object_id)
+        .filter(|_| r.live.is_none())
+    {
+        if r.art_full.is_some() {
+            r.art_key = Some(id); // already drawn: no flash of the gradient
+        } else {
+            show_cover(r, id);
+        }
+    }
 }
