@@ -1,5 +1,6 @@
-//! A computer gave the drive back: take the settings files again, so what was changed there (by hand
-//! or with the settings page on the themes site) is in force without a restart.
+//! A computer gave the drive back: take the settings files, the bookmarks and the songs kept
+//! together again, so what was changed there (by hand, with the settings page on the themes site or
+//! by a backup put back) is in force without a restart. The library brings the rest.
 
 use crate::settings;
 
@@ -47,6 +48,9 @@ pub unsafe extern "C" fn cinder_settings_reread(
     n: libc::c_int,
 ) -> libc::c_int {
     crate::backend().send(crate::backend::Cmd::ReloadMoods);
+    // Read once a start otherwise. A backup put back would be undone by the next bookmark or join.
+    crate::glue::reread();
+    crate::books::reread();
     let changed = settings::reread(|k| LIVE.contains(&k));
     let mut all: Vec<i32> = changed.iter().filter_map(|k| action(k)).collect();
     all.sort_unstable();

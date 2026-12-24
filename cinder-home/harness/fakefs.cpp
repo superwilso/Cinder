@@ -214,6 +214,13 @@ extern "C" int rename(const char* from, const char* to) {
     return (int)syscall(SYS_renameat, AT_FDCWD, pf, AT_FDCWD, pt);
 }
 
+// A check reads /sys after the run, while the app is still going: on a busy machine it had already gone
+// back to sleep and written `mem` over the `on` the check was for (20 runs of 192). So what it
+// writes there once the run is over goes nowhere, as its calls are no longer recorded.
+static const char* after_the_end(const char* path, bool writing, const char* target) {
+    return writing && std::strncmp(path, "/sys/", 5) == 0 && cinder_harness_over() ? "/dev/null" : target;
+}
+
 // ── the overrides ────────────────────────────────────────────────────────────────────────────
 // `open` as well as `fopen`, because the app uses both and the difference matters in exactly the
 // place it is hardest to see: entering a USB-MSC session moves the app's own log fds off /contents
@@ -237,9 +244,9 @@ extern "C" int open(const char* path, int flags, ...) {
     char redirected[1024];
     const char* target = path;
     bool faked = false;
-    if (resolve(path, (flags & (O_WRONLY | O_RDWR | O_CREAT)) ? "w" : "r",
-                redirected, (int)sizeof redirected)) {
-        target = redirected;
+    const bool writing = (flags & (O_WRONLY | O_RDWR | O_CREAT)) != 0;
+    if (resolve(path, writing ? "w" : "r", redirected, (int)sizeof redirected)) {
+        target = after_the_end(path, writing, redirected);
         faked = true;
     }
     if (path[0] == '/')
@@ -285,7 +292,7 @@ extern "C" FILE* fopen(const char* path, const char* mode) {
     const char* target = path;
     bool faked = false;
     if (path && mode && resolve(path, mode, redirected, (int)sizeof redirected)) {
-        target = redirected;
+        target = after_the_end(path, is_write_mode(mode), redirected);
         faked = true;
     }
     if (path && path[0] == '/') {

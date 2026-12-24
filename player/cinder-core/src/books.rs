@@ -322,17 +322,26 @@ impl Store {
         self.dirty
     }
 
+    /// Take the file again (a computer had the drive), unless a change here is still to be written:
+    /// `flush` merges that one.
+    pub fn reread(&mut self) {
+        if !self.dirty {
+            *self = Store::open(&self.path);
+        }
+    }
+
     /// Write the file if anything changed: a temporary file beside it, then a rename. On a failed
     /// write the store stays dirty and the next call tries again.
     ///
     /// If the file on disk is not the one this store last saw (the volume was unreadable when the
     /// store opened, or a PC tool rewrote it), the disk's books are merged first: for a book
-    /// changed here, this side wins; every other book is the disk's.
+    /// changed here, this side wins; every other book is the disk's. One that is there and cannot
+    /// be read is an error and is not written over.
     pub fn flush(&mut self) -> std::io::Result<()> {
         if !self.dirty {
             return Ok(());
         }
-        if let Ok(body) = std::fs::read(&self.path) {
+        if let Some(body) = crate::read_if_there(&self.path)? {
             if sig(&body) != self.disk_sig {
                 let mut merged = parse(&String::from_utf8_lossy(&body));
                 for dir in &self.touched {
@@ -508,6 +517,27 @@ mod tests {
 
     const A: &str = "/contents/LEARNING/Author One/Book A";
     const B: &str = "/contents/LEARNING/Author One/Book B";
+
+    #[test]
+    fn places_that_cannot_be_read_are_not_written_over() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = tmp("unread");
+        let mut s = Store::open(&p);
+        s.record("/b/One", "/b/One/1.mp3", 5_000);
+        s.flush().unwrap();
+        let mode = |m| std::fs::set_permissions(&p, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0);
+        if std::fs::read(&p).is_ok() {
+            return; // root reads anything
+        }
+        let mut s = Store::open(&p);
+        s.record("/b/Two", "/b/Two/1.mp3", 7_000);
+        assert!(s.flush().is_err());
+        mode(0o644);
+        s.flush().unwrap();
+        let r = Store::open(&p);
+        assert!(r.get("/b/One").is_some() && r.get("/b/Two").is_some());
+    }
 
     #[test]
     fn each_book_keeps_its_own_place_across_a_reopen() {

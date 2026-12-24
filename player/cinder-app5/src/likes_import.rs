@@ -22,8 +22,9 @@ pub fn song<'a>(lib: &'a cinder_ui::Library, files: &'a Files, id: i64) -> Optio
     })
 }
 
-/// The liked list for this library, with the PC's import applied. `lists` is where it is kept.
-pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> BTreeSet<i64> {
+/// The liked list for this library, with the PC's import applied, and whether what that changed is
+/// saved. `lists` is where it is kept.
+pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> (BTreeSet<i64>, bool) {
     let songs: Vec<_> = lib
         .songs
         .iter()
@@ -31,10 +32,14 @@ pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> BTreeSet
         .collect();
     let (mut liked, stale) = liked::load(lists, &songs);
     let landed = matches!(apply(lib, lists, &mut liked), Outcome::Applied(..));
-    if stale || landed {
-        liked::save(lists, &liked, |id| song(lib, files, id));
+    if !(stale || landed) {
+        return (liked, true);
     }
-    liked
+    let done = liked::save(lists, &liked, |id| song(lib, files, id));
+    if let Err(e) = &done {
+        eprintln!("cinder-app5: likes not written, will retry: {e}");
+    }
+    (liked, done.is_ok())
 }
 
 /// Apply the import found beside each of `liked_paths` to `liked`.
@@ -127,9 +132,15 @@ mod tests {
             ..Default::default()
         };
         let mut lib = lib();
-        assert_eq!(open(&lib, &files(11), &[&path]), BTreeSet::from([11]));
+        assert_eq!(
+            open(&lib, &files(11), &[&path]),
+            (BTreeSet::from([11]), true)
+        );
         lib.songs[0].object_id = 99;
-        assert_eq!(open(&lib, &files(99), &[&path]), BTreeSet::from([99]));
+        assert_eq!(
+            open(&lib, &files(99), &[&path]),
+            (BTreeSet::from([99]), true)
+        );
     }
 
     #[test]

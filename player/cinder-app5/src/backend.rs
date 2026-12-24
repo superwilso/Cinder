@@ -93,8 +93,8 @@ pub enum Cmd {
     Resume(String, String, String),
     /// Persist the latest queue, playback position and Shelf.
     Persist,
-    /// Replace a whole file, such as audiobook bookmarks.
-    Write(String, String),
+    /// Replace a whole file, such as audiobook bookmarks, and say these words once it is done.
+    Write(String, String, Option<&'static str>),
     /// Scrobbles go to this file, as this client.
     Scrobble(String, String),
     /// The listen clock: playing or not, and the ms since the last of these.
@@ -122,6 +122,8 @@ pub struct Built {
     pub library: Arc<cinder_ui::Library>,
     pub files: Arc<Files>,
     pub liked: BTreeSet<i64>,
+    /// `liked` is what its files hold.
+    pub likes_saved: bool,
     pub playlists: Vec<cinder_ui::model::PlaylistRow>,
     /// The store, for the cover threads.
     pub path: String,
@@ -396,8 +398,9 @@ struct Own {
     ready: bool,
     /// The playlist files are to be read again once the library being built is in.
     reread: bool,
-    /// Likes and stars given while it is being built.
+    /// Likes and stars given while it is being built, or not written yet.
     late: crate::late::Late,
+    unsaved: crate::unsaved::Unsaved,
     alive: Arc<AtomicBool>,
     grid: Option<Sender<covers::GridWant>>,
     grid_keys: Arc<covers::GridKeys>,
@@ -422,11 +425,23 @@ impl Own {
             ready: false,
             reread: false,
             late: Default::default(),
+            unsaved: Default::default(),
             alive: Default::default(),
             grid: None,
             grid_keys: Default::default(),
             grid_want: Vec::new(),
             views: Vec::new(),
+        }
+    }
+
+    /// The library that is open has the late likes and stars. The next one brings them from the
+    /// files, but for those still to be written.
+    fn forget_late(&mut self) {
+        if !self.unsaved.likes {
+            self.late.liked.clear();
+        }
+        if !self.unsaved.stats_wait() {
+            self.late.stars.clear();
         }
     }
 
@@ -550,6 +565,32 @@ fn say_unsaved(s: &mut Snapshot) -> bool {
     news.is_some()
 }
 
+/// Something the listener made was written, or was not: the words for it, if there are any.
+fn say_kept(s: &mut Snapshot, done: std::io::Result<()>, words: Option<&'static str>) -> bool {
+    let words = match done {
+        Ok(()) => words,
+        // It waits for the drive, which is no news while a computer has it.
+        Err(_) if cinder_core::remote::usb_held() => None,
+        Err(_) => Some(cinder_ui::i18n::text(
+            "Not saved: the storage is busy or full",
+        )),
+    };
+    if let Some(w) = words {
+        s.say = (s.say.0 + 1, w.into());
+    }
+    words.is_some()
+}
+
+fn save_likes(s: &Snapshot, own: &mut Own) -> std::io::Result<()> {
+    let song = |id| crate::likes_import::song(&s.library, &s.files, id);
+    let done = cinder_core::liked::save(cinder_core::liked::PATHS, &s.liked, song);
+    let first = !std::mem::replace(&mut own.unsaved.likes, done.is_err());
+    if let (true, Err(e)) = (first, &done) {
+        eprintln!("cinder-app5: likes not written, will retry: {e}");
+    }
+    done
+}
+
 /// Returns whether anything the UI shows changed.
 fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
     match c {
@@ -619,11 +660,14 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             if on {
                 liked.insert(id);
             }
-            if let (LoadState::Loading, Some(path)) = (s.lib, s.files.path.get(&id)) {
-                own.late.liked.insert(path.clone(), on);
+            let done = save_likes(s, own);
+            own.unsaved.settle();
+            if s.lib == LoadState::Loading || done.is_err() {
+                if let Some(path) = s.files.path.get(&id) {
+                    own.late.liked.insert(path.clone(), on);
+                }
             }
-            let song = |id| crate::likes_import::song(&s.library, &s.files, id);
-            cinder_core::liked::save(cinder_core::liked::PATHS, &s.liked, song);
+            say_kept(s, done, None);
         }
         Cmd::Rate(id, stars) => {
             let st = cinder_ui::model::TrackStat {
@@ -632,15 +676,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             };
             Arc::make_mut(&mut s.rated).insert(id, st);
             // The store is read again each time, so a rating never writes over a newer file.
-            if let Some(path) = s.files.path.get(&id) {
-                if s.lib == LoadState::Loading {
-                    own.late.stars.insert(path.clone(), stars);
+            if let Some(path) = s.files.path.get(&id).cloned() {
+                let mut store = own.unsaved.stats(cinder_core::stats::PATH);
+                store.rate(&path, stars);
+                let done = own.unsaved.keep_stats(store);
+                own.unsaved.settle();
+                if s.lib == LoadState::Loading || done.is_err() {
+                    own.late.stars.insert(path, stars);
                 }
-                let mut store = cinder_core::stats::Store::open(cinder_core::stats::PATH);
-                store.rate(path, stars);
-                if let Err(e) = store.flush() {
-                    eprintln!("cinder-app5: rating not written: {e}");
-                }
+                say_kept(s, done, None);
             }
         }
         Cmd::List(e) => {
@@ -739,11 +783,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             crate::persist::write_pending();
             return false;
         }
-        Cmd::Write(path, body) => {
-            if let Err(e) = cinder_core::write_atomic(&path, body) {
-                eprintln!("cinder-app5: {path} not written: {e}");
-            }
-            return false;
+        Cmd::Write(path, body, words) => {
+            let done = crate::unsaved::write(path, body);
+            own.unsaved.settle();
+            return say_kept(s, done, words);
         }
         Cmd::Scrobble(path, client) => {
             own.scrob = Some(cinder_core::scrobble::Scrobbler::new(path, client));
@@ -770,11 +813,11 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let Some(path) = own.listen.tick_ms(playing, ms).map(str::to_string) else {
                 return false;
             };
-            let mut store = cinder_core::stats::Store::open(cinder_core::stats::PATH);
+            let mut store = own.unsaved.stats(cinder_core::stats::PATH);
             let st = store.count_play(&path, now_unix());
-            if let Err(e) = store.flush() {
-                eprintln!("cinder-app5: play not counted: {e}");
-            }
+            // Nothing the listener did, so nothing is said: it waits.
+            let _ = own.unsaved.keep_stats(store);
+            own.unsaved.settle();
             if let Some(id) = s.files.id.get(&path).copied() {
                 Arc::make_mut(&mut s.rated).insert(id, st);
             }
@@ -789,6 +832,14 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         Cmd::SaveAgain => {
             crate::settings::save_again();
+            own.unsaved.again();
+            if own.unsaved.likes {
+                let _ = save_likes(s, own);
+            }
+            own.unsaved.settle();
+            if s.lib != LoadState::Loading {
+                own.forget_late();
+            }
             return say_unsaved(s);
         }
         Cmd::IgnoreThe(on) => {
@@ -910,7 +961,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
         Cmd::Library(Ok(mut b)) => {
-            let stars = std::mem::take(&mut own.late).apply(&b.files, &mut b.liked);
+            let stars = own.late.apply(&b.files, &mut b.liked);
+            own.unsaved.likes |= !b.likes_saved;
+            own.unsaved.settle();
+            own.forget_late();
             s.library_rev += 1;
             s.album_art = Default::default();
             let old = (&*s.files, &s.library.songs[..]);

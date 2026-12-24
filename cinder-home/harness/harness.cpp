@@ -398,6 +398,8 @@ void cinder_harness_record(const char* name, long long arg) {
 }
 
 void cinder_harness_record_until(long long ms) { Lock l; g_record_until = ms; }
+// The run is over: the app goes on, and nothing it does is part of the test any more.
+int cinder_harness_over(void) { Lock l; return g_record_until != 0 && g_now_ms > g_record_until; }
 
 // For callers that ALREADY HOLD g_lock — currently only the scheduled-filesystem-change hook,
 // which the clock invokes from inside try_advance. Taking the lock again there deadlocks: it is a

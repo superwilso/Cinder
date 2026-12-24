@@ -1926,7 +1926,7 @@ static void dev_diagnostics() {
 // gadget WITH adb, so "has adb" stopped meaning "reachable": 2026-10-26 it unbound and re-added
 // both functions 6 ms apart (21.4 s into a boot), the PC never saw the disconnect, and the player
 // stayed off the bus until a replug (dev_compose_adb's comment has the same failure from 10-11).
-// So with the cable in, a mass_storage,adb gadget not CONFIGURED for 5 s gets the slow compose.
+// So with the cable in, a gadget with adb not CONFIGURED for 5 s gets the slow compose.
 static void dev_adb_keepalive() {
     static long long next_try = 0, unconfigured_since = 0;
     if (g_msc_active || now_ms() < next_try) return;
@@ -1944,7 +1944,9 @@ static void dev_adb_keepalive() {
     if (has_adb) {
         read_line("/sys/class/android_usb/android0/state", st, sizeof st);
         read_line("/sys/class/power_supply/usb/online", online, sizeof online);
-        const bool lost = std::strstr(f, "mass_storage") && online[0] == '1' &&
+        // Any gadget but USB-DAC's: leaving USB storage leaves adb alone in it, put together too
+        // fast for the PC to see (12-24: no adb for two minutes, until the cable was replugged).
+        const bool lost = !std::strstr(f, "audio_func") && online[0] == '1' &&
                           std::strncmp(st, "CONFIGURED", 10) != 0;
         if (!lost) { unconfigured_since = 0; return; }
         if (!unconfigured_since) unconfigured_since = now_ms();

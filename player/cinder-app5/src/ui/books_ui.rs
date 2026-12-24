@@ -105,10 +105,12 @@ impl Ui {
             pos_ms: pos_ms / 1000 * 1000,
         };
         match books::add_mark(m) {
-            Ok(file) => {
-                self.cmds.extend(file.map(|(p, body)| Cmd::Write(p, body)));
-                self.say(cinder_ui::i18n::text("Bookmarked"));
+            // Said once it is written, by the backend; at once when it was there already.
+            Ok(Some((p, body))) => {
+                let words = cinder_ui::i18n::text("Bookmarked");
+                self.cmds.push(Cmd::Write(p, body, Some(words)));
             }
+            Ok(None) => self.say(cinder_ui::i18n::text("Bookmarked")),
             Err(e) => self.unsaved("bookmark", &e),
         }
     }
@@ -132,7 +134,7 @@ impl Ui {
         match tap {
             Tap::Chapter(n) => return self.play_book(*b, n, 0),
             Tap::Mark(m) if del => match books::remove_mark(&m) {
-                Ok((p, body)) => self.cmds.push(Cmd::Write(p, body)),
+                Ok((p, body)) => self.cmds.push(Cmd::Write(p, body, None)),
                 Err(e) => self.unsaved("bookmark", &e),
             },
             Tap::Mark(m) => {

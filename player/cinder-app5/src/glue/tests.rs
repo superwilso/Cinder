@@ -97,9 +97,47 @@ fn joins_are_made_and_unlinked() {
         holding(&links().in_library(ids), Some(&album("X"))).len(),
         1
     );
-    assert!(unlink(&Scope::Everywhere, "/a"));
-    assert!(!unlink(&Scope::Everywhere, "/a"));
+    assert_eq!(unlink(&Scope::Everywhere, "/a"), Ok(true));
+    assert_eq!(unlink(&Scope::Everywhere, "/a"), Ok(false));
     assert!(links().0.is_empty());
+    reset();
+}
+
+/// A file that is there and cannot be read is not an empty one, and one a computer put back is read.
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    let _one = crate::settings::fresh();
+    reset();
+    let dir = std::env::temp_dir().join(format!("glue5-unread-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("glue5.conf");
+    std::fs::create_dir_all(&path).unwrap(); // a read of it fails, though not with "no such file"
+    std::fs::write(dir.join("cinder_settings.conf"), "").unwrap();
+    let conf = std::ffi::CString::new(dir.join("cinder_settings.conf").to_str().unwrap()).unwrap();
+    unsafe { crate::settings::cinder_settings_load(conf.as_ptr()) };
+    assert!(links().0.is_empty());
+    assert_eq!(link(Scope::Everywhere, "/a", "/b"), Err(Refusal::Unread));
+    assert_eq!(unlink(&Scope::Everywhere, "/a"), Err(Refusal::Unread));
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, "e\t/m/1.flac\t/m/2.flac\n").unwrap();
+    assert_eq!(link(Scope::Everywhere, "/a", "/b"), Ok(()));
+    assert_eq!(links().0.len(), 2, "the old one is still there");
+    let written = || {
+        Links::parse(&std::fs::read_to_string(&path).unwrap())
+            .0
+            .len()
+    };
+    let end = Instant::now() + std::time::Duration::from_secs(10);
+    while written() != 2 && Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(written(), 2, "the backend writes it");
+    // A backup put back over USB.
+    std::fs::write(&path, "e\t/m/1.flac\t/m/2.flac\n").unwrap();
+    assert_eq!(links().0.len(), 2, "not read on every draw");
+    reread();
+    assert_eq!(links().0.len(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
     reset();
 }
 

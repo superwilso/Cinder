@@ -8,7 +8,8 @@ use super::*;
 // The files are `cinder_core::liked`'s.
 pub(crate) fn liked_save(r: &Render) {
     let (songs, paths) = (&r.app.library().songs, uri_index(r));
-    cinder_core::liked::save(cinder_core::liked::PATHS, &r.liked, |id| {
+    // v0.4 has nowhere to say it but the log; the next like writes the whole list.
+    let done = cinder_core::liked::save(cinder_core::liked::PATHS, &r.liked, |id| {
         let s = songs.iter().find(|s| s.object_id == id)?;
         Some(cinder_core::liked::Song {
             id,
@@ -17,6 +18,9 @@ pub(crate) fn liked_save(r: &Render) {
             title: &s.title,
         })
     });
+    if let Err(e) = done {
+        eprintln!("cinder: likes not written to {e}");
+    }
 }
 
 /// Toggle the current track's liked state. Takes `&mut Render` because the action mapper already

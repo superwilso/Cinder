@@ -61,6 +61,7 @@ mod sound_pages;
 mod speakers;
 mod stubs;
 mod ui;
+mod unsaved;
 mod updates;
 mod usb;
 mod usbdac;
@@ -352,7 +353,7 @@ pub extern "C" fn cinder_clock_tick() {
     for w in fm::due() {
         backend().send(Cmd::Save(w));
     }
-    if settings::again_due() {
+    if settings::again_due() || unsaved::again_due() {
         backend().send(Cmd::SaveAgain);
     }
 }
@@ -408,12 +409,14 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 playlist_picture::mark(&store, &mut lists);
                 cinder_core::library::auto_playlist_covers(&mut lists);
                 // The PC's liked list lands here, as v0.4 applies it, off the render loop.
-                let liked = likes_import::open(&lib, &files, cinder_core::liked::PATHS);
+                let (liked, likes_saved) =
+                    likes_import::open(&lib, &files, cinder_core::liked::PATHS);
                 Ok(backend::Built {
                     path: words(path),
                     playlists: lists,
                     store,
                     liked,
+                    likes_saved,
                     library: std::sync::Arc::new(lib),
                     files: std::sync::Arc::new(files),
                 })

@@ -80,6 +80,16 @@ pub fn write_atomic(
     res
 }
 
+/// The file's bytes, or `None` when it is not there. Any other failure is an error: a file that is
+/// there and cannot be read must not be taken for an empty one and written over.
+pub fn read_if_there(path: impl AsRef<std::path::Path>) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(body) => Ok(Some(body)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Put the calling thread behind everything that makes sound.
 ///
 /// The cover decoder and the thumbnail builder each take about a third of a second of CPU at a

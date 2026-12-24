@@ -131,7 +131,7 @@ static LATE: Mutex<Late> = Mutex::new(Late {
     shown: SAVED,
 });
 /// How long after a failed write the next try is.
-const AGAIN: Duration = Duration::from_secs(10);
+pub const AGAIN: Duration = Duration::from_secs(10);
 
 const SAVED: u8 = 0;
 const FAILING: u8 = 1;
@@ -622,6 +622,8 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     SHOWN.store(SAVED, Ordering::SeqCst);
     NEWS.store(false, Ordering::SeqCst);
     drop(late);
+    crate::usb::hold(false); // a test can end on the storage screen
+    crate::unsaved::reset();
     crate::alarm::reset();
     crate::device::reset();
     crate::wifi::reset();

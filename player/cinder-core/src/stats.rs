@@ -49,6 +49,9 @@ pub struct Store {
     /// A fingerprint of the file as this store last read or wrote it, so `flush` can tell that it
     /// has changed underneath (0 = there was no file).
     disk_sig: u64,
+    /// The file is there and could not be read: what is set here is a change whatever this store
+    /// thinks the song had (clearing a rating it never saw).
+    unread: bool,
 }
 
 /// FNV-1a over the file's bytes: enough to say "this is not the file I last saw".
@@ -120,7 +123,9 @@ impl Store {
     /// until its first rating or counted play.
     pub fn open(path: impl AsRef<Path>) -> Store {
         let path = path.as_ref().to_path_buf();
-        let body = std::fs::read(&path).ok();
+        let read = crate::read_if_there(&path);
+        let unread = read.is_err();
+        let body = read.unwrap_or_default();
         let by_path = body
             .as_ref()
             .map(|b| parse(&String::from_utf8_lossy(b)))
@@ -132,6 +137,7 @@ impl Store {
             touched: Default::default(),
             rated: Default::default(),
             disk_sig: body.as_ref().map_or(0, |b| sig(b)),
+            unread,
         }
     }
 
@@ -145,7 +151,7 @@ impl Store {
     }
 
     fn put(&mut self, path: &str, st: TrackStat) {
-        if path.is_empty() || self.get(path) == st {
+        if path.is_empty() || (self.get(path) == st && !self.unread) {
             return;
         }
         if st == TrackStat::default() {
@@ -163,7 +169,7 @@ impl Store {
             rating: stars.min(5),
             ..self.get(path)
         };
-        if self.get(path) != st {
+        if self.get(path) != st || self.unread {
             self.rated.insert(path.to_string());
         }
         self.put(path, st);
@@ -188,7 +194,8 @@ impl Store {
 
     /// Write the file if anything changed: a temporary file beside it, then a rename over it. On a
     /// failed write the store stays dirty, so the next call tries again — the volume may simply be
-    /// with the PC for the moment.
+    /// with the PC for the moment. So it does when the file is there and cannot be read: writing
+    /// then would leave this side's few changes as the only ratings and plays there are.
     ///
     /// **The file on disk is merged first when it is not the one this store last saw.** Two ways
     /// that happens, and both would otherwise lose data: `/contents` is unreadable for the first
@@ -200,7 +207,7 @@ impl Store {
         if !self.dirty {
             return Ok(());
         }
-        if let Ok(body) = std::fs::read(&self.path) {
+        if let Some(body) = crate::read_if_there(&self.path)? {
             if sig(&body) != self.disk_sig {
                 let mut merged = parse(&String::from_utf8_lossy(&body));
                 for path in &self.touched {
@@ -229,7 +236,7 @@ impl Store {
         self.disk_sig = sig(body.as_bytes());
         self.touched.clear();
         self.rated.clear();
-        self.dirty = false;
+        (self.dirty, self.unread) = (false, false);
         Ok(())
     }
 
@@ -419,6 +426,33 @@ mod tests {
                 last_played: 100
             }
         );
+    }
+
+    /// There and unreadable is not empty: nothing is written until it can be read, and then only
+    /// what was changed here is changed.
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_written_over() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = tmp("unread");
+        std::fs::write(&p, "/a.flac\t5\t10\t100\n/c.flac\t2\t7\t900\n").unwrap();
+        // The folder still takes a new file over it, so only the read stands in the way.
+        let mode = |m| std::fs::set_permissions(&p, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0);
+        if std::fs::read(&p).is_ok() {
+            return; // root reads anything
+        }
+        let mut s = Store::open(&p);
+        s.rate("/a.flac", 0); // cleared, though this store never saw the stars
+        s.rate("/b.flac", 4);
+        assert!(s.flush().is_err());
+        assert!(s.is_dirty(), "it is tried again");
+        mode(0o644);
+        s.flush().unwrap();
+        let r = Store::open(&p);
+        let a = r.get("/a.flac");
+        assert_eq!((a.rating, a.plays), (0, 10));
+        assert_eq!(r.get("/b.flac").rating, 4);
+        assert_eq!(r.get("/c.flac").plays, 7);
     }
 
     #[test]

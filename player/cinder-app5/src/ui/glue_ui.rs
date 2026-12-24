@@ -293,8 +293,9 @@ impl Ui {
                 }
             }
             _ => {
-                if let Some(path) = self.snap.files.path.get(&o.id) {
-                    glue::unlink(&scope, path);
+                let path = self.snap.files.path.get(&o.id);
+                if let Some(Err(e)) = path.map(|p| glue::unlink(&scope, p)) {
+                    return self.say(e.words());
                 }
             }
         }

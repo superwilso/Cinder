@@ -149,6 +149,18 @@ pub fn reset(dir: &str) {
     *STATE.lock().unwrap() = Some(State::open(dir));
 }
 
+/// A computer had the drive: its files are the newest, but for what is still to be written here.
+pub fn reread() {
+    if let Some(s) = STATE.lock().unwrap().as_mut() {
+        s.places.reread();
+        if !crate::unsaved::waiting(&s.marks_path) {
+            s.marks_read = false;
+            let _ = s.read_marks();
+        }
+        REV.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// Where the listener is in `b`: its chapter, the ms in it, and whether the book is finished.
 /// The store is live; the row's own place (read when the library was built) stands where the store
 /// has none.
@@ -551,6 +563,37 @@ mod tests {
         position(&l, &b.paths[3], 599_000, 600_000, false);
         assert_eq!(place(&b), (3, 0, true));
         assert_eq!(start(&b, all), (0, 0));
+    }
+
+    #[test]
+    fn a_backup_put_back_over_usb_stays_back() {
+        let _turn = crate::settings::fresh();
+        let dir = fresh("usb");
+        let b = book();
+        let at = |i: usize| Mark {
+            dir: b.dir.clone(),
+            file: b.paths[i].clone(),
+            pos_ms: 1000,
+        };
+        let (file, body) = add_mark(at(0)).unwrap().unwrap();
+        std::fs::write(&file, body).unwrap();
+        position(&lib(b.clone()), &b.paths[0], 9_000, 600_000, false);
+        flush_now();
+        // The computer puts back an older bookmark and an older place.
+        std::fs::write(&file, serialize_marks(&[at(2)])).unwrap();
+        let mut old = Store::open(format!("{dir}/cinder_books.tsv"));
+        old.record(&b.dir, &b.paths[3], 5_000);
+        old.flush().unwrap();
+        reread();
+        assert_eq!(marks_of(&b), [at(2)]);
+        assert_eq!(place(&b), (3, 5_000, false));
+        let (_, body) = add_mark(at(1)).unwrap().unwrap();
+        assert_eq!(parse_marks(&body), [at(2), at(1)]);
+        // One still to be written here is newer than the file.
+        std::fs::create_dir(format!("{file}.tmp")).unwrap();
+        assert!(crate::unsaved::write(file, body).is_err());
+        reread();
+        assert_eq!(marks_of(&b), [at(1), at(2)]);
     }
 
     #[test]

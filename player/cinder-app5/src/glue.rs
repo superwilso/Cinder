@@ -11,9 +11,11 @@
 //! join whose song is gone simply does not apply, and applies again if the file comes back.
 //! [`runs`] turns the joins that apply to a list into the glue flags `shuffle::deal_glued` takes.
 
+use crate::backend::Cmd;
 use crate::shelf::Place;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::time::Instant;
 
 /// Where a join holds. [`Scope::Playlist`] is never saved here: it is a playlist's own glue, read
 /// from the playlist, so every kind of join reaches the shuffle the same way.
@@ -58,6 +60,8 @@ pub enum Refusal {
     Circle,
     /// A path or a name the file cannot hold.
     Unkeepable,
+    /// The file is there and cannot be read: a join made now would be the only one left in it.
+    Unread,
 }
 
 impl Refusal {
@@ -68,6 +72,7 @@ impl Refusal {
             Refusal::Taken => text("Already kept with another song"),
             Refusal::Circle => text("That would make a circle"),
             Refusal::Unkeepable => text("Cannot keep this one"),
+            Refusal::Unread => text("Not saved: the storage is busy or full"),
         }
     }
 }
@@ -253,74 +258,89 @@ pub fn runs(pairs: &HashMap<i64, i64>, ids: &[i64]) -> (Vec<usize>, Vec<bool>) {
 
 struct Saved {
     links: Links,
+    /// `links` holds what the file does. Until it was read it may only look empty (the drive is not
+    /// there yet as Cinder starts, or cannot be read).
     loaded: bool,
+    /// When it was last looked for in vain.
+    tried: Option<Instant>,
 }
 
 static STORE: Mutex<Saved> = Mutex::new(Saved {
     links: Links(Vec::new()),
     loaded: false,
+    tried: None,
 });
-/// One write at a time, each of the newest body.
-static WRITER: Mutex<()> = Mutex::new(());
 
-fn file() -> Option<std::path::PathBuf> {
-    Some(crate::settings::dir()?.join("glue5.conf"))
+fn file() -> Option<String> {
+    let path = crate::settings::dir()?.join("glue5.conf");
+    Some(path.to_string_lossy().into_owned())
 }
 
 fn lock() -> std::sync::MutexGuard<'static, Saved> {
-    let mut s = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    // The settings folder is known once they are loaded; until then there is nothing to read.
-    if !s.loaded {
-        if let Some(path) = file() {
-            s.links = Links::parse(&std::fs::read_to_string(path).unwrap_or_default());
-            s.loaded = true;
+    STORE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Saved {
+    /// Read the file if it was not yet. No file is no joins, and is looked for again.
+    fn read(&mut self) -> std::io::Result<()> {
+        // The settings folder is known once they are loaded; until then there is nothing to read.
+        let Some(path) = file().filter(|_| !self.loaded) else {
+            return Ok(());
+        };
+        self.tried = Some(Instant::now());
+        if let Some(body) = cinder_core::read_if_there(path)? {
+            self.links = Links::parse(&String::from_utf8_lossy(&body));
+            self.loaded = true;
         }
+        Ok(())
     }
-    s
 }
 
+/// Every draw asks, so a file that is not there is looked for every two seconds only.
 pub fn links() -> Links {
-    lock().links.clone()
-}
-
-/// Save the newest joins, off the screen's thread: the file is a few lines, but a card can stall.
-fn save() {
-    let Some(path) = file() else { return };
-    std::thread::spawn(move || {
-        let _one = WRITER.lock().unwrap_or_else(|e| e.into_inner());
-        let body = STORE
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .links
-            .encode();
-        if let Err(e) = cinder_core::write_atomic(&path, body.as_bytes()) {
-            eprintln!("cinder-app5: {} not saved: {e}", path.display());
-        }
-    });
-}
-
-fn edit<R>(f: impl FnOnce(&mut Links) -> R) -> R {
     let mut s = lock();
+    if s.tried.is_none_or(|t| t.elapsed().as_secs() >= 2) {
+        let _ = s.read();
+    }
+    s.links.clone()
+}
+
+/// A computer had the drive: its file is the newest, unless one is still to be written here.
+pub fn reread() {
+    if file().is_some_and(|p| !crate::unsaved::waiting(&p)) {
+        let mut s = lock();
+        (s.loaded, s.tried) = (false, None);
+    }
+}
+
+/// Change the joins and hand the file's new text to the backend, in the order they were made.
+fn edit<R>(f: impl FnOnce(&mut Links) -> R) -> Result<R, Refusal> {
+    let mut s = lock();
+    if let Err(e) = s.read() {
+        eprintln!("cinder-app5: the songs kept together could not be read: {e}");
+        return Err(Refusal::Unread);
+    }
     let before = s.links.clone();
     let out = f(&mut s.links);
-    let changed = s.links != before;
-    drop(s);
-    if changed {
-        save();
+    if let Some(path) = file().filter(|_| s.links != before) {
+        s.loaded = true;
+        crate::backend().send(Cmd::Write(path, s.links.encode(), None));
     }
-    out
+    Ok(out)
 }
 
 pub fn link(scope: Scope, from: &str, to: &str) -> Result<(), Refusal> {
-    edit(|l| l.add(scope, from, to))
+    edit(|l| l.add(scope, from, to))?
 }
 
-pub fn unlink(scope: &Scope, from: &str) -> bool {
+/// Whether there was one to take off.
+pub fn unlink(scope: &Scope, from: &str) -> Result<bool, Refusal> {
     edit(|l| l.remove(scope, from))
 }
 
 pub fn forget(path: &str) {
-    edit(|l| l.forget(path));
+    // Unread, it stays in the file, and applies to nothing: its song is gone.
+    let _ = edit(|l| l.forget(path));
 }
 
 /// Start again from nothing and from no file: tests share the process.
@@ -329,6 +349,7 @@ pub fn reset() {
     *STORE.lock().unwrap_or_else(|e| e.into_inner()) = Saved {
         links: Links::default(),
         loaded: false,
+        tried: None,
     };
 }
 

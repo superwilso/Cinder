@@ -70,7 +70,10 @@ static void dev_compose_adb() {
     // In the background: the `sleep 1` below held the render thread, so every dev boot's
     // touchscreen stayed dead a second longer for it, and so did each keepalive re-compose (11-10).
     std::system(
-        "( echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null; "
+        // adbd stopped around it, as Sony's own switches do: one left running held the old gadget's
+        // endpoints, and the PC then listed the player as "offline" until a replug (12-24).
+        "( setprop ctl.stop adbd 2>/dev/null; "
+        "echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null; "
         "echo mass_storage,adb > /sys/class/android_usb/android0/functions 2>/dev/null; "
         "echo 0B8D > /sys/class/android_usb/android0/idProduct 2>/dev/null; "
         // STAY OFF THE BUS LONG ENOUGH FOR THE HOST TO SEE IT. A cable CAN be in here now (the

@@ -433,10 +433,11 @@ pub fn pins() -> Vec<Place> {
     listed().into_iter().map(|p| p.1).collect()
 }
 
+/// All six lines in one write, so an interruption leaves the old pins or the new, never some of each.
 fn save(all: &[String]) -> Vec<settings::Save> {
-    let at = |i: usize| all.get(i).map_or("", String::as_str);
-    let saves = KEYS.iter().enumerate();
-    saves.filter_map(|(i, k)| settings::set(k, at(i))).collect()
+    let line = |(i, k): (usize, &&str)| (k.to_string(), all.get(i).cloned().unwrap_or_default());
+    let lines = KEYS.iter().enumerate().map(line).collect();
+    settings::put(lines, vec![]).into_iter().collect()
 }
 
 /// None: all six are taken.
@@ -605,6 +606,31 @@ mod tests {
         }
         assert!(pins().is_empty(), "and v0.4's do not come back");
         unpin(9);
+    }
+
+    /// One write for all six lines: six of them, stopped half way, left some old pins and some new.
+    #[test]
+    fn a_change_of_pins_is_one_write() {
+        let _one = settings::fresh();
+        let dir = std::env::temp_dir().join(format!("app5-pins-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conf = dir.join("cinder_settings.conf");
+        std::fs::write(&conf, "").unwrap();
+        let c = std::ffi::CString::new(conf.to_str().unwrap()).unwrap();
+        unsafe { settings::cinder_settings_load(c.as_ptr()) };
+        for ms in 0..PINS as i32 {
+            let saves = pin(&Place::Moment(1, ms)).unwrap();
+            assert_eq!(saves.len(), 1);
+            saves[0].write();
+        }
+        let saves = unpin(0);
+        assert_eq!(saves.len(), 1);
+        saves[0].write();
+        let left = pins();
+        unsafe { settings::cinder_settings_load(c.as_ptr()) };
+        assert_eq!(pins(), left, "the file holds all of them");
+        assert_eq!(left.len(), PINS - 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

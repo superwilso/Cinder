@@ -167,7 +167,9 @@ drifted apart.
 | A track length in seconds, a total of lengths, "1 h 7 min"; the Songs and Albums orders and the A-Z letters | `song_lists::dur_secs` ("3:05", "1:02:03", "-2:31"; `None` = unknown), `total_secs` (`None` if any is unknown), `fmt_total`, `song_order`, `album_display_order`, `az_letter` | `player/cinder-ui/src/song_lists.rs` |
 | Shuffle, or pick something at random | `shuffle::Rng` (`below`, `shuffle`); deal rows by song/album/artist/spread with `shuffle::deal`, reorder with `shuffle::apply`; in the FFI `rng()` seeds one from the clock; `uri_index(r)` maps object id → path (cached per database) | `player/cinder-ui/src/shuffle.rs`, `player/cinder-ffi/src/lib.rs` |
 | Turn object ids into tracks in their order | `tracks_in_order(r, &ids, n)` (one query; counts survivors before row `n`) | `player/cinder-ffi/src/lib.rs` |
-| Write a file the player must never see half-written | `write_atomic` | `player/cinder-ffi/src/lib.rs` |
+| Write a file the player must never see half-written | `write_atomic` | `player/cinder-core/src/lib.rs` |
+| Read a file that may not be there yet, before writing it again | `read_if_there` (`None` = not there; an error = there but unreadable, so do not write over it) | `player/cinder-core/src/lib.rs` |
+| Save something the listener made, in v0.5 | `Cmd::Write(path, text, words)`: says so when it fails and tries again (`unsaved.rs`) | `player/cinder-app5/src/backend.rs` |
 | Serve the Wi-Fi phone remote | `remote::start_with` with the app's page and `Api::Transport`, `Api::Library` (v0.5) or `Api::Full` (v0.4). Drain `remote::take_button` on the shell input path. Recheck `remote::take_library_action` against the current source and queue before applying it | `player/cinder-core/src/remote.rs` |
 | Plain HTTP to the LAN | `cast::http` (`resolve` adds port 80) | `player/cinder-core/src/cast.rs` |
 | Percent-encode / decode a URL path | `drive::pct_encode`, `drive::pct_decode`; a form value: `remote::url_decode` | `player/cinder-ffi/src/{drive,remote}.rs` |

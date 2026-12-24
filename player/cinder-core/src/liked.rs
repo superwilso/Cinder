@@ -129,7 +129,14 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
 ///
 /// The copy is `artist \t title`, one like a line: what Last.fm's `track.love` takes. It names the
 /// songs that are away too, since the PC reads a missing one as unliked.
-pub fn save<'a>(files: &[&str], liked: &BTreeSet<i64>, song: impl Fn(i64) -> Option<Song<'a>>) {
+///
+/// The error is the first file's that was not written, by name; the others are. The caller logs it:
+/// one that tries again every few seconds says it once.
+pub fn save<'a>(
+    files: &[&str],
+    liked: &BTreeSet<i64>,
+    song: impl Fn(i64) -> Option<Song<'a>>,
+) -> std::io::Result<()> {
     let away: HashMap<i64, Kept> = files
         .iter()
         .flat_map(|f| read(f).unwrap_or_default())
@@ -155,9 +162,12 @@ pub fn save<'a>(files: &[&str], liked: &BTreeSet<i64>, song: impl Fn(i64) -> Opt
             list.push_str(&format!("#\t{}\t{artist}\t{title}\n", s.path));
         }
     }
+    let mut done = Ok(());
     for file in files {
         if UNREAD.lock().unwrap().contains(*file) || read(file).is_err() {
-            eprintln!("cinder: likes not written to {file}: it could not be read");
+            done = done.and(Err(std::io::Error::other(format!(
+                "{file}: it could not be read"
+            ))));
             continue;
         }
         if std::path::Path::new(file)
@@ -167,11 +177,12 @@ pub fn save<'a>(files: &[&str], liked: &BTreeSet<i64>, song: impl Fn(i64) -> Opt
             let tsv = file.replace("cinder_liked.conf", "cinder_loved.tsv");
             for (to, body) in [(*file, &list), (tsv.as_str(), &names)] {
                 if let Err(e) = crate::write_atomic(to, body) {
-                    eprintln!("cinder: likes not written to {to}: {e}");
+                    done = done.and(Err(std::io::Error::new(e.kind(), format!("{to}: {e}"))));
                 }
             }
         }
     }
+    done
 }
 
 #[cfg(test)]
@@ -222,7 +233,8 @@ mod tests {
                     title: Box::leak(s.title.to_string().into_boxed_str()),
                     id,
                 })
-        });
+        })
+        .unwrap();
     }
 
     /// The bug this file is for: the database is rebuilt, every id moves, no like does.
@@ -243,14 +255,14 @@ mod tests {
         std::fs::remove_dir(&odd).unwrap();
         std::fs::write(&odd, "1\n#\t/a\tX\tA\n").unwrap();
         liked.insert(2);
-        save(&[&odd], &liked, find);
+        assert!(save(&[&odd], &liked, find).is_err(), "and it says so");
         assert_eq!(
             load(&[&odd], &songs).0,
             BTreeSet::from([1]),
             "left as it was"
         );
         // Read since, so it is written again.
-        save(&[&odd], &BTreeSet::from([1, 2]), find);
+        save(&[&odd], &BTreeSet::from([1, 2]), find).unwrap();
         assert_eq!(load(&[&odd], &songs).0, BTreeSet::from([1, 2]));
     }
 

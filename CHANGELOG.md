@@ -18,6 +18,18 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **What you make is saved, or Cinder says so and keeps trying, in v0.5.** Likes, ratings, bookmarks
+  and songs kept together that could not be written (a full drive) were only noted in the log, and
+  could be gone after a restart. Each now says it is not saved and is tried again every ten seconds,
+  as settings are. "Bookmarked" shows once it is written. *Device-verified but for bookmarks.*
+- **A file that cannot be read is never written over.** One failed read of the ratings, the audiobook
+  places or the songs kept together could leave only the newest change in the file. v0.4 shares the
+  first two. *Covered by tests.*
+- **A backup put back over USB stays back, in v0.5.** Bookmarks, audiobook places and songs kept
+  together are read again when the computer lets go of the drive. *Device-verified for songs kept
+  together.*
+- **A change to the Shelf's pins is one write, in v0.5,** so an interruption cannot leave a mix of old
+  and new pins. *Covered by a test.*
 - **Two texts at Huge, in v0.5.** The visualiser's "play something" line was too small to read. On
   Playlists, without the Search option or with a hundred lists, the count ran into the word Shuffle.
   *Covered by tests.*

@@ -1,6 +1,6 @@
-//! What is liked or rated while the library is being read again. The new library brings its own
-//! likes and stars, read from the files a moment before, so these would go out of sight until the
-//! next read. Kept by path: a rebuilt database hands the songs new ids.
+//! What is liked or rated while the library is being read again, or could not be written. The new
+//! library brings its own likes and stars, read from the files a moment before, so these would go
+//! out of sight until the next read. Kept by path: a rebuilt database hands the songs new ids.
 
 use crate::backend::Files;
 use std::collections::{BTreeSet, HashMap};
@@ -13,7 +13,7 @@ pub struct Late {
 
 impl Late {
     /// Put the likes into the new library's, and hand back the stars by its ids.
-    pub fn apply(self, files: &Files, liked: &mut BTreeSet<i64>) -> Vec<(i64, u8)> {
+    pub fn apply(&self, files: &Files, liked: &mut BTreeSet<i64>) -> Vec<(i64, u8)> {
         for (path, on) in &self.liked {
             if let Some(&id) = files.id.get(path) {
                 if *on {
