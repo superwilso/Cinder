@@ -503,11 +503,11 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-14
+
 - **The place in a song is kept after a rescan, in v0.4.** When the library was read again while a song
   played, its place was not saved until the next song, so a restart went back to where the rescan began.
   *Host-tested.*
-
-## [0.4.6] — 2026-12-14
 
 - **Change the player's settings on a computer (#66).** The themes site has a
   [Player settings](https://superwilso.github.io/cinder-themes/settings/) page: it opens the player's drive in
