@@ -1348,19 +1348,19 @@ pub fn render(
     );
     let base = my + g.chip_px * 0.35;
     let bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
-    text::draw(
-        c,
-        f,
-        (SIDE + 20) as f32 + g.chip_icon + 10.0,
-        base,
-        words[0].0,
-        &bold,
-    );
+    let word_x = (SIDE + 20) as f32 + g.chip_icon + 10.0;
+    text::draw(c, f, word_x, base, words[0].0, &bold);
     // "New smart playlist" is a row, not a playlist.
     let new = st.view == View::Playlists && rows.iter().any(|&i| src.playlists[i].id == NEW_LIST);
-    if let Some(n) = shuffle_count(st.view, rows.len() - new as usize) {
+    let count = rows.len() - new as usize;
+    if let Some(mut n) = shuffle_count(st.view, count) {
         let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
-        let nx = (sx + sw - 20) as f32 - text::measure(f, &n, &small);
+        let at = |n: &str| (sx + sw - 20) as f32 - text::measure(f, n, &small);
+        // Beside the + the words can be too wide at Huge: the number alone, then.
+        if at(&n) < word_x + text::measure(f, words[0].0, &bold) + 10.0 {
+            n = crate::song_lists::group_thousands(count);
+        }
+        let nx = at(&n);
         text::draw(c, f, nx, base, &n, &small);
     }
 

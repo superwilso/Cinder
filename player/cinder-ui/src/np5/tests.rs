@@ -300,3 +300,45 @@ fn the_lyric_line_skips_markers() {
     assert!(!drawn("  "));
     assert!(drawn("Relax yourself, girl"));
 }
+
+/// With nothing to draw, the visualiser says why in words that can be read: the second line was
+/// 11 px at every size, the only text that small in v0.5 (seen on the player at Huge, 12-24).
+#[test]
+fn an_empty_visualiser_says_why_in_words_that_can_be_read() {
+    let _scale = crate::text::scale_guard();
+    let f = FontSet::load();
+    let np = NowPlaying {
+        viz_size: viz::ON,
+        viz_levels: None,
+        ..sample()
+    };
+    for day in every() {
+        for small in [false, true] {
+            let v = Shown { small, ..day };
+            let mut c = Canvas::new();
+            c.track_text();
+            viz::draw(&mut c, &Theme::day(), &f, &np, v);
+            assert!(c.text_collisions().is_empty(), "{v:?}");
+            let blank = Canvas::new().to_rgb_bytes();
+            let px = c.to_rgb_bytes();
+            let row = W * 3;
+            let inked: Vec<usize> = (0..crate::H)
+                .filter(|y| px[y * row..][..row] != blank[y * row..][..row])
+                .collect();
+            let (_, y, _, h) = viz::viz_rect(v);
+            let (first, last) = (inked[0] as i32, *inked.last().unwrap() as i32);
+            assert!(
+                first >= y && last < y + h,
+                "{v:?}: {first}..{last} leaves its box"
+            );
+            // The last line is all capitals: its height is the letters' height.
+            let line = inked
+                .windows(2)
+                .rev()
+                .take_while(|w| w[1] == w[0] + 1)
+                .count()
+                + 1;
+            assert!(line >= 12, "{v:?}: letters {line} px high");
+        }
+    }
+}

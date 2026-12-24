@@ -127,6 +127,10 @@ pub(crate) fn carry_action(r: &mut Render, a: &cinder_ui::nav::Action) -> Option
         file,
     });
     let code = carry_action_now(r, a);
+    // A press saves the settings before its action runs. These two change what is saved.
+    if matches!(a, Action::RepeatCycle | Action::ShuffleToggle) {
+        save_settings(r);
+    }
     let starts = r.pending_play.get(r.pending_play_start).cloned();
     if was.is_some() {
         eprintln!("cinder-ffi: pick up? code {code:?}, starts {starts:?}");

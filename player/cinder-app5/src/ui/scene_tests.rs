@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::{bt, sound, wifi};
+use cinder_ui::i18n::Language;
 use cinder_ui::model::{Library, PlaylistRow, TrackStat};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -254,6 +255,8 @@ struct Shots {
     base: Arc<Snapshot>,
     /// Name, hash and picture, in drawing order.
     taken: Vec<(String, u64, Vec<u32>)>,
+    /// Words past the panel's side or over other words, where the canvas keeps track of them.
+    faults: Vec<String>,
 }
 
 impl Shots {
@@ -274,6 +277,14 @@ impl Shots {
             self.taken.iter().all(|t| t.0 != name),
             "two scenes are called {name}"
         );
+        if u.canvas.oob_x() > 0 {
+            let px = u.canvas.oob_x();
+            self.faults.push(format!("{name}: {px} px past the side"));
+        }
+        for (a, b, px) in u.canvas.text_collisions() {
+            self.faults
+                .push(format!("{name}: {a:?} runs into {b:?} ({px} px)"));
+        }
         let hash = fnv(&u.canvas.buf);
         self.taken.push((name, hash, u.canvas.buf.clone()));
     }
@@ -696,7 +707,8 @@ fn states(t: &mut Shots) {
         let _ = crate::presets::name_it(true, "Night");
         u.screen = Screen::Sound(sound::Page::Presets);
         let rows = sound::rows(sound::Page::Presets).0;
-        let i = rows.iter().position(|r| r.label == "Delete");
+        let delete = cinder_ui::i18n::text("Delete");
+        let i = rows.iter().position(|r| r.label == delete);
         (u.asking, u.sure) = (Some(i.expect("Delete")), Some(Instant::now()));
     });
     t.take("ask-up-next-clear", |u, _| {
@@ -814,31 +826,36 @@ fn states(t: &mut Shots) {
     }
 }
 
+/// Every screen, sheet and state at both sizes.
+fn every_scene() -> Shots {
+    STILL.store(true, Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("app5-scenes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut t = Shots {
+        size: Size::Big,
+        dir,
+        base: Arc::new(snapshot()),
+        taken: Vec::new(),
+        faults: Vec::new(),
+    };
+    for size in [Size::Big, Size::Huge] {
+        t.size = size;
+        screens(&mut t);
+        sheets(&mut t);
+        states(&mut t);
+    }
+    let _ = std::fs::remove_dir_all(&t.dir);
+    t
+}
+
 #[test]
 #[ignore = "every_scene_matches_its_recorded_picture runs it in a process of its own"]
 fn scene_worker() {
     if std::env::var_os(CHILD).is_none() {
         return;
     }
-    STILL.store(true, Ordering::SeqCst);
+    let taken = every_scene().taken;
     let tmp = std::env::temp_dir();
-    let dir = tmp.join(format!("app5-scenes-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let base = Arc::new(snapshot());
-    let mut taken = Vec::new();
-    for size in [Size::Big, Size::Huge] {
-        let mut t = Shots {
-            size,
-            dir: dir.clone(),
-            base: base.clone(),
-            taken,
-        };
-        screens(&mut t);
-        sheets(&mut t);
-        states(&mut t);
-        taken = t.taken;
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 
     let got: String = taken
         .iter()
@@ -882,4 +899,26 @@ fn scene_worker() {
 #[test]
 fn every_scene_matches_its_recorded_picture() {
     in_child("ui::scene_tests::scene_worker");
+}
+
+#[test]
+#[ignore = "no_words_overlap_in_any_language runs it in a process of its own"]
+fn words_worker() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    cinder_ui::canvas::audit_new_canvases(true);
+    let mut faults = Vec::new();
+    for l in Language::ALL {
+        let _language = cinder_ui::i18n::enter(l);
+        let found = every_scene().faults;
+        faults.extend(found.iter().map(|f| format!("{} {f}", l.token())));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The previews `cinder-host --audit5` looks at are in English only.
+#[test]
+fn no_words_overlap_in_any_language() {
+    in_child("ui::scene_tests::words_worker");
 }

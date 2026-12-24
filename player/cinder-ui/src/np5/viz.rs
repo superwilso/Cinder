@@ -97,11 +97,16 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: S
         return;
     }
     let (head, cap) = crate::viz::viz_absent_text(np);
-    let (cx, cy) = ((x + w / 2) as f32, (y + h / 2) as f32);
     let hs = sty(Family::Sans, Weight::Regular, 20.0, t.dim, 0.0);
-    let cs = sty(Family::Mono, Weight::Regular, 11.0, t.faint, 0.18);
-    crate::widgets::center(c, f, cx, cy - 6.0, head, &hs);
-    crate::widgets::center(c, f, cx, cy + 20.0, cap, &cs);
+    let cs = sty(Family::Mono, Weight::Regular, 16.0, t.dim, 0.0);
+    let lines = crate::widgets::wrap(f, cap, &cs, w as f32);
+    let cx = (x + w / 2) as f32;
+    // Each line past the first moves the words up by half a line, so they stay in the middle.
+    let top = (y + h / 2) as f32 - 6.0 - 10.0 * (lines.len() as f32 - 1.0);
+    crate::widgets::center(c, f, cx, top, head, &hs);
+    for (i, line) in lines.iter().enumerate() {
+        crate::widgets::center(c, f, cx, top + 26.0 + 20.0 * i as f32, line.trim_end(), &cs);
+    }
 }
 
 /// The style's name and "n / 13" at the box's foot on the background's colour, fading in:

@@ -3183,3 +3183,30 @@ fn the_alarm_leaves_the_bluetooth_receiver_alone_child() {
     }
     assert_eq!(cinder_alarm_fired(0), 0, "the receiver is on");
 }
+
+/// Repeat and Shuffle are in the settings file as soon as they are pressed. The press's own save
+/// runs before the action, so each was one press behind: Repeat switched off, `repeat=1` on disk.
+#[test]
+fn repeat_and_shuffle_are_saved_by_their_own_press() {
+    use cinder_ui::nav::Action;
+    let path = std::env::temp_dir().join(format!("cinder_repeat_{}.conf", std::process::id()));
+    let mut r = zappin_render();
+    r.settings_path = Some(path.to_string_lossy().into_owned());
+    for press in [Action::RepeatCycle, Action::ShuffleToggle]
+        .iter()
+        .cycle()
+        .take(8)
+    {
+        // As `cinder_tap` does it: the save, then the action.
+        save_settings(&mut r);
+        carry_action(&mut r, press);
+        let saved = std::fs::read_to_string(&path).unwrap();
+        for want in [
+            format!("repeat={}", r.np.repeat),
+            format!("shuffle={}", r.np.shuffle as u8),
+        ] {
+            assert!(saved.lines().any(|l| l == want), "{press:?}: no {want}");
+        }
+    }
+    let _ = std::fs::remove_file(&path);
+}

@@ -18,6 +18,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Two texts at Huge, in v0.5.** The visualiser's "play something" line was too small to read. On
+  Playlists, without the Search option or with a hundred lists, the count ran into the word Shuffle.
+  *Covered by tests.*
+- **Repeat and Shuffle are saved when you press them, in v0.4.** Each was saved one press late, so a
+  player switched off right after could come back with the old choice. *Covered by a test.*
 - **The screen keeps moving while the library is checked for new songs.** After a rescan or a USB
   session it froze for about 0.3 s, up to twice every ten seconds for two minutes. v0.4 shares this.
   *Device-verified, v0.5.*

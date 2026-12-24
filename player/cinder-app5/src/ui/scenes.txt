@@ -311,7 +311,7 @@ big-alarm-sound eb85d9b5e793c57a
 big-theme-trial 61081ebcbd4932ee
 big-top-bar 1bf8df786e10e510
 big-night be02ff9d7dd00fd4
-big-np-visualiser 01bff8e19a6f6326
+big-np-visualiser 3c28eb53c43de508
 big-np-preview 7556204c07dba24c
 big-np-cover 3c1d35b1911fe994
 big-np-idle d4a46a2e647b9136
@@ -362,7 +362,7 @@ huge-library-albums-end 8bf7a3ca784cfbbb
 huge-library-artists e9153d832a6f5800
 huge-library-artists-part 10485bfc8134ac9c
 huge-library-artists-end dc5e0ebdb7f35f4f
-huge-library-playlists ff1b394d4fa04427
+huge-library-playlists 198b689243148689
 huge-library-playlists-part 4eae29c2b9e4b50c
 huge-library-playlists-end cad3395a8ec2b858
 huge-library-folders 921a4ca77dbda58d
@@ -633,7 +633,7 @@ huge-alarm-sound 289d00aae4d2bfbd
 huge-theme-trial cbe5e678e9683427
 huge-top-bar b41f4978d42340bd
 huge-night 53742bc05e1f1dda
-huge-np-visualiser d87b03abcd665120
+huge-np-visualiser 9e13b354390bd2ca
 huge-np-preview 33f22e550fa5ba5d
 huge-np-cover 1c4f2d935e64ce14
 huge-np-idle 18398f93ef3790e0
