@@ -399,6 +399,7 @@ impl Ui {
         // Take this before reading the sender. Art arriving during draw needs another frame.
         self.wifi_rev = crate::wifi::rev();
         let s = &crate::live::view(s, self.live);
+        self.follow_library(s);
         self.snap = s.clone();
         let v = self.settle(s);
         // The visualiser's frame, held while Now Playing is drawn from it.
@@ -470,6 +471,7 @@ impl Ui {
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
         self.motion.ring = ring(s.lib == LoadState::Loading);
         let busy = self.motion.ring.map(|step| step as f32 / 8.0);
+        cinder_ui::chrome::set_ring(busy.is_some());
         cinder_ui::chrome::set_charge(crate::device::charge(), pulse_dim());
         set_link();
         let sleep = Sleep::get();

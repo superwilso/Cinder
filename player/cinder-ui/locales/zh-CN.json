@@ -1811,5 +1811,9 @@
   "The full texts are in cinder-extras.zip on the release page.": "完整原文在发行页的 cinder-extras.zip 中。",
   "Pull down from the top: brightness, Night, sleep, Bluetooth, Wi-Fi": "从顶部向下拉：亮度、夜间、睡眠、蓝牙、Wi-Fi",
   "Press Power while the Sony logo shows": "Sony 标志出现时按电源键",
-  "Off. Turn it on in Settings, Controls": "已关闭。可在“设置”的控制页中开启"
+  "Off. Turn it on in Settings, Controls": "已关闭。可在“设置”的控制页中开启",
+  "Rebuild": "重建",
+  "Rebuilding…": "正在重建…",
+  "Reads every file again. About two minutes for 5,000 songs": "重新读取所有文件。5,000 首歌曲约需两分钟",
+  "Reading every file. Keep the player on until it is done": "正在读取所有文件。完成前请保持开机"
 }

@@ -4461,6 +4461,11 @@ void* render_driver(void*) {
         // round is issued from HERE rather than from a thread of its own for the same reason the
         // FM job and the BT ladder are: this block already runs at a known rate on a thread that
         // owns the watchdog, and a scan is not urgent enough to be worth a second one.
+        static bool told_rescan = false;
+        if (told_rescan != (g_rescan_rounds_left > 0)) {
+            told_rescan = !told_rescan;
+            cinder_set_rescan(told_rescan);
+        }
         const bool rescan_due = g_rescan_rounds_left > 0 && !g_msc_active && house_now >= g_rescan_next_ms;
         unsigned long long stat = rescan_due ? db_signature() : 0, content = 0;
         if (rescan_due && !g_store.ask(stat, content)) {

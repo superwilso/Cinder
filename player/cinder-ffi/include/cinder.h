@@ -641,6 +641,8 @@ void cinder_set_storage(const char *label);
 /* The shell declined a Settings > Database scan (the SD card is in the slot but not mounted, and a
  * scan would record its albums as deleted). Clears the "Rescanning..." state the action set. */
 void cinder_rescan_refused(void);
+/* The library is being read again (1), or that is over (0): the whole campaign, not one Scan(). */
+void cinder_set_rescan(int on);
 /* Sleep timer: returns 1 ONCE when the user's sleep timer (set in Settings) has just expired — the
  * shell then pauses playback. Poll ~1x/sec from the pump. The countdown itself is internal. */
 int  cinder_sleep_should_pause(void);

@@ -350,10 +350,12 @@ pub fn marquee(
 
 /// Split `v` into lines that each be `w` wide at most. Greedy by word, then by character for a
 /// single "word" longer than that — which is the normal case for a file path.
+/// A line keeps the space it was split at: `trim_end` where it is centred or measured.
 pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut line = String::new();
-    let fits = |s: &str| text::measure(f, s, st) <= w;
+    // The space a line ends on is not seen: it needs no room.
+    let fits = |s: &str| text::measure(f, s.trim_end_matches(' '), st) <= w;
     for word in v.split_inclusive(['/', ' ']) {
         let mut word = word;
         // A single fragment wider than the column: break it at the last character that fits,

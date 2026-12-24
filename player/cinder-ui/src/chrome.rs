@@ -7,7 +7,7 @@ use crate::icons;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{fill_rect, sty};
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
@@ -276,16 +276,32 @@ pub fn set_link(bt: Radio, wifi: Radio) {
     WIFI.store(wifi as u8, Ordering::Relaxed);
 }
 
+static RING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the busy ring turns this frame: with both radios off it needs room of its own.
+pub fn set_ring(on: bool) {
+    RING.store(on, Ordering::Relaxed);
+}
+
 const LINK_PX: i32 = 26;
 /// Between the icon (its ring hangs out 4 px) and what is beside it.
 const LINK_GAP: i32 = 14;
 
-/// Room the link icon takes, its gap included: none with both radios off.
+/// The ring's own width, where no radio is on for it to go round.
+const RING_PX: i32 = 18;
+
+/// Room the link icon takes, its gap included: with both radios off only the busy ring's, if it
+/// turns.
 pub fn link_w() -> i32 {
-    match BT.load(Ordering::Relaxed) + WIFI.load(Ordering::Relaxed) {
-        0 => 0,
-        _ => LINK_PX + LINK_GAP,
+    match (radios(), RING.load(Ordering::Relaxed)) {
+        (true, _) => LINK_PX + LINK_GAP,
+        (false, true) => RING_PX + LINK_GAP,
+        (false, false) => 0,
     }
+}
+
+fn radios() -> bool {
+    BT.load(Ordering::Relaxed) + WIFI.load(Ordering::Relaxed) > 0
 }
 
 /// Bluetooth, Wi-Fi and loading in one icon, its right edge at `xr`: the Wi-Fi sign, with the
@@ -298,8 +314,8 @@ pub fn link(c: &mut Canvas, t: &Theme, xr: i32, mid: i32, busy: Option<f32>) -> 
         _ => Some(t.ink),
     };
     let (bt, wifi) = (ink(&BT), ink(&WIFI));
-    let shown = link_w() > 0;
-    let half = if shown { LINK_PX / 2 } else { 9 };
+    let shown = radios();
+    let half = if shown { LINK_PX } else { RING_PX } / 2;
     let cx = xr - half;
     let (x, y, px) = (cx as f32, mid as f32, LINK_PX as f32);
     match (bt, wifi) {
@@ -416,7 +432,7 @@ pub fn status_bar5(
         let x = 464.0 - text::measure(f, &batt, &bs);
         bolt(c, t, x, base, px);
         link(c, t, (x - bolt_w(px)) as i32 - LINK_GAP, mid, busy) as f32
-    } else if link_w() > 0 {
+    } else if radios() {
         link(c, t, zone_right() as i32 - 4, mid, busy) as f32
     } else if let Some(phase) = busy {
         crate::widgets::spinner(c, BUSY_CX as i32, mid, 7, 3, phase, t.acc);

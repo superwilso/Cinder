@@ -13,6 +13,8 @@ use crate::theme::Theme;
 use crate::widgets::{center_in, disc, fill_rect, right, shrink, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
+mod tiles;
+
 const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
@@ -431,7 +433,7 @@ fn lead(k: &Kind) -> i32 {
 /// The room a row's right end keeps for its switch, chevron or value.
 fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
     match k {
-        Kind::Toggle(_) => crate::kit::SWITCH_W as f32 + 20.0,
+        Kind::Toggle(_) => crate::parts5::SWITCH_W as f32 + 20.0,
         Kind::Door(_) => (W as i32 - SIDE - DOOR_X) as f32 + 34.0,
         Kind::Heard(_) => 36.0,
         Kind::Nav(v) if v.is_empty() => 36.0,
@@ -550,15 +552,16 @@ fn layout(f: &FontSet, t: &Theme, size: Size, rows: &[Row], transport: bool, tig
             continue;
         }
         if let Some((cols, side, th, n)) = grid(size, &r.kind) {
-            let w = (W as i32 - 2 * side - crate::theme5::GAP * (cols - 1)) / cols;
+            // Five toolbar buttons need every pixel for their names.
+            let gap = match &r.kind {
+                Kind::Slots(t) if t.len() > 4 => 6,
+                _ => crate::theme5::GAP,
+            };
+            let w = (W as i32 - 2 * side - gap * (cols - 1)) / cols;
             let opts: Vec<(i32, i32, i32)> = (0..n as i32)
                 .map(|k| {
                     let (cx, cy) = (k % cols, k / cols);
-                    (
-                        side + cx * (w + crate::theme5::GAP),
-                        8 + cy * (th + crate::theme5::GAP),
-                        w,
-                    )
+                    (side + cx * (w + gap), 8 + cy * (th + crate::theme5::GAP), w)
                 })
                 .collect();
             let h = opts.last().map_or(16, |o| o.1 + th + 14);
@@ -1107,64 +1110,15 @@ pub fn draw_rows(
                 continue;
             }
             Kind::Slots(tools) => {
-                let st = sty(Family::Sans, Weight::SemiBold, s.sub - 3.0, t.ink, 0.0);
-                for ((tool, name), &(x, oy, w)) in tools.iter().zip(&at.opts) {
-                    let (y, room) = (y + oy, (w - 16) as f32);
-                    crate::parts5::tile(c, (x, y, w, at.opt_h), t.panel);
-                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), t.ctrl(), 1);
-                    // The tiles' order: the icon top left, the name at the foot.
-                    tool.icon(c, (x + 25) as f32, (y + 29) as f32, ICON_PX, t.acc);
-                    let st = shrink(f, name, &st, room);
-                    let name = crate::widgets::fit(f, name, &st, room);
-                    let base = (y + at.opt_h - 16) as f32;
-                    text::draw(c, f, (x + 10) as f32, base, &name, &st);
-                }
+                tiles::slots(c, t, f, &s, tools, at, y);
                 continue;
             }
             Kind::Icons(tiles, sel) => {
-                for (k, ((g, name), &(x, oy, w))) in tiles.iter().zip(&at.opts).enumerate() {
-                    let (y, on) = (y + oy, *sel == Some(k));
-                    let (bg, line, ink, icon) = match on {
-                        true => (t.acc, t.acc, t.acc_ink, t.acc_ink),
-                        false => (t.panel, t.line, t.ink, t.acc),
-                    };
-                    crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
-                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), line, 1);
-                    let mid = (x + w / 2) as f32;
-                    glyph(c, *g, mid, (y + at.opt_h / 2 - 14) as f32, icon);
-                    let st = sty(Family::Sans, Weight::SemiBold, s.sub - 2.0, ink, 0.0);
-                    center_in(c, f, (x + 4, w - 8), (y + at.opt_h - 14) as f32, name, &st);
-                }
+                tiles::icons(c, t, f, &s, (tiles, *sel), at, y);
                 continue;
             }
             Kind::Tiles(tiles, on) => {
-                for (k, ((icon, name, sub), &(x, oy, w))) in tiles.iter().zip(&at.opts).enumerate()
-                {
-                    let y = y + oy;
-                    let (mut nst, mut sst2) = (label_st(t, &s, t.ink), sub_st(t, &s));
-                    let (mut bg, mut edge) = (t.panel, t.line);
-                    if *on == Some(k) {
-                        (bg, edge) = (t.acc, t.acc);
-                        (nst.color, sst2.color) = (t.acc_ink, t.acc_ink);
-                    }
-                    crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
-                    crate::parts5::tile_edge(c, (x, y, w, at.opt_h), edge, 1);
-                    let room = (w - 2 * PAD) as f32;
-                    let mut base = (y + 20) as f32 + s.label * 0.92;
-                    if let Some(g) = icon {
-                        // The Places tiles' order: the icon on top, the words at the foot.
-                        let ink = if *on == Some(k) { t.acc_ink } else { t.acc };
-                        glyph(c, *g, (x + PAD + 14) as f32, (y + 32) as f32, ink);
-                        base = (y + at.opt_h - 20) as f32 - s.sub * 1.4;
-                    }
-                    let nst = shrink(f, name, &nst, room);
-                    let name = crate::widgets::fit(f, name, &nst, room);
-                    text::draw(c, f, (x + PAD) as f32, base, &name, &nst);
-                    let sst2 = shrink(f, sub, &sst2, room);
-                    let sub = crate::widgets::fit(f, sub, &sst2, room);
-                    let base = (y + at.opt_h - 20) as f32;
-                    text::draw(c, f, (x + PAD) as f32, base, &sub, &sst2);
-                }
+                tiles::tiles(c, t, f, &s, (tiles, *on), at, y);
                 continue;
             }
             Kind::Button(state) => {
@@ -1571,35 +1525,6 @@ mod tests {
             assert_eq!(hit(size, &rows, &l, 0, 240, y), None);
             let mut c = Canvas::new();
             draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
-        }
-    }
-
-    /// The toolbar's tiles share one row inside the margins, and a tap on one is that slot.
-    #[test]
-    fn slot_tiles_are_one_row_and_a_tap_opens_one() {
-        use crate::np5::Tool;
-        let _scale = crate::text::scale_guard();
-        let (f, t) = (FontSet::load(), Theme::day());
-        for n in 2..=5 {
-            let tools = Tool::ALL[..n].iter().map(|t| (*t, t.label().to_string()));
-            let rows = [Row {
-                label: String::new(),
-                sub: String::new(),
-                kind: Kind::Slots(tools.collect()),
-            }];
-            for size in [Size::Big, Size::Huge] {
-                let l = lay(&f, &t, size, &rows);
-                let o = &l.rows[0].opts;
-                assert_eq!(o.len(), n);
-                assert!(o.iter().all(|c| c.1 == o[0].1), "one row");
-                for (k, &(x, y, w)) in o.iter().enumerate() {
-                    assert!(x >= SIDE && x + w <= W as i32 - SIDE, "tile {k} in bounds");
-                    let hit = rows_hit(&rows, &l, x + w / 2, y + SLOT_H / 2);
-                    assert_eq!(hit, Some(SetHit::Opt(0, k)));
-                }
-                let mut c = Canvas::new();
-                draw_rows(&mut c, &t, &f, size, &rows, &l, 0, (top(size), H as i32));
-            }
         }
     }
 

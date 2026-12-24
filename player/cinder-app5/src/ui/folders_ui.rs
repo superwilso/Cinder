@@ -2,6 +2,7 @@
 
 use super::*;
 use cinder_ui::folders5::{self, Row};
+use std::sync::Arc;
 
 /// The views the header offers: Folders only while Settings ▸ Library ▸ Folders is on.
 pub(super) fn pickable() -> Vec<View> {
@@ -13,6 +14,34 @@ pub(super) fn pickable() -> Vec<View> {
 }
 
 impl Ui {
+    /// A new library numbers its folders and books afresh: the open folder, and every book page
+    /// here or behind, follow theirs. A folder that is gone gives way to the nearest one above it.
+    pub(super) fn follow_library(&mut self, new: &Snapshot) {
+        let old = self.snap.library.clone();
+        if Arc::ptr_eq(&old, &new.library) {
+            return;
+        }
+        let mut was = self.lib.folder.and_then(|f| old.folders.get(f));
+        let mut now = None;
+        while let Some(row) = was {
+            now = crate::shelf::folder_at(new, &row.path);
+            if now.is_some() {
+                break;
+            }
+            self.lib.scroll_px = 0;
+            was = row.parent.and_then(|p| old.folders.get(p));
+        }
+        self.lib.folder = now;
+        let behind = self.trail.iter_mut().map(|t| &mut t.0);
+        for screen in behind.chain([&mut self.screen]) {
+            if let Screen::Page(Kind::Book(i)) = screen {
+                if let Some(b) = old.books.get(*i) {
+                    *i = crate::shelf::book_at(new, &b.dir).unwrap_or(usize::MAX);
+                }
+            }
+        }
+    }
+
     /// Places ▸ Folders: the Library on its Folders view, at the top.
     pub(super) fn open_folders(&mut self) -> i32 {
         self.go(Screen::Library);
@@ -97,7 +126,6 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn snap(two_roots: bool) -> Arc<Snapshot> {
         let mut lib = cinder_ui::Library::sample();
@@ -220,5 +248,55 @@ mod tests {
         let _ = crate::settings::set("v5_folders", "0");
         u.go(Screen::Library);
         assert_eq!(u.lib.view, View::Songs);
+    }
+
+    /// Another volume and another book come first in the new library: the page stays on its own.
+    #[test]
+    fn an_open_folder_or_book_stays_itself_when_the_library_is_read_again() {
+        let _turn = crate::settings::fresh();
+        let folder = |path: &str, parent| cinder_ui::model::FolderRow {
+            path: path.into(),
+            parent,
+            ..Default::default()
+        };
+        let book = |dir: &str| cinder_ui::model::BookRow {
+            dir: dir.into(),
+            ..Default::default()
+        };
+        let with = |folders, books| {
+            Arc::new(Snapshot {
+                library: Arc::new(cinder_ui::Library {
+                    folders,
+                    books,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+        };
+        let mut u = crate::ui::tests::test_ui();
+        let old = with(
+            vec![folder("/a", None), folder("/a/x", Some(0))],
+            vec![book("/b1")],
+        );
+        u.draw(&old);
+        u.lib.folder = Some(1);
+        u.go(Screen::Page(Kind::Book(0)));
+        u.go(Screen::UpNext);
+        let new = with(
+            vec![
+                folder("/0", None),
+                folder("/a", None),
+                folder("/a/x", Some(1)),
+            ],
+            vec![book("/b0"), book("/b1")],
+        );
+        u.draw(&new);
+        assert_eq!(u.lib.folder, Some(2));
+        u.back();
+        assert_eq!(u.screen, Screen::Page(Kind::Book(1)));
+        // Its files deleted: the folder above, and a book that is not another one.
+        u.draw(&with(vec![folder("/a", None)], vec![book("/b0")]));
+        assert_eq!(u.lib.folder, Some(0));
+        assert_eq!(u.screen, Screen::Page(Kind::Book(usize::MAX)));
     }
 }

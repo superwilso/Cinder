@@ -616,7 +616,7 @@ mod tests {
         s.set("now_playing.big.bar_top", "800").unwrap();
         let e = check(&s).join("\n");
         assert!(
-            e.contains("`size.now_playing.big.rail_bot`: -22 px is too small to tap; 28 or more"),
+            e.contains("`size.now_playing.big.rail_bot`: -25 px is too small to tap; 28 or more"),
             "{e}"
         );
         assert!(

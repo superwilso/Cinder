@@ -181,12 +181,15 @@ pub fn row_family() -> Family {
     }
 }
 
+/// How wide [`switch`] is drawn: what a row keeps free for it.
+pub const SWITCH_W: i32 = 52;
+
 /// A settings switch, 52 x 30 with a 22 px knob, as `switch` says: square (the live player's), a pill
 /// or a box with a tick. Callers
 /// still pass the top left of the 40 x 22 `kit` box; the switch keeps that box's right edge and
 /// middle.
 pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
-    let (w, h, k) = (52, 30, 22);
+    let (w, h, k) = (SWITCH_W, 30, 22);
     let (x, y) = (
         x + crate::kit::SWITCH_W - w,
         y + (crate::kit::SWITCH_H - h) / 2,

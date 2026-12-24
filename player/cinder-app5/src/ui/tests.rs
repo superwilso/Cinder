@@ -1959,7 +1959,12 @@ fn delete_asks_twice_and_the_ask_lapses() {
         ..Snapshot::default()
     });
     let mut u = test_ui();
+    // From the album's own menu, as a finger gets there.
+    u.sheet = Some(Sheet::Actions);
+    u.go(Screen::Library);
+    u.sheet = Some(Sheet::Item);
     u.go(Screen::Page(Kind::AlbumInfo(a.album_id, a.art.clone())));
+    u.sheet = None;
     draw(&mut u, &s);
     let has = |u: &Ui| u.page.items.iter().any(|i| matches!(i, Item::Delete(_)));
     assert!(!has(&u), "off by default");
@@ -1999,6 +2004,7 @@ fn delete_asks_twice_and_the_ask_lapses() {
     let (x, y) = button(&mut u);
     u.tap(x, y);
     u.tap(x, y);
+    assert_eq!(u.sheet, None, "not back on the menu of what is gone");
     let sent: Vec<_> = u
         .cmds
         .iter()
@@ -2009,7 +2015,9 @@ fn delete_asks_twice_and_the_ask_lapses() {
         .collect();
     let want: Vec<String> = ids.iter().map(|id| format!("/fake/{id}.flac")).collect();
     assert_eq!(sent, [(want, a.name.clone())]);
-    assert_eq!(u.screen, Screen::NowPlaying, "one screen back");
+    assert_eq!(u.screen, Screen::Library, "one screen back");
+    u.back();
+    assert_eq!((&u.screen, u.sheet), (&Screen::NowPlaying, None));
     assert!(u.q().next().is_empty(), "out of Up Next");
 
     // A song: the file's words, then the count is not in them.
@@ -2692,6 +2700,10 @@ fn every_page_can_be_pinned_and_its_pin_opens_it() {
     reopen(&mut u);
     let at = (&u.screen, u.lib.view, u.lib.folder);
     assert_eq!(at, (&Screen::Library, View::Folders, Some(folder)));
+    // What plays from a folder or a book is set aside under its own name, not "Folders" or "Up Next".
+    assert!(matches!(u.source(), Some(Place::Folder(_))));
+    u.go(Screen::Page(Kind::Book(0)));
+    assert!(matches!(u.source(), Some(Place::Book(_))));
     // With nothing analysed, a mood's pin leads to what to do about it.
     for to in [
         Kind::Moods,

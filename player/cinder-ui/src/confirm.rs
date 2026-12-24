@@ -462,7 +462,9 @@ mod tests {
                     let (st, lines) = body_layout(&f, &Theme::day(), body);
                     assert_eq!(lines.concat(), body, "a warning must not lose text");
                     for line in &lines {
-                        assert!(crate::text::measure(&f, line, &st) <= (CARD_W - 40) as f32);
+                        assert!(
+                            crate::text::measure(&f, line.trim_end(), &st) <= (CARD_W - 40) as f32
+                        );
                     }
                     assert!(
                         CARD_Y + 96 + (lines.len() as i32 - 1) * 24 + 6 < BTN_Y,

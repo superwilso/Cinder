@@ -75,6 +75,10 @@ impl Ui {
                 }
             }
         }
+        // Back would open the song's own menu again, here or further down, without its song.
+        for (_, _, sheet) in &mut self.trail {
+            sheet.take_if(|s| matches!(s, Sheet::Actions | Sheet::Item));
+        }
         self.back();
         match self.snap.now_id {
             Some(now) if ids.contains(&now) => ACT_NEXT,

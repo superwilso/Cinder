@@ -143,6 +143,7 @@ pub fn album_of(r: &SongRow) -> Kind {
 }
 
 use cinder_ui::lib5::n_songs;
+use cinder_ui::song_lists::group_thousands;
 
 /// "N songs · M min" (no length for an empty list, or when a duration is unknown).
 fn songs_min<'a>(count: usize, rows: impl IntoIterator<Item = &'a SongRow>) -> String {
@@ -175,8 +176,8 @@ fn playlist(s: &Snapshot, id: i64) -> Built {
     if (p.tracks as usize) > p.track_list.len() {
         b.facts[0] = cinder_ui::ui_format!(
             "{n} of {all} songs here",
-            n = p.track_list.len(),
-            all = p.tracks
+            n = group_thousands(p.track_list.len()),
+            all = group_thousands(p.tracks as usize)
         );
     }
     let updated = extra_of(

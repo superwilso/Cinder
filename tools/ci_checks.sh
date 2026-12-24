@@ -27,6 +27,7 @@ step() {
     local name="$1"; shift
     printf '── %s\n' "$name"
     if ! "$@" >"$LOG" 2>&1; then
+        grep -A 6 ' panicked at ' "$LOG" | head -n 60 # which tests: later crates push them out of the tail
         tail -n 25 "$LOG"
         fails+=("$name")
     fi

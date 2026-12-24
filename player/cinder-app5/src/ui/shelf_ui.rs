@@ -117,19 +117,6 @@ impl Ui {
             Screen::Wifi(p) => Place::Wifi(*p),
             Screen::Page(Kind::Moods) => Place::Spot(Spot::Moods),
             Screen::Page(Kind::PlayFor) => Place::Spot(Spot::PlayFor),
-            Screen::Page(Kind::Book(i)) => {
-                Place::Book(self.snap.library.books.get(*i)?.dir.clone())
-            }
-            Screen::Library if self.lib.view == View::Folders && self.lib.folder.is_some() => {
-                Place::Folder(
-                    self.snap
-                        .library
-                        .folders
-                        .get(self.lib.folder?)?
-                        .path
-                        .clone(),
-                )
-            }
             Screen::Search | Screen::Name(_) | Screen::Rules | Screen::Usb => return None,
             Screen::Library | Screen::Page(_) => self.source()?,
         };
@@ -140,8 +127,21 @@ impl Ui {
     /// The list a tap on this screen starts.
     pub(super) fn source(&self) -> Option<Place> {
         Some(match &self.screen {
+            Screen::Library if self.lib.view == View::Folders && self.lib.folder.is_some() => {
+                Place::Folder(
+                    self.snap
+                        .library
+                        .folders
+                        .get(self.lib.folder?)?
+                        .path
+                        .clone(),
+                )
+            }
             Screen::Library => Place::View(self.lib.view),
             Screen::Search => Place::Search,
+            Screen::Page(Kind::Book(i)) => {
+                Place::Book(self.snap.library.books.get(*i)?.dir.clone())
+            }
             Screen::Page(Kind::Album(id, name) | Kind::AlbumInfo(id, name)) => {
                 let a = pages::find_album(&self.snap, *id, name);
                 Place::Album(*id, a.map_or(name, |a| &a.name).clone())

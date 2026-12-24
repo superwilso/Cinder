@@ -701,7 +701,7 @@ pub(crate) fn switch_row(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: 
     let (lp, sp, _) = px(size);
     let word = sty(Family::Sans, Weight::SemiBold, lp, t.ink, 0.0);
     let sub = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
-    let room = (W as i32 - 2 * SIDE - kit::SWITCH_W - 16) as f32;
+    let room = (W as i32 - 2 * SIDE - crate::parts5::SWITCH_W - 16) as f32;
     let s = fit(f, crate::i18n::text(r.label), &word, room);
     text::draw(c, f, SIDE as f32, (y + 36) as f32, &s, &word);
     let words = crate::i18n::text(r.sub);

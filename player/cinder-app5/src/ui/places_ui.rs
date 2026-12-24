@@ -76,7 +76,8 @@ fn tile_sub(go: Go, s: &Snapshot, queue: &Queue) -> String {
     let text = cinder_ui::i18n::text;
     match go {
         Go::Library => cinder_ui::song_lists::n_albums(s.library.albums_flat().len() as u32),
-        Go::UpNext => lib5::n_songs(queue.next().len() + queue.now().is_some() as usize),
+        // What is still to come, as Up Next itself counts it.
+        Go::UpNext => lib5::n_songs(queue.next().len()),
         Go::Sound => crate::sound::summary(),
         Go::Bluetooth => crate::bt::tile_sub(),
         Go::Wifi => crate::wifi::tile_sub(),

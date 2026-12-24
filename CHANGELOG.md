@@ -21,7 +21,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **What you make is saved, or Cinder says so and keeps trying, in v0.5.** Likes, ratings, bookmarks
   and songs kept together that could not be written (a full drive) were only noted in the log, and
   could be gone after a restart. Each now says it is not saved and is tried again every ten seconds,
-  as settings are. "Bookmarked" shows once it is written. *Device-verified but for bookmarks.*
+  as settings are. "Bookmarked" shows once it is written. *Device-verified.*
 - **A file that cannot be read is never written over.** One failed read of the ratings, the audiobook
   places or the songs kept together could leave only the newest change in the file. v0.4 shares the
   first two. *Covered by tests.*
@@ -30,6 +30,30 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   together.*
 - **A change to the Shelf's pins is one write, in v0.5,** so an interruption cannot leave a mix of old
   and new pins. *Covered by a test.*
+- **Rebuilding the library says so, in v0.5.** Library ▸ Database shows "Rebuilding…" until it is done,
+  and to keep the player on. Its bars no longer count audiobook chapters as songs.
+  *Device-verified.*
+- **Deleting a song closes its menu, in v0.5.** The deleted song's menu came back, and once the library
+  had caught up it was empty and named after another song. *Covered by a test.*
+- **An open folder or audiobook stays open when the library changes, in v0.5.** After a rescan the page
+  could show another folder or book. *Covered by a test.*
+- **Carry on names a folder or an audiobook, in v0.5,** where it said "Folders" or "Up Next".
+  *Device-verified for an audiobook.*
+- **Every toolbar button's name is whole in Controls, in v0.5,** with five buttons and at Huge too.
+  "Bluetooth" was cut. *Device-verified.*
+- **The busy ring keeps off the page's title, in v0.5.** With Bluetooth and Wi-Fi off, it was drawn
+  over the end of a centred title while the library was read. *Device-verified.*
+- **A pin's name is never broken inside a word, in v0.5.** "Alexandra" was split over two lines at
+  Huge; it is drawn a little smaller instead. A second line no longer starts with a gap.
+  *Device-verified; the gap is covered by a test.*
+- **Notes keep clear of their switch, in v0.5.** Some ran to within a few pixels of it, and lines broke
+  one word early. *Covered by the recorded previews.*
+- **The artist and the times are larger on Now Playing at Big, in v0.5.** The artist is 24 px (was 22),
+  the times 20 (was 17, or 18 with the cropped cover). Themes that set their own sizes keep them.
+  *Device-verified.*
+- **Places counts Up Next as Up Next does, in v0.5:** what is still to come. It was one more. Mood
+  settings writes "5,111 of 5,155" like every other count.
+  *Device-verified for Up Next.*
 - **Two texts at Huge, in v0.5.** The visualiser's "play something" line was too small to read. On
   Playlists, without the Search option or with a hundred lists, the count ran into the word Shuffle.
   *Covered by tests.*

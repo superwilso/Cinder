@@ -282,7 +282,7 @@ fn pin(
     edit: bool,
 ) {
     let (x, y) = l.pin(i);
-    let st = sty(Family::Sans, Weight::Bold, px, t.ink, 0.0);
+    let st = pin_style(f, t, p.title, px);
     let words = (p.title, p.sub);
     let lh = label_h(f, words, &st);
     // The pin is one picture: its cover and its foot share the box's corners.
@@ -318,18 +318,22 @@ fn pin(
 const LABEL_PAD: i32 = 10;
 const KIND_PX: f32 = 17.0;
 
+/// A pin's name at `px`, or smaller where its longest word is wider than the pin. Chinese and
+/// Japanese have no spaces and may break anywhere, so they keep their size.
+fn pin_style(f: &FontSet, t: &Theme, name: &str, px: f32) -> TextStyle {
+    let st = sty(Family::Sans, Weight::Bold, px, t.ink, 0.0);
+    let w = (PIN_W - 2 * LABEL_PAD) as f32;
+    name.split_whitespace()
+        .filter(|word| word.chars().all(|c| c < '\u{2E80}'))
+        .map(|word| shrink(f, word, &st, w))
+        .min_by(|a, b| a.size.total_cmp(&b.size))
+        .unwrap_or(st)
+}
+
 fn name_lines(f: &FontSet, name: &str, st: &TextStyle) -> Vec<String> {
     let w = (PIN_W - 2 * LABEL_PAD) as f32;
-    let mut lines = crate::widgets::wrap(f, name, st, w);
-    if lines.len() > 2 {
-        let rest = lines[1..].join(" ");
-        lines.truncate(1);
-        lines.push(fit(f, &rest, st, w));
-    }
-    for l in &mut lines {
-        *l = fit(f, l, st, w);
-    }
-    lines
+    let lines = crate::page5::lines(f, name, st, w, 2);
+    lines.iter().map(|l| fit(f, l.trim_end(), st, w)).collect()
 }
 
 fn label_h(f: &FontSet, (name, sub): (&str, &str), st: &TextStyle) -> i32 {
@@ -427,6 +431,22 @@ mod tests {
     use super::*;
 
     const SIZES: [Size; 2] = [Size::Big, Size::Huge];
+
+    /// "Alexandra Palace" was "Alexandr" over "a Palac…" at Huge (12-24).
+    #[test]
+    fn a_pin_s_name_is_not_broken_inside_a_word() {
+        let _scale = crate::text::scale_guard();
+        let (t, f) = (Theme::day(), FontSet::load());
+        for size in SIZES {
+            let name = "Kaleidoscope Live";
+            let st = pin_style(&f, &t, name, geo(size).sub_px);
+            let lines = name_lines(&f, name, &st);
+            assert_eq!(lines, ["Kaleidoscope", "Live"], "{size:?}");
+            // A second line that is cut: no space before it and none doubled.
+            let cut = &name_lines(&f, "Kaleidoscope at the big hall", &st)[1];
+            assert!(cut.starts_with("at the ") && cut.ends_with('…'), "{cut:?}");
+        }
+    }
 
     /// Every state fits under the top of the screen, writes nothing outside it, and no text runs
     /// into any other.

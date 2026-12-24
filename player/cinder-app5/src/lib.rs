@@ -20,6 +20,7 @@ mod bt;
 mod clock;
 mod covers;
 mod cue_tracks;
+mod database;
 mod delete;
 mod dev;
 mod device;
@@ -618,6 +619,12 @@ pub unsafe extern "C" fn cinder_toast_key(s: *const c_char) {
         u.say(cinder_ui::i18n::text(&words));
         0
     });
+}
+
+/// The library is being read again (1), or that is over (0): Settings ▸ Library ▸ Database says so.
+#[no_mangle]
+pub extern "C" fn cinder_set_rescan(on: libc::c_int) {
+    backend().send(Cmd::Rescan(on != 0));
 }
 
 /// The shell did not start the rescan (the card is not mounted) and says why in a toast of its own.

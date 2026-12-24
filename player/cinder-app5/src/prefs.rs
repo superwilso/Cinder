@@ -1014,60 +1014,6 @@ pub fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
     Some((all, sel))
 }
 
-/// Library ▸ Database: the song count, the rebuild, and where the songs are.
-fn database_rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
-    let lib = &s.library;
-    let albums: usize = lib.album_groups.iter().map(|g| g.albums.len()).sum();
-    let mut out = vec![Row {
-        label: n_songs(lib.songs.len()),
-        sub: cinder_ui::ui_format!(
-            "{albums} albums, {artists} artists",
-            albums = albums,
-            artists = lib.artists.len()
-        ),
-        kind: Kind::Hero(Glyph::Library),
-    }];
-    let mut acts = vec![Sec];
-    out.push(Row {
-        label: text("Rebuild").into(),
-        sub: String::new(),
-        kind: Kind::Button(Chip::Off),
-    });
-    if asking == Some(1) {
-        out[1].label = text("Tap again to do it").into();
-        out[1].kind = Kind::Button(Chip::Asking);
-    }
-    acts.push(Do(ACT_RESCAN, true));
-    out.push(Row {
-        label: text("Reads every file again. About two minutes for 5,000 songs").into(),
-        sub: String::new(),
-        kind: Kind::Note,
-    });
-    acts.push(Sec);
-    // Where they are: the card, and the rest is the player's.
-    let card = s
-        .files
-        .path
-        .values()
-        .filter(|p| cinder_ui::storage::on_sd(p))
-        .count();
-    let total = s.files.path.len();
-    for (label, n) in [("Player", total - card), ("SD card", card)] {
-        // A bare player has no card to name.
-        if n == 0 && label == "SD card" {
-            continue;
-        }
-        let share = (n * 100).checked_div(total).unwrap_or(0);
-        out.push(Row {
-            label: text(label).into(),
-            sub: String::new(),
-            kind: Kind::Bar(n_songs(n), vec![share as u8]),
-        });
-        acts.push(Sec);
-    }
-    (out, acts)
-}
-
 /// The rows of a page, and what each does. `asking` is the row that was tapped once.
 pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
     if g == Group::Licences {
@@ -1084,7 +1030,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
         return crate::updates::rows(asking.is_some());
     }
     if g == Group::Database {
-        return database_rows(s, asking);
+        return crate::database::rows(s, asking);
     }
     if g == Group::Storage {
         let mut r = crate::device::storage_rows(s);
@@ -1257,8 +1203,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             (Tip, _) if *label == "Analysis" => {
                 sub = cinder_ui::ui_format!(
                     "{n} of {all} songs here",
-                    n = s.moods.len(),
-                    all = s.library.songs.len()
+                    n = group_thousands(s.moods.len()),
+                    all = group_thousands(s.library.songs.len())
                 );
                 if s.moods.card_missing {
                     sub.push_str(" · ");

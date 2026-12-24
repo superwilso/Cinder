@@ -161,6 +161,15 @@ mod tests {
         }
     }
 
+    /// The discovery port (UDP 1900) is one for the whole computer, and may be taken for a moment. The
+    /// player tries again after [`RETRY_AFTER`]; a test does not wait that long.
+    fn try_again_now() {
+        if let Phase::Failed(_, at) = &mut STATUS.lock().unwrap().phase {
+            *at = Instant::now();
+        }
+        sync();
+    }
+
     fn link(joined: bool) {
         let st = if joined {
             c"state=connected\nssid=6162\nip=127.0.0.1\n"
@@ -206,6 +215,7 @@ mod tests {
     #[test]
     fn the_switch_is_kept_across_restarts() {
         let _turn = settings::fresh();
+        wifi::reset(); // not joined, so the switch starts nothing here
         let dir = std::env::temp_dir().join(format!("cinder-app5-playto-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = std::ffi::CString::new(dir.join("settings").to_str().unwrap()).unwrap();
@@ -235,7 +245,10 @@ mod tests {
         assert_eq!(rows().len(), 1, "no status row while off");
 
         wifi::choose(wifi::Do::PlayTo);
-        until("the renderer to start", renderer::running);
+        until("the renderer to start", || {
+            try_again_now();
+            renderer::running()
+        });
         until("the row to say it is up", || {
             label().is_some_and(|l| l.starts_with("Shows up as"))
         });

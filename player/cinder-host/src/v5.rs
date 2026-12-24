@@ -1231,7 +1231,8 @@ fn settings(
         np5::Tool::Library,
         np5::Tool::UpNext,
         np5::Tool::Places,
-        np5::Tool::Sound,
+        np5::Tool::Bluetooth,
+        np5::Tool::Sleep,
     ];
     let controls = [
         row("NOW PLAYING TOOLBAR", "", Kind::Sec),
@@ -1240,7 +1241,7 @@ fn settings(
             "",
             Kind::Slots(tools.iter().map(|t| (*t, t.label().to_string())).collect()),
         ),
-        row("Buttons", "", step(&["4"])),
+        row("Buttons", "", step(&["5"])),
         row("TOUCH AND BUTTONS", "", Kind::Sec),
         row(
             "Swipe up on Now Playing",

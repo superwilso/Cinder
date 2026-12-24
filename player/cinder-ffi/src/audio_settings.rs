@@ -63,6 +63,10 @@ pub extern "C" fn cinder_set_storage(label: *const c_char) {
     }
 }
 
+/// v0.5's: v0.4 has its own "Rescanning…" (`rescan_left_ms`).
+#[no_mangle]
+pub extern "C" fn cinder_set_rescan(_on: libc::c_int) {}
+
 /// The shell declined a Settings ▸ Database scan — the SD card is in the slot but not mounted, and
 /// a scan then records every album on it as deleted. The action already put the row into
 /// "Rescanning…" with a 60 s deadline; clear both, so the row does not claim a scan that is not

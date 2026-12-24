@@ -51,6 +51,8 @@ pub enum Cmd {
     Seek(i32),
     Clock(String),
     Battery(u8),
+    /// The library is being read again, or that is over.
+    Rescan(bool),
     /// Like a song, or take the like back.
     Like(i64),
     /// A song's stars, 0 clears them.
@@ -226,6 +228,8 @@ pub struct Snapshot {
     /// "14:32".
     pub clock: String,
     pub battery: u8,
+    /// The library is being read again (Library ▸ Database says so).
+    pub rescan: bool,
     pub library: Arc<cinder_ui::Library>,
     /// Phone library indices are valid only until the next successful scan.
     pub library_rev: u64,
@@ -624,6 +628,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.clock = t;
             return changed;
         }
+        Cmd::Rescan(on) => return std::mem::replace(&mut s.rescan, on) != on,
         Cmd::Battery(p) => {
             let changed = p != s.battery;
             s.battery = p;

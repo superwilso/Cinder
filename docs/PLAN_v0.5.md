@@ -29,7 +29,7 @@ step up from that.** Measured on 480 × 800 captures of Walkman One, whose app h
 text-size code and font files as stock 1.02 (it changes row heights and gaps only): rows are SST 26 px
 with a 22 px second line. SST's letters are about 7 % taller than Hanken Grotesk's at the same size, so Big's
 rows are 28 / 24 px (were 25 / 21) and Huge's 33 / 28 (were 29 / 24). Now Playing at Big with the whole
-cover is 34 / 22 (stock: about 33 / 26, under a 400 px cover).
+cover is 34 / 24 (stock: about 33 / 26, under a 400 px cover).
 
 ## What v0.5 is
 v0.5.0 is a separate Cinder app, built alongside v0.4 in this repo. It replaces v0.4 when it is
