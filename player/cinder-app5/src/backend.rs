@@ -748,7 +748,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
         }
         Cmd::Looks(dir) => {
-            let l = crate::looks::read(&dir);
+            let mut l = crate::looks::read(&dir);
+            l.user_font = crate::looks::user_font(&dir, s.looks.user_font.as_ref());
             crate::looks::write_verdicts(&dir, &l);
             if l == *s.looks {
                 return false;
@@ -1075,6 +1076,19 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         Cmd::Sleep(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
     }
     true
+}
+
+#[test]
+fn reading_the_folders_brings_the_listeners_font() {
+    let dir = std::env::temp_dir().join(format!("app5-userfont-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let font = include_bytes!("../../cinder-ui/assets/fonts/HankenGrotesk-Bold.ttf");
+    std::fs::write(dir.join("cinder_font.ttf"), font).unwrap();
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot::default();
+    assert!(apply(&mut s, &mut own, Cmd::Looks(dir.clone())));
+    assert!(s.looks.user_font.is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

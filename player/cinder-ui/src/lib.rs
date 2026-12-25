@@ -72,6 +72,7 @@ pub mod page5;
 pub mod pairing;
 pub mod palette;
 pub mod palette_list;
+pub mod parts;
 pub mod parts5;
 pub mod playfor5;
 pub mod playlist_cover;

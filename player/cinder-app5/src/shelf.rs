@@ -313,7 +313,10 @@ impl Place {
                         face,
                     )
                 }
-                None => (text("Song").into(), gone(), Face::Icon(icons::note)),
+                None => {
+                    let what = cinder_ui::i18n::text_with_key("Song", "A song, by itself");
+                    (what.into(), gone(), Face::Icon(icons::note))
+                }
             },
             Place::View(v) => place(&all_of(*v), icons::books),
             Place::Search => place(text("Search"), icons::search),

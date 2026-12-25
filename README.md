@@ -17,7 +17,7 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
 
 ## What you get
 
-- **Faster:** The whole app takes up around 9 MB
+- **Faster:** The whole app takes up around 10 MB
 - **Wi-Fi:** Unlocks the MediaTek's full capabilities bringing the A50 up to speed with the android DAPs
 - **A Queue:** Heavily inspired by Apple's queue implementation, with some other added niceties
 - **Bluetooth Unlocked:** FM radio, USB DAC and AAC all unlocked over BT with improved codec support and all of Sony's features still included
@@ -25,16 +25,17 @@ underneath. Install it from a PC over USB, Sony's app remains backed up and star
   Vinyl Processor, Clear Bass, the 10-band EQ and tone control, an EQ in the DAC chip itself, named presets (system, album or song) and your own volume curve
 - **Better battery:** With the screen off, Cinder powers the display hardware down and lets the chip
   reach its deepest idle state.
-- **Extras:** Scrobbler, lyrics, SensMe™ (will soon be superseded by a more modern genre classifier, I'm undecided so recommendations are as always welcome), colour palettes ([share and download them](https://superwilso.github.io/cinder-themes/)) and full customisable ui designing system coming soon
-- **Your layout:** Open on the Library, Now Playing, the Menu or wherever you left off. Six Now
-  Playing styles: Cinder, Nocturne, Terminal, Clock, Cassette (with your own tapes) and Winamp
-  (with classic `.wsz` skins). Big view for larger text and buttons, your own font, and an optional
-  pull-down panel for brightness, Bluetooth, night mode and the sleep timer.
-- **Your language:** English and Simplified Chinese, chosen in the installer, and a
+- **Extras:** Scrobbler, lyrics, Moods (mixes and similar songs, sorted on your PC by
+  [Flint](https://github.com/superwilso/flint)), themes and colour palettes ([share and download them](https://superwilso.github.io/cinder-themes/)).
+- **Your layout:** Open on Now Playing, the Library or Places. Seven themes (Cinder, Nocturne,
+  Terminal, Clock, Big Art, Ledger and Paper Soft), two text sizes (Big and Huge), a Now Playing
+  toolbar you choose, and a pull-down panel for quick settings.
+- **Your language:** Menus in English and Simplified Chinese, and song names in Arabic, Persian,
+  Hebrew, Hindi and Marathi, each chosen in the installer. There is a
   [guide](docs/LOCALIZATION.md) for adding another.
 ## Screenshots
 
-All 40 screens, from Now Playing to the installer: [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
+The screens, from Now Playing to the installer: [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
 ## Status
 
 I use Cinder daily, but I tend to update over adb so some updater bugs might slip past me. Every [`CHANGELOG.md`](CHANGELOG.md) entry says whether
@@ -138,7 +139,7 @@ Docs index: [`docs/README.md`](docs/README.md).
 | Path | Contents |
 |---|---|
 | `cinder-home/` | The C++ Home app: lifecycle, watchdogs, glue to Sony's services, the LDAC bridge, the installer payload |
-| `player/` | The Rust UI (`cinder-ui`), its C boundary (`cinder-ffi`), the library reader, and host tools that render every screen to PNG |
+| `player/` | The Rust app (`cinder-app5`, with `cinder-ffi` for v0.4), the screens (`cinder-ui`), the library reader, and host tools that render screens to PNG |
 | `installer/` | The end-user installer (Windows GUI and text UI), dependency-free Rust |
 | `rescue/` | `cinder-rescue`: back up, verify and restore the eMMC over MediaTek's download mode |
 | `cinder-aac/` | The Bluetooth AAC encoder option |
@@ -158,7 +159,7 @@ UI work can be rendered with: `cd player && cargo run --release -p cinder-host`
 | [Walkman One](https://www.mrwalkman.com/) | Sony's player with region and feature locks removed. |
 | [Rockbox `nwztools`](https://github.com/Rockbox/rockbox/tree/master/utils/nwztools) | `.UPG` packing, per-model keys and the NVP map. |
 | [scrobbler](https://github.com/unknown321/scrobbler) | On-device Last.fm scrobbling. If installed, Cinder's scrobbler steps aside. |
-| [Flint](https://github.com/superwilso/flint) / [Sony-sync](https://github.com/superwilso/Sony-sync) | The developer's PC sync tools. Flint writes SensMe data and syncs likes and scrobbles. |
+| [Flint](https://github.com/superwilso/flint) / [Sony-sync](https://github.com/superwilso/Sony-sync) | The developer's PC sync tools. Flint sorts music into Moods and syncs likes and scrobbles. |
 ## About
 > This is a personal project that was made for myself. If people want to tweak it and adapt it to
 > their own use, please do, but I can't promise features or support in the future. Raise issues in the issues

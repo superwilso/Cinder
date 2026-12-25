@@ -17,6 +17,7 @@
 # ever see — the installer's update check reads releases/latest, which skips pre-releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset CINDER_APP CINDER_ASYNC_PLAYER   # what a release would hold: build.sh's defaults
 
 DRY=
 case "${1:-}" in

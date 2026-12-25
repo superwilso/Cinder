@@ -5,6 +5,8 @@ style. It covers the device you are designing for, the parts every screen is bui
 rules a design has to follow to work on the player. Each rule links to the code that enforces it,
 so the numbers here are the ones the player uses.
 
+> **Styles are v0.4.** v0.5 draws from theme folders instead: see [Themes](PLAN_v0.5.md#themes-v2).
+
 **Contents**
 
 1. [The device](#1-the-device)

@@ -1270,9 +1270,11 @@ pub fn render(
                 let used = text::measure(f, &name, &tst);
                 let rest = w - used - 12.0;
                 if !it.sub.is_empty() && rest > 40.0 && name == it.title {
-                    let more = format!("·  {}", it.sub);
-                    let sx = tx as f32 + used + 12.0;
-                    text::draw(c, f, sx, base, &fit(f, &more, &sub_st, rest), &sub_st);
+                    // The dot on its own: in one string with Hebrew it goes to the far side of it.
+                    let dot = "·  ";
+                    let sx = text::draw(c, f, tx as f32 + used + 12.0, base, dot, &sub_st);
+                    let rest = rest - text::measure(f, dot, &sub_st);
+                    text::draw(c, f, sx, base, &fit(f, &it.sub, &sub_st, rest), &sub_st);
                 }
             } else {
                 let tb = (y + g.title_base) as f32;

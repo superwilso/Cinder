@@ -453,8 +453,8 @@ c746740de3aa2901 zappin_active_sabi_en
 e9c07f8fa3f8cb4c zappin_complete_en
 dcb48632c7771bde zappin_140_en
 c9a1afa977778032 zappin_140_sabi_en
-e905d262e4788313 zappin_140_unknown_zh
-d3a07faac8d2c504 zappin_active_zh_night
+75d8d18815ab8182 zappin_140_unknown_zh
+2a57a7ef0f7a78d7 zappin_active_zh_night
 930bf6fc9737dc87 vol_curve
 01b425a88b803dba vol_curve_missing
 c5e39ecf3b7fc314 track_info_album_sound

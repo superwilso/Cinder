@@ -551,6 +551,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 Tip,
             ),
             ("Boot to stock, in Settings", "For one start", Tip),
+            ("Back to Cinder 0.4", "Run the 0.4 installer on a PC", Tip),
             ("GETTING AROUND", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock, or the bar at the foot", Tip),
@@ -623,7 +624,8 @@ pub fn installed() -> &'static [Language] {
     static L: std::sync::OnceLock<Vec<Language>> = std::sync::OnceLock::new();
     L.get_or_init(|| {
         let mut all = cinder_ui::i18n::installed(cinder_ui::i18n::INSTALLED_PATH);
-        all.sort_by_key(|l| Language::ALL.iter().position(|a| a == l));
+        // By number, not by a search of `ALL`: that search was unrolled into the sort once per language.
+        all.sort_by_key(|l| *l as u8);
         if all.is_empty() {
             all.push(Language::English);
         }
@@ -798,8 +800,17 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         }));
         out.push(row("", String::new(), Kind::Themes(minis, sel)));
         acts.push(if nights { NightTile } else { ThemeTile });
+        let chosen = adjusted(s, nights);
+        if chosen.font_missing() {
+            out.push(row(
+                "This theme’s font needs the installer’s “Fonts for themes” option",
+                String::new(),
+                Kind::Note,
+            ));
+            acts.push(Sec);
+        }
         // Or tap the chosen tile again.
-        let name = adjusted(s, nights).name;
+        let name = chosen.name;
         out.push(row(
             "Adjust",
             text("Now Playing’s switches for this theme").to_string(),
@@ -936,9 +947,12 @@ pub fn set_tool(i: usize, want: Tool) -> Option<settings::Save> {
 }
 
 pub fn size() -> cinder_ui::np5::Size {
+    use cinder_ui::np5::Size;
     match settings::get("v5_size").as_deref() {
-        Some("huge") => cinder_ui::np5::Size::Huge,
-        _ => cinder_ui::np5::Size::Big,
+        Some("huge") => Size::Huge,
+        // Never chosen in v0.5: v0.4's largest text size is Huge.
+        None if settings::num("ui_scale", 0) >= 140 => Size::Huge,
+        _ => Size::Big,
     }
 }
 
@@ -1103,7 +1117,13 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 Kind::Steps(n, v as usize)
             }
             Theme => Kind::Pick(
-                ["Day", "Night", "Auto"].map(|w| text(w).to_string()).into(),
+                [
+                    cinder_ui::i18n::text_with_key("Day", "Theme: day"),
+                    text("Night"),
+                    text("Auto"),
+                ]
+                .map(String::from)
+                .into(),
                 theme(),
             ),
             Night => Kind::Toggle(settings::night()),

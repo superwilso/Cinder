@@ -1,0 +1,35 @@
+[
+  {
+    "id": "font-arabic",
+    "name": "Song names in Arabic and Persian",
+    "about": "Draws Arabic and Persian names of songs, artists and albums, joined and right to left. Without this they show as empty boxes. It adds 0.3 MB, and 1.3 MB more once for any of the song-name boxes. The menus stay in their own language.",
+    "ranges": ["0600-06FF", "0750-077F", "0870-08FF", "FB50-FDFF", "FE70-FEFC"],
+    "regular": "NotoSansArabic-Regular.ttf",
+    "bold": "NotoSansArabic-Bold.ttf",
+    "family": "Noto Sans Arabic",
+    "notice": "NotoSansArabic-OFL.txt",
+    "licence": "OFL-1.1"
+  },
+  {
+    "id": "font-hebrew",
+    "name": "Song names in Hebrew",
+    "about": "Draws Hebrew names of songs, artists and albums, right to left. Without this they show as empty boxes. It adds under 0.1 MB, and 1.3 MB more once for any of the song-name boxes. The menus stay in their own language.",
+    "ranges": ["0590-05FF", "FB1D-FB4F"],
+    "regular": "NotoSansHebrew-Regular.ttf",
+    "bold": "NotoSansHebrew-Bold.ttf",
+    "family": "Noto Sans Hebrew",
+    "notice": "NotoSansHebrew-OFL.txt",
+    "licence": "OFL-1.1"
+  },
+  {
+    "id": "font-devanagari",
+    "name": "Song names in Hindi and Marathi",
+    "about": "Draws Hindi, Marathi, Nepali and other Devanagari names of songs, artists and albums with their joined letters. Without this they show as empty boxes. It adds 0.4 MB, and 1.3 MB more once for any of the song-name boxes. The menus stay in their own language.",
+    "ranges": ["0900-097F", "1CD0-1CFF", "A8E0-A8FF"],
+    "regular": "NotoSansDevanagari-Regular.ttf",
+    "bold": "NotoSansDevanagari-Bold.ttf",
+    "family": "Noto Sans Devanagari",
+    "notice": "NotoSansDevanagari-OFL.txt",
+    "licence": "OFL-1.1"
+  }
+]

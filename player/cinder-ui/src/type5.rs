@@ -174,10 +174,9 @@ fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &s
         let st = sty(Family::Sans, Weight::SemiBold, g.title_px, t.ink, 0.0);
         // The end of the text: what was just typed stays in view.
         let mut s = w.text.as_str();
-        while text::measure(f, s, &st) > room {
-            let mut it = s.chars();
-            it.next();
-            s = it.as_str();
+        while !s.is_empty() && text::measure(f, s, &st) > room {
+            // Less its first letter (or, joined, its first cluster).
+            s = &s[text::cuts(f, s, &st).next().unwrap_or(s.len())..];
         }
         icons::close(c, (W as i32 - SIDE - 28) as f32, mid as f32, 20.0, t.dim);
         if reveals(w) {

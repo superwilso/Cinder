@@ -120,7 +120,7 @@ shuffle=settings
 | `added` | `any` · `7d` · `30d` · `90d` · `365d` | Came onto the player within that many days (the database's `addedtime`). A song with no date is never matched by a window |
 | `format` | `any` · `flac` · `mp3` · `m4a` · `hires` | By file extension; `hires` is the database's Hi-Res flag |
 | `sort` | `title` · `plays` · `played` · `rating` · `added` | A to Z; most played first; most recently played first; highest rated first; newest in the library first |
-| `shuffle` | `settings`, `songs`, `albums`, `artists` | What this playlist's Shuffle band deals. `settings` (and a file without the key) follows Settings ▸ Shuffle |
+| `shuffle` | `settings`, `songs`, `albums`, `artists` | What this playlist's Shuffle band deals. `settings` (and a file without the key) follows Settings ▸ Playback ▸ Shuffle |
 
 * The rules are **and**ed together.
 * A missing key, or a value that is not one of the words above, is that key's default (`0`, `any`,

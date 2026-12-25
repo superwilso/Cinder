@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cinder-ui", "cinder-host", "cinder-sim", "cinder-ffi", "cinder-db", "cinder-core", "cinder-app5", "cinder-wasm"]
+members = ["cinder-ui", "cinder-host", "cinder-sim", "cinder-ffi", "cinder-db", "cinder-core", "cinder-app5", "cinder-shape", "cinder-wasm"]
 
 [profile.release]
 # OPTIMISE FOR SPEED, NOT SIZE. This was `"z"` from the first commit, with no rationale recorded
@@ -68,3 +68,8 @@ codegen-units = 1
 [profile.wasm]
 inherits = "release"
 opt-level = "s"
+
+# libcinder_shape.so (cinder-shape): unwinds, so that a panic in it is caught there and Cinder goes on.
+[profile.shape]
+inherits = "release"
+panic = "unwind"

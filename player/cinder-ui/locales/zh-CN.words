@@ -1,0 +1,2303 @@
+ from {}	，来自 {}
+! CLEARAUDIO+: EQ + FX BYPASSED	CLEARAUDIO+：绕过均衡器与音效
+! DIRECT MODE: ALL BYPASSED	直通模式：绕过全部音效
+%sBluetooth log kept in /tmp: the drive is with the PC	%s蓝牙日志保留在 /tmp，存储空间正由电脑使用
+%sBluetooth log saved: %s	%s蓝牙日志已保存：%s
+%sCould not read the Bluetooth log (%s); adb pull %s	%s无法读取蓝牙日志（%s）；可用 adb pull %s 获取
+%sCould not save the Bluetooth log to the drive	%s无法将蓝牙日志保存到存储空间
+%sCould not write the Bluetooth log (%s)	%s无法写入蓝牙日志（%s）
+%sNo Bluetooth log was written	%s未生成蓝牙日志
+(No genre)	（无流派）
+(unnamed)	（未命名）
++  ADD TO PLAYLIST	添加到播放列表
++  NEW PLAYLIST	新建播放列表
++  PLAYLIST	+  播放列表
++ QUEUED	已加入队列
++ TRACKS	添加曲目
+// NOW PLAYING	// 正在播放
+1 BOOK	1 本有声书
+1 PLAY	播放 1 次
+1 SONG MATCHES	匹配 1 首歌曲
+1 TRACK	1 首曲目
+1 TRACK LEFT	剩余 1 首
+1 audiobook	1 本有声书
+1 channel · {n} tracks	1 个频道 · {n} 首曲目
+1 chapter	1 章
+1 dB	1 dB
+1 folder	1 个文件夹
+1 h	1 小时
+1 min	1 分钟
+1 phone opens it without the code	1 部手机无需配对码即可打开
+1 saved	已保存 1 个
+1 song	1 首歌曲
+1 song from {name}	来自{name}的 1 首歌
+1 song matches	匹配 1 首歌曲
+1 station	1 个电台
+1 year ago	1 年前
+10-band EQ + DSEE/VPT/Vinyl/ClearAudio+, A/B compare.	十段均衡与 DSEE 等音效，支持 A/B 对比。
+10-band in software · costs battery	十段均衡 · 耗电
+125 MS	125 毫秒
+13 styles. Holding the cover opens this too	共 13 种样式。长按封面也可打开
+13 visualiser styles	13 种可视化样式
+15 SEC SAMPLE	试听 15 秒
+15 SECONDS	15 秒
+15 min	15 分钟
+15 s	15 秒
+15 seconds a song	每首 15 秒
+2 dB	2 dB
+2 min	2 分钟
+2 on	已开 2 项
+25 MS	25 毫秒
+3 dB	3 dB
+3 on	已开 3 项
+3.5 mm only · each profile has its curve	仅 3.5 mm 输出；各配置保存独立曲线
+3.5 mm only · each profile picks its amp	仅 3.5 mm 输出；各配置分别选择放大器
+30 days	30 天
+30 min	30 分钟
+30 s	30 秒
+352 kbps · low latency	352 kbps · 低延迟
+4 SEC SAMPLE	试听 4 秒
+4 SECONDS	4 秒
+4 seconds a song	每首 4 秒
+48 dB	48 dB
+5 stars	5 星
+576 kbps · 24-bit	576 kbps · 24 位
+60 MS	60 毫秒
+60 dB	60 dB
+7 days	7 天
+72 dB	72 dB
+90 days	90 天
+> PLAY	> 播放
+A Winamp skin (.wsz); tap again for the next	Winamp 皮肤（.wsz）；再点一次换下一个
+A balance of sound and signal	音质与信号平衡
+A computer is connected	已连接电脑
+A large clock in place of the cover	用大时钟代替封面
+A paired device	已配对的设备
+A phone asks for the code once.	手机只需输入一次配对码。
+A phone or PC plays through the jack. Your music pauses	手机或电脑通过耳机插孔播放，音乐会暂停
+A phone plays here	播放手机的声音
+A preset keeps your sound settings under one name	预设以一个名称保存你的声音设置
+A profile for your headphones, from cinder_eq	来自 cinder_eq 的耳机配置文件
+A profile is the EQ, every effect and the balance.	每个配置包含均衡器、全部音效和声道平衡。
+A replacement player for the Walkman.	为 Walkman 打造的新播放器。
+A song cannot follow itself	歌曲不能接在自己后面
+A song, by itself	歌曲
+A sound	声音
+A sound plays {name}.	声音选项会播放{name}。
+A stream's link, as its station gives it	电台提供的音频流地址
+A tape: reels wind as it plays	卡带：播放时带盘会动
+A to Z	A 到 Z
+A to Z, newest, most	从 A 到 Z、最新、最多
+A/B COMPARE	A/B 对比
+AAC	AAC
+AAC or SBC	AAC 或 SBC
+AAC stays until the headphones reconnect.	耳机重新连接前仍使用 AAC。
+AAC until they reconnect.	重新连接前仍用 AAC。
+ABOUT	关于
+ADD	添加
+ADD SONGS TO UP NEXT	请将歌曲加入待播队列
+ADDED	添加时间
+ADVANCED	高级
+AERIAL: CABLE IN THE JACK  ·  AUDIO OVER BLUETOOTH	天线：耳机线 · 声音经蓝牙输出
+AGAIN	再次查看
+ALARM	闹钟
+ALBM	专辑
+ALBUM	专辑
+ALBUM · OFF	专辑 · 关
+ALBUM · P{}	专辑 · P{}
+ALBUMS	专辑
+ALBUMS · {}	专辑 · {}
+ALL	全部
+ALSO PER PROFILE	同样按配置分别保存
+ALSO SAVED	一并保存
+AMP → 3.5MM	放大器 → 3.5MM
+ANTENNA: HEADPHONE CABLE	天线：耳机线
+ANYWHERE	任意界面
+API key	API 密钥
+ARROW · LEFT EDGE	返回箭头 · 屏幕左边缘
+ARTIST	歌手
+ARTIST A-Z	歌手 A-Z
+ARTIST Z-A	歌手 Z-A
+ARTISTS	歌手
+AT NIGHT	夜间
+AUDIO STOPPED — RESTART	音频已停止，请重启
+AUDIO STOPPED — RESTARTING	音频已停止，正在重启
+AUTO	自动
+About	关于
+About 50 ms, jack only.	约 50 毫秒，仅耳机插孔。
+Accent	强调色
+Accounts	账户
+Across	横向
+Active	活力
+Add a network	添加 Wi-Fi
+Add a palette	添加配色方案
+Add an address	添加地址
+Add by name	按名称添加
+Add music	添加音乐
+Add songs	添加歌曲
+Add them from a song's … menu.	从歌曲的 … 菜单添加。
+Add them to cinder_radio.txt on the drive	请添加到存储空间中的 cinder_radio.txt
+Add to Up Next	加入待播队列
+Add to Up Next, at the end	添加到待播队列末尾
+Add to playlist	添加到播放列表
+Added	添加时间
+Added in the last 30 days	最近 30 天添加
+Added in the last year	最近一年添加
+Added in the last {} days	最近 {} 天添加
+Added to Up Next	已加入待播队列
+Added to Up Next — {}	已加入待播队列：{}
+Added to {name}	已加入 {name}
+Added within a year	1 年
+Added {n} songs to {name}	已添加 {n} 首歌曲到 {name}
+Added {}	已添加 {}
+Adds Delete to Song info and Album info	在歌曲信息和专辑信息中加入删除按钮
+Adjust	调整
+Adjust bands	调整频段
+Adjusts to the signal as you move	随信号自动调整
+Advanced	高级设置
+After ten minutes with the screen off and nothing playing	熄屏且没有播放内容十分钟后
+Again	重新开始
+AirPlay is waiting: the output is in use	AirPlay 正在等待：输出被占用
+Alarm	闹钟
+Alarm off	闹钟已关闭
+Alarm on	闹钟已开启
+Album	专辑
+Album added to Up Next — {}	专辑已加入待播队列：{}
+Album artist	专辑歌手
+Album gain	专辑增益
+Album info	专辑信息
+Album · {}	专辑 · {}
+Albums	专辑
+All	全部
+All albums	全部专辑
+All artists	全部歌手
+All four are in use: delete one first	四个预设均已占用，请先删除一个
+All playlists	全部播放列表
+All songs	全部歌曲
+All {} are in use · delete one to save another	{} 个预设已全部用完 · 删除一个后可再保存
+All {} are in use: delete one first	{} 个预设已全部用完：请先删除一个
+All {} tracks · random order	全部 {} 首曲目 · 随机顺序
+Along the bottom: the volume you choose. Upright: how loud it is.	横轴：你选择的音量。纵轴：实际响度。
+Already in this playlist	此曲目已在播放列表中
+Already in {name}	已在 {name} 中
+Already kept with another song	已与其他歌曲相连
+Ambient sound	环境声
+Analog block	模拟电路
+Analog-amp low-frequency phase	模拟放大器的低频相位
+Analyse your music on the computer and send Moods over USB.	在电脑上分析音乐，然后通过 USB 发送心情数据。
+Analyser	分析器
+Analysis	分析
+Animate the playing song’s bars	让正在播放的歌曲旁的音柱跳动
+Any	不限
+Any genre	任意流派
+App data free	应用数据可用空间
+Apple's · AirPods and Beats	适合 AirPods 和 Beats
+Applies to Bluetooth and USB-DAC.	适用于蓝牙和 USB-DAC。
+April	4月
+Arm Resonance	唱臂共振
+Arrow	返回箭头
+Arrows and symbols	箭头和符号
+Art, lyrics, plays	封面、歌词等
+Artist	歌手
+Artist info	歌手信息
+Artists	歌手
+As it is now	当前声音
+Ask	每次询问
+At the end of this song	在这首歌曲结束时
+Audio device	音频设备
+Audiobook	有声书
+Audiobook · {}	有声书 · {}
+Audiobooks	有声书
+Audiobooks play on the player only	有声书只能在播放器上播放
+August	8月
+Auto	自动
+Auto power off	自动关机
+Auto turns Night on by the clock	“自动”按时间开启夜间模式
+Automatic	自动
+Average bitrate	平均码率
+BACKLIGHT OFF	背光已关闭
+BARS	柱状
+BASIC	基础
+BASS	低音
+BATTERY	电池
+BLUETOOTH	蓝牙
+BLUETOOTH IS OFF · TURN IT ON FIRST	蓝牙已关闭，请先开启
+BOOKMARKS	书签
+BOTH CHANNELS	左右声道
+BOTTOM STRIP	底部播放栏
+BRIGHTNESS	亮度
+BT OUT	蓝牙输出
+BT RECEIVE CODEC	接收编码
+BT Receiver	蓝牙接收
+BT out	蓝牙输出
+BUFFER : {:.1} MS	缓冲：{:.1} 毫秒
+BUTTONS	实体按键
+BY RULES	按规则筛选
+BY {}	歌手：{}
+Back	返回
+Back arrow	返回箭头
+Back to Cinder 0.4	返回 Cinder 0.4
+Back to Now Playing	返回正在播放
+Back to {name}	返回 {name}
+Back to {name}’s own	恢复{name}自带设置
+Back when you are done	完成后返回
+Background from the album art	背景取自专辑封面
+Balance	声道平衡
+Bands	频段数
+Bars	柱状
+Base	基础系统
+Bass	低音
+Bass +	低音 +
+Bass / mid / treble — alternative to the EQ	低音／中音／高音；替代均衡器
+Bass 100 Hz · treble 10 kHz · +6 to −12 dB	低音 100 Hz · 高音 10 kHz · +6 至 −12 dB
+Bass, middle, treble	低音、中音、高音
+Battery	电池
+Battery %d%% — charge soon	电量 %d%%，请及时充电
+Battery care	电池保养
+Battery care, screen off, idle	电池保养、熄屏、闲置
+Battery critical — shutting down	电量过低，正在关机
+Battery · storage · USB · Wi-Fi · clock	电池 · 存储 · USB · Wi-Fi · 时钟
+Battery · storage · USB · clock	电池 · 存储 · USB · 时钟
+Battery, temperatures, storage	电池、温度、存储空间
+Beach	海滩
+Best	最佳
+Best effort	自适应
+Best sound · keep the player close	最佳音质 · 播放器要靠近耳机
+Better than CD: 24-bit, or above 48 kHz	优于 CD：24 位，或高于 48 kHz
+Big	大
+Big cover	大封面
+Big cover at night	夜间大封面
+Big view	大视图
+Big, text 130 %	大，文字 130%
+Bigger icons	大图标
+Bigger text, easier-to-press controls	文字更大，控件更易点按
+Bigger top bar	加大顶栏
+Biggest album	最大专辑
+Bit rate	码率
+Bluetooth	蓝牙
+Bluetooth & USB-DAC	蓝牙与 USB-DAC
+Bluetooth auto off	蓝牙自动关闭
+Bluetooth headphones do not reconnect while it is on.	开启时不会重新连接蓝牙耳机。
+Bluetooth is off	蓝牙已关闭
+Bluetooth is off. Turn it on first.	蓝牙已关闭，请先开启。
+Bluetooth off when idle	闲置时关闭蓝牙
+Bluetooth receiver, plays through the jack	蓝牙接收，通过耳机插孔播放
+Bookmark	书签
+Bookmarked	已加书签
+Books	图书
+Boot to stock	启动原厂播放器
+Boot to stock, in Settings	设置中的“启动原厂播放器”
+Both ears hear everything	双耳听到全部声音
+Brightness	亮度
+Brightness, theme, colours	亮度、主题、颜色
+Bring the music back to the player	把音乐切回播放器
+Browse the Library by folder	按文件夹浏览曲库
+Browse the music folders as a Library view	在曲库中按文件夹浏览音乐
+Build {b}	版本号 {b}
+Built in	内置
+Bus or train	公交或火车
+Button {n}	按钮 {n}
+Buttons	按钮数量
+Buttons & gestures	按键与手势
+Buttons, swipes, the way back	按键、手势与返回原厂的方法
+By the clock in the top bar	按顶栏的时钟
+By title, artist or album	按标题、歌手或专辑
+CANCEL	取消
+CAPS	大写
+CARE ON: 100% HERE IS ~4.09 V, NOT 4.2 V.	保养开启：此处 100% 约为 4.09 V，而非 4.2 V。
+CARRY ON	继续播放
+CENTRE	居中
+CHANNELS	频道
+CHAPTERS	章节
+CHARGE DONE	充电完成
+CHARGER	充电
+CHARGING	充电中
+CHOOSE A TRACK FROM YOUR LIBRARY	请从曲库选择曲目
+CHOOSE LENGTH	选择时长
+CINDER {} IS READY · TAP TO INSTALL	CINDER {} 已就绪 · 点按安装
+CLEAR	清空
+CLOCK	时钟
+CLOSE ×	关闭 ×
+COLOUR	颜色
+COMPARE	对比
+CONFIRM PAIRING	确认配对
+CONNECT	连接
+CONNECT TO WI-FI FIRST	请先连接 Wi-Fi
+CONNECTED	已连接
+CONNECTED · TAP TO DISCONNECT	已连接 · 点按断开
+CONNECTED · {}	已连接 · {}
+CONNECTING	连接中
+CONNECTING · {}	正在连接 · {}
+CONNECTING…	正在连接…
+CPU	处理器
+CROSSFEED	交叉馈送
+CUSTOM {}	自定义 {}
+Calm	平静
+Can't play a 32-bit FLAC: this player's decoder stops at 24-bit	无法播放 32 位 FLAC：此设备最高支持 24 位
+Cancel	取消
+Cannot keep this one	无法与此歌曲相连
+Caps: the next letter is a capital	大写：下一个字母大写
+Car audio	车载音响
+Centre	居中
+Change it any time in Settings	可随时在设置中更改
+Changes not saved	更改未保存
+Changes with Night, and back	随夜间模式切换，结束后恢复
+Channel	通道
+Chapter {at} of {all}	第 {at} 章，共 {all} 章
+Chapter {at} of {all}, {left} left	第 {at} 章，共 {all} 章，剩余 {left}
+Character of the vinyl emulation	黑胶模拟的音色特征
+Charge first	请先充电
+Charge first: updating needs 30% or a cable	请先充电：更新需要 30% 电量或接通数据线
+Charge only	仅充电
+Charge to 30% or plug in first	请先充电到 30% 或接通数据线
+Charger	充电状态
+Charging	充电中
+Charging while in DAC mode: on	DAC 模式下充电：开启
+Check for updates	检查更新
+Check now	立即检查
+Check the phone shows the same number	请确认手机显示相同的配对码
+Check the server is on, and on the same network as the player.	请确认服务器已开启，并与播放器在同一网络中。
+Check when Wi-Fi connects	连接 Wi-Fi 时检查
+Checking the download…	正在检查下载内容…
+Checking…	正在检查…
+Choose a name	选择名称
+Choose a network	选择网络
+Choose a preview length	选择试听时长
+Choose a style	选择样式
+Choose a track from your library	请从曲库选择曲目
+Choose it in the AirPlay list	请在 AirPlay 列表中选择此设备
+Choose music files to put on the player	选择要放到播放器上的音乐文件
+Choose “Walkman” in its Bluetooth list	请在手机的蓝牙列表中选择“Walkman”
+Chorus start	副歌起点
+Cinder downloads the update, then the player restarts and installs it. Your settings and choices stay. Keep it charged.	Cinder 下载更新后，播放器会重新启动并安装。设置和已选选项会保留。请保持电量充足。
+Cinder hands over by itself	Cinder 会自动交回 Sony 播放器
+Cinder will close and the player will start again.	Cinder 将关闭，播放器将重新启动。
+Cinder {tag} did not install	Cinder {tag} 未能安装
+Cinder {tag} is ready	Cinder {tag} 已就绪
+Cinder {} is out: install it from the Wi-Fi page	Cinder {} 已发布：请在 Wi-Fi 页面安装
+Cinder’s theme is on	Cinder 的主题已启用
+Clear	清空
+Clear 1 song?	清除 1 首歌曲？
+Clear Bass	清晰重低音
+Clear Phase, DSEE AI, Tone Control, DAC EQ	Clear Phase、DSEE AI、音调控制、DAC EQ
+Clear Up Next?	清空待播队列？
+Clear {n} songs?	清除 {n} 首歌曲？
+Cleared what you played	已清空播放过的歌曲
+Cleared: it is on the Shelf	已清空：可在书签架中找到
+Clears what you changed here	清除你在此处的更改
+Clock	时钟
+Clock and alarm	时钟与闹钟
+Clock set	时钟已设置
+Clock, battery and menu	时钟、电量和菜单
+Clock, battery, Places and the Shelf above every screen	在每个界面上方显示时钟、电量、导航和书签架
+Close	关闭
+Club	俱乐部
+Code	配对码
+Codec	编码
+Codec and volume	编码与音量
+Cold	温度过低
+Colours	颜色
+Compact	紧凑
+Compact view	紧凑视图
+Compare	对比
+Comparing {}	正在对比 {}
+Computer	电脑
+Concert Hall	音乐厅
+Connect	连接
+Connect Bluetooth headphones to send USB audio to them.	连接蓝牙耳机后，可将 USB 音频发送给耳机。
+Connect the player to a PC and copy music to it.	将播放器连接到电脑并复制音乐。
+Connected	已连接
+Connected to a computer	已连接到电脑
+Connected, {codec}	已连接，{codec}
+Connected{}	已连接{}
+Connecting…	连接中…
+Connection priority	连接优先
+Control playback from a phone	用手机控制播放
+Controls	控制
+Copy .palette files to cinder_palettes on the player.	将 .palette 文件复制到播放器的 cinder_palettes。
+Copy .palette files to cinder_palettes/	将 .palette 文件复制到 cinder_palettes/
+Copy AutoEQ profiles to cinder_eq	请将 AutoEQ 配置文件复制到 cinder_eq
+Copy music to the player or the SD card over USB	通过 USB 将音乐复制到播放器或 SD 卡
+Copy pictures into the cinder_covers folder to use them	将图片复制到 cinder_covers 文件夹即可在此使用
+Copy pictures into the cinder_playlists folder to use them	将图片复制到 cinder_playlists 文件夹即可在此使用
+Copy theme folders to cinder_themes on the player: each holds a theme.conf.	将主题文件夹复制到播放器的 cinder_themes：每个文件夹含一个 theme.conf。
+Copy your user token from listenbrainz.org	从 listenbrainz.org 复制你的 User token
+Copy {live_letter} to {other_letter}	将 {live_letter} 复制到 {other_letter}
+Copy {} to {other}	将 {} 复制到 {other}
+Cores online	在线核心
+Correct headphone phase response	修正耳机的相位响应
+Could not delete it	无法删除
+Could not open it	无法打开
+Could not save the station	无法保存电台
+Could not share	无法共享
+Could not start the search	无法开始搜索
+Could not write to the player (is it in USB storage?)	无法写入播放器（是否正在用作 USB 存储？）
+Couldn't set up Sony's receiver	无法启动 Sony 蓝牙接收服务
+Cover	封面
+Cover changed	封面已更改
+Cover colours	封面配色
+Cover tint	封面色调
+Cover · spectrum · level	封面 · 频谱 · 电平
+Cover: automatic	封面：自动
+Cover: {label}	封面：{label}
+Crop	裁切
+Crossfeed	交叉馈送
+Current track	当前曲目
+Curve	曲线
+Custom	自定义
+DAC EQ	DAC 均衡器
+DAC EQ, mono and the linear amplifier	DAC 均衡器、单声道和线性放大器
+DAC: no extra battery on jack	DAC 处理；有线输出不额外耗电
+DC PHASE	直流相位
+DC Phase	直流相位
+DC Phase Linearizer	直流相位线性器
+DEL	删除
+DELETE	删除
+DISABLED	已停用
+DISC 1	碟 1
+DISC 2	碟 2
+DISC 3	碟 3
+DISC 4	碟 4
+DISC 5	碟 5
+DISC 6	碟 6
+DISC 7	碟 7
+DISC 8	碟 8
+DISC 9	碟 9
+DISCHARGING	放电中
+DISCONNECTED	未连接
+DISMISS	关闭
+DOES THE OTHER DEVICE SHOW THIS CODE?	另一台设备是否显示相同的配对码？
+DONE	完成
+DOTS	圆点
+DRAG	拖动
+DRAG TO REORDER	拖动调整顺序
+DRAG ≡	拖动 ≡
+DROPS  : {} OVER · {} UNDER	丢帧  ：上溢 {} · 下溢 {}
+DSEE HX Custom	DSEE HX 定制
+DSEE HX custom	DSEE HX 定制
+DSEE HX is off	DSEE HX 已关闭
+DYNAMIC	动态
+Dance	舞曲
+Dark	低沉噪声
+Dark noise	深色噪声
+Database	音乐数据库
+Date & time	日期与时间
+Date with year, in its order	{year}年{m}月{n}日 {day}
+Date, in its order	{m}月{n}日 {day}
+Day	日
+Day or night	日间或夜间
+Daytime	白天
+Dead	失效
+Debug log	调试日志
+December	12月
+Delete	删除
+Delete from the player	从播放器删除
+Delete music	删除音乐
+Delete music from the player	从播放器删除音乐
+Delete smart playlist	删除智能播放列表
+Delete the album from the player	从播放器删除专辑
+Delete this album?	删除此专辑？
+Delete this playlist?	删除此播放列表？
+Delete this smart playlist?	删除此智能播放列表？
+Delete this song?	删除此歌曲？
+Delete?	删除？
+Deleted {name}	已删除 {name}
+Deleted {title}. The library catches up	已删除 {title}。曲库随后更新
+Deleted. The library updates in a moment.	已删除。曲库稍后更新。
+Dev	开发版
+Device	设备信息
+Device & storage	设备与存储
+Device, about, restart	设备、关于、重新启动
+Devices	蓝牙设备
+Dims everything after dark	调暗界面，便于夜间使用
+Direct	直通
+Direct mode	直通模式
+Direction	方向
+Discharging	放电中
+Disconnect	断开连接
+Disconnected · retrying…	已断开 · 正在重试…
+Display	显示设置
+Display · playback · system	显示 · 播放 · 系统
+Done	完成
+Done asks for its password next	完成后输入密码
+Done joins {name}	完成后连接 {name}
+Done keeps it in Internet radio	完成后保存到网络电台
+Done saves it. Back leaves it as it was.	“完成”保存。“返回”保持原样。
+Done searches radio-browser.info	完成后在 radio-browser.info 中搜索
+Done searches the server	点按“完成”即可搜索服务器
+Dots	圆点
+Downloaded	已下载
+Downloading Cinder {}…	正在下载 Cinder {}…
+Drag the slider to shift the stereo image	拖动滑块调整左右声道
+Drag ≡	拖动 ≡
+Duration	时长
+Dynamic Normalizer	动态音量均衡
+EACH OUTPUT USES	各输出使用的配置
+EDGE	色条
+EDIT	编辑
+EDITED	已编辑
+END	本曲
+END OF SONG	本曲结束
+END PREVIEW	结束试听
+ENHANCE	音质增强
+ENTER THIS CODE ON THE OTHER DEVICE	请在另一台设备上输入此配对码
+EQUALIZER	均衡器
+EVERY SONG	全部歌曲
+EXPERIMENTAL	实验功能
+Each album at the same loudness, its own mix kept	每张专辑同样的响度，保留其自身的混音
+Each book keeps its place.	每本书各自记录收听位置。
+Each profile has its own mono switch	每个声音配置各自保存单声道开关
+Edge bar	边缘栏
+Edit	编辑
+Edit playlist	编辑播放列表
+Effects chain running. About 11% more drain.	音效处理运行中，耗电约多 11%。
+Effects chain skipped. The least battery.	跳过音效处理，耗电最少。
+Emotional	抒情
+Empty	空
+Empty slot — tap to pin here	空位：点按固定到此处
+Empty what is left	清空剩余曲目
+Ends	结束
+Energetic	活力
+English	English
+Equalizer	均衡器
+Equalizers	均衡器
+Equalizers, effects, output	均衡器、音效、输出
+Even out volume between tracks	平衡不同曲目之间的音量
+Even the volume	均衡音量
+Evening	傍晚
+Evens out loudness from the songs' tags	根据标签平衡歌曲响度
+Every preference goes back to its default. Your music, playlists and pins are untouched.	所有偏好设置恢复默认。音乐、播放列表和固定项均保留。
+Every screen, one tap	点按一次即达任意界面
+Every song	所有歌曲
+Every song at the same loudness	每首歌同样的响度
+Every song file in it is deleted from the player. This cannot be undone.	其中所有歌曲文件都将从播放器中删除，且无法恢复。
+Every track after the one playing is removed. The song playing now finishes, then playback stops.	移除当前歌曲之后的全部曲目。当前歌曲播完后停止播放。
+Every track removed. DONE saves it empty.	已移除全部曲目，点按完成将保存空列表。
+Everywhere	任何情况
+Experimental · tested with Windows and iPhone	实验功能 · 已在 Windows 和 iPhone 上测试
+Experimental — about 3 dB louder, may cost battery	实验功能：约提高 3 dB，可能增加耗电
+Experimental — off uses Sony's S-Master amp	实验功能：关闭时使用 Sony S-Master
+Experimental: not yet measured at the jack.	实验功能：尚未实测耳机插孔输出。
+Extreme	激昂
+FAST	快速
+FAULT	故障
+FAULT {}	故障 {}
+FF	快进
+FILTER	筛选
+FIND	查找
+FIXED	固定
+FIXED POSITION	固定位置
+FLAT	平直
+FM Radio	收音机
+FM radio	FM 收音机
+FM, USB-DAC AND RECEIVER: BANDS ONLY	FM、USB-DAC 和接收模式仅显示频段
+FOLDERS	文件夹
+FORGET	取消配对
+FORMAT	格式
+FORMATS	格式
+FOUND · {}	已发现 · {}
+FOUR THINGS TO KNOW	四个要点
+FROM SONY'S MUSIC DATABASE. RESCAN TO REFRESH.	数据来自 SONY 音乐数据库。重新扫描以刷新。
+FULL	完整
+Fast	快
+February	2月
+Female Vocal	女声
+Fetch missing album art	获取缺少的专辑封面
+Fetch missing lyrics	获取缺少的歌词
+Fewest dropouts in busy places	人多处断连最少
+File	文件
+Fills itself from rules	按规则自动更新歌曲
+Filter	筛选
+Find a song	查找歌曲
+Find a station	查找电台
+Fine volume	精细音量
+Finished	已听完
+Finished, {n}	已听完，{n}
+Fire	篝火
+Firmware	固件
+First added	首次添加
+First start	首次启动
+Fit my 10-band curve	拟合我的十段均衡曲线
+Five bands in the DAC chip — flat	DAC 内五段均衡；平直
+Five bands in the DAC chip — flat in Direct mode	DAC 内五段均衡；直通模式保持平直
+Five bands in the DAC chip — on	DAC 内五段均衡；已开启
+Five bands in the codec chip, on the headphone jack	编解码芯片中的五段均衡，用于耳机插孔
+Fix it on a computer	请在电脑上修改
+Fixed	固定
+Fixed position	固定位置
+Fixed volume for an amplifier; pulling the plug ends it	音量固定，用于功放；拔出插头即关闭
+Flat	平直
+Flint	Flint
+Focus	专注
+Folders	文件夹
+Folders are not filtered	文件夹不筛选
+Folders tab	文件夹标签页
+Folders tab · "The" · database	文件夹标签页 · "The" · 数据库
+Folders, sorting, rebuild	文件夹、排序、重建
+Follow the time of day	跟随一天中的时段
+For Auto	用于自动模式
+For Bluetooth. The headphone jack uses DAC EQ	用于蓝牙。耳机插孔使用 DAC 均衡
+For a network that does not show its name	用于不显示名称的无线网络
+For one start	仅本次启动
+Forget	移除
+Forget a device	取消配对
+Forget phones	移除所有手机
+Forget this network?	忘记此网络？
+Forgotten	近期未听
+Format	格式
+Found on the player and the SD card	在播放器和 SD 卡中找到
+Four failed starts in a row	连续四次启动失败
+Frame rate	帧率
+Framed cover, text buttons	边框封面，文字按钮
+Free	可用
+Free space on the player and the card	播放器和存储卡的剩余空间
+Friday	星期五
+From	来源
+From LRCLIB, saved beside the song	来自 LRCLIB，保存在歌曲旁
+From MusicBrainz, saved as cover.jpg	来自 MusicBrainz，保存为 cover.jpg
+From Track information and album pages	从“曲目信息”和专辑页面
+From a computer. A charger only charges	连接电脑时；充电器仅充电
+From the PC	来自电脑
+From the bottom: the Shelf	从底部向上：打开书签架
+From the computer to	从电脑到
+From the computer to the headphone jack	从电脑到耳机插孔
+From the internet; keeps your time zone	取自网上，保留时区
+From {peer}	来自 {peer}
+From {time}	从 {time} 开始
+Full	完整
+Full-bleed cover, big controls	铺满封面，大尺寸控件
+GETTING AROUND	界面导航
+GOING BACK	返回上一级
+GOOD	良好
+Gathering	正在收集
+Genre	流派
+Genres	流派
+Gestures	手势
+Getting around	界面导航
+Getting your music ready…	正在准备音乐…
+Go back	返回
+Go to album	前往专辑
+Go to artist	前往歌手
+Goes back in {n} s	{n} 秒后恢复
+Good	良好
+Good, with less delay for video	音质好，看视频延迟更低
+Governor	调频策略
+Grid	网格
+Grid view	网格视图
+HI-RES	高解析
+HIDE	收起
+HIGH	高
+HOLD	长按
+HOLD POWER	长按电源键
+HOLD SWITCH	HOLD 锁定开关
+HOLD switch	HOLD 开关
+HOME	主页
+HOW MUSIC IS SENT	音乐发送方式
+HP EQ	耳机均衡
+Headphone EQ	耳机均衡器
+Headphone EQ off	耳机均衡器已关闭
+Headphone buttons still work	耳机按键仍可用
+Headphone jack	耳机插孔
+Headphone jack only. Never louder than Sony's maximum.	仅限耳机插孔。音量不高于 Sony 的最大值。
+Headphones	耳机
+Headphones do not reconnect while this is on.	开启时耳机不会自动重新连接。
+Headset	通话耳机
+Health	健康状态
+Heard	已听
+Help	帮助
+Help & controls	帮助与操作
+Hi-Fi audio	高保真音响
+Hide	不显示
+Hide photo	不显示图片
+High quality, if they have it	高音质，耳机支持时可用
+History cleared	播放历史已清空
+Hold a row	长按列表行
+Hold a song and choose Add to Up Next or Play next	长按歌曲，选择加入队列或下一首播放
+Hold also locks the side buttons	HOLD 同时锁定侧面按键
+Hold lock · side keys active · slide Hold off	HOLD 已锁定 · 侧键可用 · 滑动 HOLD 解锁
+Hold lock · side keys locked · slide Hold off	HOLD 已锁定 · 侧键已锁定 · 滑动 HOLD 解锁
+Hold locks the buttons	HOLD 同时锁定按键
+Holds the volume to a level that is safe for long listening	将音量限制在适合长时间聆听的安全范围
+Hour	时
+How long	时长
+Huge	特大
+Huge, text 150 %	特大，文字 150%
+I allowed it	我已允许
+IDLE	空闲
+IN UP NEXT	待播队列中
+INPUT  : PCM {:.1} KHZ	输入：PCM {:.1} kHz
+INPUT  : PCM {}BIT / {:.1} KHZ	输入：PCM {} 位／{:.1} kHz
+INPUT  : USB AUDIO CLASS 2	输入：USB AUDIO CLASS 2
+If a code appears, check it matches, then YES.	如显示配对码，核对一致后确认。
+Ignore "The" in artists	歌手排序忽略开头的 The
+Ignore “The” when sorting	排序时忽略“The”
+In DAC mode · effects on PC audio unverified	DAC 模式 · 电脑音频的音效尚未验证
+In Settings — pauses playback; caps charging at 90%.	在设置中：到时暂停播放；充电上限 90%。
+In every list and every shuffle	在每个列表和每次随机播放中
+In from the left edge	从左边缘向内滑动
+In order · then shuffle	顺序播放，随后随机
+In place of DSEE HX	替代 DSEE HX
+In place of the ten bands, which stay for Bluetooth	替代十段均衡，十段均衡仍用于蓝牙
+In the DAC chip, after every other effect	在 DAC 内处理，位于其他音效之后
+In the DAC · no battery cost on the jack	由 DAC 处理 · 有线输出不额外耗电
+In the Menu and the pull-down panel	在菜单和下拉面板中
+In the Nocturne style, full width	Nocturne 样式中显示大封面
+In the path, in place of the Equalizer	音调控制正在替代均衡器
+Install	安装
+Install the update?	安装更新？
+Installed	已安装
+Installed on	安装于
+Installing	正在安装
+Internal	内置存储
+Internet radio	网络电台
+Is this the code it shows?	对方显示此配对码吗？
+It is in Internet radio already	已在网络电台中
+It is not in the library any more	已不在曲库中
+It keeps itself up to date	会自动更新
+Its file is deleted from the player. This cannot be undone.	歌曲文件将从播放器中删除，且无法恢复。
+Its name	它的名称
+Its password	输入密码
+Its password is deleted from the player and Wi-Fi switches off. Join it again from the list.	将从播放器中删除其密码，并关闭 Wi-Fi。可在列表中重新连接。
+Its place in what's playing	在播放列表中的位置
+Its rules are deleted. The music it listed stays on the device.	将删除筛选规则，音乐文件仍会保留。
+Its songs are not in the library	其中的歌曲不在曲库中
+Its tracks are missing from the library.	播放列表中的曲目未在曲库中找到。
+JAZZ	爵士
+JOINED	已连接
+January	1月
+Join	连接
+Join Wi-Fi first	请先连接 Wi-Fi
+Join a Wi-Fi network first	请先连接无线网络
+Join at start	开机时连接
+Join without typing the password	无需输入密码即可连接
+Joined	已连接
+Joined, {s}	已连接，信号{s}
+Joining…	正在连接…
+Joins your network at start	开机时自动连接网络
+July	7月
+Jump to a song	跳到这首歌
+Jump to that song	跳到这首歌曲
+June	6月
+KEEP WITH NEXT	与下一首相连
+Keep	保留
+Keep Up Next on the Shelf	在书签架中保留待播队列
+Keep it as a playlist	保存为播放列表
+Keep its own	保留自带的
+Keep listening	继续听歌
+Keep the jack’s settings too	同时保存耳机插孔设置
+Keep with next	与下一首相连
+Keeps an album’s loud and quiet songs as they are	保留专辑内歌曲原有的响度差别
+Keeps the library, what is playing and the Shelf	保留曲库、正在播放的内容和书签架
+Keeps what {} sounds like now, as Preset {}	将 {} 的当前声音保存为预设 {}
+Kept	已保留
+Kept with next: {scope}	已与下一首相连：{scope}
+Kernel	内核
+LAST PLAYED	上次播放
+LDAC	LDAC
+LDAC QUALITY	LDAC 音质
+LDAC bitrate and sample rate are set on your phone.	LDAC 码率和采样率由手机设置。
+LDAC or SBC	LDAC 或 SBC
+LDAC out, and a USB sound card that keeps Bluetooth.	LDAC 输出，USB 声卡模式也可使用蓝牙。
+LDAC quality	LDAC 音质
+LEARNING / Book name / 01.mp3	LEARNING / 书名 / 01.mp3
+LENGTH	时长
+LEVEL	电平
+LIBRARY	曲库
+LINE	线条
+LINEAR	线性
+LISTENING	收听
+LIVE	实时
+LIVE: {} · PROFILE {live_letter}	当前：{} · 声音配置 {live_letter}
+LOADING…	正在加载…
+LYRICS	歌词
+Language	语言
+Language / 语言	Language / 语言
+Language · boot to stock · reset · version	语言 · 启动原厂 · 重置 · 版本
+Last checked	上次检查
+Last played	上次播放
+Last screen	上次界面
+Last song	上次的歌曲
+Last.fm does not know that API key	这个 API 密钥对 Last.fm 无效
+Last.fm gives each person their own key.	使用 Last.fm 需要你自己的 API 密钥。
+Last.fm sent no session	Last.fm 没有返回登录信息
+Last.fm sent no token	Last.fm 没有返回 token
+Layout	布局
+Layout, type and shapes	布局、字体和形状
+Least	最少
+Leave this page to stop it and resume music.	离开此页以关闭接收并恢复播放。
+Leaving this page turns it off and gives the music back.	离开此页将关闭接收模式并恢复本机播放。
+Length	时长
+Lets each ear hear a little of the other side	让每只耳朵听到少量另一侧的声音
+Lets voices and announcements through	让人声和广播声通过
+Letters to jump by, a scroll bar, or nothing at the list’s right edge	列表右边缘显示字母索引、滚动条，或不显示
+Level scale	电平刻度
+Library	曲库
+Library controls are unavailable during loading or external playback.	载入中或使用外部播放时，曲库控制不可用。
+Library restored from backup	已从备份恢复曲库
+Library · Now Playing · gestures · system	曲库 · 正在播放 · 手势 · 系统
+Licences	开源许可
+Like	添加红心
+Like {name}	与 {name} 相似
+Liked	已加红心
+Line	线条
+Line out	线路输出
+Line out off: the plug was pulled	线路输出已关闭：插头已拔出
+Line out: the volume is fixed	线路输出：音量已固定
+Linear	线性
+Linear amp	线性放大器
+Linear headphone amp	线性耳机放大器
+Linear headphone amplifier	线性耳机放大器
+Link	关联
+Link state unavailable on this firmware	此固件无法读取连接状态
+Linked	已关联
+Linking an account switches Send plays on. Plays already kept on the player are sent too.	关联账户会开启“发送播放记录”。播放器上已保存的播放记录也会一起发送。
+Linking to device…	正在连接设备…
+List	列表
+List view	列表视图
+ListenBrainz or Last.fm	ListenBrainz 或 Last.fm
+ListenBrainz token, or Last.fm from Flint	ListenBrainz 令牌，或通过 Flint 使用 Last.fm
+Lists show a Now Playing strip at the bottom:	列表底部会显示正在播放栏：
+Live now · effects on PC audio unverified	当前使用 · 电脑音频的音效尚未验证
+Live now · the 3.5 mm output	当前使用 · 3.5 mm 输出
+Live now · while headphones are connected	当前使用 · 耳机已连接
+Loading the next song	正在载入下一首
+Loading…	正在加载…
+Location	位置
+Lock the screen	锁定屏幕
+Locked	已加密
+Locked. Slide Hold to unlock	已锁定。滑动 HOLD 解锁
+Locks the jack’s volume for an amplifier	锁定耳机插孔的音量，用于功放
+Locks the screen; buttons work	锁定屏幕，实体按键仍可用
+Log full (4 MB). 	日志已满（4 MB）。
+Logs, to the drive root	日志，存到根目录
+Longest song	最长歌曲
+Look	外观
+Look again	重新搜索
+Look, playback	主题、播放
+Looking for media servers…	正在查找媒体服务器…
+Looking for networks…	正在搜索无线网络…
+Looking for new music	正在搜索新音乐
+Looking for speakers…	正在搜索音箱…
+Looking for {q}…	正在搜索 {q}…
+Looking…	正在搜索…
+Looks for a newer Cinder each time the player joins a network	播放器每次连上 Wi-Fi 时查找更新的 Cinder
+Lounge	休闲
+Low latency	低延迟
+Low latency changes while USB-DAC is off	请在 USB-DAC 关闭时更改低延迟
+Low latency plays on the headphone jack	低延迟从耳机插孔播放
+Lyrics	歌词
+Lyrics button	歌词按钮
+Lyrics line	歌词行
+MASS STORAGE	大容量存储
+MEMORY	内存
+MENU	菜单
+METERS	电平表
+MIDDLE	中音
+MIN	最低
+MIRROR	镜像
+MIX	打乱
+MODE	模式
+MONO	单声道
+MORE ALBUMS	更多专辑
+MORE ARTISTS	更多歌手
+MORE BY {artist}	{artist} 的更多专辑
+MORE SONGS	更多歌曲
+MORE {genre}	更多 {genre}
+MORE ›	更多 ›
+MOST PLAYED	播放最多
+MUTE	静音
+Make it yours	按你的喜好设置
+Make them on the device — rename, add and remove tracks.	在设备上创建播放列表、重命名和增删曲目。
+Make yours on last.fm (any name will do)	在 last.fm 上创建（名称随意）
+Male Vocal	男声
+Map it on a computer, or sync with Flint	在电脑上映射为网络驱动器，或用 Flint 同步
+March	3月
+Matrix	矩阵
+Maximum	最高频率
+May	5月
+Media servers	媒体服务器
+Melancholy	忧郁
+Mellow	柔和
+Menu	主菜单
+Menu icons	菜单图标
+Meters	电平表
+Middle	中音
+Midnight	午夜
+Mine	我的
+Minimal	简洁
+Minute	分
+Mirror	镜像
+Mix	打乱
+Mix again	重新随机
+Mixed	已打乱
+Mixes and similar songs	心情歌单与相似歌曲
+Mode	模式
+Model	型号
+Monday	星期一
+Mono	单声道
+Mono — both ears carry the same signal	单声道：左右耳播放相同信号
+Mono: USB-DAC to Bluetooth only	单声道：仅限 USB-DAC 至蓝牙
+Month	月
+Mood	心情
+Mood settings	心情设置
+Mood: {name}	心情：{name}
+Moods	心情
+More	更多
+More effects	更多音效
+More settings	更多设置
+More switches, in a text file	文本文件中还有更多开关
+Morning	清晨
+Most	最多
+Most played	播放最多
+Move a song	移动歌曲
+Move it anywhere	移动到任意位置
+Move to next	移到下一首
+Moving a band makes it your own	移动任一频段即变为自定义
+Moving bars	动态音柱
+Music	音乐
+Music Center. Tag your files, then rescan.	Music Center 写入标签，然后重新扫描。
+Music and files are unavailable until you're done.	传输期间，音乐和本机文件暂不可用。
+Music by format	按格式的音乐
+Music free	音乐可用空间
+Music is paused while the computer has the drives	电脑使用存储空间期间，音乐已暂停
+Music pauses while the computer has the drives	电脑使用存储空间期间，音乐会暂停
+Music size	音乐大小
+NAME IT, ADD TRACKS	先命名，再添加曲目
+NAME IT, THEN ADD THESE SONGS	先命名，再添加歌曲
+NAME IT, THEN ADD THIS TRACK	先命名，再添加此曲目
+NETWORKS	无线网络
+NEW PLAYLIST	新建播放列表
+NEWEST	年份降序
+NEXT	下一首
+NEXT FROM {}	后续来自 {}
+NEXT PREVIEW	下一段
+NEXT UP	接下来播放
+NFC: touch the rear panel	NFC · 将设备贴近背面
+NIGHT	夜间
+NO AERIAL — PLUG IN WIRED HEADPHONES	未检测到天线，请插入有线耳机
+NO EFFECTS	无音效
+NO FUEL GAUGE — NO CURRENT, NO CYCLE COUNT.	没有电量计，无法读取电流和充放电次数。
+NO OUTPUT RIGHT NOW	当前无输出
+NO SIGNAL	无信号
+NO SIGNAL — DEMO MOTION	无信号 · 演示动画
+NO SKIN: COPY A .WSZ TO THE TOP OF THE DRIVE	无皮肤：请将 .wsz 复制到存储根目录
+NO TAPE	无卡带
+NORMAL	标准
+NORMALIZER	音量均衡
+NOT CHARGING	未充电
+NOT CONNECTED · FOR THE NEXT LINK	未连接，用于下次连接
+NOT SEARCHED · {}	搜索失败 · {}
+NOTHING CONNECTED · THESE APPLY TO THE NEXT LINK	未连接设备，设置将用于下次连接
+NOTHING PLAYING	尚未播放
+NOW	当前
+NOW PLAYING	正在播放
+NOW PLAYING TOOLBAR	正在播放界面工具栏
+NOW PLAYING'S BOTTOM BAR	正在播放界面的底栏
+NOW › {}	正在播放 › {}
+Name	名称
+Name it	命名
+Name or genre	名称或流派
+Native DSD	原生 DSD
+Needs library playback	需要曲库播放
+Needs the battery helper	需要电池组件
+Needs the installer's Mono and soundscapes option	需要安装时选择单声道和环境声景选项
+Needs the installer's volume curve option	需要安装器的音量曲线选项
+Needs wired headphones as the aerial	需插入有线耳机作为天线
+Network	网络
+Networks	无线网络
+Never	从不
+Never played	从未播放
+New code	更换配对码
+New playlist	新建播放列表
+New smart playlist	新建智能播放列表
+Next songs at night	夜间显示接下来的歌曲
+Next track	下一曲
+Night	夜间
+Night ends	夜间结束
+Night starts	夜间开始
+No	否
+No Hi-Res music	没有 Hi-Res 音乐
+No ListenBrainz token or Last.fm session	未连接 ListenBrainz 或 Last.fm
+No aerial. Plug in wired headphones: their cable is the FM aerial.	没有天线。请插入有线耳机：耳机线就是 FM 天线。
+No analysed tracks	没有已分析的曲目
+No answer from the player. Try again.	播放器没有回应，请重试。
+No answer from the server	服务器没有回应
+No answer in 30 seconds	30 秒内没有回应
+No audio signal	无音频信号
+No audiobooks yet	尚无有声书
+No audiobooks yet.	暂无有声书。
+No device connected	未连接设备
+No effects	无音效
+No effects. The shortest path to the output.	不使用音效，以最短路径输出。
+No folders — the library has not been read yet.	暂无文件夹，尚未读取曲库。
+No internet: could not connect	无法上网：连接失败
+No internet: the name did not resolve	无法上网：找不到服务器名称
+No lyrics for this song	这首歌曲没有歌词
+No lyrics for this song.	此歌曲暂无歌词。
+No matches in this selection	当前选择中没有匹配的歌曲
+No media servers found	未找到媒体服务器
+No music found.	未找到音乐。
+No music yet	暂无音乐
+No network	未连接
+No networks found.	未找到无线网络。
+No output right now.	目前没有可用的输出。
+No paired devices yet	尚无配对设备
+No playable music queue	当前没有可播放的音乐队列
+No playlists yet	尚无播放列表
+No playlists yet.	尚无播放列表。
+No presets yet	暂无预设
+No presets yet. Save the current sound.	暂无预设，可保存当前声音。
+No results	没有结果
+No room for another smart playlist	智能播放列表已达上限
+No skin: copy a .wsz to the top of the drive	无皮肤：请将 .wsz 复制到存储根目录
+No song matches its rules yet. EDIT changes them.	暂无符合规则的歌曲。点按编辑修改规则。
+No songs in this folder	此文件夹中没有歌曲
+No songs to pick from.	没有可选的歌曲。
+No songs yet.	尚无歌曲。
+No speakers found. They must be on, and on the same network.	未找到音箱。请确认音箱已开机，并在同一网络中。
+No stations found	未找到电台
+No stations yet	暂无电台
+No stations yet. Find one, or type its address.	暂无电台。可以搜索，或输入地址。
+No tape: copy a tape folder to cinder_cassette/tape	无磁带：请将磁带文件夹复制到 cinder_cassette/tape
+No update to install	没有可安装的更新
+Noise cancelling	降噪
+None found yet	尚未找到
+None of these songs has a known length.	所选歌曲的时长均未知。
+Normal	标准
+Normaliser	动态音量均衡
+Normalizer	动态音量均衡
+Not a format the player plays	播放器不支持此格式
+Not allowed yet: press "Yes, allow access" on last.fm, then try again	尚未允许：请在 last.fm 上点按“Yes, allow access”，然后重试
+Not analysed	尚未分析
+Not charging	未充电
+Not checked yet	尚未检查
+Not connected	未连接
+Not in Walkman One's sound library	Walkman One 的声音库不支持此项
+Not in the library	未在曲库中找到
+Not joined	未连接
+Not lately	近期未播
+Not loaded	未载入
+Not on the first start after an install	安装后的首次启动除外
+Not on this player · Clear Bass has its place	此设备未使用，由 Clear Bass 替代
+Not read yet	尚未读取
+Not saved	未保存
+Not saved: a computer is using the drive.	未保存：电脑正在使用存储。
+Not saved: not enough space on the drive.	未保存：存储空间不足。
+Not saved: the drive could not be written.	未保存：无法写入存储。
+Not saved: the storage is busy or full	未保存：存储空间正忙或已满
+Not sent	未发送
+Not started, {n}	未开始，{n}
+Not supported by the connected device	所连接的设备不支持
+Not sure? This one picks for you	不确定？就选这个
+Nothing after this song.	这首歌曲之后没有内容。
+Nothing comes after this song	这首歌之后没有其他歌曲
+Nothing found for {q}	未找到 {q}
+Nothing has "{q}" in it	没有包含“{q}”的内容
+Nothing here is as short as {n} minutes. This is the closest.	没有短到 {n} 分钟的内容，这是最接近的。
+Nothing in this playlist.	此播放列表为空。
+Nothing is playing	当前未播放
+Nothing is playing.	当前未播放。
+Nothing matches the filter	没有符合筛选条件的内容
+Nothing matches {name}.	没有符合“{name}”的曲目。
+Nothing matches.	没有匹配结果。
+Nothing on the player changed	播放器上没有改动
+Nothing paired yet	尚未配对设备
+Nothing playing	尚未播放
+Nothing saved yet. Save the sound you have now.	暂无预设，可保存当前声音设置。
+Nothing to pin here	此处没有可固定的内容
+Nothing to shuffle	没有可随机播放的曲目
+Nothing yet. Songs come here three months after you last played them.	暂无。歌曲在最后一次播放三个月后会出现在这里。
+November	11月
+Now Playing	正在播放
+Now Playing button	正在播放界面按钮
+Now Playing’s switches for this theme	此主题的正在播放界面开关
+Now: {name}	当前：{name}
+Now: {name} — nothing in it yet	当前：{name}，尚无曲目
+OF {len}	共 {len}
+OFF	关闭
+OFF · TAP A SOUND TO START	已关闭 · 点按一种声音以开始
+OLDEST	年份升序
+ON	开启
+ON ANY SONG	任意歌曲
+ON BATTERY	电池供电
+ON ITS OWN · BLUETOOTH	独立播放 · 蓝牙
+ON ITS OWN · HEADPHONES	独立播放 · 有线耳机
+ON THE PLAYER	在播放器上
+ON THE SIDE	机身侧面
+ON THIS WI-FI	在此 Wi-Fi 网络中
+ON · NOT CONNECTED	已开启 · 未连接
+ON · PLAYS AT {time}	开 · {time} 播放
+ORDER · {short}	顺序 · {short}
+OUTPUT	输出
+OUTPUT : 3.5MM UNBALANCED	输出：3.5MM 非平衡
+OUTPUT : {}	输出：{}
+OUTPUT LEVEL	输出电平
+OVER THE MUSIC	与音乐混合
+OVER USB-DAC / RADIO	与 USB-DAC／收音机混合
+October	10月
+Off	关闭
+Off in ClearAudio+ mode	ClearAudio+ 模式下关闭
+Off in Direct mode	直通模式下关闭
+Off while Mono is on	单声道开启时关闭
+Off.	已关闭。
+Off. Tap a sound to start it.	已关闭。点按一种声音即可开始。
+Off. Tap to set	已关闭。点按设置
+Off. Turn it on in Settings, Controls	已关闭。可在“设置”的控制页中开启
+Off: ClearAudio+ is on	已停用：ClearAudio+ 已开启
+Off: Source Direct is on	已停用：直通模式已开启
+Off: Tone Control is on	已停用：音调控制已开启
+Off: small, with the song beside it	关闭：小号显示，旁边是歌曲信息
+Off: the 10-band runs on the jack too, on the processor	关闭：耳机插孔也由处理器运行十段均衡
+Off: the curve chosen in the installer	关闭：使用安装器中选择的曲线
+Off: the middle stays dark	关闭：中间保持黑色
+Office	办公室
+Oldest	最早
+On	开启
+On a phone on this Wi-Fi, open	在连接同一 Wi-Fi 的手机上打开
+On its own	独立播放
+On last.fm, press “Yes, allow access”, then come back here.	在 last.fm 上点按“Yes, allow access”，然后返回此处。
+On the cover	显示在封面上
+On · costs battery	已开启 · 耗电
+On · not connected	已开启 · 未连接
+On · your music is paused	已开启 · 本机音乐已暂停
+On — the EQ and Tone Control are out of the path	开启时不经过均衡器和音调控制
+Once or twice, no PC needed	按一至两次，无需电脑
+One Bluetooth step per press (~2 dB)	每次调整一级蓝牙音量（约 2 dB）
+One folder per book. The player keeps your place in each one.	每本书一个文件夹。播放器会记录每本书的收听位置。
+One list in play order — add, move, remove anything.	按播放顺序列出曲目，可添加、移动或移除。
+Only one album in this playlist	此播放列表仅有一张专辑
+Open	打开
+Open last.fm	打开 last.fm
+Open on this Wi-Fi	在同一无线网络下打开
+Open, of a network	开放
+Opening…	正在打开…
+Opens the screen you pick	打开你选的界面
+Options	选项
+Options installed	已装选项
+Or tap the device to the rear panel (NFC)	也可将设备贴近背面进行 NFC 配对
+Or touch NFC	或轻触 NFC 区域
+Order	顺序
+Other	其他
+Output	输出
+Over music it reaches the jack and Bluetooth, after the EQ and before the volume.	与音乐混合时经耳机插孔和蓝牙输出，位于均衡器之后、音量之前。
+Over music needs Wampy installed (install.md, "mono"). On its own, and over USB-DAC or the radio, it always plays.	与音乐混合需要安装 Wampy（见 install.md 的“mono”）。独立播放、USB-DAC 和收音机下始终可用。
+Over the cover	覆盖在封面上
+Over voltage	电压过高
+Overheat	过热
+PACKED	紧凑
+PAIR	配对
+PAIR NEW	配对新设备
+PAIRED DEVICES	已配对设备
+PAIRED DEVICES · {} OF {}	已配对设备 · {}／{}
+PAIRED · {}	已配对 · {}
+PAIRED · {}-{} OF {}	已配对 · {}-{}／{}
+PALETTES	配色方案
+PASS FINISHED	试听结束
+PASSKEY	配对码
+PAUSE	暂停
+PEAK	峰值
+PIN and confirm prompts appear here	PIN 码和确认请求会显示在这里
+PINNED	置顶
+PINNED · {}/{}	已固定 · {}/{}
+PINS	固定项
+PLAY	播放
+PLAY NEXT	下一首
+PLAY SOMETHING TO SEE THE SPECTRUM	播放音乐以查看频谱
+PLAY THIS SONG IN FULL	就听这首 · 完整播放
+PLAYED	上次播放
+PLAYING	正在播放
+PLAYING AGAIN	再次播放
+PLAYING · {song} · TAP TO STOP	正在播放 · {song} · 点按停止
+PLAYLIST	播放列表
+PLAYLISTS	播放列表
+PLAYS	播放次数
+POWER	电源键
+POWER AND HOLD	电源与 HOLD
+POWER SAVING	节能
+POWER while the Sony logo shows	Sony 标志出现时按电源键
+PREFERENCES	偏好设置
+PRESETS — RUN A SCAN	预设电台：请先扫描
+PRESS START	点按开始
+PREVIEW	预览
+PREVIEWING	正在试听
+PREVIOUS	上一首
+PREVIOUSLY PLAYED	此前播放
+PROCESSOR	处理器
+PROFILES	声音配置
+PULSE	脉冲
+PUT DEVICE IN PAIRING MODE	请让设备进入配对模式
+PUT THE DEVICE IN PAIRING MODE	请让目标设备进入配对模式
+Pair	配对
+Pair a new device	配对新设备
+Pair new	配对新设备
+Pair or connect from your phone or PC now.	请在手机或电脑上发起配对或连接。
+Pair with it?	与其配对？
+Paired	已配对
+Paired phones: {}	已配对的手机：{}
+Pairing code	配对码
+Palette	配色方案
+Palette and accent	配色与强调色
+Palette · accent · volume display	配色 · 强调色 · 音量显示
+Password	密码
+Past every effect, as recorded	跳过全部音效，保持录音原样
+Path	路径
+Paused	已暂停
+Peak markers	峰值标记
+Per album	按专辑
+Per track	按曲目
+Percussion	打击乐
+Phone	手机
+Phone remote	手机遥控
+Phones and PCs send music here	手机和电脑可将音乐发送到这里
+Phones and computers can send music here	可从手机和电脑向此播放器发送音乐
+Phones forgotten	已移除配对的手机
+Physical buttons	实体按键
+Pick a song first	请先选择一首歌曲
+Pick up a song	拖起歌曲
+Picks the setting for where you are	根据你的环境选择设置
+Picture	图片
+Pin	固定
+Pin this	固定此项
+Pink	粉红噪声
+Pink noise	粉红噪声
+Pinned	已固定
+Pinned to slot {} — {}	已固定到位置 {}：{}
+Place	界面
+Places	导航
+Play	播放
+Play / pause	播放／暂停
+Play DSD natively	以原生格式播放 DSD
+Play a mood	按心情播放
+Play album	播放专辑
+Play and send music from a phone	用手机播放和发送音乐
+Play channel	播放频道
+Play for {time}	播放 {time}
+Play for…	按时长播放…
+Play from a music server on this Wi-Fi	播放此 Wi-Fi 上媒体服务器的音乐
+Play from a phone or PC into this Walkman	将手机或电脑的声音传入 Walkman
+Play from an iPhone or a Mac	从 iPhone 或 Mac 播放
+Play from there	从此处播放
+Play from there, in order	从此处开始顺序播放
+Play goes back to your queue	按播放返回原来的队列
+Play here	在此播放
+Play later	加入待播队列
+Play next	下一首播放
+Play next, after this song	在当前歌曲之后播放
+Play now	立即播放
+Play now, replace Up Next	立即播放，替换队列
+Play now, then Up Next	立即播放，随后继续队列
+Play on a speaker on this Wi-Fi	在此 Wi-Fi 的音箱上播放
+Play on this player	在播放器上播放
+Play or pause	播放或暂停
+Play or queue a track and it appears here.	播放或加入队列后，曲目会显示在此。
+Play phone or PC audio through the jack	通过耳机插孔播放手机或电脑的声音
+Play something else and your Up Next waits here	播放其他内容时，待播队列会在此等候
+Play the channel for the hour	播放当前时段的频道
+Play the rest of the album next	接下来播放专辑中的其余歌曲
+Play the rest of the playlist next	接下来播放播放列表中的其余歌曲
+Play the rest of this list next	接下来播放此播放列表中的其余歌曲
+Play this now?	立即播放？
+Play to this player	播放到此播放器
+Play {}	播放 {}
+Play · pause	播放 · 暂停
+Playback	播放
+Played	播放时间
+Played to the end · songs you play in the next 10 minutes go to {name}	已播放完毕 · 接下来 10 分钟内播放的歌曲会添加到 {name}
+Played to the end. Songs you play in the next 10 minutes go to {name}	播放结束。接下来 10 分钟内播放的歌曲会发送到 {name}
+Player	播放器
+Playing	正在播放
+Playing & Up Next	播放与待播队列
+Playing again — {}	再次播放：{}
+Playing from AirPlay	正在播放 AirPlay 音乐
+Playing from {peer}	正在播放 {peer} 的声音
+Playing in order	正在顺序播放
+Playing next	下一首播放
+Playing next — 1 song	接下来播放：1 首歌曲
+Playing next — {}	下一首播放：{}
+Playing next — {} songs	接下来播放：{} 首歌曲
+Playing on its own, in the headphones. Tap it again to stop.	正在耳机中单独播放。再次点按即可停止。
+Playing on its own, over Bluetooth. Tap it again to stop.	正在通过蓝牙单独播放。再次点按即可停止。
+Playing on {name}	正在 {name} 上播放
+Playing on {}	正在 {} 上播放
+Playing over USB-DAC or the radio. Tap it again to stop.	正与 USB-DAC 或收音机同时播放。再次点按即可停止。
+Playing over the music. Tap it again to stop.	正与音乐同时播放。再次点按即可停止。
+Playing something else sets it aside	播放其他内容时，将其放到一旁
+Playing time	播放时长
+Playing to {} — {} requested.	正在向 {} 播放；请求的编码为 {}。
+Playing {}	正在播放 {}
+Playing{}	正在播放{}
+Playlist	播放列表
+Playlist deleted	播放列表已删除
+Playlist info	播放列表信息
+Playlist name	播放列表名称
+Playlist saved	播放列表已保存
+Playlists	播放列表
+Playlists made from rules	由规则生成的播放列表
+Playlists you can change on the player	可在播放器上修改的播放列表
+Playlists you make are saved on the player	你创建的播放列表会保存在播放器上
+Plays	播放次数
+Plays out of the 3.5 mm jack, or over Bluetooth	声音从 3.5 mm 耳机插孔或蓝牙输出
+Plays your computer’s sound	播放电脑的声音
+Portable audio	便携音响
+Power	电源
+Power IC	电源芯片
+Power off	关机
+Power off or restart	关机或重新启动
+Power off · restart	关机 · 重新启动
+Power off?	关机？
+Preset	预设
+Preset name	预设名称
+Preset {}	预设 {}
+Preset {} deleted	已删除预设 {}
+Preset {} on {}	预设 {} 已应用到 {}
+Presets	声音预设
+Press Power while the Sony logo shows	Sony 标志出现时按电源键
+Press it on the router now (2 minutes)	请在 2 分钟内按下路由器上的按钮
+Press play on the phone	请在手机上开始播放
+Preview	试听
+Preview active · tap to return	试听中 · 点按返回
+Preview is unavailable in this audio mode	当前音频模式无法试听
+Preview will not change your queue	试听不会更改待播队列
+Preview {n} of {total}	试听 {n}/{total}
+Previous / next track	上一曲／下一曲
+Previous analysis	上次分析
+Previous track	上一曲
+Previous · next	上一曲 · 下一曲
+Previous · next track	上一曲 · 下一曲
+Profile {}	声音配置 {}
+Profile {} for {}	声音配置 {} · {}
+Profile {} · {}	声音配置 {} · {}
+Pull down from the top	从顶部向下拉
+Pull down from the top edge	从顶部边缘向下拉
+Pull down from the top: brightness, Night, sleep, Bluetooth, Wi-Fi	从顶部向下拉：亮度、夜间、睡眠、蓝牙、Wi-Fi
+Pull-down panel	下拉面板
+Pull-down panel · Hold	下拉面板 · HOLD
+Pull-down panel · Hold · Menu icons	下拉面板 · HOLD · 菜单图标
+Pulse	脉冲
+Put a .lrc file with the same name	请将同名 .lrc 歌词文件
+Put books in the LEARNING folder over USB	通过 USB 将书放入 LEARNING 文件夹
+Put each book in its own folder inside LEARNING.	请将每本有声书分别放入 LEARNING 下的独立文件夹。
+Put the headphones in pairing mode, close to the player	将耳机设为配对模式，并靠近播放器
+Put them in its tags, or a .lrc file beside it	请写入歌曲标签，或在旁边放一个 .lrc 文件
+QUALITY	音质
+QUEUE	加入队列
+Quality	音质
+Queue a song	将歌曲加入队列
+Quick panel	快速面板
+Quiet: inset cover, thin lines	留白封面，简洁线条
+RADIAL	放射
+RAM	运行内存
+RANDOM	随机
+RATING	评分
+RAW	原始
+READY	就绪
+READY TO PREVIEW	可以开始试听
+RECEIVER MODE ›	蓝牙接收 ›
+RECORD	录音
+RECORDS	之最
+REMOVE	移除
+REMOVE?	确认移除？
+RENAME	重命名
+RESUME	继续
+REW	倒带
+RIBBON	飘带
+ROCK	摇滚
+ROUND COMPLETE	已试听完成
+RPT	循环
+RPT1	单曲
+Radial	放射
+Radio	电台
+Rain	雨声
+Random album · {}	随机专辑 · {}
+Random albums · tracks in order	专辑顺序随机，专辑内顺序播放
+Random artist · songs shuffled	歌手顺序随机，歌手内随机播放
+Random playlist · shuffled	随机挑选播放列表并随机播放
+Range	范围
+Rating	评分
+Raw	原始
+Reading every file. Keep the player on until it is done	正在读取所有文件。完成前请保持开机
+Reads every file again. About two minutes for 5,000 songs	重新读取所有文件。5,000 首歌曲约需两分钟
+Ready	就绪
+Rebuild	重建
+Rebuilding…	正在重建…
+Receiver	接收
+Receiver mode	接收模式
+Receiver not ready	接收器尚未就绪
+Recent	最近
+Recently added	最近添加
+Recently played	最近播放
+Reconnect from your phone to apply.	请在手机上重新连接以应用设置。
+Reconnecting headphones to restore volume	正在重新连接耳机以恢复音量
+Record	录音
+Record radio traffic for support	记录蓝牙通信以便反馈
+Record the radio's traffic for a bug report	记录蓝牙通信，供故障反馈使用
+Recording	正在录音
+Recording · switch off to save it to the drive	正在记录；关闭后保存到存储空间
+Reinstall with the battery component on	重新安装时启用电池组件
+Relax	舒缓
+Release date	发行日期
+Remember for this album	用于此专辑
+Remember for this song	用于此歌曲
+Remove	移除
+Remove a song	移除歌曲
+Remove from Up Next	从待播队列移除
+Remove it	移除歌曲
+Remove station	移除电台
+Removed	已移除
+Removed from Up Next	已从待播队列移除
+Removed — {}	已移除：{}
+Rename	重命名
+Rename playlist	重命名播放列表
+Rename preset	重命名预设
+Renamed to {name}	已重命名为 {name}
+Repeat all · album · one	全部循环 · 专辑循环 · 单曲循环
+Replay the introduction	重新查看入门指南
+ReplayGain	回放增益
+Rescanning…	正在重新扫描…
+Reset	重置
+Reset settings	重置设置
+Reset settings?	重置设置？
+Response	响应
+Restart	重新启动
+Restart failed — reboot by hand	重启失败，请手动重启
+Restart?	重新启动？
+Restarting to update…	正在重启以更新…
+Restarts into Sony’s player once	重新启动并进入 Sony 播放器一次
+Restarts into the Sony player	重启进入 Sony 播放器
+Restores detail in compressed files	恢复压缩文件的细节
+Resume	继续
+Reversed	倒序
+Ribbon	飘带
+Richer SBC · glitches? use SBC	增强版 SBC · 有杂音就选 SBC
+Right adds	右滑添加
+Right adds to Up Next, left plays it next. Swapped turns them round	右滑加入队列，左滑下一首播放。可选择左右对调
+Router's WPS button	路由器的 WPS 按钮
+Rules	规则
+Run the 0.4 installer on a PC	在电脑上运行 0.4 安装器
+Rust libraries: {n}, under {list}	{n} 个 Rust 库，许可证：{list}
+SABI POSITION	副歌起点
+SAFE LEVEL	安全音量
+SAVE	保存
+SAVED	已保存
+SBC	SBC
+SBC only	仅 SBC
+SCAN	扫描
+SCAN THE BAND	扫描频段
+SCANNING… {}%	正在扫描… {}%
+SCOPE	示波器
+SD card	SD 卡
+SD card missing	未插入 SD 卡
+SD card not mounted — restart, then scan	SD 卡未挂载，请重启后重新扫描
+SD card: {}	SD 卡：{}
+SEARCHING · {}	正在搜索 · {}
+SEARCHING… {} FOUND	搜索中… 已找到 {} 台
+SEGMENTS	分段
+SET CLOCK	设置时钟
+SETTINGS	设置
+SHOW	展开
+SHOW ALL	显示全部
+SHUF	随机
+SHUFFLE	随机播放
+SIDE A	A 面
+SIGNAL PATH ({ab}): SOURCE → CLEARAUDIO+ → {out}	信号路径 ({ab})：音源 → CLEARAUDIO+ → {out}
+SIGNAL PATH ({ab}): SOURCE → {mid} → DAC EQ → {out}	信号路径 ({ab})：音源 → {mid} → DAC 均衡 → {out}
+SIGNAL PATH ({ab}): SOURCE → {out}	信号路径 ({ab})：音源 → {out}
+SIGNAL PATH ({ab}): SOURCE → {tone_stage} → {mid} → {out}	信号路径 ({ab})：音源 → {tone_stage} → {mid} → {out}
+SILENT WHILE MUSIC PLAYS	音乐播放时静音
+SKIP ▷	下一曲 ▷
+SKIPPED	已跳过
+SLEEP AT SONG END	本曲结束后睡眠
+SLEEP TIMER	睡眠定时
+SLEEP {}M	睡眠 {} 分钟
+SLEEP: SONG	睡眠：本曲结束
+SMART	智能列表
+SMART PLAYLIST	智能播放列表
+SMOOTH	平滑
+SONG	歌曲
+SONG · OFF	歌曲 · 关
+SONG · P{}	歌曲 · P{}
+SONGS	歌曲
+SONGS · {}	歌曲 · {}
+SONY STOCK	SONY 原厂
+SORT	排序
+SORT · {short}	排序 · {short}
+SOUND	声音
+SPACE	空格
+SPECTROGRAM	声谱图
+SPREAD	错开
+ST	立体声
+START	开始试听
+START ON	启动时打开
+STARTING	正在启动
+STARTS WHEN WI-FI CONNECTS	连接 Wi-Fi 后启动
+STATE  : {}	状态：{}
+STATIONS	电台
+STATIONS FOUND	已找到电台
+STATS	统计
+STEREO	立体声
+STEREO FIELD	立体声场
+STOP	停止
+STOPPED	已停止
+STORAGE	存储空间
+STREAMING	传输中
+STYLE · NOW PLAYING	正在播放的界面风格
+SURE?	确认删除？
+SWIPE	滑动
+SWIPE BELOW IT	在封面下方滑动
+SWIPE DOWN	向下滑动
+SWIPE THE ART	滑动封面
+SWIPE UP	向上滑动
+SWIPE ←	向左滑动
+SWIPE →	向右滑动
+SWIPE ↕	上下滑动
+SYSTEM	系统
+Same	同日间
+Same as day	与日间相同
+Sample length	片段时长
+Saturday	星期六
+Save	保存
+Save Up Next	保存待播队列
+Save a bug report	保存故障记录
+Save a preset first (Sound ▸ Presets)	请先保存预设（声音设置 ▸ 声音预设）
+Save a sound, compare two	保存声音，对比两种
+Save current sound	保存当前声音
+Save current sound as a preset	将当前声音保存为预设
+Save station	保存电台
+Save the sound on {} to come back to it	保存 {} 的声音设置，供以后恢复
+Save this sound	保存此声音
+Save your place, jump back	保存位置，随时返回
+Saved	已保存
+Saved as Preset {}	已保存为预设 {}
+Saved as {name}	已保存为 {name}
+Saved as {}	已保存为 {}
+Saved automatically	自动保存
+Saved to Internet radio	已保存到网络电台
+Saved to Playlists · 1 song	已保存到播放列表 · 1 首歌曲
+Saved to Playlists · {n} songs	已保存到播放列表 · {n} 首歌曲
+Saved to Playlists · {songs}	已保存到播放列表 · {songs}
+Saved to cinder_reports. Look through it before you share it: it can name your songs and networks.	已保存到 cinder_reports。发送前请先查看一下：其中可能包含歌曲和网络的名称。
+Saved to clock; survives power-off.	已保存至时钟，关机后仍保留。
+Saved with the sound, per A and B	随声音预设保存，A 和 B 可分别设置
+Saved — off in ClearAudio+ mode	已保存；ClearAudio+ 模式下停用
+Saved — off in Direct mode	已保存；直通模式下停用
+Saved; applies when receiver is on.	已保存，开启接收模式后生效。
+Saves how {} sounds now, under a name	将 {} 的当前声音以名称保存
+Saving the report…	正在保存故障记录…
+Says when a new Cinder is out	有新版 Cinder 时提示
+Scale, range, response, bands	刻度、范围、响应、频段
+Scan for networks	搜索无线网络
+Scan for new devices	搜索新设备
+Scan the band	扫描全波段
+Scanning…	正在扫描…
+Scope	示波器
+Screen off	关闭屏幕
+Screen off after	自动熄屏
+Screen off · auto off · restart · power off	熄屏 · 自动关机 · 重启 · 关机
+Screen on / off	点亮／关闭屏幕
+Screen on · off	点亮 · 关闭屏幕
+Screen-off timer	自动熄屏
+Scroll a list	滚动列表
+Scroll bar	滚动条
+Search	搜索
+Search again	重新搜索
+Search the library	搜索曲库
+Search this server	搜索此服务器
+Search titles, artists, albums	搜索标题、歌手或专辑
+Searching…	正在搜索…
+Seek ▶	搜台 ▶
+Segments	分段
+Send plays	发送播放记录
+Send plays is off. Turn it on on the player: Places ▸ Wi-Fi ▸ Options.	“发送播放记录”已关闭。请在播放器上开启：导航 ▸ Wi-Fi ▸ 选项。
+Sending	正在发送
+Sends DSD files to the jack as they are	将 DSD 文件原样送到耳机插孔
+Sends key presses · on if volume won't change	发送按键指令；音量不变时可开启
+SensMe channels come from an analysis tag inside	SensMe 频道需要文件内的分析标签。
+Sent	已发送
+Sent 1 song	已发送 1 首歌曲
+Sent {} songs	已发送 {} 首歌曲
+September	9月
+Servers	服务器
+Set by the palette	由配色方案决定
+Set from the internet	从网上设置时间
+Set the clock	设置时钟
+Set these once for a pair of headphones.	可为每副耳机分别设置。
+Sets headphone level; no beep	设置耳机音量；无按键提示音
+Sets the headphone's level · no button beep	调整耳机音量，不发送按键提示音
+Settings	设置
+Settings not saved yet	设置尚未保存
+Settings not saved: the player is full	设置未保存：播放器存储已满
+Settings or the pull-down panel	设置或下拉面板
+Settings reset	设置已重置
+Share the drive	共享存储空间
+Shared secret	Shared secret
+Shelf	书签架
+Show	显示
+Show as	显示方式
+Show moods and similar songs	显示心情与相似歌曲
+Show more	显示更多
+Show on Now Playing	显示在正在播放界面
+Show photo	显示图片
+Show songs	显示歌曲
+Show the ones before	显示前面的项目
+Shows up as Walkman (Cinder)	显示名称为 Walkman (Cinder)
+Shows up as {}	显示名称为 {}
+Shuffle	随机播放
+Shuffle a playlist	随机播放一个播放列表
+Shuffle all analysed	随机播放全部已分析曲目
+Shuffle all songs	随机播放所有歌曲
+Shuffle artist	随机播放此歌手
+Shuffle by	随机方式
+Shuffle by album	按专辑随机播放
+Shuffle by artist	按歌手随机播放
+Shuffle by mood	按心情随机播放
+Shuffle follows Settings	跟随设置
+Shuffle it	随机播放
+Shuffle off puts the list back in order.	关闭随机播放可恢复列表顺序。
+Shuffle the list	打乱列表
+Shuffle the whole list	打乱整个列表
+Shuffle {g}	随机播放 {g}
+Shuffle · volume limit · line out · DSD	随机 · 音量限制 · 线路输出 · DSD
+Shuffled	随机播放
+Shuffled by album	按专辑随机
+Shuffled by artist	按歌手随机
+Shuffled, artists spread out	随机播放，错开歌手
+Sign in	登录
+Sign out	退出登录
+Signed in as	已登录：
+Silent while music plays. Over music it needs the installer's mono and soundscapes option.	播放音乐时静音。要与音乐同时播放，需要安装器的单声道和环境声景选项。
+Similar songs	相似歌曲
+Six pins is the most: Edit takes one off	最多六个固定项：点按“编辑”可移除
+Size	大小
+Skins	皮肤
+Skipped a 32-bit FLAC: this player can't decode above 24-bit	已跳过 32 位 FLAC：此设备最高支持 24 位
+Sleep	睡眠
+Sleep at chapter end	本章结束后睡眠
+Sleep timer	睡眠定时
+Sleep timer & battery care	睡眠定时与电池保养
+Sleep timer off	睡眠定时已关闭
+Sleeps after 10 min idle, wakes on use	闲置 10 分钟后关闭，使用时重新开启
+Slot {} cleared	已清空位置 {}
+Slot {} replaced — {}	已替换位置 {}：{}
+Smart	智能
+Smart playlist	智能播放列表
+Smart playlist deleted	智能播放列表已删除
+Smart playlist name	智能播放列表名称
+Smart playlist saved	智能播放列表已保存
+Smooth	平滑
+Softens hard left and right	柔化极左和极右的声音
+Song	本曲结束
+Song end	歌曲结束
+Song info	歌曲信息
+Song info and rating	歌曲信息与评分
+Songs	歌曲
+Songs stream over Wi-Fi. Nothing is copied to the player.	歌曲通过 Wi-Fi 播放，不会复制到播放器。
+Songs you like	已加红心的歌曲
+Songs, albums and artists	歌曲、专辑和歌手
+Songs, albums, artists, folders — thousands of tracks.	按歌曲、专辑、歌手和文件夹浏览曲库。
+Songs, buttons, switches and bars	歌曲、按钮、开关和进度条
+Sonos, Chromecast and DLNA speakers	Sonos、Chromecast 和 DLNA 音箱
+Sonos, Chromecast, DLNA	Sonos、Chromecast、DLNA
+Sony saves the two separately; only one is ever applied.	Sony 分别保存两者，但同时仅应用一种。
+Sony stock	Sony 原厂固件
+Sony's	Sony 的
+Sony's automatic tuning replaces the EQ.	Sony 自动调音会替代均衡器。
+Sony's automatic tuning, in place of the EQ and effects.	Sony 自动调音，替代均衡器与其他音效。
+Sony's deep-bass boost — takes the place of the EQ	Sony 重低音增强；替代均衡器
+Sony's hi-res · Sony headphones	Sony 高解析 · 适合 Sony 耳机
+Sony's noise cancelling works only with these earphones.	Sony 的降噪功能仅适用于这几款耳机。
+Sony’s own setting for everything below	Sony 对以下各项的自动设置
+Sort	排序
+Sound	声音设置
+Sound comes out of the headphone jack.	声音从耳机插孔输出。
+Sound effects and DAC EQ	音效与 DAC 均衡器
+Sound profile	声音配置
+Sound profiles	声音配置
+Sound quality	音质
+Sound quality priority	音质优先
+Sound-space section	空间音效
+Soundscape	环境声景
+Soundscapes	环境声景
+Source Direct	直通模式
+Source Direct is on — held flat until it is off	直通模式已开启；关闭前保持平直
+Space	空格
+Speaker	扬声器
+Speakers	网络音箱
+Spectrogram	声谱图
+Splits each Bluetooth step, via the EQ	通过均衡器细分蓝牙音量
+Splits one press of the headphones’ own steps into half decibels	将耳机自身的每级音量再细分，每步 0.5 dB
+Spread	歌手错开
+Stable	稳定版
+Standard	标准
+Start	开始
+Start again	重新开始
+Start again: no sign-in is waiting	请重新开始：当前没有等待中的登录
+Start an album or playlist	请选择曲目以开始
+Start on	起始界面
+Start playing on the other device.	请在另一台设备上开始播放。
+Start position	起点位置
+Start screen, the Shelf	起始界面、书签架
+Start the album from here	从这首开始播放专辑
+Start the playlist from here	从这首开始播放播放列表
+Start this list from here	从这首开始播放此播放列表
+Start · clock · plays · updates	开机 · 时钟 · 播放记录 · 更新
+Starting the download…	正在开始下载…
+Starting…	正在启动…
+Starts	开始
+Station already added	已添加
+Station, genre or town	电台、流派或城市
+Stations	电台
+Stations for {q}	{q} 的电台
+Stations from cinder_radio.txt	电台来自 cinder_radio.txt
+Status	状态
+Stereo field	立体声场
+Stop	停止
+Stop after this song	本曲结束后停止
+Stops charging at 90 %, so the battery ages slower	充到 90% 即停止，减缓电池老化
+Stops the charge near 4.09 V	约 4.09 V 时停止充电
+Storage	存储空间
+Storage is connected to your computer.	存储空间已连接到电脑。
+Storm	雷雨
+Stream	溪流
+Strings	弦乐
+Studio	录音室
+Studio · Club · Concert Hall · Matrix	录音室 · 俱乐部 · 音乐厅 · 矩阵
+Style	样式
+Sunday	星期日
+Surface Noise	表面噪声
+Surround · DC phase · vinyl · advanced	环绕声 · 直流相位 · 黑胶 · 高级设置
+Surround, DC Phase, Vinyl, Tone, DAC EQ	环绕声、直流相位、黑胶、音调、DAC 均衡器
+Swapped	左右对调
+Swaps with button {n}	和按钮 {n} 交换
+Swipe	滑动
+Swipe a Library row to add it.	滑动曲库中的一行即可添加。
+Swipe a row	左右滑动列表项
+Swipe down	向下滑动
+Swipe down from screen top	从屏幕顶部向下滑动
+Swipe down from the top of the screen	从屏幕顶部向下滑动
+Swipe down on Now Playing	正在播放界面下滑
+Swipe in from the left edge	从左边缘向内滑动
+Swipe its row left for Up Next, right to play it next	左滑加入队列，右滑下一首播放
+Swipe its row right for Up Next, left to play it next	右滑加入队列，左滑下一首播放
+Swipe up	向上滑动
+Swipe up from the bottom edge	从底部边缘向上滑动
+Swipe up on Now Playing	正在播放界面上滑
+Swipe up: what you set aside, and your pins	向上滑动：你留下的内容和固定项
+Swipe ←	向左滑动
+Swipe ↑	向上滑动
+Swipe →	向右滑动
+Swipe ↔ art	左右滑动封面
+Swipe ↔ below	在下方左右滑动
+Swipe ↕	上下滑动
+Swipes · back arrow · track number	滑动 · 返回箭头 · 曲目编号
+Switch Wi-Fi on first	请先打开 Wi-Fi
+Switch on with the cable in	连接 USB 线后开机
+Synced, {n} {unit}	同步歌词，{n} {unit}
+System	系统
+TAP	点按
+TAP A SONG TO GLUE	点按歌曲，与上一首相连
+TAP AGAIN	再次点按
+TAP REPEAT	点按循环按钮
+TAP THE BOOKMARK	点按书签图标
+TAP THE CLOCK	点按时钟
+TAP THE TITLE	点按标题
+TAP TO ADD	点按添加
+TAP TO ADD AND PLAY	点按添加并播放
+TAP TO CONNECT	点按连接
+TAP TO PAIR	点按配对
+TAP TO SEARCH AGAIN	点按重新搜索
+TAP ≡	点按 ≡
+TAP: NEXT  •  LEFT: BACK  •  EDGE: SKIP	点按继续 · 左侧返回 · 边缘跳过
+TAP: START  •  EDGE: SKIP	点按开始 · 点按边缘跳过
+TEMPERATURE	温度
+TEXT	文字
+THE PICTURE BUILDS AS THE MUSIC PLAYS	随音乐播放逐渐形成图像
+THE TOP STRIP, ON EVERY SCREEN	各界面共有的顶部状态栏
+THE WAY BACK TO SONY	返回 Sony 的方法
+THIS DEVICE	本机
+THIS PLACE	当前位置
+THIS PLAYER	此播放器
+THIS SONG	这首歌曲
+THIS STYLE NEEDS LIBRARY PLAYBACK	此样式需要曲库播放
+TIME   : {}	时长：{}
+TITLE	标题
+TONE	音调
+TOUCH AND BUTTONS	触摸与按键
+TRACK	曲目
+TREBLE	高音
+TURN OFF	退出 USB 存储
+Tags	标签
+Tags: ReplayGain from the files. Normaliser: Sony’s own	标签：使用文件中的 ReplayGain。动态：Sony 自带功能
+Tap	点按
+Tap Done or Back to see the results	点按“完成”或“返回”查看结果
+Tap Done to save, or Back to cancel	点按“完成”保存，或点“返回”取消
+Tap Music above to see your audiobooks.	点按上方的“音乐”查看有声书。
+Tap a mood	点按心情时
+Tap a song to keep it with the one above. Kept songs play together, in order, even on shuffle.	点按一首歌，与上一首连在一起。连在一起的歌曲按顺序一起播放，随机播放时也一样。
+Tap a station to play it. Save keeps it in Internet radio.	点按电台即可播放。保存后会留在网络电台中。
+Tap above and start typing.	点按上方开始输入。
+Tap again	再点一次
+Tap again to delete	再点一次以删除
+Tap again to delete 1 song	再点一次以删除 1 首歌曲
+Tap again to delete the file	再点一次以删除文件
+Tap again to delete {n} songs	再点一次以删除 {n} 首歌曲
+Tap again to do it	再次点按以确认
+Tap again to forget it	再点一次取消配对
+Tap again to forget phones	再点一次以移除所有手机
+Tap again to forget {name}	再点一次以移除 {name}
+Tap again to install	再点一次以安装
+Tap again to sign out	再点一次以退出登录
+Tap again to unlink	再点一次以取消关联
+Tap an output to switch its letter.	点按输出可切换配置字母。
+Tap the clock	点按时钟
+Tap the clock, or the bar at the foot	点按时钟或底部的栏
+Tap the cover to show it, hold to choose	点按封面显示，长按选择
+Tap the cover; swipe for the next style, hold to choose	点按封面；滑动切换样式，长按选择
+Tap the filter row above to change it.	点按上方筛选栏进行修改。
+Tap the title	点按标题
+Tap to change. All of these stay in Settings.	点按即可更改。这些选项都在“设置”中。
+Tap to start listening.	点按开始聆听。
+Tap to stop · Keep plays the song	点按停止 · 保留可完整播放这首
+Tapes	卡带
+Ten bands	十段
+Ten bands, tone, DAC EQ, Clear Bass, volume curve	十段均衡、音调、DAC 均衡、Clear Bass、音量曲线
+Text, rows and buttons	文字、列表行和按钮
+That is not a ListenBrainz token	这不是有效的 ListenBrainz token
+That is not a link to a station	这不是电台地址
+That would make a circle	这样会形成循环
+The 3.5 mm output	3.5 mm 耳机输出
+The API key and secret do not match	API 密钥与 Shared secret 不匹配
+The API key and the secret are 32 letters and digits each	API 密钥和 Shared secret 应各为 32 位字母和数字
+The Beatles under B	The Beatles 排在 B 下
+The Shelf	书签架
+The Walkman restarts into Sony's player with its receiver open. Restart again to come back to Cinder.	重启进入 Sony 播放器并开启接收模式。再次重启可返回 Cinder。
+The background takes the cover’s colour	背景采用封面的颜色
+The buttons set the headphones’ own level	按键调节耳机自身的音量
+The computer has the drive. Try again when USB storage is off.	电脑正在使用存储。请关闭 USB 存储后重试。
+The cover stays, dimmed, behind it	封面变暗，留在其后
+The device will switch off. Hold Power to turn it back on.	设备将关机。长按电源键可再次开机。
+The effects above are not in the path.	以上音效未参与处理。
+The first song's cover	第一首歌的封面
+The full cover, dimmed, instead of the small one	显示调暗的完整封面
+The full texts are in cinder-extras.zip on the release page.	完整原文在发行页的 cinder-extras.zip 中。
+The last dot opens every colour	最后一个圆点可打开全部颜色
+The library did not load	曲库未能载入
+The library updates a minute or two after the last file.	最后一个文件发送后，曲库会在一两分钟内更新。
+The line being sung, over the cover	正在唱的一句，显示在封面上
+The list is cinder_radio.txt on the player's drive. Edit or remove stations there.	列表保存在播放器存储中的 cinder_radio.txt，可在其中修改或移除电台。
+The music goes on here, from the same place	从同一位置继续播放
+The newest. Checked over Wi-Fi	已是最新。已通过 Wi-Fi 检查
+The newest. Checked today over Wi-Fi	已是最新。已通过 Wi-Fi 检查
+The phone remote could not start	手机遥控无法启动
+The player changed. Choose again.	播放器状态已更改，请重新选择。
+The player has no speaker: connect headphones or Bluetooth to hear the alarm.	播放器没有扬声器：请连接耳机或蓝牙，否则听不到。
+The player looks for DLNA servers on this Wi-Fi network	播放器会在此 Wi-Fi 网络中查找 DLNA 服务器
+The playlist is deleted. The music in it stays on the device.	将删除播放列表，其中的音乐文件仍会保留。
+The plug cannot say which model it is, so pick yours.	插头无法识别具体型号，请选择你的耳机。
+The pull-down panel is off: Settings ▸ Controls	下拉面板已关闭：设置 ▸ 控制
+The search failed	搜索失败
+The secure connection failed (is the clock right?)	安全连接失败（时钟是否正确？）
+The server hung up; try again	服务器中断了连接，请重试
+The song from a list	从列表返回歌曲
+The songs stay on the player	歌曲文件仍会保留
+The stream's link	音频流地址
+The third one along the bottom	底部从左数第三个
+The welcome page again	再看一次开始使用页面
+Theme	主题
+Theme at night	夜间主题
+Theme: day	日间
+Theme’s own	主题自带
+Then paste both here. Your password stays on last.fm.	然后将两项复制到此处。密码只在 last.fm 上输入。
+Then the player restarts to install it. Keep it on	随后播放器会重启并安装。请保持开机
+These headphones do not take a level from the player	此耳机不接受播放器的音量控制
+They are the same now	目前两者相同
+They need to be on this Wi-Fi and share with UPnP or DLNA	它们需连接同一 Wi-Fi，并通过 UPnP 或 DLNA 共享
+They show the drive as it is	按存储中的原样显示
+Thirteen styles: scope, stereo field, spectrogram…	十三种样式：示波器、立体声场、声谱图等。
+This album	此专辑
+This artist	此歌手
+This folder holds no tracks.	此文件夹内没有曲目。
+This is the current song	这是当前歌曲
+This is the newest Cinder	Cinder 已是最新
+This palette sets its own accent	此配色方案自行指定强调色
+This playlist	此播放列表
+This theme’s font needs the installer’s “Fonts for themes” option	此主题的字体需要安装器的“Fonts for themes”选项
+This update is not signed by Cinder, so it was not installed	此更新没有 Cinder 的签名，未安装
+Three bands — Tone Control is off	三频段；音调控制已关闭
+Three bands, ±10 dB	三频段，±10 dB
+Through the jack	通过耳机插孔
+Thursday	星期四
+Time window	时间窗口
+Time zone	时区
+Times a second. More costs more battery	每秒刷新次数，越多越耗电
+Title	标题
+Title, artist or album	标题、歌手或专辑
+To change every colour, the letters, the shapes and where things sit, use Cinder Themes in a computer’s browser: superwilso.github.io/cinder-themes	要更改每种颜色、字体、形状和位置，请在电脑浏览器中使用 Cinder Themes：superwilso.github.io/cinder-themes
+To the headphone jack as 1-bit	耳机插孔 · 原生 1-bit 输出
+Today	今天
+Tone Control	音调控制
+Tone Control in use (Advanced)	正在使用音调控制（高级设置）
+Tone Control is off — switch it on in Advanced	音调控制已关闭，请在高级设置中开启
+Tone control	音调控制
+Tonearm resonance, surface noise	唱臂共振、唱片表面噪声
+Toolbar, pull-down, Hold	工具栏、下拉面板、HOLD
+Top bar	顶栏
+Top left of every screen	各界面左上角
+Top left, like the edge swipe	左上角，同边缘滑动
+Top left, when the song has lyrics	有歌词时显示在左上角
+Track	曲目编号
+Track info	曲目信息
+Track info · add to a playlist	曲目信息 · 添加到播放列表
+Track information	曲目信息
+Track number	曲目编号
+Treble	高音
+Treble +	高音 +
+Treble −	高音 −
+Try again	重试
+Try another name, or a genre	请尝试其他名称或流派
+Trying it now	正在试用
+Tuesday	星期二
+Tune the upscaler to the material	根据音乐类型调整升频
+Turn Bluetooth on to see your devices	开启蓝牙以查看设备
+Turn it on, then pair from your phone or PC:	开启后，在手机或电脑上进行配对：
+Turn off when idle	闲置时关机
+Turn on at start	开机时开启
+Turn on to use the Walkman as a USB sound card.	开启后，将 Walkman 用作 USB 声卡。
+Turn the alarm off	关闭闹钟
+Turn the alarm on	开启闹钟
+Turn the remote off and on to retry	请关闭手机遥控后重新打开以重试
+Turns Wi-Fi on and joins when the player starts	播放器启动时开启 Wi-Fi 并连接
+Turntable	唱盘
+Two sounds: change one, then switch while you listen	两种声音：调整其中一种，边听边切换
+Type	类型
+Type A High	A 型 高
+Type A Low	A 型 低
+Type A Std	A 型 标准
+Type B High	B 型 高
+Type B Low	B 型 低
+Type B Std	B 型 标准
+Type this code on it	在对方设备上输入此配对码
+UNDO	撤销
+UNKNOWN	未知
+UNKNOWN LENGTH	时长未知
+UP NEXT	待播队列
+UP NEXT IS EMPTY	待播队列为空
+UP NEXT IS SAFE	试听中 · 保留原队列
+UPDATED	更新
+USB    : {} ERRORS	USB    ：{} 个错误
+USB DRIVE	USB 存储
+USB Storage	USB 存储
+USB mode	USB 模式
+USB storage	USB 存储
+USB-DAC	USB-DAC
+USB-DAC active	USB-DAC 已开启
+USB-DAC is off	USB-DAC 已关闭
+UTC: the player keeps no time zone	UTC · 设备不保存时区
+Undo	撤销
+Universal · always works	通用兼容
+Unknown	未知
+Unknown album	未知专辑
+Unknown artist	未知歌手
+Unknown duration	时长未知
+Unlike	移除红心
+Unlink	取消关联
+Unlinked: {scope}	已取消相连：{scope}
+Unpacking…	正在解包…
+Unplayed	未播放过
+Unplug the cable or turn off below to return.	拔出线缆或点按下方按钮返回。
+Unspecified failure	未知故障
+Up Next	待播队列
+Up Next cleared	待播队列已清空
+Up Next is empty	待播队列为空
+Up Next is empty.	待播队列为空。
+Up Next plays on the speaker. The volume buttons set its volume.	待播队列在音箱上播放。音量键调节音箱音量。
+Up Next stays as it is	队列保持不变
+Up Next: pick it up to move	待播队列：拖起后移动
+Up to 990 kbps · Hi-Res	最高 990 kbps · 高解析音频
+Upbeat	欢快
+Updated	更新时间
+Updated {when}	{when}更新
+Updates	更新
+Updating needs 30 % or a cable. Now {n} %	更新需要 30% 电量或接通数据线。现在为 {n}%
+Uplifting	振奋
+Upscale compressed audio to near hi-res	将压缩音频提升至接近高解析音质
+Upscales compressed audio	提升压缩音频的音质
+Upscaling by source analysis — DSEE HX is off	根据音源分析升频；DSEE HX 已关闭
+Upscaling by source analysis — UNVERIFIED on this hardware	根据音源分析升频；此机型尚未验证
+Uptime	运行时间
+Use + TRACKS above to put something in it.	点按上方“添加曲目”放入歌曲。
+Use Cinder’s theme	使用 Cinder 的主题
+Use Enhanced Mode	使用增强模式
+Use NEW PLAYLIST above, or drop .m3u8 files in /contents.	点按上方“新建播放列表”，或将 .m3u8 文件放入 /contents。
+Use Sony's receiver	使用 Sony 蓝牙接收
+Use Sony's receiver?	使用 Sony 蓝牙接收？
+Use Sony’s receiver	使用 Sony 蓝牙接收
+Use as USB storage	用作 USB 存储
+Use every step	使用每一级
+Use mine	使用我的
+Use on the headphone jack	用于有线耳机输出
+Use only on a trusted Wi-Fi network.	请仅在可信的无线网络中使用。
+Use the sending device	请在发送设备上操作
+Use this curve	使用此曲线
+Used everywhere, USB-DAC to LDAC included.	适用于各输出，包括 USB-DAC 至 LDAC。
+Used while connected	连接时使用
+User token	User token
+Uses battery while on	开启时耗电
+Uses more battery	耗电更多
+Using Tone Control instead (Advanced)	正在使用音调控制替代（高级设置）
+VEIL	遮罩
+VINYL	黑胶
+VOL + / −	音量 + / −
+VOL + −	音量 + −
+VOLUME	音量
+VOLUME CONTROL	音量控制
+VPT Surround	VPT 环绕声
+VPT surround	VPT 环绕声
+Vinyl	黑胶
+Vinyl Character	黑胶音色
+Vinyl Processor	黑胶唱片处理器
+Vinyl Processor is off	黑胶唱片处理器已关闭
+Vinyl processor	黑胶唱片处理器
+Vinyl, VPT, DC Phase, DSEE types, crossfeed	黑胶、VPT、直流相位、DSEE 类型、交叉馈送
+Visualiser	可视化
+Voice	人声
+Voltage	电压
+Volume	音量
+Volume curve	音量曲线
+Volume down	降低音量
+Volume limit	音量限制
+Volume number below · Sony's step above	下方为音量值 · 上方为 Sony 的级数
+Volume readout	音量显示
+Volume up	提高音量
+Volume, play and skip still work	音量、播放和切歌键仍可使用
+WAITING	等待中
+WAITING FOR THE OUTPUT	等待输出
+WAVE	波形
+WEP networks are not supported	不支持 WEP 无线网络
+WHERE IT IS	存放位置
+WORKING…	处理中…
+Wait for the update to finish	请等待更新完成
+Waiting for a device.	正在等待设备。
+Waiting for a phone	正在等待手机
+Waiting for the audio output	正在等待音频输出
+Waiting for the clock	等待时钟
+Waiting for the computer	正在等待电脑
+Waiting for the output.	正在等待输出。
+Wakes the player and plays at a time of day	在设定时间启动播放器并播放
+Wakes the player, even from sleep, and plays music or a sound	到时间自动开始播放音乐或声音，休眠时也可以
+Walkman One	Walkman One
+Wave	波形
+Wednesday	星期三
+Welcome	开始使用
+What the Shuffle button mixes	随机播放按钮混合的内容
+What the player opens on	播放器启动后打开的界面
+What the shuffle button deals	随机播放按钮的分组方式
+What's inside	功能一览
+When a cable is in	插入数据线时
+Which of Sony's steps each volume number plays	每个音量值对应的 Sony 级数
+While headphones are connected	连接耳机时
+While nothing plays	没有播放内容时
+White	白噪声
+White noise	白噪声
+Whole	完整
+Whole shows all of it. Crop fills the width and gives the controls more room	“完整”显示整张封面。“裁切”铺满宽度，控件空间更大
+Wi-Fi	Wi-Fi
+Wi-Fi is not installed	未安装 Wi-Fi
+Wi-Fi is off. It uses battery only while it is on.	Wi-Fi 已关闭。仅在开启时耗电。
+Wi-Fi options	Wi-Fi 选项
+Wi-Fi password	Wi-Fi 密码
+Wi-Fi stays on while AirPlay is enabled.	开启 AirPlay 后，无线网络将保持连接。
+Wind	风声
+Wired headphones only. A boost lowers everything else.	仅限有线耳机。提升频段会降低其他频段。
+Wired output only — Bluetooth is not affected	仅影响有线输出，蓝牙不受影响
+With DSEE HX on	与 DSEE HX 同时使用
+With music	与音乐混合
+With nothing playing	没有播放内容时
+Working…	处理中…
+Works with all headphones	所有耳机可用
+Written to the hardware clock, so it survives a power cycle.	保存到硬件时钟，关机后仍保留。
+YEAR	年份
+YES, PAIR	确认配对
+YOUR EARPHONES	你的耳机
+Year	年份
+Years	年份
+Yes	是
+You have {cur}	当前为 {cur}
+You have {cur}. About {n} MB over Wi-Fi	当前为 {cur}。通过 Wi-Fi 约 {n} MB
+You're all set	设置完成
+Your 10-band curve, fitted to the DAC's five bands	将十段均衡曲线拟合到 DAC 的五个频段
+Your accent	你的强调色
+Your audiobooks are in Places	有声书在“导航”中
+Your earphones	你的耳机
+Your equalizer and effects.	使用自定义均衡器与音效。
+Your last changes are not saved yet. Cinder keeps trying.	最近的更改尚未保存。Cinder 会继续重试。
+Your last changes are not saved: the player is full. Free some space and Cinder saves them.	最近的更改尚未保存：播放器存储已满。腾出一些空间后，Cinder 会自动保存。
+Your music, 1 song	你的音乐，1 首歌曲
+Your music, clean and quiet.	让音乐清晰、纯粹。
+Your music, {n} songs	你的音乐，{n} 首歌曲
+Your own	自定义
+Your own headphone curve	你自己的耳机曲线
+Your phone picks from what is allowed.	实际编码由手机在允许的范围内选择。
+Yours	你创建的
+Yours first	你的在前
+[ALBM]	[专辑]
+[BT]	[蓝牙]
+[LIB]	[曲库]
+[QUEUE]	[队列]
+[RPT1]	[单曲]
+[RPT]	[循环]
+[SET]	[设置]
+[SHUF]	[随机]
+and enter the code	并输入配对码
+bit	位
+dB	dB
+dB   ·   tap above or below the line	dB · 点按线条上方或下方
+drop	次中断
+drops	次中断
+each file, written on a PC by Flint or by Sony's	可在电脑上使用 Flint 或 Sony
+good	良好
+headphones if any are connected.	如连接了蓝牙耳机，也可经蓝牙输出。
+kbps. Auto follows the signal	kbps。自动模式随信号调整
+line	行
+lines	行
+look for this Walkman in its Bluetooth list.	在其蓝牙列表中选择此 Walkman。
+next to the song.	放在歌曲文件旁。
+no register access — measured from the audio, about a minute	无法读取寄存器；通过音频测量，约一分钟
+or cinder.local:{}	或 cinder.local:{}
+other	其他
+reads the chip's own signal meter — about ten seconds	读取芯片信号强度；约十秒
+strong	强
+tap it to go back to the song.	点按即可返回歌曲。
+this filter	此筛选条件
+today	今天
+very weak	很弱
+weak	偏低
+yesterday	昨天
+{added} ADDED	已添加 {added} 首
+{a} to {b} of {n}	第 {a} 至 {b} 项，共 {n} 项
+{codec}, through the jack	{codec}，通过耳机插孔
+{count}, from {place}	{count}，从{place}起
+{count}, playing next	{count}，下一首播放
+{c} channels · {n} tracks	{c} 个频道 · {n} 首曲目
+{db} dB album	专辑 {db} dB
+{db} dB song	单曲 {db} dB
+{d} d	{d} 天
+{id} is not on the player: Cinder’s colours	播放器上没有 {id}：使用 Cinder 的颜色
+{i} of {n} at {time}	第 {i} / {n} 首，{time}
+{left} LEFT	剩余 {left} 首
+{left} left	剩余 {left}
+{mins} MIN	{mins} 分钟
+{model}, looking for it	{model}，正在搜索
+{model}, not answering	{model}，没有响应
+{name} did not answer	{name} 没有响应
+{name} did not load	{name} 未能载入
+{name} for this album	此专辑使用 {name}
+{name} for this song	此歌曲使用 {name}
+{name} is on	{name} 已开启
+{name} is on the Shelf	{name} 已在书签架上
+{name} wants to pair	{name} 请求配对
+{name} · CONNECTED	{name} · 已连接
+{name} · {live} · ASKED FOR {}	{name} · {live} · 请求 {}
+{name}, volume {v}	{name}，音量 {v}
+{name}: what you change here is kept for this theme	{name}：在此处的更改仅保存到该主题
+{name}’s own: {word}	{name}自带：{word}
+{now} now · every output uses {}	当前：{now} · 各输出均使用 {}
+{now} now · {}	当前：{now} · {}
+{n} BOOKS	{n} 本有声书
+{n} SONGS MATCH	匹配 {n} 首歌曲
+{n} TRACKS	{n} 首曲目
+{n} TRACKS LEFT	剩余 {n} 首
+{n} audiobooks	{n} 本有声书
+{n} chapters	{n} 章
+{n} days ago	{n} 天前
+{n} folders	{n} 个文件夹
+{n} found	已找到 {n} 个
+{n} items	{n} 项
+{n} min left	剩余 {n} 分钟
+{n} mo	{n} 个月
+{n} months ago	{n} 个月前
+{n} of {all}	{n}/{all}
+{n} of {all} files could not be deleted	{all} 个文件中有 {n} 个无法删除
+{n} of {all} songs here	此处有 {n} / {all} 首歌曲
+{n} on disc {d}	第 {d} 张碟第 {n} 首
+{n} saved	已保存 {n} 个
+{n} selected	已选 {n} 项
+{n} songs	{n} 首歌曲
+{n} songs from {name}	来自{name}的 {n} 首歌
+{n} songs match	匹配 {n} 首歌曲
+{n} tracks	{n} 首曲目
+{n} years ago	{n} 年前
+{n} yr	{n} 年
+{n}, finished	{n}，已听完
+{n}, {left} left	{n}，剩余 {left}
+{n}nd in Up Next	待播队列第 {n} 首
+{n}rd in Up Next	待播队列第 {n} 首
+{n}st in Up Next	待播队列第 {n} 首
+{n}th in Up Next	待播队列第 {n} 首
+{other_letter} becomes the same as {live_letter}, to tune from there	用 {live_letter} 覆盖 {other_letter}，便于进一步调整
+{other} is now a copy of {live}	已将 {live} 复制到 {other}
+{other} starts as {}, to change one thing and compare	使 {other} 与 {} 相同，再调整一项以便对比
+{pct} %, charging	{pct}%，充电中
+{pct} %, held there by Battery care	{pct}%，电池保养已在此停充
+{pct} %, on the cable	{pct}%，已接电源
+{peer} connected	{peer} 已连接
+{plays} PLAYS	播放 {plays} 次
+{p} %	{p}%
+{sony_count} Sony playlist(s) cannot be edited here	{sony_count} 个 Sony 播放列表无法在此编辑
+{s} SEC	{s} 秒
+{time} LEFT	剩余 {time}
+{time}, alarm at {at}	{time}，闹钟 {at}
+{time}, no alarm	{time}，未设闹钟
+{total} SONGS	共 {total} 首歌曲
+{want} requested · {l} in use	请求 {want} · 正在使用 {l}
+{who} is on	{who} 已开启
+{who} is on — nothing here is in the path	{who} 已开启，此处设置未参与处理
+{word} · BATTERY CARE ON	{word} · 电池保养已开启
+{x} of {y} MB	{x} / {y} MB
+{} (disc {})	{}（第 {} 碟）
+{} ALBUMS	{} 张专辑
+{} ALBUMS · {} TRACKS	{} 张专辑 · {} 首曲目
+{} ARTISTS	{} 位歌手
+{} FOUND	找到 {} 首
+{} FOUND · SCAN AGAIN TO REFRESH	已找到 {} 台 · 再次扫描可刷新
+{} FOUND · SCAN TO REFRESH	已找到 {} 台 · 扫描可刷新
+{} FOUND · {}	已找到 {} 个 · {}
+{} MIN	{} 分钟
+{} OF {}	{}／{}
+{} OF {} TRACKS AVAILABLE	{}／{} 首曲目可用
+{} PLAYLISTS	{} 个播放列表
+{} TRACK · IN ORDER	{} 首曲目 · 顺序播放
+{} TRACKS	{} 首曲目
+{} TRACKS · IN ORDER	{} 首曲目 · 顺序播放
+{} album	{} 张专辑
+{} albums	{} 张专辑
+{} albums · {} tracks	{} 张专辑 · {} 首曲目
+{} artist	{} 位歌手
+{} artists	{} 位歌手
+{} deleted	已删除 {}
+{} h	{} 小时
+{} h {} min	{} 小时 {} 分钟
+{} matching	匹配 {} 首
+{} min	{} 分钟
+{} on {}	{} 已应用到 {}
+{} phones open it without the code	{} 部手机无需配对码即可打开
+{} playlist	{} 个播放列表
+{} playlists	{} 个播放列表
+{} songs	{} 首歌曲
+{} stations	{} 个电台
+{} track	{} 首曲目
+{} tracks	{} 首曲目
+{} tracks · random order	{} 首曲目 · 随机顺序
+{} tracks · {}	{} 首曲目 · {}
+{} uses {}	{} 使用 {}
+{} · TAP TO CONNECT	{} · 点按连接
+{} · TAP TO PAIR	{} · 点按配对
+{} · {} TRACKS	{} · {} 首曲目
+{} · {} tracks	{} · {} 首曲目
+{} · {} · VOLUME {}	{} · {} · 音量 {}
+{}+ stars	{} 星及以上
+|| PAUSE	|| 暂停
+“3 / 12” between the times	在时间之间显示“3 / 12”
+◀ Seek	◀ 搜台
+◁ REWIND	◁ 上一曲
+● REC {}:{:02}	● 录音 {}:{:02}
+简体中文	简体中文

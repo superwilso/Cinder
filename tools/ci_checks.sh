@@ -42,10 +42,15 @@ for d in ${dirs[@]+"${dirs[@]}"}; do
     # build) panics on it. So the tests check for it here too.
     [ "$QUICK" = 1 ] || step "$d: test" bash -c "cd $d && CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test -q --release --no-fail-fast"
 done
+# The v0.5 player reads its languages from files (parts): that way of building, tested too.
+part player && [ "$QUICK" = 0 ] && step "parts from files" bash tools/test_parts_files.sh
 # v0.5's previews again, for words drawn past their box or over each other (golden5.txt runs in the tests).
 part player && [ "$QUICK" = 0 ] && step "audit5" bash -c "cd player && CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo run -q --release -p cinder-host -- --audit5"
 if part scripts; then
     step "locales" python3 tools/generate_locales.py --check
+    step "new language" python3 -B tools/test_new_language.py
+    step "parts install" bash cinder-home/tools/test_parts_install.sh
+    step "shaping library" bash cinder-home/tools/test_shape_lib.sh
     step "host syntax" tools/host_syntax_check.sh
     step "app5 stubs" bash -c "python3 tools/gen_app5_stubs.py --self-test && python3 tools/gen_app5_stubs.py --check"
     step "ffi header" bash -c "python3 tools/check_ffi_header.py --self-test && python3 tools/check_ffi_header.py"

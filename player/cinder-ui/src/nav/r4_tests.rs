@@ -578,7 +578,7 @@ fn preview_mode_refusal_uses_the_localized_toast_key() {
     let _chinese = crate::i18n::enter(crate::i18n::Language::SimplifiedChinese);
     let mut a = App::unlocked();
     a.notify("Preview is unavailable in this audio mode");
-    assert_eq!(a.toast_for_render(), "当前音频模式无法使用巡听");
+    assert_eq!(a.toast_for_render(), "当前音频模式无法试听");
 }
 
 #[test]

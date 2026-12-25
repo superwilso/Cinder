@@ -181,6 +181,15 @@ fn the_player_stages_what_the_installer_stages() {
         seen += 1;
     }
     assert!(seen >= 30, "read {seen} entries from build.rs");
+    // The parts (deploy/parts.list), which build.rs adds from that list: any name of one, under
+    // the same name, so an update started on the player takes no language away.
+    for file in [
+        "cinder-parts.list",
+        "cinder-part-zh-CN.words",
+        "cinder-part-A.otf",
+    ] {
+        assert_eq!(stage_name(file, false).as_deref(), Some(file), "{file}");
+    }
     assert_eq!(stage_name("cinder_home_install.upg", true), None);
     assert_eq!(stage_name("cinder_home_install.nw-wm1a.upg", false), None);
     assert_eq!(stage_name("cinder_home_uninstall.upg", false), None);

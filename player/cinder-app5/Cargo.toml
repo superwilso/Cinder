@@ -1,6 +1,6 @@
 [package]
 name = "cinder-app5"
-version = "0.5.0-dev"
+version = "0.1.0"
 edition = "2021"
 publish = false
 
@@ -11,10 +11,14 @@ publish = false
 crate-type = ["staticlib", "rlib"]
 
 [features]
+# cinder-home/build.sh builds the player's app without these two.
+default = ["bundled-parts", "shape-linked"]
+bundled-parts = ["cinder-ui/bundled-parts"]
+shape-linked = ["cinder-ui/shape-linked"]
 dev = ["cinder-ui/dev", "cinder-core/dev"]
 
 [dependencies]
 cinder-core = { path = "../cinder-core" }
 cinder-db = { path = "../cinder-db" }
-cinder-ui = { path = "../cinder-ui", features = ["theme-fonts"] }
+cinder-ui = { path = "../cinder-ui", default-features = false, features = ["theme-fonts", "scripts"] }
 libc = "0.2"

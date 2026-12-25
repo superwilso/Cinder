@@ -34,6 +34,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset CINDER_APP CINDER_ASYNC_PLAYER   # a release is build.sh's defaults: v0.5
+export CINDER_BUILD=   # no commit in the files: they are built before the commit and after it
 
 TAG="${1:-}"
 DRY=""
@@ -326,16 +328,17 @@ else
     note "installer screenshots: re-rendered when preparing, on a machine with Windows interop"
 fi
 
-# ── 3d. the golden preview hashes must follow the version bump ──────────────────────────────
+# ── 3d. the recorded pictures must follow the version bump ──────────────────────────────────
 # The Settings "Firmware" row prints the version, so step 1b repaints every preview that shows it —
 # seven in 0.3.12: both Settings confirm dialogs, device_scrolled and uiscale_*_settings_bottom. The
 # pre-push hook compares every preview against golden.txt, so a prepare that bumped the version
 # without re-blessing made a release commit the push then refused (v0.3.12's first attempt). The
 # tree was blessed before the bump, so what moves here is the version row; the list is printed so
 # the diff review can see it is only that.
+# v0.5's scenes (cinder-app5) need nothing: its tests show a fixed version.
 GOLDEN=player/cinder-host/golden.txt
 if [ -n "$DRY" ]; then
-    if [ "$UI_HAVE" != "$VER" ]; then
+    if [ "$UI_HAVE" != "$UI_VER" ]; then
         act "golden previews: preparing would re-bless the ones that show the version"
         CHANGED+=("golden previews")
     fi
@@ -412,6 +415,11 @@ PAYLOAD_FILES=(
     cinder-home/dist/stable/cinder_survey.upg
     cinder-home/dist/stable/cinder_survey.nw-wm1a.upg
 )
+# The parts (deploy/parts.list: languages' words and fonts) and the list itself.
+PAYLOAD_FILES+=(cinder-home/dist/stable/cinder-parts.list)
+while read -r f _; do
+    case "$f" in ''|'#'*) ;; *) PAYLOAD_FILES+=("cinder-home/dist/stable/cinder-part-$f") ;; esac
+done < cinder-home/deploy/parts.list
 # The developer payload: the same files under dist/dev, plus the probe, which only it has.
 STABLE_COUNT=${#PAYLOAD_FILES[@]}
 for f in "${PAYLOAD_FILES[@]:0:$STABLE_COUNT}"; do

@@ -137,6 +137,35 @@ for b in wifi-compat.ko wifi-cfg80211.ko wifi-mtk_wmt_wifi_soc.ko wifi-wlan_mt.k
     fi
 done
 
+# The parts: every file the staged list names is beside it. A dist/ from before them has no list.
+if [ -f "$DIR/cinder-parts.list" ]; then
+    while read -r f _; do
+        case "$f" in ''|'#'*) continue ;; esac
+        if [ -s "$DIR/cinder-part-$f" ]; then good "cinder-part-$f" "there"; else bad "cinder-part-$f" "missing"; continue; fi
+        # A part that is code (the shaping library) is loaded into Cinder: the player's glibc,
+        # nothing the app does not already load, and only its one function to be found.
+        case "$f" in *.so) ;; *) continue ;; esac
+        p="$DIR/cinder-part-$f"
+        if ! is_arm "$p" || ! file -b "$p" | grep -q 'shared object'; then
+            bad "cinder-part-$f" "not a 32-bit ARM EABI5 shared object: $(file -b "$p")"; continue
+        fi
+        too_new="$(readelf -V "$p" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV \
+                   | awk -F'[_.]' '$2 > 2 || ($2 == 2 && $3 > 23)')"
+        needed="$(readelf -d "$p" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+        extra=""
+        for lib in $needed; do
+            case "$lib" in libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|ld-linux-armhf.so.3|libgcc_s.so.1) ;; *) extra="$extra $lib" ;; esac
+        done
+        exports="$(readelf -W --dyn-syms "$p" 2>/dev/null \
+                   | awk '($5 == "GLOBAL" || $5 == "WEAK") && $7 != "UND" { sub(/@.*/, "", $8); print $8 }' | tr '\n' ' ')"
+        [ -z "$too_new" ] || bad "cinder-part-$f" "needs glibc newer than the player's 2.23: $(echo $too_new)"
+        [ -z "$extra" ] || bad "cinder-part-$f" "needs more than glibc and libgcc_s:$extra"
+        [ "$exports" = "cinder_shape " ] || bad "cinder-part-$f" "exports '$exports', not only cinder_shape"
+        [ -z "$too_new$extra" ] && [ "$exports" = "cinder_shape " ] \
+            && good "cinder-part-$f" "ARM shared object, glibc <= 2.23, exports cinder_shape, needs: $needed"
+    done < "$DIR/cinder-parts.list"
+fi
+
 if [ "$FAIL" = 0 ]; then
     echo "ARM payload fits the player's runtime ($DIR)."
 else

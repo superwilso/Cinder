@@ -8,7 +8,10 @@
 use cinder_ui::look::{self, DataLook, Refused};
 use cinder_ui::palette::{self, Palette};
 use cinder_ui::theme::{Tokens, CINDER};
+use std::hash::{Hash, Hasher};
+use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
 /// What the two folders hold, with what ships inside Cinder.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +23,20 @@ pub struct Looks {
     /// Built-in themes, Cinder first, then the folder's by id.
     pub themes: Vec<DataLook>,
     pub refused: Vec<Refused>,
+    /// The listener's `cinder_font.ttf`, when there is one that loads.
+    pub user_font: Option<UserFont>,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct UserFont {
+    hash: u64,
+    pub font: look::files::FontRef,
+}
+
+impl std::fmt::Debug for UserFont {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "UserFont({:x})", self.hash)
+    }
 }
 
 impl Default for Looks {
@@ -37,6 +54,7 @@ impl Looks {
             skipped: Vec::new(),
             themes: look::builtins(),
             refused: Vec::new(),
+            user_font: None,
         }
     }
 
@@ -67,6 +85,35 @@ pub fn read(contents: &Path) -> Looks {
     l.themes.extend(ok);
     l.refused = refused;
     l
+}
+
+/// `cinder_font.ttf` at the top of the drive (v0.4's), drawn for all Sans text. Read again with the
+/// folders, so also after USB storage; parsed only when its bytes changed from `was`.
+pub fn user_font(contents: &Path, was: Option<&UserFont>) -> Option<UserFont> {
+    use cinder_ui::text::{parse_font, USER_FONT_MAX};
+    let file = std::fs::File::open(contents.join("cinder_font.ttf")).ok()?;
+    let mut bytes = Vec::new();
+    // One byte past the limit says "too big" without reading a huge file into memory.
+    let most = USER_FONT_MAX as u64 + 1;
+    file.take(most).read_to_end(&mut bytes).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    let hash = h.finish();
+    if let Some(was) = was.filter(|w| w.hash == hash) {
+        return Some(was.clone());
+    }
+    let font = (bytes.len() <= USER_FONT_MAX)
+        .then(|| parse_font(bytes))
+        .flatten();
+    let words = match font {
+        Some(_) => "in use for the UI's text",
+        None => "not used (not a font, or over 2 MB)",
+    };
+    eprintln!("cinder-app5: cinder_font.ttf: {words}");
+    font.map(|f| UserFont {
+        hash,
+        font: look::files::FontRef(Arc::new(f)),
+    })
 }
 
 /// The themes' verdicts beside them, for Flint: written only when they changed, and only when
@@ -213,6 +260,31 @@ mod tests {
             .modified()
             .unwrap();
         assert_eq!(at, again, "unchanged verdicts are not written again");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_listeners_font_is_read_refused_and_gone_with_its_file() {
+        let d = dir("font");
+        let at = d.join("cinder_font.ttf");
+        assert_eq!(user_font(&d, None), None);
+        std::fs::write(&at, "not a font").unwrap();
+        assert_eq!(user_font(&d, None), None);
+        let good = include_bytes!("../../cinder-ui/assets/fonts/HankenGrotesk-Bold.ttf");
+        std::fs::write(&at, good).unwrap();
+        let first = user_font(&d, None).expect("a real font");
+        assert_eq!(
+            user_font(&d, Some(&first)),
+            Some(first.clone()),
+            "the same file is not parsed twice"
+        );
+        // A real font, padded past the limit.
+        let mut big = good.to_vec();
+        big.resize(cinder_ui::text::USER_FONT_MAX + 1, 0);
+        std::fs::write(&at, big).unwrap();
+        assert_eq!(user_font(&d, Some(&first)), None, "too big");
+        std::fs::remove_file(&at).unwrap();
+        assert_eq!(user_font(&d, Some(&first)), None);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

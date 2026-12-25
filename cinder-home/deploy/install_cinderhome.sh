@@ -114,7 +114,6 @@ WANT_UMOUNT="$(comp_bool CINDER_UMOUNT 1)"
 WANT_FM="$(comp_bool CINDER_FM 1)"
 WANT_BATTERY="$(comp_bool CINDER_BATTERY 1)"
 WANT_SEARCH="$(comp_bool CINDER_SEARCH 0)"
-WANT_SENSME="$(comp_bool CINDER_SENSME 0)"
 WANT_AUDIOBOOKS="$(comp_bool CINDER_AUDIOBOOKS 0)"
 WANT_PREVIEW="$(comp_bool CINDER_PREVIEW 0)"
 WANT_SCROBBLE="$(comp_bool CINDER_SCROBBLE 1)"
@@ -136,7 +135,7 @@ if [ -f "$COMPONENTS" ]; then
 else
     echo "components: no $COMPONENTS staged — using defaults"
 fi
-echo "components: chain=$WANT_CHAIN power=$WANT_POWER msc=$WANT_MSC clock=$WANT_CLOCK umount=$WANT_UMOUNT fm=$WANT_FM voltable=$WANT_VOLTABLE battery=$WANT_BATTERY search=$WANT_SEARCH sensme=$WANT_SENSME scrobble=$WANT_SCROBBLE preload=$WANT_PRELOAD bt-aac=$WANT_BT_AAC bt-sbc-xq=$WANT_BT_SBC_XQ signature=$WANT_SIGNATURE atrac=$WANT_ATRAC fmrec=$WANT_FMREC llusbdac=$WANT_LLUSBDAC wifi=$WANT_WIFI fast-boot=$WANT_FAST_BOOT kernel=$WANT_KERNEL"
+echo "components: chain=$WANT_CHAIN power=$WANT_POWER msc=$WANT_MSC clock=$WANT_CLOCK umount=$WANT_UMOUNT fm=$WANT_FM voltable=$WANT_VOLTABLE battery=$WANT_BATTERY search=$WANT_SEARCH scrobble=$WANT_SCROBBLE preload=$WANT_PRELOAD bt-aac=$WANT_BT_AAC bt-sbc-xq=$WANT_BT_SBC_XQ signature=$WANT_SIGNATURE atrac=$WANT_ATRAC fmrec=$WANT_FMREC llusbdac=$WANT_LLUSBDAC wifi=$WANT_WIFI fast-boot=$WANT_FAST_BOOT kernel=$WANT_KERNEL"
 
 
 # ── what was ALREADY mounted before we touched anything ──────────────────────────────────────
@@ -926,7 +925,7 @@ if [ "$WANT_LLUSBDAC" = 1 ]; then
     "$BB" chmod 755 "$VENDOR/lib/modules" 2>/dev/null
     if [ "$(vt_sha /contents/llusbdac.ko)" = "$LLUSBDAC_SHA256" ] && btaac_put /contents/llusbdac.ko "$LLUSBDAC_KO"; then
         LLUSBDAC_IN=1
-        echo "llusbdac: installed (Settings ▸ USB-DAC ▸ Low latency)"
+        echo "llusbdac: installed (Places ▸ USB-DAC ▸ Low latency)"
     elif [ "$(vt_sha "$LLUSBDAC_KO")" = "$LLUSBDAC_SHA256" ]; then
         LLUSBDAC_IN=1
         echo "llusbdac: already in place"
@@ -988,7 +987,7 @@ if [ "$WANT_WIFI" = 1 ]; then
             fi
         fi
         if [ "$WIFI_IN" = 1 ]; then
-            echo "wifi: installed (Settings ▸ Wi-Fi)"
+            echo "wifi: installed (Places ▸ Wi-Fi)"
             # A starter list of internet radio stations, only where the user has none: theirs is
             # never overwritten.
             if [ ! -f /contents/cinder_radio.txt ] && [ -s /contents/cinder-wifi-cinder_radio.txt ]; then
@@ -1006,6 +1005,38 @@ if [ "$WIFI_IN" = 0 ]; then
     [ "$WANT_WIFI" = 1 ] || "$BB" rm -rf /data/cinder/wifi 2>/dev/null
 fi
 # <<< wifi
+
+# 1g9) Parts (deploy/parts.list): files the app opens only when they are there, such as a language's
+#      words and font. Each line: the file, then the components that bring it, each as id=default
+#      (the answer when the saved choices do not name it); one ticked is enough.
+#      Whatever else is in the folder goes. Without the list nothing here is touched.
+# >>> parts
+PARTS_DIR=$VENDOR/parts
+PARTS_LIST=/contents/cinder-parts.list
+if [ ! -s "$PARTS_LIST" ]; then
+    echo "parts: no cinder-parts.list staged — the ones on the player are left as they are."
+else
+    "$BB" mkdir -p "$PARTS_DIR" 2>/dev/null
+    "$BB" chmod 755 "$PARTS_DIR" 2>/dev/null
+    PARTS_KEEP=" "
+    while read -r f ids; do
+        case "$f" in ''|'#'*|*/*) continue ;; esac
+        for id in $ids; do
+            case "$id" in *=1) d=1 ;; *) d=0 ;; esac
+            v="CINDER_$(echo "${id%=*}" | "$BB" tr 'a-z' 'A-Z' | "$BB" tr '-' '_')"
+            [ "$(comp_bool "$v" "$d")" = 1 ] || continue
+            PARTS_KEEP="$PARTS_KEEP$f "
+            btaac_put "/contents/cinder-part-$f" "$PARTS_DIR/$f" \
+                || echo "WARN: parts — $f did not copy whole; not installed."
+            break
+        done
+    done < "$PARTS_LIST"
+    for p in "$PARTS_DIR"/*; do
+        case "$PARTS_KEEP" in *" ${p##*/} "*) ;; *) "$BB" rm -f "$p" 2>/dev/null ;; esac
+    done
+    echo "parts:$PARTS_KEEP"
+fi
+# <<< parts
 
 # 2) back up the ORIGINAL .appcfg BEFORE writing anything. If this fails we must NOT touch
 #    the .appcfg (otherwise the stock launch config is lost with no .real to restore).
@@ -1777,15 +1808,6 @@ else
     "$BB" rm -f /data/cinder/search_on 2>/dev/null
     echo "library search: off"
 fi
-# SensMe channels: the same shape as search — an opt-in component with no files, so the choice
-# itself is what gets installed. 0644 for the same umask reason.
-if [ "$WANT_SENSME" = 1 ]; then
-    echo 1 > /data/cinder/sensme_on 2>/dev/null && "$BB" chmod 644 /data/cinder/sensme_on 2>/dev/null \
-        && echo "sensme channels: on"
-else
-    "$BB" rm -f /data/cinder/sensme_on 2>/dev/null
-    echo "sensme channels: off"
-fi
 # Audiobooks: the same shape again. The flag decides whether the files under LEARNING are set apart
 # as books (and the Library gets its book button) or stay in the music lists, so it is written or
 # removed on EVERY install, and an Update that turns it off really does. 0644 for the same umask
@@ -1797,7 +1819,7 @@ else
     "$BB" rm -f /data/cinder/audiobooks_on 2>/dev/null
     echo "audiobooks: off"
 fi
-# Track previews: the sensme shape, a Menu row and nothing else. Written or removed on every install.
+# Track previews: the search shape, a Places row and nothing else. Written or removed on every install.
 if [ "$WANT_PREVIEW" = 1 ]; then
     echo 1 > /data/cinder/preview_on 2>/dev/null && "$BB" chmod 644 /data/cinder/preview_on 2>/dev/null \
         && echo "track previews: on"

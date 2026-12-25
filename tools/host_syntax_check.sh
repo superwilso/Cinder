@@ -76,6 +76,9 @@ check "$CXX" "src/main.cpp"     cinder-home/src/main.cpp     "${CXXFLAGS[@]}" "$
 # player's thread (build.sh), which the dev one has too.
 check "$CXX" "src/main.cpp [stable, player thread]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
 check "$CXX" "src/main.cpp [dev]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
+# v0.5's app, the default build, in both channels.
+check "$CXX" "src/main.cpp [stable, v0.5]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_APP5=1 -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
+check "$CXX" "src/main.cpp [dev, v0.5]" cinder-home/src/main.cpp "${CXXFLAGS[@]}" -DCINDER_APP5=1 -DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1 "${INC[@]}"
 check "$CXX" "src/bt_nfc.cpp"   cinder-home/src/bt_nfc.cpp   "${CXXFLAGS[@]}" "${INC[@]}"
 check "$CXX" "src/probe.cpp"    cinder-home/src/probe.cpp    "${CXXFLAGS[@]}" "${INC[@]}"
 check "$CXX" "src/discover.cpp" cinder-home/src/discover.cpp "${CXXFLAGS[@]}" "${INC[@]}"

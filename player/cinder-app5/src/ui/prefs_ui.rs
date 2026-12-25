@@ -87,7 +87,8 @@ impl Ui {
             "np_swipe_down"
         };
         match settings::get(key).as_deref() {
-            Some("upnext") => self.go(Screen::UpNext),
+            // Down offers only Off, Places and Library, so v0.4's "upnext" there is Off.
+            Some("upnext") if dy < 0 => self.go(Screen::UpNext),
             Some("library") => self.go(Screen::Library),
             Some("menu") if dy > 0 => self.open_places(),
             // Up: anything else, v0.4's other words among them, is what Controls shows: the Shelf.

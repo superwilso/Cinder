@@ -12,10 +12,10 @@
 | P4 Settings, Size sheet, toolbar | built, including Updates, internet time and time zone (51.98–99) and the battery readings. Installed options design chosen, implementation open |
 | P5 Every other screen | Shelf, lock, quick panel, volume, Power menu, Bluetooth, Sound built; also FM, USB-DAC, receiver and media servers. [Remaining screens and additions](#looking-ahead) |
 | P6 Themes v2 | T0–T4 done (12-01 → 12-06); T5 built 12-08 (DEVICE_CHECKLIST 60); T6–T8 built 12-15 (DEVICE_CHECKLIST 66), round 2 by day (free placement, new keys, 12 themes; DEVICE_CHECKLIST 67): see [the themes site](#the-themes-site-t6t8) |
-| P7 Switch-over | not started |
+| P7 Switch-over | code, docs and build switched 12-25 in the simulator. Left: the gates in [E](#d-screen-and-player-checks-then-e-switch-over--58-days) on a player, then the release |
 
-Nothing here is public: `CINDER_APP=5 cinder-home/build.sh dev` builds it, and nobody else gets it before
-P7. v0.4 gets fixes only until v0.5 replaces it.
+v0.5 is what `cinder-home/build.sh` builds. `CINDER_APP=4` builds v0.4 for a last fix release, into
+`dist/v4-<channel>`. v0.5 is not released yet, and v0.4 gets fixes only.
 
 **Size (owner 2026-11-30, after the first look on the player):** v0.4's 130 % text is v0.5's 100 %,
 as the Size sheet board already said: **Big, the default, is text 130 %** (built first at about
@@ -264,7 +264,8 @@ the player pictures; Cinder's orange for the main action only; red and green for
   as the host for all 168 built-in pictures (`cinder-wasm/check.mjs`; one colour level apart at most).
 - **Fonts:** `type.font = serif | slab | narrow | clear | round | pixel` (Source Serif 4 renamed Cinder Serif, Zilla Slab,
   Barlow Condensed, Atkinson Hyperlegible, Nunito, Pixelify Sans; Latin cuts made by `assets/fonts/make_theme_fonts.py`). A
-  cargo feature (`theme-fonts`) keeps them out of v0.4. Each is read in place from the binary a glyph at a time
+  cargo feature (`theme-fonts`) keeps them out of v0.4. On the player they are parts (the installer's "Fonts for themes",
+  on by default); without them a theme draws Sans and its page says so. Each is read in place a glyph at a time
   (like Sony's fonts, `ab_glyph`), so a face in use costs its drawn glyphs, not a parsed font (a parsed one was
   1.5-2.3 MB), and the lock lays the artist under the title's measured height, so all six fit the hostile names.
 - **A theme's own files:** `picture.frame = <file>.png` (a square, at most 480, drawn over the cover) and

@@ -36,3 +36,8 @@ cinder-home/deploy/*.sh -text
 # Shared with Flint byte for byte (tools/check_contracts.sh); Flint's Windows release run failed on
 # a CRLF checkout of contracts/flint-shared.tsv (v0.2.3-rc2).
 contracts/** -text
+
+# Read by the player byte for byte (player/cinder-ui/src/parts.rs checks each file's checksum), and
+# the list by its shell: no CRLF on any checkout.
+player/cinder-ui/locales/*.words -text
+cinder-home/deploy/parts.list -text

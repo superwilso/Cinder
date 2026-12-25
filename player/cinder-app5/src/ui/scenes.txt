@@ -127,7 +127,7 @@ big-settings-about-part 17b7b3524f2429cd
 big-settings-about-end 17b7b3524f2429cd
 big-settings-licences 1d45f7894ba32d3c
 big-settings-licences-part cdff1e416dcf3afc
-big-settings-licences-end f103544b956944a7
+big-settings-licences-end 9d837d7636c056f5
 big-settings-device 8e8dc4ad7fb4d709
 big-settings-device-part d8cbc9617303841d
 big-settings-device-end d2a91483d321e065
@@ -173,8 +173,8 @@ big-settings-updates-end a1e36b028cd7c91c
 big-settings-welcome b75d6d7e6fdad27c
 big-settings-welcome-part ca16af9c5ebd6785
 big-settings-welcome-end cd7e46d40f77137f
-big-settings-help 1bd168913a2f938d
-big-settings-help-part d340ae72e1439a65
+big-settings-help 486957f2ee2baf08
+big-settings-help-part ed1c95dc352fbd1d
 big-settings-help-end 07acd7599f1893a7
 big-bt-main d411ff04ee2b6e70
 big-bt-main-part 5ac4338a78edad6f
@@ -449,7 +449,7 @@ huge-settings-about-part 1d44db0091ea89a4
 huge-settings-about-end 1d44db0091ea89a4
 huge-settings-licences 1638ce4646463873
 huge-settings-licences-part e6cd2510eb242ccb
-huge-settings-licences-end 81c43b7ea31899a2
+huge-settings-licences-end 438845fa8cf557f9
 huge-settings-device 847e476d7135539e
 huge-settings-device-part a14d0037b48c8b8a
 huge-settings-device-end 98206920ceddf9f1
@@ -495,8 +495,8 @@ huge-settings-updates-end a40c7e739158e2b2
 huge-settings-welcome 7a8ecd6b3e50d0de
 huge-settings-welcome-part a3346fdd7e9c1184
 huge-settings-welcome-end 34de0928368cd56d
-huge-settings-help ba0f571c56682a94
-huge-settings-help-part 78d3db2914b8e70c
+huge-settings-help 85b40c0228610194
+huge-settings-help-part 21f07468ab1b8fbf
 huge-settings-help-end 799d8ee544b7769d
 huge-bt-main 63041e3e084ce7f8
 huge-bt-main-part 76cbdbfb4e55cb83

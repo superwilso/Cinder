@@ -4,6 +4,7 @@
 //! `tracking` is letter-spacing in em (multiplied by px size), per the design.
 
 use crate::canvas::Canvas;
+use crate::i18n::Language;
 use ab_glyph::{Font as _, ScaleFont as _};
 use embedded_graphics::pixelcolor::Rgb888;
 use fontdue::{Font, FontSettings, Metrics, OutlineBounds};
@@ -13,8 +14,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 
 mod ink;
+#[cfg(feature = "scripts")]
+mod scripts;
+#[cfg(feature = "scripts")]
+mod shape;
+#[cfg(feature = "scripts")]
+mod shape_lib;
 mod theme_fonts;
-pub(crate) use theme_fonts::index as theme_font;
+mod user_font;
+pub(crate) use theme_fonts::{index as theme_font, missing as theme_font_missing};
+pub use user_font::USER_FONT_MAX;
 
 /// `Family::Theme`'s slot for the theme's own font file (`type.font.file`), past the six faces.
 pub(crate) const FILE_FACE: u8 = 6;
@@ -236,11 +245,12 @@ impl Lazy {
     /// The same shape as `fontdue::Font::rasterize`: metrics with y up from the baseline, and
     /// linear coverage rows from the top-left.
     fn rasterize(&self, ch: char, px: f32) -> (Metrics, Vec<u8>) {
-        let advance_width = self.advance(ch, px);
-        let glyph = self
-            .0
-            .glyph_id(ch)
-            .with_scale_and_position(self.scale(px), ab_glyph::point(0.0, 0.0));
+        self.rasterize_id(self.0.glyph_id(ch), px)
+    }
+
+    fn rasterize_id(&self, id: ab_glyph::GlyphId, px: f32) -> (Metrics, Vec<u8>) {
+        let advance_width = self.0.as_scaled(self.scale(px)).h_advance(id);
+        let glyph = id.with_scale_and_position(self.scale(px), ab_glyph::point(0.0, 0.0));
         let Some(o) = self.0.outline_glyph(glyph) else {
             return (
                 Metrics {
@@ -306,22 +316,33 @@ impl Face<'_> {
     }
 }
 
-/// Small OFL CJK subset for translated UI copy (`Language::uses_cjk_ui_font`). Loaded only when such
-/// a render needs a glyph.
-fn chinese_ui_font() -> &'static Font {
-    static FONT: std::sync::OnceLock<Font> = std::sync::OnceLock::new();
-    FONT.get_or_init(|| {
-        Font::from_bytes(
-            include_bytes!("../assets/fonts/CinderHansUI-Regular.otf") as &[u8],
-            FontSettings::default(),
-        )
-        .expect("bundled Chinese UI font")
-    })
+/// `l`'s own UI font (an OFL subset, for a script Cinder's fonts lack) and its glyph-cache id,
+/// loaded when a render first needs a glyph. None when it has none or its file is not there: the
+/// character then takes the road of any other the bundled fonts lack, to Sony's.
+#[inline(never)] // called for each language in turn: one copy, however many there are
+fn ui_font(l: Language) -> Option<(u8, &'static Font)> {
+    // Ids 8.., below the fallbacks' 16.
+    const _: () = assert!(crate::i18n::FONTS <= 8);
+    static LOADED: [std::sync::OnceLock<Option<Font>>; crate::i18n::FONTS] =
+        [const { std::sync::OnceLock::new() }; crate::i18n::FONTS];
+    let (n, part) = l.font()?;
+    let font = LOADED[n].get_or_init(|| {
+        part.read()
+            .and_then(|b| Font::from_bytes(b, FontSettings::default()).ok())
+    });
+    Some((8 + n as u8, font.as_ref()?))
 }
 
-fn is_chinese_ui_subset_char(ch: char) -> bool {
-    (crate::i18n::current().uses_cjk_ui_font() || FIXED_UI_GLYPHS.with(std::cell::Cell::get))
-        && ((0x3000..=0x9fff).contains(&(ch as u32)) || (0xff00..=0xffef).contains(&(ch as u32)))
+/// The language font that has `ch`: the current language's, and in [`with_fixed_ui_glyphs`] any
+/// language's.
+fn language_glyph(ch: char) -> Option<(u8, &'static Font)> {
+    let has = |l| ui_font(l).filter(|(_, f)| f.lookup_glyph_index(ch) != 0);
+    has(crate::i18n::current()).or_else(|| {
+        FIXED_UI_GLYPHS
+            .with(std::cell::Cell::get)
+            .then(|| Language::ALL.into_iter().find_map(has))
+            .flatten()
+    })
 }
 
 thread_local! {
@@ -385,8 +406,14 @@ fn fallback_covers_script(i: usize, ch: char) -> bool {
                 || (0xA960..=0xA97F).contains(&c)
                 || (0xAC00..=0xD7FF).contains(&c)
         }
-        // DFPGothic: Traditional Chinese — only reached for ideographs SSTJpPro did not have.
-        3 => (0x3400..=0x9FFF).contains(&c) || (0xF900..=0xFAFF).contains(&c),
+        // DFPGothic: Traditional Chinese — only reached for ideographs SSTJpPro did not have. And
+        // the only one of Sony's with ḥ ḷ ṃ ṇ ṛ ṣ ṭ (names from Arabic and Indian languages), at
+        // the price of the whole file in memory, 10 MB, as for any character it is asked for.
+        3 => {
+            (0x3400..=0x9FFF).contains(&c)
+                || (0xF900..=0xFAFF).contains(&c)
+                || (0x1E00..=0x1EFF).contains(&c)
+        }
         // NotoSansThai.
         4 => (0x0E00..=0x0E7F).contains(&c),
         _ => false,
@@ -453,6 +480,8 @@ pub struct FontSet {
     // bitmap) per glyph. Single-threaded access (render runs under the cinder-ffi mutex), so a
     // RefCell suffices. Capped at GLYPH_CACHE_MAX.
     glyph_cache: RefCell<HashMap<GlyphKey, (Metrics, std::sync::Arc<Vec<u8>>)>>,
+    #[cfg(feature = "scripts")]
+    shaper: shape::Shaper,
 }
 
 impl FontSet {
@@ -476,7 +505,10 @@ impl FontSet {
             .spawn(|| {
                 BUNDLED.iter().for_each(|f| {
                     LazyLock::force(f);
-                })
+                });
+                // So that the first Arabic or Hindi name does not wait for it.
+                #[cfg(feature = "scripts")]
+                shape_lib::library();
             });
         FontSet {
             fallbacks: RefCell::new((0..FALLBACK_FONTS.len()).map(|_| Slot::Untried).collect()),
@@ -487,6 +519,8 @@ impl FontSet {
             chain_chars: RefCell::new(std::collections::BTreeSet::new()),
             unresolved: RefCell::new(std::collections::BTreeSet::new()),
             glyph_cache: RefCell::new(HashMap::new()),
+            #[cfg(feature = "scripts")]
+            shaper: Default::default(),
         }
     }
 
@@ -546,6 +580,16 @@ impl FontSet {
     /// at a time (`Lazy`), so the chain costs its ~18 MB of files, not 250 MB, and every script can
     /// be resident at once.
     fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, Face<'_>) {
+        // A theme face whose file is not there is Sans altogether: measured as it is drawn.
+        #[cfg(feature = "theme-fonts")]
+        let fam = match fam {
+            Family::Theme(i)
+                if i != FILE_FACE && theme_fonts::face(i, theme_fonts::slot(w)).is_none() =>
+            {
+                Family::Sans
+            }
+            f => f,
+        };
         let id = Self::font_index(fam, w);
         let primary = self.pick_face(fam, w);
         // Space has no outline in some fonts but is never "missing" — skip the chain for it, and
@@ -553,10 +597,15 @@ impl FontSet {
         if (ch as u32) < 0x80 || primary.has(ch) {
             return (id, primary);
         }
-        if is_chinese_ui_subset_char(ch) {
-            let ui = chinese_ui_font();
-            if ui.lookup_glyph_index(ch) != 0 {
-                return (8, Face::Full(ui));
+        if let Some((id, font)) = language_glyph(ch) {
+            return (id, Face::Full(font));
+        }
+        // A theme's face or the listener's font lacks the letter: Cinder's Sans at the same weight,
+        // so a Vietnamese word is not partly in another weight or face.
+        if fam != Family::Mono {
+            let own = Self::font_index(Family::Sans, w);
+            if BUNDLED[own as usize].lookup_glyph_index(ch) != 0 {
+                return (own, Face::Full(&BUNDLED[own as usize]));
             }
         }
         for i in 0..FALLBACK_FONTS.len() {
@@ -633,7 +682,7 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => 5,
                 Weight::Bold | Weight::ExtraBold => 6,
             },
-            // After the fallbacks' 16.., the Chinese UI face's 8 and the 0..6 above.
+            // After the fallbacks' 16.., the language fonts' 8.. and the 0..6 above.
             Family::Theme(i) => 24 + 3 * i + theme_fonts::slot(w) as u8,
         }
     }
@@ -691,18 +740,6 @@ impl FontSet {
         (m, rc)
     }
 
-    /// Use `bytes` (a TTF/OTF) for all Sans text, Wampy's user font. False if it is not a font.
-    /// One weight: bold text draws in it too. Characters it lacks resolve as before.
-    pub fn set_user_font(&self, bytes: Vec<u8>) -> bool {
-        let Some(font) = parse_font(bytes) else {
-            return false;
-        };
-        // Leak: loaded once per start, alive until exit, like the fallbacks.
-        *self.user_sans.borrow_mut() = Some(&*Box::leak(Box::new(font)));
-        self.glyph_cache.borrow_mut().clear();
-        true
-    }
-
     fn pick(&self, fam: Family, w: Weight) -> &Font {
         if fam == Family::Theme(FILE_FACE) {
             return crate::look::active()
@@ -711,7 +748,8 @@ impl FontSet {
                 .as_ref()
                 .map_or(&BUNDLED[0], |f| &f.0);
         }
-        if let (Family::Sans | Family::Theme(_), Some(f)) = (fam, *self.user_sans.borrow()) {
+        // The listener's font stands in for Cinder's Sans only: a theme's face or file wins.
+        if let (Family::Sans, Some(f)) = (fam, *self.user_sans.borrow()) {
             return f;
         }
         match fam {
@@ -726,7 +764,7 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => &BUNDLED[5],
                 Weight::Bold | Weight::ExtraBold => &BUNDLED[6],
             },
-            // Theme faces are read in place (`pick_face`); only a user or file font gets here.
+            // Theme faces are read in place (`pick_face`); only a build without them gets here.
             Family::Theme(_) => &BUNDLED[0],
         }
     }
@@ -735,8 +773,10 @@ impl FontSet {
     fn pick_face(&self, fam: Family, w: Weight) -> Face<'_> {
         #[cfg(feature = "theme-fonts")]
         if let Family::Theme(i) = fam {
-            if i != FILE_FACE && self.user_sans.borrow().is_none() {
-                return Face::Lazy(theme_fonts::face(i, w));
+            if i != FILE_FACE {
+                if let Some(face) = theme_fonts::face(i, theme_fonts::slot(w)) {
+                    return Face::Lazy(face);
+                }
             }
         }
         Face::Full(self.pick(fam, w))
@@ -880,6 +920,10 @@ pub struct TextStyle {
 /// the primary's `.notdef` is half — measuring against the primary while drawing from the
 /// fallback would silently desync every truncation, centring and right-alignment on the screen.
 pub fn measure(fonts: &FontSet, s: &str, st: &TextStyle) -> f32 {
+    #[cfg(feature = "scripts")]
+    if let Some(line) = fonts.shaper.line(s, st.weight) {
+        return shape::width(fonts, &line, st);
+    }
     let size = scaled(st.size);
     let track = st.tracking * size;
     s.chars()
@@ -888,6 +932,58 @@ pub fn measure(fonts: &FontSet, s: &str, st: &TextStyle) -> f32 {
             font.advance(ch, size) + track
         })
         .sum()
+}
+
+/// Every byte offset a prefix of `s` may end at, in order. Text that is cut or wrapped ends only
+/// there: after any character, or, where letters are joined, after a whole cluster.
+pub fn cuts<'a>(fonts: &FontSet, s: &'a str, st: &TextStyle) -> impl Iterator<Item = usize> + 'a {
+    #[cfg(feature = "scripts")]
+    let shaped: Option<Vec<usize>> = fonts.shaper.line(s, st.weight).map(|l| l.cuts());
+    #[cfg(not(feature = "scripts"))]
+    let shaped: Option<Vec<usize>> = None;
+    let _ = (fonts, st);
+    let plain = shaped
+        .is_none()
+        .then(|| s.char_indices().map(|(i, c)| i + c.len_utf8()));
+    shaped
+        .into_iter()
+        .flatten()
+        .chain(plain.into_iter().flatten())
+}
+
+/// `s` is read right to left, so a line that scrolls starts at its right end.
+pub fn rtl(fonts: &FontSet, s: &str, st: &TextStyle) -> bool {
+    #[cfg(feature = "scripts")]
+    if let Some(line) = fonts.shaper.line(s, st.weight) {
+        return line.rtl;
+    }
+    let _ = (fonts, s, st);
+    false
+}
+
+/// Blend one glyph with its pen at (`pen`, `baseline`).
+fn blit(
+    canvas: &mut Canvas,
+    (m, bitmap): (&Metrics, &[u8]),
+    (pen, baseline): (f32, f32),
+    color: Rgb888,
+    audit: bool,
+) {
+    let gx0 = (pen + m.xmin as f32).round() as i32;
+    // fontdue: bitmap top is `ymin + height` above the baseline.
+    let gy0 = (baseline - (m.height as f32 + m.ymin as f32)).round() as i32;
+    for gy in 0..m.height {
+        for gx in 0..m.width {
+            let a = bitmap[gy * m.width + gx];
+            if a > 0 {
+                if audit {
+                    canvas.blend_text(gx0 + gx as i32, gy0 + gy as i32, color, a);
+                } else {
+                    canvas.blend(gx0 + gx as i32, gy0 + gy as i32, color, a);
+                }
+            }
+        }
+    }
 }
 
 /// Draw `s` with its baseline at (`x`, `baseline`). Returns the pen x after.
@@ -908,23 +1004,13 @@ pub fn draw(
     if audit {
         canvas.text_run(s);
     }
+    #[cfg(feature = "scripts")]
+    if let Some(line) = fonts.shaper.line(s, st.weight) {
+        return shape::draw(canvas, fonts, (x, baseline), &line, st);
+    }
     for ch in s.chars() {
         let (m, bitmap) = fonts.glyph(st.fam, st.weight, ch, size); // cached rasterise
-        let gx0 = (pen + m.xmin as f32).round() as i32;
-        // fontdue: bitmap top is `ymin + height` above the baseline.
-        let gy0 = (baseline - (m.height as f32 + m.ymin as f32)).round() as i32;
-        for gy in 0..m.height {
-            for gx in 0..m.width {
-                let a = bitmap[gy * m.width + gx];
-                if a > 0 {
-                    if audit {
-                        canvas.blend_text(gx0 + gx as i32, gy0 + gy as i32, st.color, a);
-                    } else {
-                        canvas.blend(gx0 + gx as i32, gy0 + gy as i32, st.color, a);
-                    }
-                }
-            }
-        }
+        blit(canvas, (&m, &bitmap), (pen, baseline), st.color, audit);
         pen += m.advance_width + track;
     }
     pen
@@ -957,11 +1043,12 @@ mod localization_tests {
         });
     }
     #[test]
-    fn cjk_subset_is_scoped_to_simplified_chinese_ui() {
-        assert!(!is_chinese_ui_subset_char('中'));
-        let _language = crate::i18n::enter(crate::i18n::Language::SimplifiedChinese);
-        assert!(is_chinese_ui_subset_char('中'));
-        assert!(!is_chinese_ui_subset_char('A'));
+    fn a_language_font_draws_its_own_language_and_the_fixed_labels() {
+        assert!(language_glyph('中').is_none());
+        with_fixed_ui_glyphs(|| assert!(language_glyph('中').is_some()));
+        let _language = crate::i18n::enter(Language::SimplifiedChinese);
+        assert_eq!(language_glyph('中').map(|f| f.0), Some(8));
+        assert!(language_glyph('A').is_none());
     }
     /// Every character of every translation draws from the fonts Cinder ships, never the player's
     /// own: a glyph only Sony's fonts have costs tens of MB, and one none has can run the player

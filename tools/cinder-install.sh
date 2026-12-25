@@ -17,8 +17,8 @@
 #                                          #   the AAC library where it is already installed
 #   tools/cinder-install.sh --fast-boot    # also the `fast-boot` component: Sony's boot-time
 #                                          #   firmware checks skipped (deploy/cinder-fastboot.sh)
-#   tools/cinder-install.sh --v5           # the v0.5 app (docs/PLAN_v0.5.md) from dist/v5-<channel>/;
-#                                          # --rollback puts the previous binary back
+#   tools/cinder-install.sh --v4           # the old v0.4 app from dist/v4-<channel>/. --rollback
+#                                          # puts the previous binary back, or the v0.4 one it kept
 #   tools/cinder-install.sh --keep-escape  # a dev player whose owner keeps the cable escape off:
 #                                          #   refuse unless bootcount reads 0 and no library scan
 #                                          #   is running, then put cable_escape_off back after
@@ -77,7 +77,8 @@ while [ $# -gt 0 ]; do
         --preload)  PRELOAD=1; shift;;
         --fast-boot) FASTBOOT=1; shift;;
         --keep-escape) KEEP_ESCAPE=1; shift;;
-        --v5)       export CINDER_APP=5; shift;;
+        --v4)       export CINDER_APP=4; shift;;
+        --v5)       export CINDER_APP=5; shift;;   # the default
         --logs)     MODE="logs"; shift;;
         --status)   MODE="status"; shift;;
         --rollback) MODE="rollback"; shift;;
@@ -87,7 +88,7 @@ while [ $# -gt 0 ]; do
 done
 
 DIST="$REPO/cinder-home/dist/$CHANNEL"
-[ "${CINDER_APP:-}" = 5 ] && DIST="$REPO/cinder-home/dist/v5-$CHANNEL"
+[ "${CINDER_APP:-}" = 4 ] && DIST="$REPO/cinder-home/dist/v4-$CHANNEL"
 BIN="$DIST/cinder-home"
 INSTALL_PATH="/system/vendor/cinder/bin/cinder-home"
 STAGE="/data/local/tmp/cinder-home.new"
@@ -233,11 +234,12 @@ echo "[swap] target: \$INSTALL_PATH"
 
 # 1. backup current binary (for --rollback). Not when the source IS the backup (--rollback): that
 #    copied the current binary over the one being restored, so a rollback reinstalled the current.
-#    Nor a v0.5 binary over a kept one: two --v5 installs in a row left the first v0.5 build as
-#    the backup, so --rollback "restored" v0.5 instead of v0.4 (11-30).
+#    Nor a v0.5 binary over a kept v0.4 one, or two v0.5 installs in a row would lose the only
+#    v0.4 there is (11-30).
 mkdir -p /data/cinder
 if [ -f "\$INSTALL_PATH" ] && [ "\$STAGE" != "\$BACKUP" ]; then
-    if [ -f "\$BACKUP" ] && grep -q cinder-app5 "\$INSTALL_PATH" 2>/dev/null; then
+    if [ -f "\$BACKUP" ] && ! grep -q cinder-app5 "\$BACKUP" 2>/dev/null \\
+       && grep -q cinder-app5 "\$INSTALL_PATH" 2>/dev/null; then
         echo "[swap] current binary is v0.5: keeping the v0.4 backup at \$BACKUP"
     else
         cp "\$INSTALL_PATH" "\$BACKUP"
@@ -315,6 +317,18 @@ if [ -d /data/local/tmp/wifi.new ]; then
     done
     rm -r /data/local/tmp/wifi.new 2>/dev/null
 fi
+
+#    the parts 4a2 staged.
+for p in /data/local/tmp/parts.new/*; do
+    [ -f "\$p" ] || continue
+    f="\${p##*/}"
+    W="/system/vendor/cinder/parts/\$f"
+    mkdir -p /system/vendor/cinder/parts && chmod 755 /system/vendor/cinder/parts \\
+        && cp "\$p" "\$W.tmp" && cmp "\$p" "\$W.tmp" && chmod 644 "\$W.tmp" && mv "\$W.tmp" "\$W" \\
+        && echo "[swap] installed parts/\$f" \\
+        || { rm "\$W.tmp" 2>/dev/null; echo "[swap] WARN: parts/\$f copy failed, skipped"; }
+done
+rm -r /data/local/tmp/parts.new 2>/dev/null || true
 
 #    the preload component if --preload staged it. Everything it does is in that script, which has
 #    its own host test; a failure in there leaves Sony's hagodaemon running and is not this
@@ -573,6 +587,34 @@ or install the .UPG, which carries the Wi-Fi files itself."
     done
 elif [ "$FULL" = 1 ]; then
     adb shell "rm -r /data/local/tmp/wifi.new 2>/dev/null; rm /data/local/tmp/cinder-wifi.new 2>/dev/null" >/dev/null || true
+fi
+
+# 4a2. the parts (deploy/parts.list: languages' words and fonts). The app refuses another version's
+#     file, so every install brings the ones on the player up to date, and adds those ticked in its
+#     cinder_components.conf (a box it does not name has parts.list's default). Only files that
+#     differ are pushed.
+adb shell "rm -r /data/local/tmp/parts.new 2>/dev/null; mkdir /data/local/tmp/parts.new" >/dev/null
+if [ -f "$DIST/cinder-parts.list" ]; then
+    CONF="$(adb shell "cat /contents/cinder_components.conf 2>/dev/null" 2>/dev/null | tr -d '\r' || true)"
+    while read -r f ids <&3; do
+        case "$f" in ''|'#'*) continue ;; esac
+        want=0
+        if on_player "[ -f /system/vendor/cinder/parts/$f ]"; then want=1; fi
+        for id in $ids; do
+            var="CINDER_$(printf %s "${id%=*}" | tr 'a-z' 'A-Z' | tr '-' '_')"
+            if grep -qx "$var=1" <<<"$CONF"; then want=1; fi
+            if [[ $id == *=1 ]] && ! grep -qx "$var=0" <<<"$CONF"; then want=1; fi
+        done
+        [ "$want" = 1 ] || continue
+        src="$DIST/cinder-part-$f"
+        [ -f "$src" ] || die "$src is missing — build first (cinder-home/build.sh $CHANNEL)"
+        there="$(adb shell "md5sum /system/vendor/cinder/parts/$f 2>/dev/null" | cut -d' ' -f1 | tr -d '\r')"
+        [ "$(md5sum "$src" | cut -d' ' -f1)" = "$there" ] && continue
+        push "$src" "/data/local/tmp/parts.new/$f"
+        ok "  staged parts/$f"
+    done 3< "$DIST/cinder-parts.list"
+else
+    warn "no $DIST/cinder-parts.list (an old build): the parts on the player are left as they are"
 fi
 
 # 4b. the `preload` component if --preload. Staged under .new names; the swap script hands them

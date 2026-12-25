@@ -14,10 +14,31 @@ a test suite. See [`cinder-home/STATUS.md`](cinder-home/STATUS.md) for the stand
 This file was backfilled from git history on 2026-09-01. Releases before then are summarised at the
 level the commit history supports; from `v0.1.6` onward, entries are written as changes land.
 
-## v0.5, in development (in no release yet)
+## [Unreleased]
 
-v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
-
+- **v0.5 is now the player.** Releases carry the new screens; v0.4 is built only with `CINDER_APP=4`.
+  Your library, queue, place, playlists, likes and sound settings carry over. v0.4's 140 % text
+  size becomes Huge and every other size Big, unless you chose a size in v0.5. The start screen and
+  swipe choices carry over where v0.5 has them. To go back, run a v0.4 installer. *Run in the
+  simulator; device-unverified.*
+- **One version number.** v0.4 and v0.5 builds report the same version.
+- **Song names in Arabic, Persian, Hebrew, Hindi and Marathi.** Each script has a box in the installer,
+  off by default. Letters are joined, and Arabic and Hebrew read right to left. Menus stay in their own
+  language. *Device-verified.*
+- **You only get the languages you tick.** Chinese and the names above are separate files, copied when
+  their box is ticked and removed when it is not. The app is smaller for everyone else, and a language
+  added later will not make it bigger. *Device-verified.*
+- **Fonts for themes is an option in the installer,** ticked by default. Without it, a theme that asks
+  for one of the six extra fonts uses Cinder's normal one, and Look ▸ Theme says so.
+  *Device-verified.*
+- **Your own font works in v0.5.** A `cinder_font.ttf` (up to 2 MB) at the top of the drive replaces
+  Cinder's text; a theme's own font wins over it. It is read again after USB storage, and removing the
+  file brings Cinder's back. *Device-verified.*
+- **A letter your font or a theme's font lacks keeps its weight.** Bold Vietnamese was drawn partly in
+  regular weight. ḥ, ṇ, ṣ, ṭ and others like them were empty boxes; they now come from one of Sony's
+  fonts on the player. *Device-verified.*
+- **The installer no longer offers SensMe channels.** v0.5 has Moods in their place. The v0.4 installer
+  still has the option. *Host-tested.*
 - **A screen you come back to is up to date, in v0.5.** After likes, playlists or the library changed
   elsewhere, the Library, Search, Lyrics or an open page could now and then show the old ones, and
   Search and the Playlists view could crash. *Covered by tests.*
@@ -26,9 +47,10 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   also after ◁. *Covered by a test.*
 - **Dragging an equalizer band keeps the headphone jack on its own equalizer, in v0.5.** On a player
   whose equalizer was never set, the jack was on the other one after a restart. *Covered by a test.*
-- **Chinese is complete again, in v0.5.** More than 300 texts added since the last pass were still in
-  English. Chinese and Japanese lines now break where they should, and dates are written in the
-  language's own order. *Covered by tests.*
+- **Chinese is complete and reads better.** More than 450 texts that were still in English are
+  translated, and about 215 are reworded so each thing has one name everywhere. Chinese and Japanese
+  lines break where they should, and dates are in the language's own order. *Covered by tests. The new
+  wording has not been checked by a Chinese speaker yet: corrections are welcome.*
 - **Songs without tags say so, in v0.5.** Their album and artist are "Unknown album" and "Unknown
   artist" in the Library, on their pages and on the Shelf; the names were blank. *Covered by a test.*
 - **The Library says what it is waiting for, in v0.5:** "Loading…", or that it did not load. It said
@@ -62,6 +84,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **A file that cannot be read is never written over.** One failed read of the ratings, the audiobook
   places or the songs kept together could leave only the newest change in the file. v0.4 shares the
   first two. *Covered by tests.*
+- **Files a Mac leaves behind are not songs.** With Cinder's own library index on, the hidden `._` file
+  beside each copied song was listed as a song. *Covered by a test.*
 - **A backup put back over USB stays back, in v0.5.** Bookmarks, audiobook places and songs kept
   together are read again when the computer lets go of the drive. *Device-verified for songs kept
   together.*
@@ -573,8 +597,6 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
   counts the songs, rebuilds and shows how many are on the player and the card; Sound ▸ Even the
   volume picks Off, Tags (ReplayGain, with Album gain) or Sony's normaliser; Line out locks the
   jack's volume; Controls shows the toolbar as tiles, and tapping one picks its button.
-
-## [Unreleased]
 
 ## [0.4.6] — 2026-12-25
 

@@ -63,30 +63,35 @@ AUDIO="$REPO/cinder-audio"
 OUT="$HERE/cinder-home"
 
 # ── build channel: `stable` (default) or `dev`. Same tree, one flag. ────────────────────────
-#   stable: the lean player, no adb. `CINDER_ASYNC_PLAYER=1 build.sh stable` adds the player's thread
-#           (player_worker.h: Sony's player is called off the screen's thread); without it, not.
+#   stable: the lean player, no adb.
 #   dev:    adds a visible "CINDER DEV" marker (cargo `dev` feature) AND the dev binary enables
 #           adb at boot (guarded, dev-only) for push-and-run iteration. Both build from this tree;
 #           artifacts land in dist/<channel>/ so they never clobber each other.
 CHANNEL="${1:-stable}"
 case "$CHANNEL" in
-    stable) CARGO_FEATURES=();          CHANNEL_DEF=(); DISCOVER_MAIN=()
-            [ "${CINDER_ASYNC_PLAYER:-}" = 1 ] && CHANNEL_DEF=(-DCINDER_ASYNC_PLAYER=1) ;;
+    stable) CARGO_FEATURES=();          CHANNEL_DEF=(); DISCOVER_MAIN=() ;;
     # dev links the discovery dump into cinder-home (auto-runs at boot); stable doesn't (the probe
     # links it in both channels regardless).
-    dev)    CARGO_FEATURES=(--features dev); CHANNEL_DEF=(-DCINDER_DEV=1 -DCINDER_ASYNC_PLAYER=1); DISCOVER_MAIN=("$HERE/discover.o") ;;
+    dev)    CARGO_FEATURES=(--features dev); CHANNEL_DEF=(-DCINDER_DEV=1); DISCOVER_MAIN=("$HERE/discover.o") ;;
     *) echo "usage: build.sh [stable|dev]"; exit 1 ;;
 esac
-DIST="$HERE/dist/$CHANNEL"
-# CINDER_APP=5: cinder-home links v0.5 (player/cinder-app5, docs/PLAN_v0.5.md) instead of v0.4's
-# cinder-ffi, into dist/v5-<channel>/. The probe keeps v0.4's library either way.
-APP_CRATE=cinder-ffi
-if [ "${CINDER_APP:-}" = 5 ]; then APP_CRATE=cinder-app5; DIST="$HERE/dist/v5-$CHANNEL"; CHANNEL_DEF+=(-DCINDER_APP5=1); fi
-echo "── CINDER build channel: $CHANNEL ──"
-case " ${CHANNEL_DEF[*]} " in
-    *" -DCINDER_ASYNC_PLAYER=1 "*) echo "   player's thread: in this build" ;;
-    *) echo "   player's thread: not in this build" ;;
+# The app: v0.5 (player/cinder-app5) into dist/<channel>/, the folders v0.4's updater knows.
+# CINDER_APP=4 links v0.4's cinder-ffi instead, into dist/v4-<channel>/, for a last v0.4 fix.
+# The probe keeps v0.4's library either way.
+# The player's thread (player_worker.h: Sony's player is called off the screen's thread) is in every
+# build but a stable v0.4; CINDER_ASYNC_PLAYER=0 or 1 says otherwise for a stable one.
+case "${CINDER_APP:-5}" in
+    5) APP_CRATE=cinder-app5; DIST="$HERE/dist/$CHANNEL";    ASYNC=1; CHANNEL_DEF+=(-DCINDER_APP5=1) ;;
+    4) APP_CRATE=cinder-ffi;  DIST="$HERE/dist/v4-$CHANNEL"; ASYNC=0 ;;
+    *) echo "CINDER_APP is 5 (default) or 4"; exit 1 ;;
 esac
+if [ "$CHANNEL" = dev ]; then ASYNC=1; else ASYNC="${CINDER_ASYNC_PLAYER:-$ASYNC}"; fi
+echo "── CINDER build channel: $CHANNEL, v0.${CINDER_APP:-5} ──"
+if [ "$ASYNC" = 1 ]; then
+    CHANNEL_DEF+=(-DCINDER_ASYNC_PLAYER=1); echo "   player's thread: in this build"
+else
+    echo "   player's thread: not in this build"
+fi
 
 TARGET=arm-linux-gnueabihf
 CXX=clang++-18
@@ -122,15 +127,29 @@ T32=(-U_TIME_BITS -U_FILE_OFFSET_BITS)
 
 INCLUDES=(-I"$HERE/src" -I"$REPO/player/cinder-ffi/include" -I"$AUDIO/include" -I"$AUDIO/src")
 
-# The commit, "+" when the tree has changes: v0.5's About names the build (`option_env!`).
-CINDER_BUILD="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)$(git -C "$REPO" diff --quiet HEAD 2>/dev/null || echo +)"
+# The commit, "+" when the tree has changes: v0.5's About names the build (`option_env!`). Set but
+# empty for a release (tools/release.sh, ci_build_payload.sh): its files are built before its commit
+# exists and again after it, and must come out the same. The version names a release.
+CINDER_BUILD="${CINDER_BUILD-$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)$(git -C "$REPO" diff --quiet HEAD 2>/dev/null || echo +)}"
 export CINDER_BUILD
+# The shaping library (player/cinder-shape), a part of its own. Before the app, which carries its
+# length and checksum and opens no other.
+RAMLIB="$RAMLIB" DEVSYS="$DEVSYS" bash "$HERE/tools/build_shape.sh" "$HERE/libcinder_shape.so"
+CINDER_SHAPE_SUM="$(python3 "$REPO/tools/part_sum.py" "$HERE/libcinder_shape.so")"
+export CINDER_SHAPE_SUM
 echo "[1/4] build cinder-ffi staticlib (Rust UI + SQLite vs glibc 2.23)…"
-( cd "$REPO/player" && \
-  CC_arm_unknown_linux_gnueabihf="$CC" \
-  AR_arm_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar \
-  CFLAGS_arm_unknown_linux_gnueabihf="-DSQLITE_DISABLE_LFS ${T32[*]} ${SYS223[*]}" \
-    cargo build -p cinder-ffi -p "$APP_CRATE" --release --target arm-unknown-linux-gnueabihf "${CARGO_FEATURES[@]}" )
+cargo_arm() {
+    ( cd "$REPO/player" && \
+      CC_arm_unknown_linux_gnueabihf="$CC" \
+      AR_arm_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar \
+      CFLAGS_arm_unknown_linux_gnueabihf="-DSQLITE_DISABLE_LFS ${T32[*]} ${SYS223[*]}" \
+        cargo build --release --target arm-unknown-linux-gnueabihf "$@" "${CARGO_FEATURES[@]}" )
+}
+# Two calls: in one, cargo would give v0.5 the `bundled-parts` that v0.4's library has, and every
+# language's words and font would be in the app again. (--no-default-features also leaves out
+# `shape-linked`: the app opens the library.)
+cargo_arm -p cinder-ffi
+[ "$APP_CRATE" = cinder-ffi ] || cargo_arm -p "$APP_CRATE" --no-default-features
 
 echo "[2/4] compile C++ shell + audio shim (clang/libc++, -fno-rtti)…"
 # Compile against the device libc++ headers AND the glibc-2.23 C headers. We must force the
@@ -218,6 +237,9 @@ echo "── off-device harness: boot the app against fake services ──"
 # python3 and a host C++ compiler; skipped rather than failed if either is missing, like the
 # self-tests above.
 if command -v python3 >/dev/null 2>&1 && [ -x "$HERE/harness/run.sh" ]; then
+    # The shell as this build has it: v0.5's or v0.4's, with or without the player's thread.
+    export CINDER_HARNESS_APP="${CINDER_APP:-5}" CINDER_HARNESS_ASYNC=""
+    [ "$ASYNC" != 1 ] || CINDER_HARNESS_ASYNC=1
     # The first run's log is kept: it used to go to /dev/null and the verbose rerun passed, so the
     # one flake seen (first run after a heavy build, 10-25 and 10-26) never named its scenario. A
     # pass on the retry is a warning with that scenario named; failing twice is a real failure.
@@ -238,12 +260,12 @@ gate_glibc "$OUT"
 cp "$OUT" "$OUT.unstripped"; ${TARGET}-strip "$OUT"
 echo "built: $OUT  ($(stat -c%s "$OUT") bytes)"; file "$OUT" | cut -d, -f1-3
 
-# A size limit per channel, about 5 % over 12-23's build (stable 8883264, dev 8948928, v5-dev
-# 10379088), so growth is noticed rather than shipped. No v5-stable has been built: it has v5-dev's.
+# A size limit per channel, about 5 % over a measured build (v0.5 on 12-25: stable 9793072, dev
+# 9834032; v0.4 on 12-23: stable 8883264, dev 8948928), so growth is noticed rather than shipped.
 case "${DIST##*/}" in
-    stable)            SIZE_LIMIT=9330000 ;;
-    dev)               SIZE_LIMIT=9400000 ;;
-    v5-stable|v5-dev)  SIZE_LIMIT=10900000 ;;
+    stable|dev)  SIZE_LIMIT=10300000 ;;
+    v4-stable)   SIZE_LIMIT=9330000 ;;
+    v4-dev)      SIZE_LIMIT=9400000 ;;
 esac
 SIZE="$(stat -c%s "$OUT")"
 if [ "$SIZE" -gt "$SIZE_LIMIT" ]; then
@@ -251,6 +273,9 @@ if [ "$SIZE" -gt "$SIZE_LIMIT" ]; then
     echo "      If the growth is wanted, raise SIZE_LIMIT in cinder-home/build.sh."
     exit 1
 fi
+# v0.5 reads translations, fonts of other scripts and the shaping code from the parts folder: none
+# may be in it.
+[ "$APP_CRATE" != cinder-app5 ] || python3 "$REPO/tools/check_no_parts.py" "$OUT"
 
 echo "[5] build cinder-probe (standalone diagnostic — no easel lifecycle, no boot impact)…"
 PROBE="$HERE/cinder-probe"
@@ -460,6 +485,16 @@ RAMLIB="$RAMLIB" DEVSYS="$DEVSYS" bash "$AAC_DIR/build_fdk.sh"
 
 mkdir -p "$DIST"
 cp -f "$OUT" "$DIST/cinder-home"
+# The parts (deploy/parts.list): the installer puts the ticked ones on the player, from this list.
+cp -f "$HERE/deploy/parts.list" "$DIST/cinder-parts.list"
+while read -r f _; do
+    case "$f" in ''|'#'*) continue ;; esac
+    for src in "$REPO/player/cinder-ui/locales/$f" "$REPO/player/cinder-ui/assets/fonts/$f" \
+               "$REPO/player/cinder-ui/assets/fonts/script/$f" "$HERE/$f"; do
+        [ -f "$src" ] && break
+    done
+    cp -f "$src" "$DIST/cinder-part-$f"
+done < "$HERE/deploy/parts.list"
 # cinder-signature.sh: the on-device audio "sound signature" switcher (3-byte HAL patch — see
 # analysis/RE_walkmanone_extract.md). A plain script, not a compiled helper, so it just gets copied.
 cp -f "$HERE/deploy/cinder-signature.sh" "$DIST/cinder-signature.sh"
@@ -467,7 +502,7 @@ cp -f "$HERE/deploy/cinder-signature.sh" "$DIST/cinder-signature.sh"
 cp -f "$HERE/deploy/cinder-chain.sh" "$DIST/cinder-chain.sh"
 # The component selection. Generated by tools/configure.sh; created at defaults on first build so
 # a plain `build.sh` still produces a complete, installable staging set.
-[ -f "$DIST/cinder_components.conf" ] || bash "$HERE/tools/configure.sh" "$CHANNEL" --defaults >/dev/null
+[ -f "$DIST/cinder_components.conf" ] || bash "$HERE/tools/configure.sh" "$CHANNEL" --defaults -o "$DIST/cinder_components.conf" >/dev/null
 cp -f "$HERE/cinder-umount" "$DIST/cinder-umount"
 cp -f "$HERE/cinder-power" "$DIST/cinder-power"
 cp -f "$HERE/cinder-clock" "$DIST/cinder-clock"

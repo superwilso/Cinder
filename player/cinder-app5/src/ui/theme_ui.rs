@@ -29,6 +29,8 @@ impl Ui {
     /// Put the chosen theme and colours to use. The cover's placeholder is baked in the old
     /// colours, so it goes when they change.
     pub(super) fn restyle(&mut self) {
+        let user = self.snap.looks.user_font.as_ref().map(|u| &u.font.0);
+        self.fonts.use_user_font(user);
         let chosen = prefs::chosen(&self.snap);
         let night = settings::night() || (self.trial.at.is_some() && self.trial.night);
         let theme = settings::night_dim(chosen.tokens.theme(night, prefs::accent()));

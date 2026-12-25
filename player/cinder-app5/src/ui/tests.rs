@@ -49,6 +49,37 @@ pub(super) fn test_ui() -> Ui {
 }
 
 #[test]
+fn the_listeners_font_is_put_to_use_and_taken_away() {
+    let _turn = crate::settings::fresh();
+    let dir = std::env::temp_dir().join(format!("app5-userfont-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let font = include_bytes!("../../../cinder-ui/assets/fonts/JetBrainsMono-Regular.ttf");
+    std::fs::write(dir.join("cinder_font.ttf"), font).unwrap();
+    let mut looks = crate::looks::Looks::builtin();
+    looks.user_font = crate::looks::user_font(&dir, None);
+    let with = Arc::new(Snapshot {
+        looks: Arc::new(looks),
+        ..Snapshot::default()
+    });
+    let st = cinder_ui::TextStyle {
+        fam: cinder_ui::Family::Sans,
+        weight: cinder_ui::Weight::Regular,
+        size: 20.0,
+        color: Default::default(),
+        tracking: 0.0,
+    };
+    let wide = |u: &Ui| cinder_ui::text::measure(&u.fonts, "iiiiiiii", &st);
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    let cinders = wide(&u);
+    draw(&mut u, &with);
+    assert!(wide(&u) > cinders * 1.3, "a mono font's i is wide");
+    draw(&mut u, &Arc::new(Snapshot::default()));
+    assert_eq!(wide(&u), cinders);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn the_transport_answers_and_the_title_opens_this_songs_actions() {
     let _turn = crate::settings::fresh();
     let mut u = test_ui();
@@ -405,7 +436,18 @@ fn up_next_edits_the_list() {
     assert!(ids.len() > 4);
     u.q().play(&ids, 1, &s.files);
     draw(&mut u, &s);
-    assert!(!u.up.left.1.is_empty());
+    let english = u.up.left.1.clone();
+    assert!(english.contains("songs"));
+    {
+        let _zh = cinder_ui::i18n::enter(cinder_ui::i18n::Language::SimplifiedChinese);
+        draw(&mut u, &s);
+        assert!(
+            u.up.left.1.contains("首歌曲"),
+            "in the new language at once"
+        );
+    }
+    draw(&mut u, &s);
+    assert_eq!(u.up.left.1, english);
     let find = |u: &mut Ui, want: UpHit| {
         for y in 44..800 {
             for x in (4..480).step_by(8) {

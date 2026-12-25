@@ -4,14 +4,14 @@
 #   tools/render_screenshots.sh            render every preview, copy the README's into docs/screenshots
 #   tools/render_screenshots.sh --check    render and compare only; exit 1 if any README image is stale
 #
-# WHY. The README's images are previews cinder-host renders — the same frames golden.txt hashes —
+# WHY. The README's images are previews cinder-host renders — the same frames golden5.txt hashes —
 # copied into docs/screenshots by hand, and by 2026-09-14 several showed a UI two releases old.
 # Nothing ever re-copied them, because nothing knew which preview each image was. The map below is
 # that knowledge (recovered by matching every image to a preview byte for byte), and
 # tools/release.sh runs this before every tag so the README describes the release it ships with.
 #
-# hero.png is not a preview — it is a composed 1980x1636 image — and nothing links to it, so it is
-# left alone. Exit codes: 0 up to date or updated, 1 stale (--check), 2 could not render, or a
+# hero.png (a composed image nothing links to), style-*.png and phone-remote.png (v0.4 screens that
+# older pages still name) are left alone. Exit codes: 0 up to date or updated, 1 stale (--check), 2 could not render, or a
 # preview in the map no longer exists (renamed in cinder-host: fix the map).
 set -uo pipefail
 cd "$(dirname "$0")/.." || { echo "cannot reach the repo root" >&2; exit 2; }
@@ -19,37 +19,34 @@ cd "$(dirname "$0")/.." || { echo "cannot reach the repo root" >&2; exit 2; }
 CHECK=""
 [ "${1:-}" = "--check" ] && CHECK=1
 
-# docs/screenshots/<name>.png  <-  player/out/<preview>.png
+# docs/screenshots/<name>.png  <-  player/out/v5/<preview>.png
 MAP=(
-    now-playing:now_playing_day            now-playing-night:now_playing_night
-    up-next:up_next_day                    up-next-queue:up_next_queue_day
-    up-next-reorder:up_next_reorder_day    volume:overlay_volume
-    library-albums:library_albums_day      library-albums-night:library_albums_night
-    library-songs:library_songs_day        library-artists:library_artists_day
-    library-playlists:library_playlists_day album:album_drill
-    artist:artist_day                      folders:folders_dir_day
-    track-info:track_info_day              equalizer:eq_day
-    sound:sound_day                        bluetooth:bluetooth_day
-    usb-dac:usbdac_day                     settings:settings_day
-    shelf:shelf_day                        lock:lock_day
-    fm-radio:fm_day                        gestures:onboard_5_gestures_day
-    visualiser-bars:np_spectrum_0_bars     visualiser-ribbon:np_spectrum_1_ribbon
-    menu:menu_day                          display:display_day
-    sensme:sensme_grid_follow_day          palette:palette_picker_100
-    pull-down:quick_panel_day              now-playing-lyrics:now_playing_lyrics_day
-    sound-quality:bluetooth_codec_day      device:device
-    help:help_top
-    style-nocturne:now_playing_nocturne_day style-terminal:now_playing_terminal_day
-    wifi-options:wifi_options              internet-radio:netradio_playing
-    speakers:wifi_speakers_casting         phone-remote:wifi_remote_on
-    delete-music:track_info_delete_day
+    now-playing:cinder-np-big              now-playing-night:cinder-night-np-full-big
+    up-next:cinder-up-list-big             up-next-queue:cinder-up-history-big
+    up-next-reorder:cinder-up-drag-big     volume:cinder-volume-big
+    library-albums:cinder-lib-albums-big   library-songs:cinder-lib-songs-big
+    library-artists:cinder-lib-artists-big library-playlists:cinder-lib-playlists-big
+    folders:cinder-lib-folders-big         album:cinder-page-album-big
+    artist:cinder-page-artist-big          track-info:cinder-page-info-big
+    equalizer:cinder-eq-big                sound:cinder-sound-big
+    bluetooth:cinder-bluetooth-big         sound-quality:cinder-bt-quality-big
+    usb-dac:cinder-usbdac-big              fm-radio:cinder-fm-big
+    settings:cinder-settings-big           look:cinder-look-big
+    themes:cinder-themes-big               palette:cinder-colours-big
+    shelf:cinder-shelf-big                 lock:cinder-lock-big
+    places:cinder-np-places                pull-down:cinder-quick-big
+    moods:cinder-moods-tiles-big           welcome:cinder-welcome-big
+    visualiser-bars:cinder-viz-np-big      visualiser-ribbon:cinder-viz-over-big
+    now-playing-lyrics:cinder-lyrics-big   wifi-options:cinder-wifi-options-big
+    internet-radio:cinder-netradio-big     speakers:cinder-speakers-big
+    delete-music:cinder-page-info-delete-armed-big
 )
 
 # A clean render, with the real-cover overrides unset: those read files outside the tree, and the
 # README must show what anyone gets from this commit.
 rm -rf player/out
 if ! ( cd player && env -u CINDER_PREVIEW_T48 -u CINDER_PREVIEW_T96 \
-        cargo run --release -q -p cinder-host >/dev/null ); then
+        cargo run --release -q -p cinder-host -- --v5 >/dev/null ); then
     echo "cinder-host failed to render the previews" >&2
     exit 2
 fi
@@ -57,7 +54,7 @@ fi
 stale=0; updated=0; missing=0
 for pair in "${MAP[@]}"; do
     name="${pair%%:*}"; preview="${pair#*:}"
-    src="player/out/$preview.png"; dst="docs/screenshots/$name.png"
+    src="player/out/v5/$preview.png"; dst="docs/screenshots/$name.png"
     if [ ! -f "$src" ]; then
         printf '  MISSING  %-24s preview %s no longer exists — update the map\n' "$name" "$preview"
         missing=1; continue

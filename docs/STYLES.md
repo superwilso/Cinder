@@ -1,5 +1,7 @@
 # Making a style
 
+> **Styles are v0.4.** v0.5 draws from theme folders instead: see [Themes](PLAN_v0.5.md#themes-v2).
+
 A **style** changes how Cinder is laid out and drawn: type, shapes, how a row or a switch looks,
 and Now Playing's whole screen. It's Rust, compiled into the player, and chosen in
 **Settings ▸ Display ▸ Style**. There is no runtime UI framework: a style is a few plain drawing

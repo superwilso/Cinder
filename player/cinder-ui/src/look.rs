@@ -597,6 +597,14 @@ impl DataLook {
         out
     }
 
+    /// Whether a `type.font` face this theme draws from is not on the player, so Sans stands in.
+    pub fn font_missing(&self) -> bool {
+        // Its own font file, when it has one, is every Sans role's: `type.font` is then not drawn.
+        let whole = self.files.font.is_none().then_some(self.font);
+        let parts = self.parts.iter().filter_map(|p| p.font);
+        parts.chain(whole).any(crate::text::theme_font_missing)
+    }
+
     /// The colours a theme brings: its own, or its palette's among `palettes`. Cinder's when it
     /// has neither, and the palette's id when that one is not there.
     pub fn own_tokens(&self, palettes: &[Palette]) -> (Tokens, Option<String>) {

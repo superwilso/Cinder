@@ -291,6 +291,35 @@ const UNINSTALL_UPG_W1: &str = "dist/{ch}/cinder_home_uninstall.nw-wm1a.upg";
 const SURVEY_UPG: &str = "dist/{ch}/cinder_survey.upg";
 const SURVEY_UPG_W1: &str = "dist/{ch}/cinder_survey.nw-wm1a.upg";
 
+/// The parts (deploy/parts.list, written by tools/generate_locales.py) as FILES rows: each file is
+/// staged when one of its boxes is ticked, and the list always: install_cinderhome.sh reads it.
+fn part_files(ch_root: &Path) -> Vec<(String, String, String, bool)> {
+    let list = ch_root.join("deploy/parts.list");
+    println!("cargo:rerun-if-changed={}", list.display());
+    let mut out = vec![(
+        "dist/{ch}/cinder-parts.list".into(),
+        "cinder-parts.list".into(),
+        String::new(),
+        false,
+    )];
+    for line in fs::read_to_string(list).unwrap_or_default().lines() {
+        let mut words = line.split_whitespace();
+        if let Some(file) = words.next().filter(|w| !w.starts_with('#')) {
+            out.push((
+                format!("dist/{{ch}}/cinder-part-{file}"),
+                format!("cinder-part-{file}"),
+                // `id=default`: the catalogue has the default, so the owner is the id alone.
+                words
+                    .map(|w| w.split('=').next().unwrap_or(w))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+                false,
+            ));
+        }
+    }
+    out
+}
+
 /// The sysfs/procfs paths Cinder's code names, for the survey's live map: the same list
 /// tools/map_player.sh greps out of the same folders, plus tools/device_map/paths.txt.
 fn map_paths() {
@@ -409,10 +438,24 @@ fn main() {
     let mut statics = String::new();
     let mut tables = String::new();
     let mut warn = Vec::new();
+    let mut files: Vec<(String, String, String, bool)> = FILES
+        .iter()
+        .map(|&(rel, dest, owner, required)| (rel.into(), dest.into(), owner.into(), required))
+        .collect();
+    let parts = part_files(&ch_root);
+    // Which boxes bring each part, whether or not this build has the file: for the tests.
+    let owners: Vec<_> = parts
+        .iter()
+        .map(|(_, dest, owner, _)| (dest, owner))
+        .collect();
+    src.push_str(&format!(
+        "#[cfg(test)]\npub const PART_OWNERS: &[(&str, &str)] = &{owners:?};\n"
+    ));
+    files.extend(parts);
     for channel in ["stable", "dev"] {
         let mut entries = Vec::new();
         let mut missing = Vec::new();
-        for (rel, dest, owner, required) in FILES {
+        for (rel, dest, owner, required) in &files {
             let rel = rel.replace("{ch}", channel);
             let p = ch_root.join(&rel);
             println!("cargo:rerun-if-changed={}", p.display());

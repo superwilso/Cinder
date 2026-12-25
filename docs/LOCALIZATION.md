@@ -39,31 +39,25 @@ for your language: `de`, `fr`, `pt-BR`, `zh-TW`.
    `name` is the language's name in itself. `word` is your word for "language": the Settings row
    is titled with that word in every installed language, such as `Language / Sprache`, so a reader
    stuck in a language they can't read can still find it. `id` is the English name as one
-   CamelCase word. The order of the list is the order the languages are offered in.
-4. **Add the installer checkbox.** In `cinder-home/deploy/components.conf`, copy the
-   `lang-zh-cn` entry and change it:
-
-   ```
-   lang-de | CINDER_LANG_DE | bool | 0 | Language: Deutsch (German)
-       The player's menus and messages in German. The names of your songs, artists and
-       albums stay as they are.
-   ```
-
-   The variable is `CINDER_LANG_` plus your tag in upper case, with `-` written as `_`
-   (`pt-BR` becomes `CINDER_LANG_PT_BR`). Nothing else in the installer needs to change.
-5. **Translate.** Fill in the blanks in `de.json`. The rules are below. You don't have to finish:
+   CamelCase word. The order of the list is the order the languages are offered in. A script
+   Cinder's fonts don't have also needs `"font"` (see "Fonts" below).
+4. **Translate.** Fill in the blanks in `de.json`. The rules are below. You don't have to finish:
    a blank string shows in English, so a partial translation is still useful.
-6. **Generate and check:**
+5. **Generate and check:**
 
    ```sh
    python3 tools/generate_locales.py
    python3 tools/generate_locales.py --status de
    ```
 
-   The first command builds the code the player uses from your file. The second shows how much is
-   done and lists every string still blank.
-7. **Open a pull request** with the two JSON files, `components.conf` and the generated
-   `player/cinder-ui/src/i18n_catalog.rs`.
+   The first command writes everything else from your two files, including the installer's
+   checkbox for your language. The second shows how much is done and lists every string still
+   blank.
+6. **Open a pull request** with everything `git status` shows: your two JSON files, and what the
+   tool wrote (`de.words`, `i18n_catalog.rs`, `parts.list` and `components.conf`).
+
+There is no code to edit, by hand or otherwise. The player gets your translation as a file of its
+own, only if someone ticks its checkbox, so a new language doesn't make the app bigger.
 
 ## Rules for translating
 
@@ -100,13 +94,16 @@ locales/de.json: 'Ж' (U+0416) is not in Cinder's bundled fonts; docs/LOCALIZATI
   fonts. If the check names a character, use a common alternative where your language has one, or
   say so in your issue.
 - **Chinese, and other languages written with CJK characters**, draw from a small subset of Noto
-  Sans CJK that holds only the characters the translations use. Set `"cjk_font": true` in your
-  `languages.json` entry and rebuild the subset (below). Japanese needs Japanese glyph shapes, so
-  it will need its own subset: ask in an issue first.
-- **Any other script** (Cyrillic, Arabic, Hebrew, Thai, Devanagari…) needs a font added to
-  Cinder first, and right-to-left scripts need layout work too. Cinder's fonts do have Greek, so
-  try a Greek translation against the check before asking. Open an issue before you start, so
-  your work is not stuck waiting on it.
+  Sans CJK that holds only the characters the translations use. Set
+  `"font": "CinderHansUI-Regular.otf"` in your `languages.json` entry and rebuild the subset
+  (below). Japanese needs Japanese glyph shapes, so it will need its own subset: ask in an issue
+  first.
+- **Any other script** (Cyrillic, Thai…) needs a font of its own: put it, with its licence, in
+  `player/cinder-ui/assets/fonts` and name it in `"font"`. It is installed with your language and
+  only then. Cinder's fonts do have Greek, so try a Greek translation against the check first.
+  Menus in a script that joins letters or reads from right to left (Arabic, Hebrew, Devanagari)
+  also need work that isn't done: song names in these draw properly (below), but the menus were
+  not designed for them and the screens are not mirrored. Open an issue before you start.
 
 To rebuild the CJK subset after adding characters, install the pinned dependency and download the
 source font:
@@ -121,6 +118,44 @@ SHA-256 `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`. The 
 other file, and the same source and tool always give the same subset, so a reviewer can rebuild it
 and compare. The subset is under the SIL Open Font License 1.1; keep
 `player/cinder-ui/assets/fonts/CinderHansUI-OFL.txt` with it.
+
+## Song names in another script
+
+This is separate from the menu language. Song, artist and album names are drawn from Cinder's
+fonts and Sony's, which between them have Latin, Greek, Cyrillic, Chinese, Japanese, Korean and
+Thai. Arabic, Hebrew and Devanagari each have an installer box. Ticking one puts that script's
+fonts on the player, and `libcinder_shape.so`, which joins the letters and puts right-to-left text
+in its order. Without them the app is no bigger and those names show as they did before.
+
+A further script is data only. For Bengali, say:
+
+1. Put a Regular and a Bold font and their licence in `player/cinder-ui/assets/fonts/script/`
+   (unhinted TrueType, under the OFL or a licence like it).
+2. Add an entry to `player/cinder-ui/locales/scripts.json`:
+
+   ```json
+   {
+     "id": "font-bengali",
+     "name": "Song names in Bengali",
+     "about": "Draws Bengali names of songs, artists and albums with their joined letters. ...",
+     "ranges": ["0980-09FF"],
+     "regular": "NotoSansBengali-Regular.ttf",
+     "bold": "NotoSansBengali-Bold.ttf",
+     "family": "Noto Sans Bengali",
+     "notice": "NotoSansBengali-OFL.txt",
+     "licence": "OFL-1.1"
+   }
+   ```
+
+   `name` and `about` are what the installer shows; say in `about` how much it adds. `ranges`
+   are the script's Unicode blocks.
+3. Run `python3 tools/generate_locales.py`, then `python3 tools/third_party_licenses.py` for the
+   Licences page.
+4. Commit everything `git status` shows. There is no code to edit.
+
+What it does not do: right-to-left text stays on the left of its row; a word cut with "…" ends in
+its final letter shape; only the first 2,000 bytes of a name are shaped; and lettering drawn one
+character at a time (the Winamp skin's sideways text, the split-flap decoration) is not joined.
 
 ## See it on screen
 
@@ -173,10 +208,27 @@ exactly as it appears, and it will be picked up.
   (`set_languages`, read from `/data/cinder/languages` by `cinder-ffi`). The settings file stores
   the tag (`language=zh-CN`), and a tag that isn't installed is ignored. `i18n::enter` sets the
   language for one render on the current thread and puts the previous one back when it drops.
-- **Generated code.** `i18n_catalog.rs` is generated from `locales/` and must not be edited. It
-  holds the `Language` enum, the lookup tables and the `ui_format!` arms; each arm is its own
-  `format!`, so Rust checks the arguments for every language. CI runs
-  `generate_locales.py --check`, which also fails when a language has no installer checkbox.
+- **Generated code and files.** `generate_locales.py` writes `locales/<tag>.words` (the file the
+  player reads), `i18n_catalog.rs` (the `Language` enum, its tables, each file's length and
+  checksum, and the `ui_format!` arms), `text/scripts.rs`, `cinder-home/deploy/parts.list` and the
+  language and script boxes in `components.conf`. Edit none of them. An arm formats the English and, for a translation, each
+  value on its own; `i18n::fill` puts the values where the translated sentence has them, so Rust
+  checks the arguments once and no code grows with the number of languages. CI runs
+  `generate_locales.py --check`.
+- **Parts.** A language's words and font, a script's fonts and the shaping library are *parts*
+  (`parts.rs`). The v0.5 player build reads them from `/system/vendor/cinder/parts`; tests, the
+  host and the harness have the files compiled in (`bundled-parts`) and the library linked
+  (`shape-linked`). v0.4 and the theme editor have the words compiled in and no shaping at all. A
+  missing, damaged or other-version words file means English, and Settings › Language doesn't offer
+  that language; a missing font or library draws names as before. `CINDER_PARTS_DIR` moves the
+  folder, and `tools/test_parts_files.sh` runs the tests that way. The themes' fonts
+  (`text/theme_fonts.rs`) are parts too. Each `parts.list` line gives every box's default, the
+  answer when the player's saved choices don't name it.
+- **The shaping library** (`player/cinder-shape`, HarfRust and unicode-bidi) is one C function.
+  `cinder-home/build.sh` builds it before the app, which carries its length and checksum and opens
+  no other. It catches its own panics. `cinder-home/tools/test_shape_lib.sh` tests it, on the PC
+  and under the player's glibc.
 - **On the device.** `install_cinderhome.sh` writes every ticked `CINDER_LANG_*` tag to
-  `/data/cinder/languages`, one per line, without knowing the list. With no file, or none of the
-  tags known, the player is English only.
+  `/data/cinder/languages`, one per line, without knowing the list, and copies the files
+  `parts.list` names for the ticked boxes. With no language ticked, or none of the tags known, the
+  player is English only.

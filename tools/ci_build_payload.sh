@@ -24,6 +24,7 @@ cd "$(dirname "$0")/.."
 REPO="$PWD"
 SETUP_ONLY=; [ "${1:-}" = --setup ] && SETUP_ONLY=1
 BUILD_ONLY=; [ "${1:-}" = --build-only ] && BUILD_ONLY=1
+export CINDER_BUILD=   # as tools/release.sh builds: no commit in the files
 step() { echo; echo "── $* ──"; }
 [ "$REPO" = /home/sony/sony ] && [ "$HOME" = /home/sony ] \
     || echo "WARN: not at /home/sony/sony with HOME=/home/sony — the build will not match the manifest byte for byte"

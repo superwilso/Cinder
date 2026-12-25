@@ -18,6 +18,9 @@ pub const PARTS: &[(&str, &str)] = &[
     ("libnl, libnl-tiny, libconfig, libgcrypt, libgpg-error, libplist, alsa-lib, FFmpeg", "LGPL-2.1"),
     ("libsodium", "ISC"),
     ("minimp3", "CC0-1.0"),
+    ("Noto Sans Arabic", "OFL-1.1"),
+    ("Noto Sans Devanagari", "OFL-1.1"),
+    ("Noto Sans Hebrew", "OFL-1.1"),
     ("nqptp", "GPL-2.0"),
     ("Nunito", "OFL-1.1"),
     ("OpenSSL", "Apache-2.0"),
@@ -30,5 +33,5 @@ pub const PARTS: &[(&str, &str)] = &[
 ];
 
 /// The Rust libraries: how many, and the licences they are used under.
-pub const RUST_COUNT: usize = 38;
-pub const RUST_LICENCES: &str = "Apache-2.0, MIT, Zlib";
+pub const RUST_COUNT: usize = 55;
+pub const RUST_LICENCES: &str = "Apache-2.0, MIT, Unicode-3.0, Zlib";

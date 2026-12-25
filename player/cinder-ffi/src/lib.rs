@@ -1551,7 +1551,7 @@ fn pick_skin(r: &mut Render, names: &[String], name: Option<String>) {
 
 /// Wampy's user font, and the largest one Cinder will load (see where it is read).
 const USER_FONT: &str = "/contents/cinder_font.ttf";
-const USER_FONT_MAX: usize = 2 * 1024 * 1024;
+use cinder_ui::text::USER_FONT_MAX;
 
 /// Park the first shell-visible action from a slider drag. One slot is enough: the moves are
 /// idempotent (each carries the slider's current value, not a delta), so if the shell is late and a

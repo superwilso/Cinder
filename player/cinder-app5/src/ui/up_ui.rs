@@ -1,6 +1,7 @@
 //! Up Next and the playlist editor: their scroll and held row, drawing, drags and taps.
 
 use super::*;
+use cinder_ui::i18n::{self, Language};
 
 pub(super) struct UpNextUi {
     pub(super) scroll: i32,
@@ -10,9 +11,10 @@ pub(super) struct UpNextUi {
     pub(super) reorder_y: i32,
     /// Where the held row of Up Next is in the whole list: the song may end under it.
     pub(super) at: usize,
-    /// The queue change last drawn, and the text of its time left.
+    /// The queue change last drawn.
     pub(super) drawn_rev: u64,
-    pub(super) left: (u64, String),
+    /// The text of the time left, with the queue change and the language it was written for.
+    pub(super) left: ((u64, Language), String),
 }
 
 impl Default for UpNextUi {
@@ -25,7 +27,7 @@ impl Default for UpNextUi {
             at: 0,
             drawn_rev: 0,
             // No queue has this revision: the first frame writes the time left.
-            left: (u64::MAX, String::new()),
+            left: ((u64::MAX, Language::English), String::new()),
         }
     }
 }
@@ -79,8 +81,9 @@ impl Ui {
     pub(super) fn settle_up_next(&mut self) {
         let (q, snap) = (self.queue.clone(), self.snap.clone());
         let q = q.lock().unwrap();
-        if self.up.left.0 != q.rev {
-            self.up.left = (q.rev, left_text(&snap, q.next()));
+        let written = (q.rev, i18n::current());
+        if self.up.left.0 != written {
+            self.up.left = (written, left_text(&snap, q.next()));
         }
         let (ids, name) = (self.list_ids_now(), String::new());
         let mut u = match &ids {

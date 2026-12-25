@@ -9,8 +9,13 @@ use std::ffi::c_char;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
-/// Cinder v0.5's version, for About and `cinder_version`.
-pub const VERSION: &str = "0.5.0-dev";
+/// Cinder's version, as About and the updater show it. Tests have a fixed one, so the recorded
+/// scenes stay right when `tools/release.sh` moves the number.
+pub const VERSION: &str = if cfg!(test) {
+    "0.5.0-dev"
+} else {
+    cinder_ui::cinder_version!()
+};
 
 /// The commit the build came from (`build.sh` sets `CINDER_BUILD`), so a report names the build.
 /// Host builds have none.
@@ -350,7 +355,7 @@ pub fn clock_epoch() -> i64 {
 
 #[no_mangle]
 pub extern "C" fn cinder_version() -> *const c_char {
-    concat!("0.5.0-dev", "\0").as_ptr().cast()
+    concat!(cinder_ui::cinder_version!(), "\0").as_ptr().cast()
 }
 
 /// No charging sign (it blinks): `settings::fresh`.
@@ -467,6 +472,7 @@ mod tests {
         let got = cinder_get_clock_epoch();
         assert!((got - now - 3600).abs() <= 1, "{got} vs {now}");
         let v = unsafe { CStr::from_ptr(cinder_version()) };
-        assert_eq!(v.to_str().unwrap(), VERSION);
+        // tools/release.sh bumps one place; the updater compares this with the release's tag.
+        assert_eq!(v.to_str().unwrap(), cinder_ui::cinder_version!());
     }
 }

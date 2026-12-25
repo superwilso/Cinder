@@ -428,8 +428,12 @@ pub fn rows(p: Page) -> (Vec<Row>, Vec<Do>) {
     out.into_iter().unzip()
 }
 
-/// "FLAT" as a word.
+/// "FLAT" as a word, in the menu language when it has one.
 fn nice(name: &str) -> String {
+    let said = text(name);
+    if said != name {
+        return said.to_string();
+    }
     let mut it = name.chars();
     let first = it.next().map(String::from).unwrap_or_default();
     format!("{first}{}", it.as_str().to_lowercase())
@@ -652,6 +656,10 @@ mod tests {
         assert_eq!((cinder_get_sound_flags(), cinder_get_vpt_mode()), (0, 2));
         choose(Do::Preset, 1);
         assert_eq!(preset_name(), "Rock");
+        {
+            let _zh = cinder_ui::i18n::enter(cinder_ui::i18n::Language::SimplifiedChinese);
+            assert_eq!(preset_name(), "摇滚");
+        }
         assert_eq!(choose(Do::Band(0), 7).1, ACT_EQ);
         assert_eq!((eq_for_dsp()[0], preset()), (8, Some(1)), "7 rounds to 8");
         choose(Do::Band(0), -20);

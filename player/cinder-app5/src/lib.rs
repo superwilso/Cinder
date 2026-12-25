@@ -1014,6 +1014,8 @@ pub(crate) mod tests {
     #[test]
     fn a_busy_backend_never_stalls_a_frame_or_a_call() {
         let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        // Its frames run the settings pass: without the lock it marks another test's first start seen.
+        let _turn = crate::settings::fresh();
         std::env::set_var("CINDER_FFI_HEADLESS", "1");
         assert_eq!(cinder_render_init(), 0);
         backend().send(Cmd::Sleep(500));

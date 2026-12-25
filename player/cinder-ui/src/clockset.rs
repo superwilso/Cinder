@@ -251,15 +251,19 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, fields: &Fields, sel: usiz
         let y = fields[F_YEAR];
         let m = fields[F_MONTH].clamp(1, 12);
         let d = fields[F_DAY];
-        let s = format!(
-            "{} {} {} {} · {:02}:{:02}",
-            crate::i18n::text(weekday(y, m, d)),
-            d,
-            crate::i18n::text(MONTHS[(m - 1) as usize]),
-            y,
-            fields[F_HOUR],
-            fields[F_MIN]
-        );
+        // The order is the language's own, as on the lock screen.
+        let order =
+            crate::i18n::text_with_key("{day} {n} {month} {year}", "Date with year, in its order");
+        let (n, number, year) = (d.to_string(), m.to_string(), y.to_string());
+        let args = [
+            ("day", crate::i18n::text(weekday(y, m, d))),
+            ("n", &n),
+            ("month", crate::i18n::text(MONTHS[(m - 1) as usize])),
+            ("m", &number),
+            ("year", &year),
+        ];
+        let date = crate::i18n::format_template(order, &args);
+        let s = format!("{date} · {:02}:{:02}", fields[F_HOUR], fields[F_MIN]);
         center(
             c,
             f,

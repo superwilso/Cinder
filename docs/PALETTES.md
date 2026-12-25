@@ -27,11 +27,11 @@ reasons logged, the choice kept across restarts ([`DEVICE_TESTS.md`](DEVICE_TEST
    preview screens into `player/out/palette_mine/`.
 4. Connect the player over USB, make a folder called **`cinder_palettes`** in the root of its storage
    (next to `cinder_settings.conf`), copy the file in, and unplug.
-5. **Settings ▸ Display ▸ Palette** — every palette in the folder, each with its colours beside its
+5. **Settings ▸ Look ▸ Colours** — every palette in the folder, each with its colours beside its
    name. Tap one to use it; *Name* / *Added* sorts the list. Cinder is always first.
 
 The folder is read at boot and again whenever Settings opens, so there is no reboot to wait for. The
-choice is saved like any other setting; Settings ▸ Reset settings goes back to Cinder.
+choice is saved like any other setting; Settings ▸ System ▸ Reset settings goes back to Cinder.
 
 ## Share and download
 
@@ -76,7 +76,7 @@ night values the way `theme.rs` writes Cinder's: `night.ink = #8d8170` reaches t
 
 ### Accents: leave all six out, or set all six
 
-Leave the accent keys out and **Settings ▸ Accent** works as it always has. The palette is then
+Leave the accent keys out and **Settings ▸ Look ▸ Colours** works as it always has. The palette is then
 checked against all six of Cinder's accents, because the picker offers every one of them — which
 suits any dark palette.
 
@@ -88,7 +88,7 @@ modes, the Accent row reads **Set by the palette**, and a tap on it says the sam
 ## What the player refuses
 
 A palette that would be hard to read is **not loaded**. The reason goes to `cinderhome.log` in the
-root of the player's storage, and Settings ▸ Display ▸ Palette lists each skipped file under
+root of the player's storage, and Settings ▸ Look ▸ Colours lists each skipped file under
 SKIPPED with the first thing wrong with it. This player
 has one screen and no other way in — a palette with unreadable text would leave nothing to read your
 way back out with — so these rules are not a style guide. They sit a margin under what Cinder itself

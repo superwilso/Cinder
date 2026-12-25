@@ -186,12 +186,11 @@ item 6 again, `i` to install (or `u` to update).
     1  [x]  FM radio: signal meter and fast scan
     2  [x]  Charger details on the battery screen
     3  [ ]  Library search (new)
-    4  [ ]  SensMe channels (new)
-    5  [ ]  Audiobooks (new)
-    6  [x]  Scrobble log (for Last.fm)
-    7       Headphone volume curve: Sony standard (default)
-    8       Sound signature (Walkman One modes): Sony standard (default)
-    9  [ ]  Mono and soundscapes over music
+    4  [ ]  Audiobooks (new)
+    5  [x]  Scrobble log (for Last.fm)
+    6       Headphone volume curve: Sony standard (default)
+    7       Sound signature (Walkman One modes): Sony standard (default)
+    8  [ ]  Mono and soundscapes over music
   ------------------------------------------------------------
 
    <number> switch on/off or change   ?<number> read about it   i install   q quit
@@ -262,8 +261,7 @@ removes something the player cannot do without (`components.conf` explains the d
 | FM radio: signal meter and fast scan (`fm`) | on | A signal-strength meter and a station scan that takes about a second | The radio still plays; no meter, and a scan takes about a minute |
 | Charger details on the battery screen (`battery`) | on | The charger's own readings: charging state, faults, charge current and voltage | The battery screen still shows level, health, voltage and temperatures |
 | Library search (`search`) | **off** | A search button in the Library | — (new, so off for now) |
-| SensMe channels (`sensme`) | **off** | Play the library by mood, like radio stations. Needs your music analysed on a PC first, by [Flint](https://github.com/superwilso/flint) or Sony's Music Center | — |
-| Audiobooks (`audiobooks`) | **off** | A book button in the Library, beside search, that opens the books in a `LEARNING` folder on the player or the SD card, one folder per book. Each book remembers where you stopped and carries on from there. See [Audiobooks](#audiobooks) | The files in `LEARNING` are ordinary music, as before (new, so off for now) |
+| Audiobooks (`audiobooks`) | **off** | **Audiobooks** in Places, which opens the books in a `LEARNING` folder on the player or the SD card, one folder per book. Each book remembers where you stopped and carries on from there. See [Audiobooks](#audiobooks) | The files in `LEARNING` are ordinary music, as before (new, so off for now) |
 | Scrobble log (`scrobble`) | on | Logs the songs you finish to `.scrobbler.log` for a Last.fm uploader | Nothing logged; an existing log is kept. **Leave it on with Wampy's scrobbler**: Cinder steps aside while that one runs, so nothing is logged twice |
 | Headphone volume curve (`voltable`) | Sony standard | How much each volume step changes the loudness. See [The volume curve tables](#the-volume-curve-tables) | — |
 | Sound signature (`signature`) | Sony standard | Walkman One's Plus modes, to compare by ear. See [below](#the-sound-signature) | — |
@@ -364,7 +362,7 @@ step count; the installer fetches the Sony file it needs from Sony's own update 
 `CEW2` and Korean `KR3` regions) load a quieter table at boot. Cinder replaces it on every boot
 unless you choose **Sony, with region limit**, so on those players **the same volume number is louder than on Sony's
 firmware. Turn the volume down before the first boot.** Elsewhere `stock` is the table you already
-had. Settings ▸ Playback ▸ Volume limit, Sony's safe-listening cap, is separate and still works.
+had. Sound ▸ Volume limit, Sony's safe-listening cap, is separate and still works.
 
 The Smooth and Walkman One tables **are not part of the NW-A50's firmware**. They are in Sony's
 NW-WM1 series firmware, on the same update server, and Cinder may not ship them. So when you choose
@@ -437,10 +435,10 @@ Name the files so they sort in reading order (`01`, `02`, … or `Chapter 1`, `C
 count as numbers, so `Chapter 2` comes before `Chapter 10`). The folder that holds the files is the
 book, and the folder above it, if it is not `LEARNING` itself, is the author.
 
-The Library then has a book button, between the search button and the sort control, that opens the
-list of books. Tap a book to play it from where you stopped: the chapter and the second are
-remembered for each book on its own, so two books by one author never disturb each other. A book
-you reach the last ten seconds of counts as finished and starts again from the first chapter.
+**Places** then has **Audiobooks**, the list of books. Open a book to resume it where you stopped:
+the chapter and the second are remembered for each book on its own, so two books by one author never
+disturb each other. A book you reach the last ten seconds of counts as finished and starts again
+from the first chapter.
 
 While this is on, the files in `LEARNING` are not shown among your songs, albums and artists, and
 the shuffles leave them out. Untick it and **Update** and they are ordinary music again. Where you
@@ -1200,9 +1198,10 @@ Cinder. For an advanced switch, copy `cinder_advanced.conf.example` to `cinder_a
 remove the `#` in front of the lines you want.
 
 A line Cinder cannot use is ignored and that setting keeps its default, so a typo cannot stop it
-starting. Deleting `cinder_settings.conf` resets every setting. v0.4 rewrites the file when you
-change something on the player and drops comments, so keep notes in a copy of the example. A
-browser page for this, beside the theme editor, is planned.
+starting. To reset every setting, use **Settings ▸ System ▸ Reset settings**. Cinder changes only
+the line of the setting you change, so your comments stay. Settings that only v0.5 has (their names
+start with `v5_`) are in `cinder_v5.conf` beside it. A browser page for this, beside the theme
+editor, is planned.
 
 ## See also
 

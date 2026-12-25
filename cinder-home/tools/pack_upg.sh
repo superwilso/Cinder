@@ -54,7 +54,9 @@ case "$MODEL_LIST" in
     *"  $MODEL: kas="*) ;;
     *) echo "ERR: upgtool does not know a model called '$MODEL' (upgtool -n -m '?' lists them)"; exit 1 ;;
 esac
-DIST="$CH/dist/$CHANNEL"; mkdir -p "$DIST"
+DIST="$CH/dist/$CHANNEL"
+[ "${CINDER_APP:-}" = 4 ] && DIST="$CH/dist/v4-$CHANNEL"   # build.sh's folder for v0.4
+mkdir -p "$DIST"
 echo "[pack_upg] channel: $CHANNEL -> $DIST"
 
 [ -x "$UPGTOOL" ] || { echo "ERR: upgtool not built at $UPGTOOL (run: make phase1)"; exit 1; }
@@ -95,8 +97,8 @@ pack "$CH/deploy/survey.sh"              "$DIST/cinder_survey$SUFFIX.upg"
 # do NOT copy from cinder-home/cinder-home here (that's whatever was built LAST — would mismatch the
 # channel). Just confirm the matching binary is present.
 if [ -f "$DIST/cinder-home" ]; then
-    echo "  $CHANNEL binary present: dist/$CHANNEL/cinder-home ($(stat -c%s "$DIST/cinder-home") bytes)"
+    echo "  $CHANNEL binary present: ${DIST#"$CH"/}/cinder-home ($(stat -c%s "$DIST/cinder-home") bytes)"
 else
-    echo "  WARN: dist/$CHANNEL/cinder-home missing — run: bash build.sh $CHANNEL"
+    echo "  WARN: ${DIST#"$CH"/}/cinder-home missing — run: bash build.sh $CHANNEL"
 fi
 echo "[pack_upg] dist ready:"; ls -la "$DIST"

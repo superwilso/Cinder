@@ -58,13 +58,14 @@ fn walk(dir: &Path, out: &mut Vec<(String, u64, i64)>) {
         return;
     };
     for e in rd.flatten() {
+        // Not listed by Sony's scanner either: hidden folders, a Mac's `._` files.
+        if e.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         let p = e.path();
         let Ok(md) = e.metadata() else { continue };
         if md.is_dir() {
-            // Sony's and Cinder's own hidden folders hold no music.
-            if !e.file_name().to_string_lossy().starts_with('.') {
-                walk(&p, out);
-            }
+            walk(&p, out);
         } else if md.is_file() && audio(&p) {
             let mtime = md
                 .modified()
@@ -998,6 +999,22 @@ mod tests {
         let _ = std::fs::remove_file(&p);
         assert_eq!(t.album.encode_utf16().count(), 255);
         assert!(t.album.ends_with("’bbbb"));
+    }
+
+    /// Sony's scanner lists neither, on the player (2026-12-25): the `._` files a Mac leaves beside
+    /// each song end in .flac too.
+    #[test]
+    fn dot_files_and_dot_folders_are_not_songs() {
+        let dir = std::env::temp_dir().join(format!("cinder_index_dot_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".hidden")).unwrap();
+        for name in ["01.flac", "._01.flac", ".hidden/02.flac"] {
+            std::fs::write(dir.join(name), flac_with(&["TITLE=T"], 44100, 44100)).unwrap();
+        }
+        let c = open(":memory:").unwrap();
+        let r = scan(&c, &[dir.to_str().unwrap()], &HashMap::new()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(r.files, 1);
     }
 
     #[test]

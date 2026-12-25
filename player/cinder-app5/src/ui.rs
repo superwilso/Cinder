@@ -1199,6 +1199,8 @@ fn set_link() {
 #[cfg(test)]
 mod accent_tests;
 #[cfg(test)]
+mod carry_tests;
+#[cfg(test)]
 mod glue_tests;
 #[cfg(test)]
 mod night_tests;
@@ -1214,5 +1216,7 @@ mod scene_tests;
 mod stress_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod theme_font_tests;
 #[cfg(test)]
 mod touch_tests;

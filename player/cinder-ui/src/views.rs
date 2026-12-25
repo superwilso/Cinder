@@ -48,6 +48,13 @@ impl Added {
         Added::Year,
     ];
     pub const LABELS: [&'static str; 5] = ["Any", "7 days", "30 days", "90 days", "Year"];
+    /// [`LABELS`](Self::LABELS) as drawn: the last one means "within a year", which some languages
+    /// do not write with the word for the Year column.
+    pub fn words() -> [&'static str; 5] {
+        let mut words = Self::LABELS;
+        words[4] = crate::i18n::text_with_key("Year", "Added within a year");
+        words
+    }
     /// The window, in days; 0 = any.
     fn days(self) -> i64 {
         match self {
@@ -94,6 +101,13 @@ impl Played {
         Played::Never,
     ];
     pub const LABELS: [&'static str; 4] = ["Any", "Recent", "Not lately", "Never"];
+    /// [`LABELS`](Self::LABELS) as drawn: "Never" here is a song never played, not the "Never"
+    /// of a timer, and some languages word the two differently.
+    pub fn words() -> [&'static str; 4] {
+        let mut words = Self::LABELS;
+        words[3] = crate::i18n::text_with_key("Never", "Never played");
+        words
+    }
     fn token(self) -> &'static str {
         match self {
             Played::Any => "any",

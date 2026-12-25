@@ -2,7 +2,7 @@
 
 [English](#track-previews) | [简体中文](#曲目巡听)
 
-Open **Menu -> Preview** for a finite pass through the current music queue, starting at its current
+Open **Places -> Preview** for a finite pass through the current music queue, starting at its current
 index. The standalone page uses an MD-inspired silver design, with English and Simplified Chinese
 labels. This is a track-selection aid, not a new audio-analysis engine.
 
@@ -119,7 +119,7 @@ or additional runtime library is bundled. I have not separately benchmarked RAM 
 
 [English](#track-previews) | 简体中文
 
-从 **菜单 → 巡听** 打开独立页面，从当前队列的当前曲目开始，按 4 秒或 15 秒试听一轮。这是帮助选歌的功能；页面采用 MD 银色随身听风格，支持中英文。
+从 **位置 → 巡听** 打开独立页面，从当前队列的当前曲目开始，按 4 秒或 15 秒试听一轮。这是帮助选歌的功能；页面采用 MD 银色随身听风格，支持中英文。
 
 ## 想法来源
 

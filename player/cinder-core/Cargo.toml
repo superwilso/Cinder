@@ -14,7 +14,8 @@ dev = []
 [dependencies]
 cinder-db = { path = "../cinder-db" }
 libc = "0.2"
-cinder-ui = { path = "../cinder-ui" }
+# No `bundled-parts`: the app that links this says (cinder-app5 goes without on the player).
+cinder-ui = { path = "../cinder-ui", default-features = false }
 # Album-cover decoders (pure Rust: they must stay glibc-2.23-clean, no C deps). JPEG covers most
 # embedded art, PNG the rest; BMP is hand-rolled in art_load.rs.
 zune-jpeg = "0.5"

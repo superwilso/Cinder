@@ -4,6 +4,16 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
+default = ["bundled-parts"]
+# Each part (`parts.rs`: a language's words and font) compiled in. Off only in the v0.5 player build
+# (cinder-home/build.sh), which reads the ones the installer put on the player.
+bundled-parts = []
+# Song names in other scripts (`text/shape.rs`): each script's fonts are parts, and the letters are
+# joined by libcinder_shape.so, another. The v0.5 player build has this alone: it opens the library.
+scripts = []
+# The same with the library's code linked in: tests, the host and the harness. Never the player, and
+# v0.4 (cinder-ffi) and the theme editor have neither of the two.
+shape-linked = ["scripts", "dep:cinder-shape"]
 # `dev` = the development channel (built from the SAME tree as stable, just with this flag).
 # It only changes a visible on-device marker so you can tell the two builds apart; the adb dev
 # access is a separate devtools .UPG, not baked into the binary.
@@ -18,6 +28,7 @@ name = "theme_choices"
 required-features = ["theme-fonts"]
 
 [dependencies]
+cinder-shape = { path = "../cinder-shape", optional = true }
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 embedded-graphics = "0.8"
 fontdue = "0.9"

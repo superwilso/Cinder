@@ -1,0 +1,16 @@
+[package]
+name = "cinder-shape"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# The staticlib becomes libcinder_shape.so on the player (cinder-home/build.sh); the host links the rlib.
+crate-type = ["staticlib", "rlib"]
+
+[features]
+# A function that panics, for cinder-home/tools/test_shape_lib.sh. Never in what ships.
+panic-test = []
+
+[dependencies]
+harfrust = "0.16"
+unicode-bidi = "0.3"

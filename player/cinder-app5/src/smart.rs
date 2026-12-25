@@ -162,7 +162,7 @@ pub fn rows(d: &Draft) -> (Vec<Row>, Vec<Do>) {
         (
             pick(
                 "Added",
-                &Added::LABELS,
+                &Added::words(),
                 Added::ALL.iter().position(|a| *a == v.added),
             ),
             Do::Added,
@@ -178,7 +178,7 @@ pub fn rows(d: &Draft) -> (Vec<Row>, Vec<Do>) {
         (
             pick(
                 "Played",
-                &Played::LABELS,
+                &Played::words(),
                 Played::ALL.iter().position(|a| *a == v.played),
             ),
             Do::Played,

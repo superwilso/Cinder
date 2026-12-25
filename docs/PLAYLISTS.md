@@ -131,6 +131,8 @@ gradient: a cover is decoration, and a missing one must never be why a list does
 
 ## On screen
 
+The table below is v0.4's screens. v0.5 lays the same actions out differently.
+
 | where | what |
 |---|---|
 | **Library ▸ Playlists** | a **NEW PLAYLIST** row between the shuffle band and the list — the only way in, so it is a full-width row. It slides away under the tabs with the band as the list scrolls down, and comes back the moment it scrolls up. Rows read "*n* tracks" — the "· YOURS" suffix was dropped 2026-09-15, because on a device where nearly every playlist is the owner's it was a word repeated down the whole list to say "normal". |

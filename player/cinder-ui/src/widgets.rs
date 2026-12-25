@@ -342,6 +342,12 @@ pub fn marquee(
     };
     let px_ms = (1000.0 / MARQUEE_PX_PER_S) as u32;
     MARQUEE_WAIT.fetch_min(dwell_left.max(px_ms), Ordering::Relaxed);
+    // Right-to-left text starts at its right end.
+    let off = if text::rtl(f, s, st) {
+        travel - off
+    } else {
+        off
+    };
     c.set_clip_x(x as i32, (x + max_w).ceil() as i32);
     text::draw(c, f, x - off, baseline, s, st);
     c.clear_clip_x();
@@ -384,17 +390,11 @@ pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> 
         // A single fragment wider than the column: break it at the last character that fits,
         // repeatedly. Without this the loop would emit one over-wide line and draw past the edge.
         while !fits(word) && word.chars().count() > 1 {
-            let mut cut = 0;
-            let mut acc = String::new();
-            for (i, ch) in word.char_indices() {
-                acc.push(ch);
-                if !fits(&acc) {
-                    break;
-                }
-                cut = i + ch.len_utf8();
-            }
-            if cut == 0 {
-                break; // one character does not fit — draw it anyway rather than loop forever
+            let ends: Vec<usize> = text::cuts(f, word, st).collect();
+            let some = ends.partition_point(|&end| fits(&word[..end]));
+            let cut = some.checked_sub(1).map_or(0, |i| ends[i]);
+            if cut == 0 || cut == word.len() {
+                break; // one cluster does not fit — draw it anyway rather than loop forever
             }
             // "Rat-Tat-Tat-Tat": at a hyphen that fits, before a cut inside a syllable.
             let cut = word[..cut].rfind('-').map_or(cut, |i| i + 1);
@@ -426,15 +426,14 @@ pub fn fit(f: &FontSet, s: &str, st: &TextStyle, max_w: f32) -> String {
     if text::measure(f, s, st) <= max_w {
         return s.to_string();
     }
-    let mut out = String::new();
-    for ch in s.chars() {
-        let trial = format!("{}{}…", out, ch);
-        if text::measure(f, &trial, st) > max_w {
-            break;
-        }
-        out.push(ch);
-    }
-    format!("{}…", out)
+    // Halving, as a longer prefix is never narrower: joined text is shaped again for each one tried.
+    let ends: Vec<usize> = text::cuts(f, s, st).collect();
+    let fits = |end: &usize| text::measure(f, &format!("{}…", &s[..*end]), st) <= max_w;
+    let out = ends
+        .partition_point(fits)
+        .checked_sub(1)
+        .map_or(0, |i| ends[i]);
+    format!("{}…", &s[..out])
 }
 
 /// Cinder toggle switch: a 1px box with a square knob, accent when on.

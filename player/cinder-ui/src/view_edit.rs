@@ -179,7 +179,16 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, v: &ViewEditView) {
     );
     for (i, s) in SECTIONS.iter().enumerate() {
         kit::section_label(c, t, f, section_top(i), s.label(), None);
-        kit::chips(c, t, f, chips_top(i), s.labels(), Some(s.selected(v.draft)));
+        let mut words = s.labels().to_vec();
+        match s {
+            Section::Added => words = Added::words().to_vec(),
+            Section::Played => words = Played::words().to_vec(),
+            Section::Shuffle => {
+                words[0] = crate::i18n::text_with_key("Settings", "Shuffle follows Settings")
+            }
+            _ => {}
+        }
+        kit::chips(c, t, f, chips_top(i), &words, Some(s.selected(v.draft)));
     }
     if v.existing {
         kit::row(

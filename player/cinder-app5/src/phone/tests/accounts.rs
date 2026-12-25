@@ -360,7 +360,7 @@ fn a_refusal_is_said_in_the_players_language() {
     // own, as the server's are. (A computer has only English installed, so it is named here.)
     let zh = cinder_ui::i18n::Language::from_token("zh-CN");
     let said = std::thread::spawn(move || library::say_in(zh, "Phone remote"));
-    assert_eq!(said.join().unwrap(), "手机控制");
+    assert_eq!(said.join().unwrap(), "手机遥控");
     assert_eq!(
         (library::API.say)("not in the catalog"),
         "not in the catalog"

@@ -1108,6 +1108,28 @@ signature | CINDER_SIGNATURE | enum:stock,pv1 | stock | Sound signature
         assert!(selected(&c, "mono|preload"), "preload alone needs the shim");
     }
 
+    /// Each part's owners are boxes of the catalogue (parts.list's `=default` is not part of the
+    /// name), and the themes' fonts stay on for a player whose saved choices never named them.
+    #[test]
+    fn a_default_on_part_is_staged_unless_saved_off() {
+        let comps = |saved: &str| {
+            let text = crate::CATALOGUE.expect("components.conf is embedded");
+            let mut comps = parse_catalogue(text).unwrap();
+            crate::catalogue::apply_saved(&mut comps, saved);
+            comps
+        };
+        let parts = crate::payload::PART_OWNERS;
+        for (file, owner) in parts {
+            for id in owner.split('|').filter(|id| !id.is_empty()) {
+                assert!(comps("").iter().any(|c| c.id == id), "{file}: {id}");
+            }
+        }
+        let font = parts.iter().find(|p| p.0 == "cinder-part-Nunito-Bold.ttf");
+        let font = font.expect("parts.list names it").1;
+        assert!(selected(&comps("CINDER_LANG_EN=1\n"), font));
+        assert!(!selected(&comps("CINDER_THEME_FONTS=0\n"), font));
+    }
+
     /// A component the catalogue does not know is staged rather than dropped. The alternative —
     /// silently omitting a file because its owner is unrecognised — produces a partial install
     /// that the device's sanity gate then reverts, with no clue why.

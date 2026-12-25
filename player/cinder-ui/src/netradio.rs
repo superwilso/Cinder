@@ -281,7 +281,7 @@ pub fn render_found(c: &mut Canvas, t: &Theme, f: &FontSet, v: &FoundView) {
     for st in v.found.iter().take(rows) {
         let added = v.have.iter().any(|h| h.url == st.url);
         let trail = if added {
-            Trail::Tag(crate::i18n::text("ADDED"))
+            Trail::Tag(crate::i18n::text_with_key("ADDED", "Station already added"))
         } else {
             Trail::Open("")
         };

@@ -49,6 +49,9 @@ PARTS = [
     ("Nunito", "player/cinder-ui/assets/fonts/Nunito-OFL.txt", "OFL-1.1"),
     ("Pixelify Sans", "player/cinder-ui/assets/fonts/PixelifySans-OFL.txt", "OFL-1.1"),
 ]
+# The fonts for song names in other scripts, installer options like Wi-Fi: always listed.
+PARTS += [(s["family"], f"player/cinder-ui/assets/fonts/script/{s['notice']}", s["licence"])
+          for s in json.loads((ROOT / "player/cinder-ui/locales/scripts.json").read_text("utf8"))]
 # What the page's list is written to.
 PAGE = ROOT / "player/cinder-app5/src/licence_list.rs"
 
@@ -56,11 +59,12 @@ PAGE = ROOT / "player/cinder-app5/src/licence_list.rs"
 def linked():
     """(how many crates the player's programs link, the licences they are used under)."""
     out = subprocess.run(
-        ["cargo", "tree", "--locked", "-p", "cinder-app5", "-e", "normal", "--prefix", "none",
+        # cinder-shape: the shaping library the song-name options bring, which the app only opens.
+        ["cargo", "tree", "--locked", "-p", "cinder-app5", "-p", "cinder-shape", "-e", "normal", "--prefix", "none",
          "--target", "armv7-unknown-linux-gnueabihf", "-f", "{p}|{l}"],
         cwd=ROOT / "player", check=True, capture_output=True, text=True).stdout
     seen, names = set(), set()
-    for line in out.splitlines():
+    for line in filter(None, out.splitlines()):  # a blank line between the two trees
         name, expr = line.removesuffix(" (*)").split("|")
         # Cinder's own crates are the ones with a path in their name.
         if " (/" in name or name in seen:

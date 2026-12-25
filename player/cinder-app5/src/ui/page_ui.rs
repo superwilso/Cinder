@@ -213,7 +213,7 @@ pub(super) fn page_view(size: Size, b: &Built, scroll: i32) -> Page<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::tests::{at_address, draw, test_ui};
+    use crate::ui::tests::{draw, test_ui};
     use std::sync::Arc;
 
     /// Back on an artist's page after the library was read twice: the second can land where the
@@ -224,34 +224,20 @@ mod tests {
         let mut u = test_ui();
         let sample = cinder_ui::Library::sample();
         let name = sample.songs[0].group_artist().to_string();
-        // One snapshot's other parts, so that only the library differs.
         let blank = Arc::new(Snapshot::default());
-        let library = |empty: bool| {
-            let lib = if empty {
-                Default::default()
-            } else {
-                cinder_ui::Library::sample()
-            };
-            Arc::new(Snapshot {
-                library: Arc::new(lib),
-                ..(*blank).clone()
-            })
-        };
-        let at = |s: &Snapshot| Arc::as_ptr(&s.library) as usize;
-        let first = library(false);
-        let freed = at(&first);
+        let first = Arc::new(Snapshot {
+            library: Arc::new(sample),
+            ..(*blank).clone()
+        });
         u.go(Screen::Page(Kind::Artist(name.clone())));
         draw(&mut u, &first);
         assert!(!u.page.songs.is_empty());
         u.screen = Screen::NowPlaying;
         draw(&mut u, &blank);
-        drop(first);
-        let s = at_address(freed, || library(true), |s| at(s));
-        assert_eq!(
-            at(&s),
-            freed,
-            "the allocator gave another address: nothing is tested"
-        );
+        // Another library at the very same address: nothing else holds the first one now.
+        let mut s = Arc::into_inner(first).expect("the snapshot was let go");
+        *Arc::get_mut(&mut s.library).expect("and its library") = Default::default();
+        let s = Arc::new(s);
         u.screen = Screen::Page(Kind::Artist(name));
         draw(&mut u, &s);
         assert!(u.page.songs.is_empty(), "the old library's songs");

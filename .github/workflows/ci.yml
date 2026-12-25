@@ -102,12 +102,22 @@ jobs:
         if: matrix.dir == 'player'
         working-directory: .
         run: python tools/generate_locales.py --check
+      - name: A new language is data only
+        if: matrix.dir == 'player'
+        working-directory: .
+        run: python -B tools/test_new_language.py
       - name: Test
         working-directory: ${{ matrix.dir }}
         run: cargo test --release
       - name: Build
         working-directory: ${{ matrix.dir }}
         run: cargo build --release
+
+      # The v0.5 player is built without `bundled-parts` and reads its languages from files.
+      - name: Test with the parts read from files
+        if: matrix.dir == 'player'
+        working-directory: .
+        run: bash tools/test_parts_files.sh
 
       # v0.5's previews again, for words drawn past their box or over each other (golden5.txt, its
       # --check5, runs in the tests above).
@@ -284,6 +294,9 @@ jobs:
       # The hagodaemon wrapper stands in front of every Sony service on a player that has it. Built
       # natively against a stand-in "real" binary: whatever it decides, the real one must run with
       # the arguments it was given, and only SoundServiceFw may gain a preload.
+      # On the PC only here: the qemu half needs the player's own glibc (it says so and passes).
+      - name: Shaping library (catches its own panics, refuses bad input)
+        run: bash cinder-home/tools/test_shape_lib.sh
       - name: hagodaemon wrapper (pass-through and preload rules)
         run: bash cinder-home/tools/test_hagowrap.sh
 
@@ -354,6 +367,10 @@ jobs:
       # takes the saved network (it holds the password) with the rest.
       - name: Install the Wi-Fi component
         run: bash cinder-home/tools/test_wifi_install.sh
+
+      # The parts (languages' words and fonts): ticked ones in, the rest out, and no list, no change.
+      - name: Install the parts
+        run: bash cinder-home/tools/test_parts_install.sh
 
   # ── the dependency tree, which nothing looked at ───────────────────────────────────────────────
   # ~130 crates reach the binary that runs as the device's Home app, and until now no gate checked
