@@ -163,7 +163,8 @@ impl Queue {
         self.src = had;
     }
 
-    /// Back to `order`, following the row that is playing. Ranks are per copy of a song.
+    /// Back to `order`, following the row that is playing. Ranks are per copy of a song; the playing
+    /// one is the copy that has the same song after it, when there is one.
     fn undeal(&mut self, order: &[i64]) {
         let mut slots: std::collections::HashMap<i64, std::collections::VecDeque<usize>> =
             Default::default();
@@ -171,11 +172,17 @@ impl Queue {
             slots.entry(*id).or_default().push_back(i);
         }
         let playing = self.idx;
+        let pair = self.list.get(playing..playing + 2);
+        let mut own = pair.and_then(|p| order.windows(2).position(|w| w == p));
+        if let Some(own) = own {
+            slots.entry(order[own]).or_default().retain(|s| *s != own);
+        }
         let mut rows: Vec<(usize, usize, i64)> = std::mem::take(&mut self.list)
             .into_iter()
             .enumerate()
             .map(|(i, id)| {
-                let r = slots.get_mut(&id).and_then(|q| q.pop_front());
+                let kept = if i == playing { own.take() } else { None };
+                let r = kept.or_else(|| slots.get_mut(&id).and_then(|q| q.pop_front()));
                 (r.unwrap_or(order.len() + i), i, id)
             })
             .collect();

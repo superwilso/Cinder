@@ -21,6 +21,9 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 - **A screen you come back to is up to date, in v0.5.** After likes, playlists or the library changed
   elsewhere, the Library, Search, Lyrics or an open page could now and then show the old ones, and
   Search and the Playlists view could crash. *Covered by tests.*
+- **Turning Shuffle off after playing a song from the history no longer ends the list, in v0.5.** The
+  song went to the very end, so the music stopped after it. The song it interrupted now comes next,
+  also after ◁. *Covered by a test.*
 - **Dragging an equalizer band keeps the headphone jack on its own equalizer, in v0.5.** On a player
   whose equalizer was never set, the jack was on the other one after a restart. *Covered by a test.*
 - **Chinese is complete again, in v0.5.** More than 300 texts added since the last pass were still in

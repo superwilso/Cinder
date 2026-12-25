@@ -400,7 +400,7 @@ impl Queue {
 
     /// Play a song from the history again: it goes in front of the playing one.
     pub fn replay(&mut self, id: i64, files: &Files) -> bool {
-        self.list.insert(self.idx.min(self.list.len()), id);
+        self.put_in_front(id);
         self.again = Some((self.idx.min(self.list.len() - 1), id));
         if self.list.len() > 1 {
             let was = self.list[self.idx + 1];
@@ -408,6 +408,17 @@ impl Queue {
         }
         self.start_list(files);
         !self.pending.is_empty()
+    }
+
+    /// `id` in front of the playing row, and of its song in the order Shuffle goes back to.
+    fn put_in_front(&mut self, id: i64) {
+        let at = self.idx.min(self.list.len());
+        if let Some(pre) = &mut self.unshuffled {
+            let now = self.list.get(at);
+            let j = pre.iter().position(|p| Some(p) == now);
+            pre.insert(j.unwrap_or(pre.len()), id);
+        }
+        self.list.insert(at, id);
     }
 
     fn start_list(&mut self, files: &Files) {
@@ -714,7 +725,7 @@ impl Queue {
             .rposition(|x| *x == id);
         match back {
             Some(i) => self.idx = i,
-            None => self.list.insert(self.idx.min(self.list.len()), id),
+            None => self.put_in_front(id),
         }
         self.start_list(files);
         !self.pending.is_empty()
@@ -941,6 +952,29 @@ mod tests {
         assert_eq!(q.now(), Some(5));
         q.position(1, 9, true, &f, &[]);
         assert!(q.take_flush());
+    }
+
+    /// A song played again goes in front of the one it interrupts, in the order Shuffle goes back
+    /// to as well. It was missing there, so Shuffle off put it last and the music ended after it.
+    #[test]
+    fn a_song_played_again_leads_back_to_the_one_it_interrupted() {
+        let history: fn(&mut Queue, i64, &Files) -> bool = |q, id, f| q.replay(id, f);
+        let back: fn(&mut Queue, i64, &Files) -> bool = |q, id, f| {
+            q.hist = vec![id];
+            q.previous(f)
+        };
+        for (again, ids) in [(history, vec![1, 2, 4, 5, 9]), (back, vec![9])] {
+            for id in ids {
+                let (mut q, _) = playing(5, 2);
+                let f = files(9);
+                q.toggle_shuffle();
+                assert!(again(&mut q, id, &f));
+                assert_eq!((q.now(), q.next()[0]), (Some(id), 3));
+                q.toggle_shuffle();
+                assert_eq!(q.now(), Some(id));
+                assert_eq!(q.next(), [3, 4, 5], "after {id}");
+            }
+        }
     }
 
     /// Shuffle by album keeps each album's songs together and in order, the playing album carrying
