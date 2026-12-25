@@ -214,6 +214,10 @@ fn play_parks_the_queue_and_carry_brings_it_back() {
         let mut u = ui_on(&s);
         playing(&mut u, &s, place.clone(), 4);
         open(&mut u, &s);
+        // A mix that begins with the playing song keeps it on instead of starting it, 1 in 600.
+        while u.page.songs[0] == 5 {
+            act(&mut u, &s, 1);
+        }
         assert_eq!(act(&mut u, &s, 0), ACT_PLAY_INDEX);
         let shown = u.page.songs.clone();
         let (made, mins) = match u.q().src.clone() {
