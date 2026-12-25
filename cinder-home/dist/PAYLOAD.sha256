@@ -2,8 +2,8 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.4.6-rc6
-d0299c3046429b82fc4dbdf89e672281b8c44789f01bc03af92433bb9c874b86  cinder-home/dist/stable/cinder-home
+tag v0.4.6-rc7
+b197d04c020bbac659074379566c8bdec8db7fc3c488d2dd5b73c7b1adfc7509  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/stable/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/stable/cinder-msc
@@ -53,7 +53,7 @@ bbb9ec21973fa367d81c7c09768259f62d7e0adb1926a90526c9f5b3e8cb4d2e  cinder-home/di
 ad23a1a97b55768cc081b74e8697248db1be3fffb93f00085daee326446f0b5f  cinder-home/dist/stable/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/stable/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/stable/cinder_survey.nw-wm1a.upg
-c16153823ca6184a9a23d21276763f83b3c1431fc7bd3e8edf70b3abb0e6c1e9  cinder-home/dist/dev/cinder-home
+da0ef2f653bacf7f3d1f1a424adf6617df8ed9c8407ec8c975ad10e87f14a098  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/dev/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/dev/cinder-msc
@@ -103,4 +103,4 @@ b68dc33c3fe3f6fbf98cfbf2719388a887a27c374a3332e6dbcc72c04c46fd97  cinder-home/di
 ad23a1a97b55768cc081b74e8697248db1be3fffb93f00085daee326446f0b5f  cinder-home/dist/dev/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/dev/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/dev/cinder_survey.nw-wm1a.upg
-f086cb7cb39a24ad487d95269151d5cbcbf3228ccdcd6f89d1953999bc4c1b39  cinder-home/dist/dev/cinder-probe
+e76b8cb2f9c118fbc8e8452690ef20c5c5d92ec8a3ee8be699761350f56f9a3b  cinder-home/dist/dev/cinder-probe
