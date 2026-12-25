@@ -21,6 +21,8 @@
  *      the link comes up AAC, libBtMw is told it is SBC at the same rate, and its SBC calls (encoder
  *      start/stop, PCM) land here and are answered with AAC.     -> bt_av_callbacks' codec config
  *   4. The AAC frames go to mtkbt the way SBC's do.              -> send_audio_encoded_stream_data
+ *   5. Headphones may refuse the change to a song's rate (AirPods do). The PCM keeps the song's rate
+ *      all the same, so it is converted to the link's (resample.h).  -> BtMwAvSrcRequestSetSoundStatus
  *
  * Every hook here is a function blueangel calls through its own PLT, so a preload stands in
  * front of it; each forwards to blueangel's own copy whenever AAC is not in play.
@@ -52,6 +54,7 @@
 
 #include "aac_enc.h"
 #include "pcm_rate.h"
+#include "resample.h"
 #include "sbc_abr.h"
 
 #ifndef CINDER_AAC_DIR
@@ -124,6 +127,7 @@ typedef int (*is_src_fn)(void);
 typedef void (*req_status_fn)(void);
 typedef void (*abr_proc_fn)(int);
 typedef void (*sbc_set_fn)(void*, int, int, int, int, unsigned char);
+typedef int (*set_sound_fn)(unsigned, int, int);
 
 static struct {
     sep_init_fn sep_init;
@@ -141,6 +145,7 @@ static struct {
     req_status_fn req_status;  /* blueangel: ask mtkbt for the AVDTP buffer status (msg 0x21d) */
     abr_proc_fn abr_proc;      /* blueangel: where the answer goes, LDAC's ABR */
     sbc_set_fn sbc_set;        /* libsbc_enc: the encoder's settings, bitpool included */
+    set_sound_fn set_sound;    /* libBtMw: the next song's rate, channels and bits */
 } real;
 
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
@@ -196,6 +201,7 @@ static void resolve(void)
     real.req_status = (req_status_fn)sym(ba, "btmtk_a2dp_request_avdtp_buffer_status");
     real.abr_proc = (abr_proc_fn)sym(ba, "btmtk_a2dp_ldac_abr_proc");
     real.sbc_set = (sbc_set_fn)sym(dlopen("libsbc_enc.so", RTLD_NOW | RTLD_NOLOAD), "sbc_set");
+    real.set_sound = (set_sound_fn)sym(mw, "BtMwAvSrcRequestSetSoundStatus");
     int all = real.sep_init && real.activate && real.aac_enable && real.aptxhd_enable && real.enc_init &&
               real.enc_deinit && real.send_pcm && real.send_frame && real.callbacks && real.app &&
               real.is_src;
@@ -324,6 +330,9 @@ static struct {
     int payload;
     int16_t pcm[AAC_FRAME_SAMPLES * 2];
     int fill;                /* bytes in pcm */
+    int song_rate;           /* the PCM's rate, as Sony last asked for it; 0 before it has */
+    int conv_for;            /* the song_rate `conv` is set up for; -1 = look again */
+    resampler conv;          /* PCM to the link's rate, when the two differ */
     uint8_t out[2048];
     struct timespec t0;      /* pacing: when frame 0 was due */
     unsigned long frames, dropped, failed, waits;
@@ -431,6 +440,31 @@ static long long ms_of(const struct timespec* t)
     return (long long)t->tv_sec * 1000 + t->tv_nsec / 1000000;
 }
 
+/* Sony's request to run the link at a song's rate. What the headphones answer reaches us only as a new
+ * codec config, or as none when they refuse; the PCM that follows has this rate either way. */
+EXPORT int BtMwAvSrcRequestSetSoundStatus(unsigned rate, int channels, int bits)
+{
+    init();
+    pthread_mutex_lock(&g.lock);
+    g.song_rate = (int)rate;
+    pthread_mutex_unlock(&g.lock);
+    return real.set_sound ? real.set_sound(rate, channels, bits) : 1;   /* 1: Sony's own "not done" */
+}
+
+/* Sets the conversion up for the song's rate and the link's. Called with g.lock held. */
+static void pick_conversion(void)
+{
+    g.conv_for = g.song_rate;
+    const int on = resample_start(&g.conv, g.song_rate, g.cfg_rate);
+    g.mon.expect_hz = on ? g.song_rate : g.cfg_rate;
+    if (on)
+        logf_("AAC: the song is %d Hz and the headphones stayed at %d Hz: converting", g.song_rate,
+              g.cfg_rate);
+    else if (g.song_rate && g.song_rate != g.cfg_rate)
+        logf_("AAC: the song is %d Hz, the link %d Hz: no conversion for that pair", g.song_rate,
+              g.cfg_rate);
+}
+
 /* Times one PCM call against the stream's rate (pcm_rate.h). Called with g.lock held. A wait of
  * two seconds or more is a pause, not a stall: the measurement starts again after it. */
 static void watch_pcm(unsigned n)
@@ -480,6 +514,7 @@ EXPORT int btmtk_a2dp_stream_data_encoder_init(int codec, int a, int b, int c, i
         const char* why = "";
         g.enc = aac_enc_open(g.cfg_rate, br, AAC_LATM, &why);
         g.fill = 0;
+        g.conv_for = -1;
         g.frames = g.dropped = g.failed = g.waits = 0;
         g.bursts = 0;
         g.worst_ms = 0;
@@ -676,6 +711,34 @@ EXPORT void btmtk_a2dp_ldac_abr_proc(int status)
     pthread_mutex_unlock(&g.lock);
 }
 
+/* PCM at the link's rate: cut into frames, encoded, paced and sent. Called with g.lock held. */
+static void encode_pcm(const uint8_t* p, unsigned len)
+{
+    while (len) {
+        unsigned take = sizeof g.pcm - (unsigned)g.fill;
+        if (take > len) take = len;
+        memcpy((uint8_t*)g.pcm + g.fill, p, take);
+        g.fill += (int)take;
+        p += take;
+        len -= take;
+        if (g.fill < (int)sizeof g.pcm) break;
+        g.fill = 0;
+        /* One byte of the payload may go to SCMS-T's content-protection header. */
+        int n = aac_enc_fit(g.enc, g.pcm, g.out, sizeof g.out, g.payload - 1);
+        if (n == -2) {
+            LOG_RARE(g.dropped, "frame too big for payload %d: now %d bit/s", g.payload,
+                     aac_enc_bitrate(g.enc));
+            continue;
+        }
+        if (n < 0) { LOG_RARE(g.failed, "encode failed"); continue; }
+        if (n == 0) continue;
+        pace();
+        g.frames++;
+        /* mtkbt adds the last argument to the RTP timestamp after each packet: samples. */
+        real.send_frame(g.out, (size_t)n, AAC_FRAME_SAMPLES);
+    }
+}
+
 EXPORT void btmtk_a2dp_send_audio_stream_data(void* data, unsigned len)
 {
     init();
@@ -712,29 +775,17 @@ EXPORT void btmtk_a2dp_send_audio_stream_data(void* data, unsigned len)
     g.gap_ms = g.last_in.tv_sec ? ms_since(&g.last_in, &now) : 0;
     const uint8_t* p = data;
     len &= 0xffff;
-    while (len) {
-        unsigned take = sizeof g.pcm - (unsigned)g.fill;
-        if (take > len) take = len;
-        memcpy((uint8_t*)g.pcm + g.fill, p, take);
-        g.fill += (int)take;
-        p += take;
-        len -= take;
-        if (g.fill < (int)sizeof g.pcm) break;
-        g.fill = 0;
-        /* One byte of the payload may go to SCMS-T's content-protection header. */
-        int n = aac_enc_fit(g.enc, g.pcm, g.out, sizeof g.out, g.payload - 1);
-        if (n == -2) {
-            LOG_RARE(g.dropped, "frame too big for payload %d: now %d bit/s", g.payload,
-                     aac_enc_bitrate(g.enc));
-            continue;
+    if (g.conv_for != g.song_rate) pick_conversion();
+    if (!g.conv.up) encode_pcm(p, len);
+    else
+        while (len) {
+            enum { STEP = 1024 };
+            int16_t out[(STEP / 4 * 160 / 147 + 3) * 2];   /* resample_room(STEP) */
+            const unsigned take = len < STEP ? len : STEP;
+            encode_pcm((const uint8_t*)out, resample_run(&g.conv, p, take, out) * 4);
+            p += take;
+            len -= take;
         }
-        if (n < 0) { LOG_RARE(g.failed, "encode failed"); continue; }
-        if (n == 0) continue;
-        pace();
-        g.frames++;
-        /* mtkbt adds the last argument to the RTP timestamp after each packet: samples. */
-        real.send_frame(g.out, (size_t)n, AAC_FRAME_SAMPLES);
-    }
     /* From the END of this call, so the gap is the source's wait and not our own pace sleep. */
     clock_gettime(CLOCK_MONOTONIC, &g.last_in);
     pthread_mutex_unlock(&g.lock);

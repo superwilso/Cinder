@@ -81,6 +81,8 @@ reporter hears is not produced by Cinder's suspend path on stock firmware.
 - **AAC is the one codec Cinder encodes and paces.** Its encoder runs at the link's rate and did
   not check the PCM against it; a 44.1 kHz stream into a 48 kHz encoder would play 9 % fast.
   Sony reconfigures the link per track (48 → 44.1 kHz seen at play), so it has not been seen.
+  **Seen 2026-12-24 (#73):** AirPods Pro 2 reject the Reconfigure (twice, error 0x81) and the stream
+  starts at 48 kHz with 44.1 kHz PCM. Fixed by converting (`cinder-aac/src/resample.h`).
 
 Logging added for the next reports: the Bluetooth service now times every codec's PCM against
 its rate (`cinder-aac/src/pcm_rate.h`), logs a stall over 150 ms, a 10 s window more than 1 % off,

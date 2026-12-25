@@ -46,6 +46,7 @@ with `BIND_NOW`), so an `LD_PRELOAD` in front of the service process stands in f
 | the codec-config slot of `bt_av_callbacks` (exported) | when a *source* link comes up AAC, libBtMw is told it is SBC at the same rate, so it runs its SBC path |
 | `btmtk_a2dp_stream_data_encoder_init` / `_deinit` | libBtMw's "SBC" encoder start/stop opens/closes an AAC encoder instead |
 | `btmtk_a2dp_send_audio_stream_data` | libBtMw's PCM, 1024 frames at a time, encoded to LATM (StreamMuxConfig in every frame), paced to real time, handed to `btmtk_a2dp_send_audio_encoded_stream_data` with a timestamp step of 1024 |
+| `BtMwAvSrcRequestSetSoundStatus` (libBtMw, called by libBtCompIf) | notes the song's rate. Headphones that refuse the link's change to it leave the link where it was, and the PCM comes at the song's rate all the same: it is converted to the link's (`src/resample.h`) |
 
 Source vs receiver is told apart with libBtMw's exported `btmwAvBothIsSrc`.
 
@@ -72,6 +73,14 @@ Source vs receiver is told apart with libBtMw's exported `btmwAvBothIsSrc`.
 | `/tmp/cinder_aac_status` | `AAC <rate>` from the moment a link is AAC, `AAC <rate> <bitrate>` while it streams; empty for any other codec |
 | `/tmp/cinder_aac_codecs` | what this boot offers, one a line: `aac`, `sbc-xq`, and after Bluetooth starts `slot aac` or `slot aptxhd` (Cinder reads it) |
 | `/system/vendor/cinder/lib/libfdk-aac-enc.so` | the fdk-aac 2.x encoder, preferred over the firmware's |
+
+## When the headphones refuse a song's rate (#73)
+
+mtkbt sets an AAC link up at 48 kHz when both sides have it. At play Sony asks for the song's rate
+(AVDTP Reconfigure). AirPods Pro 2 answer with a reject, twice, and Sony starts the stream anyway: no new
+codec config arrives, and 44.1 kHz PCM goes into the 48 kHz encoder, 9 % fast. The conversion is only used
+then; headphones that accept get the song's own rate, untouched. `build.sh test` plays both cases through
+the built library.
 
 ## Encoder: upstream fdk-aac 2.x preferred
 

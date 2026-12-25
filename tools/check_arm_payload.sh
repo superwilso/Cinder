@@ -116,7 +116,7 @@ else
                | awk -F'[_.]' '$2 > 2 || ($2 == 2 && $3 > 23)')"
     needed="$(readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
     extra=""
-    for lib in $needed; do case "$lib" in libc.so.6|libdl.so.2|libpthread.so.0) ;; *) extra="$extra $lib" ;; esac; done
+    for lib in $needed; do case "$lib" in libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0) ;; *) extra="$extra $lib" ;; esac; done
     [ -z "$too_new" ] || bad "$b" "needs glibc newer than the player's 2.23: $(echo $too_new)"
     [ -z "$extra" ] || bad "$b" "needs more than glibc inside a Sony service:$extra"
     [ -z "$too_new$extra" ] && good "$b" "ARM shared object, glibc <= 2.23, needs only: $needed"

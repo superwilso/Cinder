@@ -541,6 +541,10 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [0.4.6] — 2026-12-14
 
+- **AAC plays at the right speed on AirPods (#73).** They keep the Bluetooth link at 48 kHz and refuse the
+  change to a song's 44.1, so most music played 9 % fast. Such songs are now converted to the link's
+  rate; headphones that accept the change get the song as it is. *Host-tested with a stand-in for such
+  headphones; device-unverified.*
 - **The place in a song is kept after a rescan, in v0.4.** When the library was read again while a song
   played, its place was not saved until the next song, so a restart went back to where the rescan began.
   *Host-tested.*

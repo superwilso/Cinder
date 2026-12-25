@@ -34,6 +34,7 @@ if [ -f src/cinder_aac.c ]; then
 fi
 
 if [ "${1:-}" = test ]; then
+    cc -O2 -Wall -Wextra -o build/resample_test test/resample_test.c -lm && build/resample_test
     # qemu needs one root holding both halves of the player's userland: the ramdisk's /lib (glibc)
     # and the rootfs as /system (the encoder and its C++ runtime).
     QROOT=build/qroot; mkdir -p $QROOT
@@ -47,4 +48,23 @@ if [ "${1:-}" = test ]; then
             qemu-arm-static -L "$QROOT" -E LD_LIBRARY_PATH="$lp" build/enc_test "build/t$1.loas" "$1" "$2"
         done
     done
+    # The whole library between stand-ins for Sony's (hook_test.c): headphones that keep the link's rate,
+    # and ones that follow the song's.
+    mkdir -p $QROOT/fake $QROOT/data/cinder $QROOT/tmp; : > $QROOT/data/cinder/bt_aac
+    # qemu keeps a path inside its root only when the file is there already. Without these the library
+    # writes this computer's own /tmp, which the simulator then reads as the player's.
+    for f in cinder_aac.log cinder_aac_status cinder_aac_codecs; do : > "$QROOT/tmp/$f"; done
+    for so in libbluetooth.blueangel.so libBtMw.so; do
+        $CC -O2 -Wall -Wextra -shared -fPIC -DFAKE "${SYS[@]}" -Wl,-soname,$so -o $QROOT/fake/$so test/hook_test.c "${LIBS[@]}"
+    done
+    $CC -O2 -Wall -Wextra "${SYS[@]}" -o build/hook_test test/hook_test.c "$L/crt1.o" "$L/crti.o" \
+        -Wl,--no-as-needed $QROOT/fake/libbluetooth.blueangel.so $QROOT/fake/libBtMw.so "${LIBS[@]}" "$L/crtn.o" \
+        -Wl,-dynamic-linker,/lib/ld-linux-armhf.so.3
+    pids=()
+    for r in "48000 44100" "44100 48000" "44100 44100"; do   # they run in real time: side by side
+        set -- $r
+        qemu-arm-static -L "$QROOT" -E LD_LIBRARY_PATH="/fake:${libpaths[0]}" -E LD_PRELOAD="${AAC_SO:-$PWD/build/libcinder_aac.so}" \
+            build/hook_test "build/hook$1-$2.loas" "$1" "$2" & pids+=($!)
+    done
+    for p in "${pids[@]}"; do wait "$p"; done
 fi
