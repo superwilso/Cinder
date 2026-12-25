@@ -237,6 +237,16 @@ impl Save {
         }
     }
 
+    /// `newer` on top of the writes in `all` that are not out yet: one a file.
+    pub fn gather(all: &mut Vec<Save>, newer: Vec<Save>) {
+        for new in newer {
+            match all.iter_mut().find(|s| s.file == new.file) {
+                Some(old) => old.add(&new),
+                None => all.push(new),
+            }
+        }
+    }
+
     /// `newer`'s changes on top of these.
     fn add(&mut self, newer: &Save) {
         let theirs = |k: &String| newer.gone.contains(k) || newer.lines.iter().any(|l| l.0 == *k);

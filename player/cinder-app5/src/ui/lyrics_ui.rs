@@ -1,11 +1,13 @@
 //! The Lyrics screen: the words as laid out, the line being sung, drawing, drags and taps.
 
 use super::*;
+use cinder_ui::lyrics::Lyrics;
+use std::sync::Weak;
 
 pub(super) struct LyricsUi {
     /// The words as laid out (for which lyrics, at which size), the line shown, and whether the
-    /// list follows the song.
-    pub(super) words: Option<(usize, Size, lyr5::Laid)>,
+    /// list follows the song. The `Weak` keeps the next words off the old ones' address.
+    pub(super) words: Option<(Weak<Lyrics>, Size, lyr5::Laid)>,
     pub(super) line: Option<usize>,
     pub(super) follow: bool,
     /// A tapped timed lyric, in ms: `scrub_end` hands it to the shell once.
@@ -41,11 +43,11 @@ pub(super) fn draw_lyrics(
 impl Ui {
     /// The words of the song playing, the line it is on, and the scroll that shows it.
     pub(super) fn settle_lyrics(&mut self, s: &Snapshot) {
-        let key = s.lyrics.as_ref().map(|l| Arc::as_ptr(l) as usize);
-        if self.lyr.words.as_ref().map(|w| (w.0, w.1)) != key.map(|k| (k, self.size)) {
-            self.lyr.words = s.lyrics.as_ref().zip(key).map(|(l, k)| {
+        let now = s.lyrics.as_ref().map(|l| (Arc::as_ptr(l), self.size));
+        if self.lyr.words.as_ref().map(|w| (w.0.as_ptr(), w.1)) != now {
+            self.lyr.words = s.lyrics.as_ref().map(|l| {
                 let laid = lyr5::lay(&self.fonts, &self.theme, self.size, l);
-                (k, self.size, laid)
+                (Arc::downgrade(l), self.size, laid)
             });
             (self.page_scroll, self.lyr.follow) = (0, true);
         }
@@ -90,5 +92,48 @@ impl Ui {
         self.page_scroll = (self.page_scroll + dy).clamp(0, max);
         self.lyr.follow &= dy == 0;
         self.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::tests::{at_address, draw, test_ui};
+    use cinder_ui::lyrics::Line;
+
+    /// The new words can land where the last ones shown were freed.
+    #[test]
+    fn a_later_songs_words_are_never_the_earlier_songs() {
+        let _turn = crate::settings::fresh();
+        let mut u = test_ui();
+        let blank = Arc::new(Snapshot::default());
+        let song = |lines: u32| {
+            let line = |_| Line {
+                at_ms: None,
+                text: "words".into(),
+            };
+            Arc::new(Snapshot {
+                lyrics: Some(Arc::new(Lyrics {
+                    lines: (0..lines).map(line).collect(),
+                })),
+                ..(*blank).clone()
+            })
+        };
+        let at = |s: &Snapshot| Arc::as_ptr(s.lyrics.as_ref().unwrap()) as usize;
+        let first = song(20);
+        let freed = at(&first);
+        u.go(Screen::Lyrics);
+        draw(&mut u, &first);
+        // Back to Now Playing, and the song ends: its words are freed.
+        u.back();
+        draw(&mut u, &blank);
+        drop(first);
+        // Songs later, one's words are put at the same address, if the allocator may.
+        let s = &at_address(freed, || song(200), |s| at(s));
+        u.go(Screen::Lyrics);
+        draw(&mut u, s);
+        let fresh = lyr5::lay(&u.fonts, &u.theme, u.size, s.lyrics.as_ref().unwrap());
+        let shown = &u.lyr.words.as_ref().unwrap().2;
+        assert_eq!(shown.max_scroll(u.size), fresh.max_scroll(u.size));
     }
 }

@@ -10,8 +10,12 @@ use cinder_ui::type5::{self, Secret, TypeHit, Typed};
 #[derive(Default)]
 pub(super) struct TypingUi {
     pub(super) typed: Typed,
-    /// Search's results, for this library and these words.
-    pub(super) found: ((usize, String), Vec<cinder_ui::search::Hit>),
+    /// Search's results, for this library and these words. The `Weak` keeps the next library off
+    /// this one's address.
+    pub(super) found: (
+        (std::sync::Weak<cinder_ui::Library>, String),
+        Vec<cinder_ui::search::Hit>,
+    ),
     pub(super) scroll: i32,
     /// The songs the playlist sheet adds.
     pub(super) adding: Vec<i64>,
@@ -121,13 +125,11 @@ impl Ui {
 
     /// The results for what is typed, found again only when it or the library changed.
     pub(super) fn settle_search(&mut self, s: &Snapshot) {
-        let key = (
-            Arc::as_ptr(&s.library) as usize,
-            self.typing.typed.text.clone(),
-        );
-        if self.typing.found.0 != key {
-            self.typing.found.1 = type5::results(&s.library, &key.1);
-            self.typing.found.0 = key;
+        let (of, words) = &self.typing.found.0;
+        if of.as_ptr() != Arc::as_ptr(&s.library) || *words != self.typing.typed.text {
+            let words = self.typing.typed.text.clone();
+            self.typing.found.1 = type5::results(&s.library, &words);
+            self.typing.found.0 = (Arc::downgrade(&s.library), words);
             self.typing.scroll = 0;
         }
     }
@@ -383,5 +385,34 @@ mod tests {
         u.typing.typed.text = "a horse".into();
         u.tap(360, y);
         assert_eq!(u.typing.typed.secret, Secret::No);
+    }
+
+    /// Back to Search after the library was read twice: the second can land where the first was.
+    #[test]
+    fn search_finds_again_in_a_library_at_the_old_ones_address() {
+        let _turn = crate::settings::fresh();
+        let mut u = test_ui();
+        let blank = Arc::new(Snapshot::default());
+        let songs = |n: usize| {
+            let mut lib = cinder_ui::Library::sample();
+            lib.songs = (lib.songs.iter().cycle().take(n).cloned()).collect();
+            Arc::new(Snapshot {
+                library: Arc::new(lib),
+                ..(*blank).clone()
+            })
+        };
+        let at = |s: &Snapshot| Arc::as_ptr(&s.library) as usize;
+        let first = songs(200);
+        let freed = at(&first);
+        u.open_search();
+        u.typing.typed.text = "a".into();
+        crate::ui::tests::draw(&mut u, &first);
+        u.back();
+        crate::ui::tests::draw(&mut u, &blank);
+        drop(first);
+        let s = &crate::ui::tests::at_address(freed, || songs(3), |s| at(s));
+        u.go(Screen::Search);
+        crate::ui::tests::draw(&mut u, s);
+        assert_eq!(u.typing.found.1, type5::results(&s.library, "a"));
     }
 }

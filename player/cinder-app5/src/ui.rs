@@ -403,6 +403,21 @@ impl Ui {
         self.wifi_rev = crate::wifi::rev();
         let s = &crate::live::view(s, self.live);
         self.follow_library(s);
+        // The Library's rows and the open page are kept by address, which a later list can take
+        // over. The last snapshot is still held here, so a change cannot go unseen.
+        let was = &self.snap;
+        let lists = Arc::ptr_eq(&was.library, &s.library)
+            && Arc::ptr_eq(&was.liked, &s.liked)
+            && Arc::ptr_eq(&was.playlists, &s.playlists);
+        if !lists {
+            self.lists.order = Default::default();
+        }
+        let facts = Arc::ptr_eq(&was.rated, &s.rated)
+            && was.info.as_ref().map(Arc::as_ptr) == s.info.as_ref().map(Arc::as_ptr)
+            && was.extra.as_ref().map(Arc::as_ptr) == s.extra.as_ref().map(Arc::as_ptr);
+        if !(lists && facts) {
+            self.page.outdate();
+        }
         self.snap = s.clone();
         let v = self.settle(s);
         // The visualiser's frame, held while Now Playing is drawn from it.
@@ -1195,6 +1210,8 @@ mod perf_tests;
 mod play_for_tests;
 #[cfg(test)]
 mod scene_tests;
+#[cfg(test)]
+mod stress_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

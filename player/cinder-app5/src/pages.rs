@@ -218,6 +218,11 @@ impl Built {
         self.key.as_ref().map(|k| &k.0)
     }
 
+    /// Built again at the next `update`, whatever the snapshot's addresses are then.
+    pub fn outdate(&mut self) {
+        self.key = None;
+    }
+
     pub fn update(&mut self, kind: &Kind, s: &Snapshot) {
         let key = (
             kind.clone(),

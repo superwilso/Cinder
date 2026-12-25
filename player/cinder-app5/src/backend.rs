@@ -389,6 +389,42 @@ impl Backend {
     }
 }
 
+/// The backend on the caller's thread, so that `ui/stress_tests.rs` repeats from its seed.
+#[cfg(test)]
+pub struct Direct {
+    own: Own,
+    rx: Receiver<Cmd>,
+    pub s: Snapshot,
+}
+
+#[cfg(test)]
+impl Direct {
+    pub fn new(s: Snapshot, queue: Arc<Mutex<Queue>>) -> Direct {
+        let (tx, rx) = channel();
+        Direct {
+            own: Own::new(tx, queue),
+            rx,
+            s,
+        }
+    }
+
+    pub fn send(&mut self, c: Cmd) -> Arc<Snapshot> {
+        // On a thread of its own, as on the player: the UI's thread-locals are not the backend's.
+        let Direct { own, rx, s } = self;
+        std::thread::scope(|t| {
+            let work = t.spawn(move || {
+                let mut changed = apply(s, own, c);
+                while let Ok(c) = rx.try_recv() {
+                    changed |= apply(s, own, c);
+                }
+                s.version += u64::from(changed);
+                Arc::new(s.clone())
+            });
+            work.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+        })
+    }
+}
+
 /// What the backend keeps to itself: the playlist files and the cover threads.
 struct Own {
     tx: Sender<Cmd>,

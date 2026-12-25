@@ -351,6 +351,8 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::tests::{at_address, draw, test_ui};
+    use std::collections::BTreeSet;
 
     /// A library still being read, or one that would not open, was said to hold no music (12-25).
     #[test]
@@ -360,5 +362,68 @@ mod tests {
             words,
             ["Loading…", "The library did not load", "No music yet"]
         );
+    }
+
+    /// Back in the Library after two likes elsewhere: the second set can land where the first was.
+    #[test]
+    fn the_liked_filter_follows_likes_made_on_another_screen() {
+        let _turn = crate::settings::fresh();
+        let mut u = test_ui();
+        let blank = Arc::new(Snapshot {
+            library: Arc::new(cinder_ui::Library::sample()),
+            ..Snapshot::default()
+        });
+        let liked = |n: i64| {
+            let liked = Arc::new((0..n).collect::<BTreeSet<i64>>());
+            Arc::new(Snapshot {
+                liked,
+                ..(*blank).clone()
+            })
+        };
+        let first = liked(1);
+        let freed = Arc::as_ptr(&first.liked) as usize;
+        (u.lib.liked, u.screen) = (true, Screen::Library);
+        draw(&mut u, &first);
+        u.screen = Screen::NowPlaying;
+        draw(&mut u, &liked(2));
+        drop(first);
+        let s = at_address(freed, || liked(3), |s| Arc::as_ptr(&s.liked) as usize);
+        u.screen = Screen::Library;
+        draw(&mut u, &s);
+        assert_eq!(u.lists.order.rows.len(), 3);
+    }
+
+    /// Back in Playlists after lists were changed elsewhere: rows of the old ones are past the end.
+    #[test]
+    fn the_playlists_view_follows_lists_changed_on_another_screen() {
+        let _turn = crate::settings::fresh();
+        let mut u = test_ui();
+        let blank = Arc::new(Snapshot::default());
+        let lists = |n: i64| {
+            let row = |id: i64| cinder_ui::model::PlaylistRow {
+                id: -id,
+                name: format!("List {id}"),
+                user: true,
+                ..Default::default()
+            };
+            let mut all = Vec::with_capacity(8);
+            all.extend((1..=n).map(row));
+            Arc::new(Snapshot {
+                playlists: Arc::new(all),
+                ..(*blank).clone()
+            })
+        };
+        let first = lists(8);
+        let freed = first.playlists.as_ptr() as usize;
+        u.set_view(View::Playlists);
+        u.screen = Screen::Library;
+        draw(&mut u, &first);
+        u.screen = Screen::NowPlaying;
+        draw(&mut u, &lists(7));
+        drop(first);
+        let s = at_address(freed, || lists(2), |s| s.playlists.as_ptr() as usize);
+        u.screen = Screen::Library;
+        draw(&mut u, &s);
+        assert_eq!(u.lists.order.rows.len(), 2);
     }
 }

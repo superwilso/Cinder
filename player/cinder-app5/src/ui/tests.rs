@@ -9,6 +9,24 @@ pub(super) fn draw(u: &mut Ui, s: &Arc<Snapshot>) {
         .retain(|c| !matches!(c, Cmd::Want(_) | Cmd::Extra(_)));
 }
 
+/// What `make` makes, at the address `freed` if the allocator will give it: something the UI
+/// remembers by address must not take it for the old one. Else the last one made.
+pub(super) fn at_address<T>(
+    freed: usize,
+    mut make: impl FnMut() -> T,
+    at: impl Fn(&T) -> usize,
+) -> T {
+    let mut spare = Vec::new();
+    for _ in 0..1000 {
+        let x = make();
+        if at(&x) == freed {
+            return x;
+        }
+        spare.push(x);
+    }
+    make()
+}
+
 fn pending(u: &Ui) -> (Vec<String>, usize) {
     let q = u.q();
     (q.pending.clone(), q.start)

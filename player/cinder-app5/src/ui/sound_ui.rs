@@ -146,7 +146,8 @@ impl Ui {
                 // The file is written once, when the finger lifts.
                 Some(acts) => {
                     let (saves, act) = sound::choose(acts[i], v);
-                    self.slide.saves = saves;
+                    // The first move of a band also writes which equaliser the jack has.
+                    crate::settings::Save::gather(&mut self.slide.saves, saves);
                     self.slide.act = act;
                     if !crate::sound_pages::on_lift(acts[i]) {
                         SLID.store(act, Ordering::SeqCst);
@@ -196,6 +197,42 @@ use cinder_ui::set5::Kind as Row5;
 mod tests {
     use super::*;
     use crate::ui::tests::{draw, test_ui};
+
+    /// A first curve keeps the jack on the codec's equaliser after a restart, however many moves
+    /// the drag took.
+    #[test]
+    fn a_dragged_band_leaves_the_jacks_equalizer_as_it_was_after_a_restart() {
+        let _turn = crate::settings::fresh();
+        let dir = std::env::temp_dir().join(format!("app5-pin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("cinder_settings.conf");
+        std::fs::write(&file, "eq=0,0,0,0,0,0,0,0,0,0\n").unwrap();
+        let path = std::ffi::CString::new(file.to_str().unwrap()).unwrap();
+        unsafe { crate::settings::cinder_settings_load(path.as_ptr()) };
+        assert!(crate::sound_pages::on_codec());
+        let s = Arc::new(Snapshot::default());
+        let mut u = test_ui();
+        u.go(Screen::Sound(Page::Eq));
+        draw(&mut u, &s);
+        let (rows, _) = sound::rows(Page::Eq);
+        let l = u.set_laid(&rows, false);
+        let at = |y| set5::slider_at(u.size, &rows, &l, 0, (30, y));
+        let y = (44..700).find(|&y| at(y) == Some(1)).unwrap() + 200;
+        assert!(u.scrub_hit(30, y));
+        u.scrub_to(30, 100);
+        u.scrub_end();
+        for c in u.cmds.drain(..) {
+            if let Cmd::Save(w) = c {
+                w.write();
+            }
+        }
+        unsafe { crate::settings::cinder_settings_load(path.as_ptr()) };
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(
+            crate::sound_pages::on_codec(),
+            "the jack left the codec's equaliser"
+        );
+    }
 
     #[test]
     fn a_finger_takes_the_speakers_volume_and_the_row_follows_it() {
