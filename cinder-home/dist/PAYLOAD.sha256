@@ -2,8 +2,8 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.4.6-rc5
-621078e3045a950d6e56748db678eac34ba3b212075916716eb3c37517970c7c  cinder-home/dist/stable/cinder-home
+tag v0.4.6-rc6
+d0299c3046429b82fc4dbdf89e672281b8c44789f01bc03af92433bb9c874b86  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/stable/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/stable/cinder-msc
@@ -21,7 +21,7 @@ ebb1a6a13fbc7489428420cf286d6748ef83da0356f9447818c68652c83292e3  cinder-home/di
 2c07e483c560541162d92c192c394c4c784c1df888e5bcf852c4aec8e94e2c4c  cinder-home/dist/stable/cinder-bootimg
 5e9a6cc2ebfee55bcd415be16c23980998cfce4987a37f8887def8f6ddf54139  cinder-home/dist/stable/cinder-kernel.sh
 97b50f478ba309de280212a07d9e55560b497b6c801f9dc38eb1f0edd6800117  cinder-home/dist/stable/cinder-kernel
-a951edd742eec8576513ff088600f829de386d00bffd42048e17d4f6c682f0fd  cinder-home/dist/stable/libcinder_aac.so
+4d038cbbbf20a8aea7d54cb7e44b32753356051da6805308b590cb169498b681  cinder-home/dist/stable/libcinder_aac.so
 77187c5ea38b83f0b2c9c04ea4e72d513cee318e53e2df6644617f699297e944  cinder-home/dist/stable/libfdk-aac-enc.so
 3230a2c86cbdc8421df202c0bfa7c794d53b55db79722ebe38d89db4d4793a68  cinder-home/dist/stable/libcinder_atrac.so
 0619050629d50e0159156c117be385e79b9f4751aba783de3b5051287ec4161b  cinder-home/dist/stable/libcinder_fmrec.so
@@ -53,7 +53,7 @@ bbb9ec21973fa367d81c7c09768259f62d7e0adb1926a90526c9f5b3e8cb4d2e  cinder-home/di
 ad23a1a97b55768cc081b74e8697248db1be3fffb93f00085daee326446f0b5f  cinder-home/dist/stable/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/stable/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/stable/cinder_survey.nw-wm1a.upg
-5168c859696aa5817f2de97f206864564af213e2dfb1aa3b1ef3dbc67aed2a05  cinder-home/dist/dev/cinder-home
+c16153823ca6184a9a23d21276763f83b3c1431fc7bd3e8edf70b3abb0e6c1e9  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
 5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/dev/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/dev/cinder-msc
@@ -71,7 +71,7 @@ ebb1a6a13fbc7489428420cf286d6748ef83da0356f9447818c68652c83292e3  cinder-home/di
 2c07e483c560541162d92c192c394c4c784c1df888e5bcf852c4aec8e94e2c4c  cinder-home/dist/dev/cinder-bootimg
 5e9a6cc2ebfee55bcd415be16c23980998cfce4987a37f8887def8f6ddf54139  cinder-home/dist/dev/cinder-kernel.sh
 97b50f478ba309de280212a07d9e55560b497b6c801f9dc38eb1f0edd6800117  cinder-home/dist/dev/cinder-kernel
-a951edd742eec8576513ff088600f829de386d00bffd42048e17d4f6c682f0fd  cinder-home/dist/dev/libcinder_aac.so
+4d038cbbbf20a8aea7d54cb7e44b32753356051da6805308b590cb169498b681  cinder-home/dist/dev/libcinder_aac.so
 77187c5ea38b83f0b2c9c04ea4e72d513cee318e53e2df6644617f699297e944  cinder-home/dist/dev/libfdk-aac-enc.so
 3230a2c86cbdc8421df202c0bfa7c794d53b55db79722ebe38d89db4d4793a68  cinder-home/dist/dev/libcinder_atrac.so
 0619050629d50e0159156c117be385e79b9f4751aba783de3b5051287ec4161b  cinder-home/dist/dev/libcinder_fmrec.so
@@ -103,4 +103,4 @@ b68dc33c3fe3f6fbf98cfbf2719388a887a27c374a3332e6dbcc72c04c46fd97  cinder-home/di
 ad23a1a97b55768cc081b74e8697248db1be3fffb93f00085daee326446f0b5f  cinder-home/dist/dev/cinder_home_uninstall.nw-wm1a.upg
 6deddae30fbb0692805a053288d7c14f1a553f42504c4fb8f299b34e9a62bb79  cinder-home/dist/dev/cinder_survey.upg
 00aeb1d6dde3cc524a6f37fa2da782f573b1687a93fb6483e4a9962d13136a39  cinder-home/dist/dev/cinder_survey.nw-wm1a.upg
-3188a248a441fe1a9d8ce45d03250342297d17cd5b12da8dab7f95e8351453c5  cinder-home/dist/dev/cinder-probe
+f086cb7cb39a24ad487d95269151d5cbcbf3228ccdcd6f89d1953999bc4c1b39  cinder-home/dist/dev/cinder-probe
