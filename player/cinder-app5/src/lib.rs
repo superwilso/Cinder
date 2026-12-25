@@ -348,6 +348,8 @@ pub extern "C" fn cinder_clock_tick() {
     if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         device::cinder_set_clock_epoch(d.as_secs() as i64);
     }
+    // Up Next too: before anything has played no position report comes.
+    resume_save(false);
     for c in volume::due() {
         backend().send(c);
     }
@@ -757,7 +759,18 @@ pub extern "C" fn cinder_resume_flush() {
         k.update(&queue(), true);
     }
     persist::write_pending();
-    settings::save_again();
+    // The rest waits for its moment or its turn on the backend, and neither comes after this.
+    books::flush_now();
+    for c in volume::flush() {
+        backend().send(c);
+    }
+    for w in fm::due() {
+        backend().send(Cmd::Save(w));
+    }
+    let (done, wait) = std::sync::mpsc::channel();
+    backend().send(Cmd::Flush(done));
+    // A drive that hangs must not hold the power-off.
+    let _ = wait.recv_timeout(std::time::Duration::from_secs(2));
 }
 
 /// Keep a scrobble log at `path`.
@@ -1026,6 +1039,64 @@ pub(crate) mod tests {
             assert!(t.elapsed() < Duration::from_secs(2), "the command was lost");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+    /// Power off: what the backend still had queued, and a volume step just made, are on the drive
+    /// when the flush returns.
+    #[test]
+    fn the_flush_before_power_off_writes_what_was_still_waiting() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
+        let d = std::env::temp_dir().join(format!("app5-flush-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let conf = d.join("cinder_settings.conf");
+        std::fs::write(&conf, "volume=40\n").unwrap();
+        let c = std::ffi::CString::new(conf.to_str().unwrap()).unwrap();
+        unsafe { settings::cinder_settings_load(c.as_ptr()) };
+        assert!(volume::step(false));
+        let marks = d.join("marks.tsv");
+        backend().send(Cmd::Sleep(300));
+        backend().send(Cmd::Write(
+            marks.to_str().unwrap().into(),
+            "kept".into(),
+            None,
+        ));
+        cinder_resume_flush();
+        let kept = std::fs::read_to_string(&marks).unwrap_or_default();
+        let saved = std::fs::read_to_string(&conf).unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(kept, "kept", "a queued write");
+        assert!(saved.contains("volume=39"), "the level: {saved}");
+    }
+
+    /// Up Next made before anything has played is saved: until then no position report comes.
+    #[test]
+    fn up_next_edited_before_the_first_play_is_saved() {
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = crate::settings::fresh();
+        let old = std::mem::take(&mut *queue());
+        let d = std::env::temp_dir().join(format!("app5-tick-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let path = |n: &str| std::ffi::CString::new(d.join(n).to_str().unwrap()).unwrap();
+        let (seq, pos) = (path("queue.conf"), path("resume.conf"));
+        unsafe { cinder_resume_load(seq.as_ptr(), pos.as_ptr()) };
+        let files = backend::Files {
+            path: (1..=3).map(|i| (i, format!("/m/{i}"))).collect(),
+            ..Default::default()
+        };
+        queue().play(&[1, 2, 3], 0, &files);
+        cinder_clock_tick();
+        let t = Instant::now();
+        let mut got = String::new();
+        while !got.starts_with("ctx=1,2,3") && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+            got = std::fs::read_to_string(d.join("queue.conf")).unwrap_or_default();
+        }
+        *persist::KEEP.lock().unwrap() = None;
+        *queue() = old;
+        std::fs::remove_dir_all(&d).unwrap();
+        assert!(got.starts_with("ctx=1,2,3"), "not saved: {got:?}");
     }
     /// A pause reaches the button and the times through the shell's position report (51.64 run 4:
     /// it did not), and a paused player's repeated report publishes nothing to redraw.

@@ -15,7 +15,7 @@ struct Words {
 fn words(s: &Snapshot, q: &Queue, here: Option<Place>) -> Words {
     let carry = q.parked.iter().map(|p| {
         let (list, idx) = (&p.saved.list, p.saved.idx);
-        let song = list.get(idx).and_then(|id| s.song(*id));
+        let song = list.get(idx).and_then(|id| s.row(*id));
         let time = cinder_core::library::fmt_time(p.saved.pos_ms as i64);
         let mut sub = cinder_ui::ui_format!(
             "{i} of {n} at {time}",
@@ -162,7 +162,10 @@ impl Ui {
     pub(super) fn say_aside(&mut self, aside: Option<Place>) {
         if let Some(p) = aside {
             let name = p.name(&self.snap);
-            self.say(&cinder_ui::ui_format!("{name} is on the Shelf"));
+            self.say(&cinder_ui::ui_format!(
+                "{name} is on the Shelf",
+                name = name
+            ));
         }
     }
 
@@ -245,9 +248,8 @@ impl Ui {
             Place::Album(id, name) => pages::find_album(&self.snap, *id, name).is_none(),
             Place::Artist(name) => !self.snap.library.artists.iter().any(|a| a.name == *name),
             Place::Playlist(id, _) => !self.snap.playlists.iter().any(|l| l.id == *id),
-            Place::Moment(id, _) | Place::Mix(crate::moods::Mix::Similar(id)) => {
-                self.snap.song(*id).is_none()
-            }
+            Place::Moment(id, _) => self.snap.row(*id).is_none(),
+            Place::Mix(crate::moods::Mix::Similar(id)) => self.snap.song(*id).is_none(),
             Place::Folder(path) => shelf::folder_at(&self.snap, path).is_none(),
             Place::Book(dir) => shelf::book_at(&self.snap, dir).is_none(),
             _ => false,

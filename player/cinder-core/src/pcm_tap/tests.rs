@@ -493,7 +493,7 @@ fn the_thread_reads_while_it_is_wanted() {
         tap.want();
         p.packet(FIRST_US + i * STEP_US, level(i));
         std::thread::sleep(Duration::from_millis(10));
-        came |= tap.receiving(1500);
+        came |= tap.shared.reader().packet_us > 0;
         if came {
             break;
         }
@@ -502,5 +502,17 @@ fn the_thread_reads_while_it_is_wanted() {
     let mut none = Tap::new(p.dir.join("not-there"));
     none.want();
     std::thread::sleep(Duration::from_millis(30));
-    assert!(!none.receiving(1500) && none.window(64).is_none());
+    assert!(!none.receiving(20) && none.window(64).is_none());
+}
+
+/// Seen on the player 12-25: the screen woke with the visualiser on, the tap had not read a packet
+/// yet, and Sony's analyzer was started and stopped for nothing, 223 ms of it on the screen's loop.
+#[test]
+fn a_tap_that_has_only_just_begun_to_look_is_given_time_to_find_the_music() {
+    let mut tap = Tap::new("/nonexistent");
+    assert!(!tap.receiving(1500), "nobody has asked it to look");
+    tap.want();
+    assert!(tap.receiving(1500));
+    std::thread::sleep(Duration::from_millis(30));
+    assert!(!tap.receiving(20), "it found nothing: the analyzer's turn");
 }

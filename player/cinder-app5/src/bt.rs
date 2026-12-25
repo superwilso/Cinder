@@ -231,7 +231,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                         Some(codec) => ui_format!("Connected, {codec}", codec = codec),
                         None if d.connected => text("Connected").to_string(),
                         None if d.kind.is_empty() => text("Paired").to_string(),
-                        None => d.kind.clone(),
+                        None => text(&d.kind).to_string(),
                     };
                     let word = text(["Connect", "Disconnect"][d.connected as usize]);
                     let kind = Kind::Card(Glyph::Headphones, word.to_string(), d.connected);
@@ -268,7 +268,7 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
             put(sub, "", Kind::Note, Do::Nothing);
             for (i, d) in found.iter().enumerate() {
                 let kind = Kind::Card(Glyph::Headphones, text("Pair").to_string(), false);
-                put(&d.name, &d.kind, kind, Do::Pair(i));
+                put(&d.name, text(&d.kind), kind, Do::Pair(i));
             }
         }
         Page::Quality => {

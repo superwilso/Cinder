@@ -852,7 +852,8 @@ fn item<'a>(
             let w = (W as i32 - SIDE) as f32 - x;
             let st = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
             let base = (y + d + g.title_base) as f32;
-            text::draw(c, f, x, base, &fit(f, name, &st, w), &st);
+            let shown = crate::song_lists::album_shown(name);
+            text::draw(c, f, x, base, &fit(f, shown, &st, w), &st);
             let base = (y + d + g.sub_base) as f32;
             text::draw(c, f, x, base, &fit(f, sub, &sub_st, w), &sub_st);
             line(c);

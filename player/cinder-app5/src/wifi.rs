@@ -8,7 +8,7 @@
 //! later can read the link from here.
 
 use crate::{settings, words};
-use cinder_ui::i18n::text;
+use cinder_ui::i18n::{text, text_with_key};
 use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
 use cinder_ui::wifi::{self as w, Network, Security, State, Status};
@@ -320,7 +320,10 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                         text("Forget"),
                     ),
                     (true, _) => (text("Joined").to_string(), text("Forget")),
-                    (false, Security::Open) => (text("Open").to_string(), text("Join")),
+                    (false, Security::Open) => (
+                        text_with_key("Open", "Open, of a network").to_string(),
+                        text("Join"),
+                    ),
                     _ => (text("Locked").to_string(), text("Join")),
                 };
                 let g = if locked { Glyph::Lock } else { Glyph::Wifi };

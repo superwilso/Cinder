@@ -195,6 +195,31 @@ mod tests {
         }
     }
 
+    /// The card's list set aside, read at a start without the card.
+    fn away() -> (Files, Files, Queue) {
+        let (old, mut q) = before();
+        assert!(q.play_from(Some(Place::Search), &[3], 0, &old).0);
+        let internal = files(&[(4, "/internal/four")]);
+        let mut away = Queue::default();
+        (_, away.parked) = shelf::decode(&shelf::encode(&q), &Reader::new(&internal));
+        (old, internal, away)
+    }
+
+    #[test]
+    fn carrying_on_with_the_card_out_keeps_the_list() {
+        let (_, internal, mut q) = away();
+        assert!(!q.carry(0, &internal));
+        assert_eq!(q.parked.len(), 1, "gone from the Shelf");
+    }
+
+    #[test]
+    fn a_card_that_came_late_carries_on() {
+        let (old, _, mut q) = away();
+        assert!(q.carry(0, &old), "the card is there now");
+        assert_eq!(q.pending[q.start], "/b/two");
+        assert_eq!((q.idx, q.take_seek()), (2, 61_000));
+    }
+
     #[test]
     fn a_moved_or_ambiguous_path_never_falls_back_to_a_reused_id() {
         let (_, q) = before();

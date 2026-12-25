@@ -310,6 +310,46 @@ fn a_row_or_shuffle_hands_the_shell_files_to_play() {
     assert_eq!(pending(&u).0[0], "/b/88");
 }
 
+/// The song ends while a row of Up Next is being dragged: the row held is still the one that moves.
+#[test]
+fn a_dragged_row_stays_the_same_song_when_the_track_changes() {
+    let _turn = crate::settings::fresh();
+    let lib = cinder_ui::Library::sample();
+    let files = crate::backend::Files {
+        path: lib
+            .songs
+            .iter()
+            .map(|r| (r.object_id, format!("/m/{}", r.object_id)))
+            .collect(),
+        song: crate::backend::rows_of(&lib),
+        ..Default::default()
+    };
+    let ids: Vec<i64> = lib.songs.iter().map(|r| r.object_id).collect();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    draw(&mut u, &s);
+    u.q().play(&ids[..6], 0, &s.files);
+    u.go(Screen::UpNext);
+    draw(&mut u, &s);
+    let (x, y) = (44..800)
+        .flat_map(|y| (4..480).step_by(8).map(move |x| (x, y)))
+        .find(|&(x, y)| u.up_hit(x, y) == Some(UpHit::Grip(1)))
+        .unwrap();
+    // Song 2 is picked up, song 1 starts, and the finger goes on down the list.
+    assert!(u.reorder_begin(x, y + 4, false));
+    assert!(u.q().jump(1, &s.files));
+    u.reorder_track(264);
+    u.reorder_release();
+    let next = u.q().next().to_vec();
+    assert_ne!(next[0], ids[2], "the held row did not move: {next:?}");
+    let others: Vec<i64> = next.iter().copied().filter(|i| *i != ids[2]).collect();
+    assert_eq!(others, ids[3..6], "another row moved");
+}
+
 /// Up Next from the toolbar: rows play, leave, move and mix; Clear asks; history replays; a
 /// Library swipe adds. The list starts empty and then ▶ plays it.
 #[test]
@@ -1421,6 +1461,31 @@ fn a_stop_mid_trial_starts_in_cinders_theme() {
 
 /// Back is the step before (owner 12-01): a page opened from Places comes back to Places, and the
 /// sheet opens over the screen it was on; a second Back closes it.
+/// Seen on the player 12-25: song A's menu ▸ Go to album ▸ song B's menu ▸ Song info, then Back to
+/// the start: A's menu came back with B's name, and Unlike or Delete there would have meant B.
+#[test]
+fn a_menu_back_opens_again_is_still_about_its_own_song() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    let s = Arc::new(scene_tests::snapshot());
+    u.draw(&s);
+    let (a, b) = (s.library.songs[0].object_id, s.library.songs[1].object_id);
+    u.open_actions(a);
+    u.act(song_ui::Act::Album);
+    u.sheet = None;
+    u.open_actions(b);
+    u.act(song_ui::Act::Info);
+    for (id, screen_back) in [(b, "the album"), (a, "Now Playing")] {
+        u.back();
+        assert_eq!(
+            (u.sheet, u.about),
+            (Some(Sheet::Actions), id),
+            "{screen_back}"
+        );
+        u.sheet = None;
+    }
+}
+
 #[test]
 fn back_reopens_the_sheet_a_page_came_from() {
     let _turn = crate::settings::fresh();

@@ -14,6 +14,7 @@ use cinder_ui::icons;
 use cinder_ui::lib5::View;
 use cinder_ui::sheet5::Icon;
 use cinder_ui::shelf5::PINS;
+use cinder_ui::song_lists::{album_shown, artist_shown};
 
 pub use cinder_ui::shelf5::CARRY;
 
@@ -275,7 +276,7 @@ impl Place {
                 Some(a) => {
                     let song = a.track_list.first().map(|t| t.object_id);
                     let face = Face::Cover(a.album_id, a.art.clone(), song);
-                    (a.name.clone(), a.artist.clone(), face)
+                    (album_shown(&a.name).to_string(), a.artist.clone(), face)
                 }
                 None => (name.clone(), gone(), Face::Cover(0, name.clone(), None)),
             },
@@ -289,7 +290,7 @@ impl Place {
                     None => gone(),
                 };
                 let face = Face::Cover(album, art, song.map(|t| t.object_id));
-                (name.clone(), what, face)
+                (artist_shown(name).to_string(), what, face)
             }
             Place::Playlist(id, name) => match s.playlists.iter().find(|p| p.id == *id) {
                 Some(p) => {
@@ -302,11 +303,15 @@ impl Place {
                 }
                 None => (name.clone(), gone(), Face::Icon(icons::list_view)),
             },
-            Place::Moment(id, ms) => match s.song(*id) {
+            Place::Moment(id, ms) => match s.row(*id) {
                 Some(r) => {
                     let time = cinder_core::library::fmt_time(*ms as i64);
                     let face = Face::Cover(r.album_id, r.art.clone(), Some(*id));
-                    (r.title.clone(), cinder_ui::ui_format!("From {time}"), face)
+                    (
+                        r.title.clone(),
+                        cinder_ui::ui_format!("From {time}", time = time),
+                        face,
+                    )
                 }
                 None => (text("Song").into(), gone(), Face::Icon(icons::note)),
             },

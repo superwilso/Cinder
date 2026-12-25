@@ -83,6 +83,13 @@ reporter hears is not produced by Cinder's suspend path on stock firmware.
   Sony reconfigures the link per track (48 → 44.1 kHz seen at play), so it has not been seen.
   **Seen 2026-12-24 (#73):** AirPods Pro 2 reject the Reconfigure (twice, error 0x81) and the stream
   starts at 48 kHz with 44.1 kHz PCM. Fixed by converting (`cinder-aac/src/resample.h`).
+- **An SBC link's encoder follows the link, not the song** (read 2026-12-25). `btmwAvSrcEncoderInit` takes
+  the rate from the codec config mtkbt reported (byte 0x25 of its state), so the rate in the SBC frames
+  is the rate mtkbt believes the link has. `BtMwAvSrcRequestSetSoundStatus` asks for a new rate whatever
+  the codec is: there is no SBC case that skips it.
+- **AirPods Pro 2 accept SBC Dual Channel and play nothing** (#73, 2026-12-25). They choose 44.1 kHz, Dual Channel,
+  bitpool 47 themselves; every frame sent matches, at 344 a second, and holds sound. Most likely they cannot decode
+  Dual Channel. Not yet compared with plain SBC (Joint Stereo) on the same pair.
 
 Logging added for the next reports: the Bluetooth service now times every codec's PCM against
 its rate (`cinder-aac/src/pcm_rate.h`), logs a stall over 150 ms, a 10 s window more than 1 % off,

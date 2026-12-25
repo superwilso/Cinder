@@ -392,7 +392,7 @@ fn mp4_atoms(f: &mut File, mut pos: u64, end: u64) -> Vec<([u8; 4], u64, u64)> {
         } else if size == 0 {
             size = end - pos;
         }
-        if size < hlen || pos + size > end {
+        if size < hlen || size > end - pos {
             break;
         }
         v.push(([h[4], h[5], h[6], h[7]], pos + hlen, pos + size));
@@ -747,6 +747,19 @@ mod tests {
 
     fn stamps(l: &Lyrics) -> Vec<(Option<u32>, &str)> {
         l.lines.iter().map(|l| (l.at_ms, l.text.as_str())).collect()
+    }
+
+    /// A 64-bit size no file has: the sum wrapped round, and the walk went back over the file.
+    #[test]
+    fn a_damaged_mp4_size_ends_the_walk() {
+        let p = std::env::temp_dir().join(format!("cinder-atoms-{}", std::process::id()));
+        let mut b = vec![0, 0, 0, 8];
+        b.extend(b"free\0\0\0\x01moov");
+        b.extend((u64::MAX - 3).to_be_bytes());
+        std::fs::write(&p, &b).unwrap();
+        let v = mp4_atoms(&mut File::open(&p).unwrap(), 0, b.len() as u64);
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(v, [(*b"free", 8, 8)]);
     }
 
     /// Tags whose line breaks lost their backslash (`\n` → `n`), copied from the owner's library

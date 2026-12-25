@@ -10,7 +10,7 @@ use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::np5::Size;
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
-use crate::widgets::{center_in, disc, fill_rect, right, shrink, stroke_rect, sty};
+use crate::widgets::{center_in, disc, fill_rect, fit, right, shrink, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
 mod tiles;
@@ -1029,7 +1029,8 @@ pub fn draw_rows(
         let tx = SIDE + lead(&r.kind);
         if r.kind == Kind::Sec {
             let st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.12);
-            text::draw(c, f, SIDE as f32, (y + 36) as f32, &r.label, &st);
+            let label = fit(f, &r.label, &st, (W as i32 - 2 * SIDE) as f32);
+            text::draw(c, f, SIDE as f32, (y + 36) as f32, &label, &st);
             continue;
         }
         match &r.kind {

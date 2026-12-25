@@ -2,6 +2,16 @@
 //! page shares.
 
 use super::*;
+use crate::backend::LoadState;
+
+/// What a view with no rows says: whether there is no music, or none has been read.
+fn empty_words(state: LoadState) -> &'static str {
+    match state {
+        LoadState::Loading => "Loading…",
+        LoadState::Failed(_) => "The library did not load",
+        _ => "No music yet",
+    }
+}
 
 /// What the Library keeps beside the view on show (`Ui::lib`).
 pub(crate) struct LibraryUi {
@@ -49,6 +59,7 @@ pub(super) fn draw_library(
     now: &lib5::Playing,
 ) {
     lib.search = search_on;
+    lib.empty = empty_words(s.lib);
     let mut src = lib5::Src {
         lib: &s.library,
         thumbs: &s.thumbs,
@@ -334,5 +345,20 @@ impl Ui {
         let mut ids = self.selection();
         self.q().deal_ids(&mut ids, self.source().as_ref());
         ids
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A library still being read, or one that would not open, was said to hold no music (12-25).
+    #[test]
+    fn only_a_library_that_was_read_is_said_to_be_empty() {
+        let words = [LoadState::Loading, LoadState::Failed(-3), LoadState::Ready].map(empty_words);
+        assert_eq!(
+            words,
+            ["Loading…", "The library did not load", "No music yet"]
+        );
     }
 }

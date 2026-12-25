@@ -65,6 +65,8 @@ pub enum Cmd {
     List(crate::lists::Edit),
     /// A smart playlist kept (with the id of the one it replaces), or the rules' list read again.
     View(cinder_ui::views::SavedView, Option<i64>),
+    /// Before a power off: what waits to be tried again is written, then the sender hears.
+    Flush(Sender<()>),
     /// Read the playlist files again: the card's were not there when the library opened.
     Playlists,
     /// Read the theme and palette folders in this folder (`/contents`).
@@ -291,11 +293,19 @@ impl Snapshot {
         self.library.songs.get(*self.files.song.get(&id)?)
     }
 
+    /// The row to show for a file: a song, or an audiobook's chapter. A book is no song: it is
+    /// not scrobbled, shuffled or counted, and those ask [`Snapshot::song`].
+    pub fn row(&self, id: i64) -> Option<&cinder_ui::model::SongRow> {
+        let chapters = || self.library.books.iter().flat_map(|b| &b.chapters);
+        self.song(id)
+            .or_else(|| chapters().find(|c| c.object_id == id))
+    }
+
     /// Show the library duration until the service reports the new track's precise time.
     fn place_from_library(&mut self, pos_ms: i32) {
         let secs = self
             .now_id
-            .and_then(|id| self.song(id))
+            .and_then(|id| self.row(id))
             .and_then(|r| cinder_ui::song_lists::dur_secs(&r.dur));
         if let Some(secs) = secs {
             self.place(pos_ms, (secs as i32).saturating_mul(1000));
@@ -325,22 +335,16 @@ impl Snapshot {
 fn name_playing(s: &mut Snapshot) {
     s.now_id = s.files.id.get(&s.uri).copied();
     let ext = s.uri.rsplit('.').next().unwrap_or("").to_ascii_uppercase();
-    let hires = s
-        .now_id
-        .and_then(|id| s.song(id))
-        .is_some_and(|r| r.is_hires);
+    let row = s.now_id.and_then(|id| s.row(id));
+    let hires = row.is_some_and(|r| r.is_hires);
+    let named = row.map(|r| (r.title.clone(), r.artist.clone(), r.art.clone()));
     s.badge = match ext.len() {
         1..=4 if hires => format!("{ext} HR"),
         1..=4 => ext,
         _ => String::new(),
     };
-    match s
-        .library
-        .songs
-        .iter()
-        .find(|r| s.now_id == Some(r.object_id))
-    {
-        Some(r) => (s.title, s.artist, s.art) = (r.title.clone(), r.artist.clone(), r.art.clone()),
+    match named {
+        Some(names) => (s.title, s.artist, s.art) = names,
         None => {
             let name = s.uri.rsplit('/').next().unwrap_or(&s.uri);
             s.title = name
@@ -847,6 +851,11 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
             return say_unsaved(s);
         }
+        Cmd::Flush(done) => {
+            let changed = apply(s, own, Cmd::SaveAgain);
+            let _ = done.send(());
+            return changed;
+        }
         Cmd::IgnoreThe(on) => {
             if s.library.ignore_the == on {
                 return false;
@@ -1075,6 +1084,28 @@ fn restoring_over_a_loaded_song_names_the_saved_track_before_play() {
 
 /// A Preview clip is named on screen but never timed, counted or scrobbled; the song kept from it
 /// is timed from zero.
+#[test]
+fn an_audiobook_chapter_is_named_from_its_tags_and_is_no_song() {
+    let library = Arc::new(cinder_ui::Library::sample());
+    let (chapter, uri) = (&library.books[1].chapters[0], &library.books[1].paths[0]);
+    let mut files = Files::default();
+    files.id.insert(uri.clone(), chapter.object_id);
+    let mut s = Snapshot {
+        library: library.clone(),
+        files: Arc::new(files),
+        uri: uri.clone(),
+        ..Snapshot::default()
+    };
+    name_playing(&mut s);
+    assert_eq!(
+        (&s.title, &s.artist, &s.art),
+        (&chapter.title, &chapter.artist, &chapter.art)
+    );
+    assert!(s.song(chapter.object_id).is_none(), "never scrobbled");
+    let moment = crate::shelf::Place::Moment(chapter.object_id, 5_000);
+    assert_eq!(moment.name(&s), chapter.title, "a pin of it is not gone");
+}
+
 #[test]
 fn preview_clips_are_not_plays() {
     let _one = crate::tests::SERIAL

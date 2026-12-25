@@ -131,7 +131,11 @@ pub fn render(
             let words = crate::i18n::text("No lyrics for this song");
             center(c, f, 240.0, (tp + 120) as f32, words, &st);
             let words = crate::i18n::text("Put them in its tags, or a .lrc file beside it");
-            center(c, f, 240.0, (tp + 156) as f32, words, &st);
+            let lines = crate::widgets::wrap(f, words, &st, (W as i32 - 2 * SIDE) as f32);
+            for (k, line) in lines.iter().enumerate() {
+                let y = (tp + 156) as f32 + k as f32 * st.size * 1.4;
+                center(c, f, 240.0, y, line.trim_end(), &st);
+            }
         }
     }
     lib5::header(c, t, f, size, crate::i18n::text("Lyrics"));

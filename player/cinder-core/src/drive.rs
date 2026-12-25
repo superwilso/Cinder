@@ -67,13 +67,30 @@ impl Uploading {
     /// None while a computer has the drives: checked under the lock [`abort_uploads`] takes, so
     /// an upload cannot slip in after the others were cut.
     fn new(path: &Path, conn: &TcpStream) -> Option<Self> {
-        let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
-        if crate::remote::usb_held() {
-            return None;
+        // A client that gave up on a stalled upload sends the file again. Two would share one part
+        // file, so the old one is cut and has ended first.
+        let until = Instant::now() + Duration::from_secs(120);
+        loop {
+            let mut s = state().lock().unwrap_or_else(|e| e.into_inner());
+            if crate::remote::usb_held() {
+                return None;
+            }
+            match s.uploading.get(path) {
+                None => {
+                    s.uploading
+                        .insert(path.to_path_buf(), conn.try_clone().ok());
+                    return Some(Uploading(path.to_path_buf()));
+                }
+                Some(_) if Instant::now() >= until => return None,
+                Some(old) => {
+                    if let Some(old) = old {
+                        let _ = old.shutdown(std::net::Shutdown::Both);
+                    }
+                }
+            }
+            drop(s);
+            std::thread::sleep(Duration::from_millis(20));
         }
-        s.uploading
-            .insert(path.to_path_buf(), conn.try_clone().ok());
-        Some(Uploading(path.to_path_buf()))
     }
 }
 impl Drop for Uploading {

@@ -13,7 +13,8 @@
 #   tools/cinder-install.sh --stable       # use stable channel (NO adb next boot!)
 #   tools/cinder-install.sh --full         # also push + chmod 4755 the setuid helpers
 #   tools/cinder-install.sh --preload      # also the `preload` component: hagodaemon wrapper,
-#                                          #   boot guard and mono shim (deploy/cinder-preload.sh)
+#                                          #   boot guard and mono shim (deploy/cinder-preload.sh), and
+#                                          #   the AAC library where it is already installed
 #   tools/cinder-install.sh --fast-boot    # also the `fast-boot` component: Sony's boot-time
 #                                          #   firmware checks skipped (deploy/cinder-fastboot.sh)
 #   tools/cinder-install.sh --v5           # the v0.5 app (docs/PLAN_v0.5.md) from dist/v5-<channel>/;
@@ -346,7 +347,14 @@ if [ -f /data/local/tmp/cinder-preload.sh.new ]; then
             && chmod 644 "\$W.tmp" && mv "\$W.tmp" "\$W" && echo "[swap] installed the Bluetooth route hold" \
             || { rm "\$W.tmp" 2>/dev/null; echo "[swap] WARN: route hold copy mismatch, skipped"; }
     fi
-    for h in cinder-preload.sh cinder-hagowrap libcinder_mono.so cinder-guard.sh libcinder_btwatch.so libcinder_pathwatch.so; do
+    # AAC over Bluetooth (cinder-aac/), only where the installer put it (bt-aac), this updates it.
+    W=/system/vendor/cinder/lib/preload/BtCommonService.so
+    if [ -s "\$W" ] && [ -s /data/local/tmp/libcinder_aac.so.new ]; then
+        cp /data/local/tmp/libcinder_aac.so.new "\$W.tmp" && cmp /data/local/tmp/libcinder_aac.so.new "\$W.tmp" \
+            && chmod 644 "\$W.tmp" && mv "\$W.tmp" "\$W" && echo "[swap] updated the AAC library" \
+            || { rm "\$W.tmp" 2>/dev/null; echo "[swap] WARN: AAC library copy mismatch, skipped"; }
+    fi
+    for h in cinder-preload.sh cinder-hagowrap libcinder_mono.so cinder-guard.sh libcinder_btwatch.so libcinder_pathwatch.so libcinder_aac.so; do
         rm "/data/local/tmp/\$h.new" 2>/dev/null || true
     done
 fi
@@ -571,7 +579,7 @@ fi
 #     to deploy/cinder-preload.sh, the same script the .UPG installer runs, while /system is rw.
 if [ "$PRELOAD" = 1 ]; then
     info "pushing the preload component (--preload)…"
-    for h in cinder-preload.sh cinder-hagowrap cinder-guard.sh libcinder_mono.so libcinder_btwatch.so libcinder_pathwatch.so; do
+    for h in cinder-preload.sh cinder-hagowrap cinder-guard.sh libcinder_mono.so libcinder_btwatch.so libcinder_pathwatch.so libcinder_aac.so; do
         [ -f "$DIST/$h" ] || die "$DIST/$h is missing — build first (cinder-home/build.sh $CHANNEL)"
         push "$DIST/$h" "/data/local/tmp/$h.new"
         ok "  staged $h"

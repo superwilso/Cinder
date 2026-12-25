@@ -184,6 +184,8 @@ drifted apart.
 | Read or write the mixer fallback, or apply a volume table | `volume_tools::device` takes separate arguments for each program | `cinder-home/src/volume_tools.h` |
 | Tell the Bluetooth transmitter there is sound, or none | `bt_set_source(on)`; from the output code: `amb_guarded_source` | `cinder-home/src/bt_volume.h`, `main.cpp` |
 | The songs a deleted album may take | `delete::only_here(lib, ids)` | `player/cinder-ui/src/delete.rs` |
+| Show a song or an audiobook chapter by its id (v0.5) | `Snapshot::row(id)`; the library's own list holds songs only | `player/cinder-app5/src/backend.rs` |
+| Name an album or artist that may be blank (v0.5) | `song_lists::{album_shown, artist_shown}` | `player/cinder-ui/src/song_lists.rs` |
 | Follow songs through a rebuilt library | `queue::renumber::Moves::between(old, new)` | `player/cinder-app5/src/queue/renumber.rs` |
 | A monotonic clock in the shell | `now_ms()` | `cinder-home/src/main.cpp` |
 | The kernel's monotonic clock in Rust, to compare with kernel times | `ear_clock::now_us()` | `player/cinder-core/src/ear_clock.rs` |

@@ -311,28 +311,31 @@ impl SavedView {
     /// One line saying what the rules are, for the playlist row and the page: "4+ stars · Recent ·
     /// FLAC". "Every song" when no rule is set.
     pub fn summary(&self) -> String {
+        use crate::i18n::text;
         let mut parts: Vec<String> = Vec::new();
         if self.min_rating > 0 {
             parts.push(if self.min_rating >= 5 {
-                "5 stars".to_string()
+                text("5 stars").to_string()
             } else {
-                format!("{}+ stars", self.min_rating)
+                crate::ui_format!("{}+ stars", self.min_rating)
             });
         }
         if self.played != Played::Any {
             parts.push(
-                Played::LABELS[Played::ALL
-                    .iter()
-                    .position(|p| *p == self.played)
-                    .unwrap_or(0)]
+                text(
+                    Played::LABELS[Played::ALL
+                        .iter()
+                        .position(|p| *p == self.played)
+                        .unwrap_or(0)],
+                )
                 .to_string(),
             );
         }
         if self.added != Added::Any {
             parts.push(if self.added == Added::Year {
-                "Added in the last year".to_string()
+                text("Added in the last year").to_string()
             } else {
-                format!("Added in the last {} days", self.added.days())
+                crate::ui_format!("Added in the last {} days", self.added.days())
             });
         }
         if self.format != FormatRule::Any {
@@ -345,7 +348,7 @@ impl SavedView {
             );
         }
         if parts.is_empty() {
-            "Every song".to_string()
+            text("Every song").to_string()
         } else {
             parts.join(" \u{b7} ")
         }
@@ -704,5 +707,12 @@ mod tests {
             ..SavedView::new("x")
         };
         assert_eq!(v.summary(), "4+ stars \u{b7} Not lately \u{b7} Hi-Res");
+        let _zh = crate::i18n::enter(crate::i18n::Language::SimplifiedChinese);
+        let v = SavedView {
+            min_rating: 5,
+            added: Added::Month,
+            ..SavedView::new("x")
+        };
+        assert_eq!(v.summary(), "5 星 \u{b7} 最近 30 天添加");
     }
 }

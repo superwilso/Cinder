@@ -6,6 +6,7 @@ use cinder_ui::i18n::text;
 use cinder_ui::lib5::n_songs;
 use cinder_ui::parts5::Chip;
 use cinder_ui::set5::{Glyph, Kind, Row};
+use cinder_ui::song_lists::{n_albums, n_artists};
 use What::*;
 
 pub fn rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
@@ -13,10 +14,10 @@ pub fn rows(s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<What>) {
     let albums: usize = lib.album_groups.iter().map(|g| g.albums.len()).sum();
     let mut out = vec![Row {
         label: n_songs(lib.songs.len()),
-        sub: cinder_ui::ui_format!(
-            "{albums} albums, {artists} artists",
-            albums = albums,
-            artists = lib.artists.len()
+        sub: format!(
+            "{}, {}",
+            n_albums(albums as u32),
+            n_artists(lib.artists.len() as u32)
         ),
         kind: Kind::Hero(Glyph::Library),
     }];

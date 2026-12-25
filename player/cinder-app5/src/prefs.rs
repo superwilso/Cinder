@@ -782,7 +782,7 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         let today = at(&day_theme_id()).unwrap_or(0);
         let sel = if nights {
             let mut same = minis[today].clone();
-            same.name = text("Same as day").to_string();
+            same.name = text("Same").to_string();
             minis.insert(0, same);
             night_theme_id().map_or(0, |id| at(&id).map_or(0, |i| i + 1))
         } else {
@@ -1274,7 +1274,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
 /// The first start's lead (the live `intro`): how much music was found.
 fn welcome_hero(s: &Snapshot) -> Row {
     let n = s.library.songs.len();
+    use crate::backend::LoadState;
     let (label, sub) = match n {
+        0 if s.lib == LoadState::Loading => (text("Loading…").to_string(), ""),
         0 if s.library.only_books() => (
             cinder_ui::audiobooks::n_books(s.library.books.len()),
             "Your audiobooks are in Places",
@@ -1282,6 +1284,10 @@ fn welcome_hero(s: &Snapshot) -> Row {
         0 => (
             text("No music yet").to_string(),
             "Copy music to the player or the SD card over USB",
+        ),
+        1 => (
+            text("Your music, 1 song").to_string(),
+            "Found on the player and the SD card",
         ),
         _ => (
             cinder_ui::ui_format!("Your music, {n} songs", n = group_thousands(n)),

@@ -84,7 +84,7 @@ impl Ui {
         let mut rows: Vec<(&str, u32)> = all
             .iter()
             .map(|c| match c {
-                Choice::Album { name, .. } => (name.as_str(), 0),
+                Choice::Album { name, .. } => (cinder_ui::song_lists::album_shown(name), 0),
                 _ => (text("Automatic"), 0),
             })
             .collect();

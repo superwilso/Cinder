@@ -295,7 +295,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                     if word == "in" {
                         st.folder = Some(1);
                     }
-                    st.search = true;
+                    (st.search, st.empty) = (true, "No music yet");
                     let src = lib5::Src {
                         lib,
                         thumbs: &Default::default(),

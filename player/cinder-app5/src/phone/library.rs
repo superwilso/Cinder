@@ -60,7 +60,7 @@ fn now(s: &Arc<Snapshot>, live: crate::live::Source) -> String {
     let active = local(s, live.0);
     let id = shown.now_id;
     let cover = id
-        .and_then(|id| shown.song(id))
+        .and_then(|id| shown.row(id))
         .map(|row| remote::cover_of(&s.album_art, row.album_id))
         .unwrap_or_default();
     let (stamp, current) = {
@@ -106,7 +106,7 @@ fn read(path: &str, query: &str) -> Option<String> {
         let rows = ids
             .iter()
             .map(|&id| {
-                s.song(id)
+                s.row(id)
                     .map(remote::song_json)
                     .unwrap_or_else(|| "null".into())
             })

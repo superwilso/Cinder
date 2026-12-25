@@ -143,7 +143,7 @@ pub fn album_of(r: &SongRow) -> Kind {
 }
 
 use cinder_ui::lib5::n_songs;
-use cinder_ui::song_lists::group_thousands;
+use cinder_ui::song_lists::{self, group_thousands};
 
 /// "N songs · M min" (no length for an empty list, or when a duration is unknown).
 fn songs_min<'a>(count: usize, rows: impl IntoIterator<Item = &'a SongRow>) -> String {
@@ -428,7 +428,7 @@ fn album(s: &Snapshot, id: i64, name: &str) -> Built {
     let Some(a) = find_album(s, id, name) else {
         return b;
     };
-    b.title = a.name.clone();
+    b.title = song_lists::album_shown(&a.name).to_string();
     b.songs = a.track_list.iter().map(|t| t.object_id).collect();
     b.sub = a.artist.clone();
     (b.album, b.art) = (a.album_id, a.art.clone());
@@ -634,7 +634,7 @@ fn more(s: &Snapshot, a: &AlbumRow, items: &mut Vec<Item>) {
     let by: Vec<&AlbumRow> = all
         .iter()
         .copied()
-        .filter(|o| o.artist == a.artist && !same(o))
+        .filter(|o| o.artist == a.artist && !same(o) && !a.artist.trim().is_empty())
         .take(MORE_MAX)
         .collect();
     if !by.is_empty() {
@@ -669,7 +669,8 @@ fn more(s: &Snapshot, a: &AlbumRow, items: &mut Vec<Item>) {
         let head = cinder_ui::ui_format!("MORE {genre}", genre = g.name.to_uppercase());
         items.push(Item::Head(head));
         for o in like {
-            items.push(Item::Album(o.album_id, o.name.clone(), o.artist.clone()));
+            let who = song_lists::artist_shown(&o.artist).to_string();
+            items.push(Item::Album(o.album_id, o.name.clone(), who));
         }
     }
 }
@@ -683,7 +684,7 @@ fn artist(s: &Snapshot, name: &str) -> Built {
     let lib = &s.library;
     let mut b = Built {
         head: text("Artist").into(),
-        title: name.to_string(),
+        title: song_lists::artist_shown(name).to_string(),
         ..Default::default()
     };
     if let Some(a) = lib.artists.iter().find(|a| a.name == name) {
@@ -800,9 +801,9 @@ fn album_info(s: &Snapshot, id: i64, name: &str) -> Built {
         &mut b,
         vec![
             ("Year", year.to_string()),
-            ("Songs", l.len().to_string()),
+            ("Songs", group_thousands(l.len())),
             ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
-            ("Plays", plays.to_string()),
+            ("Plays", group_thousands(plays as usize)),
             ("Format", format_of(s, l)),
             ("Genre", genre_of(s, l)),
             ("Size", size_of(s, l)),
@@ -874,10 +875,10 @@ fn artist_info(s: &Snapshot, name: &str) -> Built {
     fields(
         &mut b,
         vec![
-            ("Albums", albums.to_string()),
-            ("Songs", rows.len().to_string()),
+            ("Albums", group_thousands(albums)),
+            ("Songs", group_thousands(rows.len())),
             ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
-            ("Plays", plays.to_string()),
+            ("Plays", group_thousands(plays as usize)),
             ("Years", years_of(&mine)),
             ("Size", size_of(s, &rows)),
         ],
@@ -915,11 +916,11 @@ fn playlist_info(s: &Snapshot, id: i64) -> Built {
     fields(
         &mut b,
         vec![
-            ("Songs", l.len().to_string()),
+            ("Songs", group_thousands(l.len())),
             ("Length", cinder_core::library::fmt_time(secs as i64 * 1000)),
-            ("Plays", plays.to_string()),
-            ("Artists", artists.len().to_string()),
-            ("Albums", albums.len().to_string()),
+            ("Plays", group_thousands(plays as usize)),
+            ("Artists", group_thousands(artists.len())),
+            ("Albums", group_thousands(albums.len())),
             ("Size", size_of(s, l)),
             (
                 "Type",
@@ -1084,7 +1085,7 @@ pub fn facts(s: &Snapshot, id: i64) -> Facts {
         );
     }
     let st = s.stat(id);
-    put("Plays", st.plays.to_string());
+    put("Plays", group_thousands(st.plays as usize));
     if r.added > 0 {
         put("Added", ago(r.added));
     }
@@ -1135,6 +1136,35 @@ mod tests {
             files: Arc::new(files),
             ..Default::default()
         }
+    }
+
+    /// Files without tags are one album and one artist with no name: seen on the player as blank
+    /// rows, a blank page title and a blank Shelf card (12-25).
+    #[test]
+    fn an_album_and_an_artist_without_a_name_are_called_unknown() {
+        let mut s = snap();
+        let mut lib = (*s.library).clone();
+        let a = &mut lib.album_groups[0].albums[0];
+        (a.name, a.artist, a.album_id) = (String::new(), String::new(), 305);
+        lib.artists[0].name.clear();
+        s.library = Arc::new(lib);
+        let mut b = Built::default();
+        b.update(&Kind::Album(305, String::new()), &s);
+        assert_eq!(b.title, "Unknown album");
+        b.update(&Kind::Artist(String::new()), &s);
+        assert_eq!(b.title, "Unknown artist");
+        // Two albums that both lack an artist are not by the same one.
+        let mut lib = (*s.library).clone();
+        for a in lib.album_groups.iter_mut().flat_map(|g| &mut g.albums) {
+            a.artist.clear();
+        }
+        s.library = Arc::new(lib);
+        b.update(&Kind::Album(305, String::new()), &s);
+        let more_by = |i: &Item| matches!(i, Item::Head(h) if h.starts_with("MORE BY"));
+        assert!(!b.items.iter().any(more_by));
+        use crate::shelf::Place;
+        assert_eq!(Place::Album(305, String::new()).name(&s), "Unknown album");
+        assert_eq!(Place::Artist(String::new()).name(&s), "Unknown artist");
     }
 
     /// Dates read as the live player's: words for a page, a short form for the stats.

@@ -8,6 +8,8 @@ pub(super) struct UpNextUi {
     /// The drag began with a hold, not on the grip: lifted unmoved it opens the song's actions.
     pub(super) held: bool,
     pub(super) reorder_y: i32,
+    /// Where the held row of Up Next is in the whole list: the song may end under it.
+    pub(super) at: usize,
     /// The queue change last drawn, and the text of its time left.
     pub(super) drawn_rev: u64,
     pub(super) left: (u64, String),
@@ -20,6 +22,7 @@ impl Default for UpNextUi {
             drag: None,
             held: false,
             reorder_y: 0,
+            at: 0,
             drawn_rev: 0,
             // No queue has this revision: the first frame writes the time left.
             left: (u64::MAX, String::new()),
@@ -43,7 +46,7 @@ pub(super) fn draw_up_next(
     let mut u = up_view(size, q, up.scroll, up.drag, &up.left.1);
     u.sure = sure;
     (u.joined, u.now_joined) = (&joins.up, joins.now);
-    let row = |id: i64| s.song(id);
+    let row = |id: i64| s.row(id);
     up5::render(c, t, f, &s.thumbs, &row, &u, now);
 }
 
@@ -66,7 +69,7 @@ pub(super) fn draw_edit_list(
     let mut u = list_view(size, &ids, &name, up.scroll, up.drag);
     u.sure = sure;
     u.joined = &joins.up;
-    let row = |id: i64| s.song(id);
+    let row = |id: i64| s.row(id);
     up5::render(c, t, f, &s.thumbs, &row, &u, now);
 }
 
@@ -136,6 +139,10 @@ impl Ui {
         }
         let d = self.with_up(|u| u.pick_up(x, y, hold));
         self.up.drag = d;
+        if let Some(d) = d {
+            let idx = self.q().idx;
+            self.up.at = idx + 1 + d.from;
+        }
         self.up.held = hold && d.is_some();
         self.up.reorder_y = y;
         self.dirty |= d.is_some();
@@ -144,6 +151,7 @@ impl Ui {
 
     /// `dy`: the finger's whole travel since the row was picked up.
     pub fn reorder_track(&mut self, dy: i32) {
+        self.keep_hold();
         if let Some(d) = self.up.drag {
             let y = self.up.reorder_y + dy;
             self.up.drag = Some(self.with_up(|u| u.drag_to(d, y)));
@@ -151,8 +159,24 @@ impl Ui {
         }
     }
 
+    /// Up Next moved on under a held row: it is still the song picked up. One now playing is let go.
+    fn keep_hold(&mut self) {
+        if self.screen != Screen::UpNext || self.up.drag.is_none() {
+            return;
+        }
+        let idx = self.q().idx;
+        let from = self.up.at.checked_sub(idx + 1);
+        self.up.drag = self.up.drag.and_then(|d| {
+            let from = from?;
+            // Not moved yet: it still has not.
+            let to = if d.to == d.from { from } else { d.to };
+            Some(up5::Drag { from, to, ..d })
+        });
+    }
+
     pub fn reorder_release(&mut self) {
         self.step_end();
+        self.keep_hold();
         if let Some(d) = self.up.drag.take() {
             if self.up.held && self.lifted_in_place(d) {
                 self.dirty = true;
@@ -225,10 +249,7 @@ impl Ui {
                 let id = q.hist.len().checked_sub(k + 1).map(|i| q.hist[i]);
                 if let Some(id) = id.filter(|id| q.replay(*id, &files)) {
                     drop(q);
-                    let title = self
-                        .snap
-                        .song(id)
-                        .map_or(String::new(), |s| s.title.clone());
+                    let title = self.snap.row(id).map_or(String::new(), |s| s.title.clone());
                     self.say(&cinder_ui::ui_format!("Playing again — {}", title));
                     return ACT_PLAY_INDEX;
                 }
@@ -323,7 +344,7 @@ fn left_text(s: &Snapshot, next: &[i64]) -> String {
         return String::new();
     }
     let n = lib5::n_songs(next.len());
-    let durs = next.iter().map(|id| s.song(*id).map_or("", |r| &r.dur));
+    let durs = next.iter().map(|id| s.row(*id).map_or("", |r| &r.dur));
     match cinder_ui::song_lists::total_secs(durs) {
         Some(secs) => format!(
             "{n}  {}",

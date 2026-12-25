@@ -218,6 +218,9 @@ const VOLUME: Duration = Duration::from_millis(1600);
 /// How long Clear waits for its second tap.
 const SURE: Duration = Duration::from_secs(3);
 
+/// A screen left: its scroll, and the sheet it was opened from with the song that sheet was about.
+type Left = (Screen, i32, Option<(Sheet, i64)>);
+
 pub struct Ui {
     pub sink: Option<Sink>,
     pub canvas: Canvas,
@@ -233,8 +236,8 @@ pub struct Ui {
     pub tools: Vec<Tool>,
     pub sheet: Option<Sheet>,
     pub screen: Screen,
-    /// Where Back goes: each screen left, its scroll, and the sheet it was opened from.
-    trail: Vec<(Screen, i32, Option<Sheet>)>,
+    /// Where Back goes.
+    trail: Vec<Left>,
     /// The song the sheet is about.
     about: i64,
     /// Its first row still to come, when the sheet was opened in Up Next (`song_ui::acts`).
@@ -415,7 +418,7 @@ impl Ui {
         let here = (self.sheet == Some(Sheet::Shelf))
             .then(|| self.here())
             .flatten();
-        let now_album = s.now_id.and_then(|id| s.song(id)).map_or(0, |r| r.album_id);
+        let now_album = s.now_id.and_then(|id| s.row(id)).map_or(0, |r| r.album_id);
         let q = self.queue.lock().unwrap();
         self.up.drawn_rev = q.rev;
         let text = self.np_text(s);
@@ -682,7 +685,14 @@ impl Ui {
         self.say_aside(aside);
         if ok && kept {
             let n = self.q().next().len();
-            self.say(&cinder_ui::ui_format!("Playing next — {} songs", n));
+            let said = match n {
+                1 => cinder_ui::i18n::text("Playing next — 1 song").into(),
+                n => cinder_ui::ui_format!(
+                    "Playing next — {} songs",
+                    cinder_ui::song_lists::group_thousands(n)
+                ),
+            };
+            self.say(&said);
             self.toast.undo = true;
         }
         match (ok, kept) {
@@ -764,7 +774,8 @@ impl Ui {
                 let sheet = self
                     .sheet
                     .filter(|s| !matches!(s, Sheet::BtPrompt | Sheet::UsbAsk | Sheet::Refused(_)));
-                self.trail.push((from, self.page_scroll, sheet));
+                self.trail
+                    .push((from, self.page_scroll, sheet.map(|s| (s, self.about))));
             }
         }
         // Folders turned off while the Library was on it: Songs, not a view Show no longer lists.
@@ -796,8 +807,14 @@ impl Ui {
 
     /// One screen back; Now Playing is the root.
     fn back(&mut self) {
-        (self.screen, self.page_scroll, self.sheet) =
+        let sheet;
+        (self.screen, self.page_scroll, sheet) =
             self.trail.pop().unwrap_or((Screen::NowPlaying, 0, None));
+        self.sheet = sheet.map(|(s, _)| s);
+        // Another song's sheet may have been open since.
+        if let Some((Sheet::Actions, song)) = sheet {
+            self.open_actions(song);
+        }
         // The Shelf comes up again as it opens, not with its crosses still on.
         self.shelf_edit = false;
         match &self.screen {

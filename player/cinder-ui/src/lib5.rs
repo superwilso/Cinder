@@ -226,6 +226,9 @@ pub struct State {
     pub rail: u8,
     /// Search is installed: its button shows. The app sets it before each draw, so taps match.
     pub search: bool,
+    /// What an empty library says: none yet, still loading, or not loaded. The app sets it before
+    /// each draw.
+    pub empty: &'static str,
 }
 
 impl State {
@@ -715,8 +718,7 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
     Some(match view {
         View::Songs => n_songs(n),
         View::Albums => crate::song_lists::n_albums(k),
-        View::Artists if k == 1 => crate::ui_format!("{} artist", k),
-        View::Artists => crate::ui_format!("{} artists", k),
+        View::Artists => crate::song_lists::n_artists(k),
         View::Playlists if k == 1 => crate::ui_format!("{} playlist", k),
         View::Playlists => crate::ui_format!("{} playlists", k),
         View::Folders => return None,
@@ -1130,17 +1132,24 @@ pub fn render(
             },
             View::Albums => {
                 let a = flat.as_ref().unwrap()[i];
+                let artist = crate::song_lists::artist_shown(&a.artist);
                 let sub = match a.year.trim() {
-                    "" | "0" => a.artist.clone(),
-                    y => format!("{} · {y}", a.artist),
+                    "" | "0" => artist.to_string(),
+                    y => format!("{artist} · {y}"),
                 };
-                Item::plain(&a.name, sub, a.album_id, &a.art)
+                Item::plain(
+                    crate::song_lists::album_shown(&a.name),
+                    sub,
+                    a.album_id,
+                    &a.art,
+                )
             }
             View::Artists => {
                 let a = &lib.artists[i];
                 let id = artist_cover_id(src.thumbs, a);
                 let art = a.arts.first().map_or("", |s| s);
-                Item::plain(&a.name, crate::song_lists::n_albums(a.albums), id, art)
+                let name = crate::song_lists::artist_shown(&a.name);
+                Item::plain(name, crate::song_lists::n_albums(a.albums), id, art)
             }
             View::Playlists => {
                 let p = &src.playlists[i];
@@ -1288,7 +1297,7 @@ pub fn render(
             } else if st.view == View::Playlists {
                 "No playlists yet"
             } else {
-                "No music yet"
+                st.empty
             }),
             &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.dim, 0.0),
         );

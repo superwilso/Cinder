@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(val(&rows, "Governor"), "HOTPLUG");
         assert_eq!(val(&rows, "RAM"), "300 / 456 MB");
         assert_eq!(val(&rows, "Music"), "54.0 GB / 55.0 GB");
-        assert_eq!(val(&rows, "Music free"), "1024 MB");
+        assert_eq!(val(&rows, "Music free"), "1.0 GB");
         assert_eq!(val(&rows, "App data free"), "13 MB");
         assert_eq!(val(&rows, "Uptime"), "11m");
         assert_eq!(val(&rows, "Kernel"), "3.10.26");

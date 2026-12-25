@@ -151,7 +151,7 @@ pub fn reread(store: &mut Store, s: &mut Snapshot, db: &str) {
 fn items(s: &Snapshot, ids: &[i64]) -> Vec<(String, String)> {
     ids.iter()
         .filter_map(|id| {
-            let (r, path) = (s.song(*id)?, s.files.path.get(id)?);
+            let (r, path) = (s.row(*id)?, s.files.path.get(id)?);
             Some((path.clone(), format!("{} - {}", r.artist, r.title)))
         })
         .collect()
@@ -187,7 +187,7 @@ fn row(l: &Playlist, s: &Snapshot) -> PlaylistRow {
     let members: Vec<(&SongRow, bool)> = l
         .entries
         .iter()
-        .filter_map(|e| Some((s.song(s.files.find(&e.uri)?)?, e.glued)))
+        .filter_map(|e| Some((s.row(s.files.find(&e.uri)?)?, e.glued)))
         .collect();
     let old = s.playlists.iter().find(|p| p.id == l.id);
     PlaylistRow {
@@ -273,6 +273,62 @@ mod tests {
         apply(&mut store, &mut s, Edit::Delete(id));
         assert!(s.playlists.is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A PC's list with an audiobook chapter in it keeps the chapter through an edit here.
+    #[test]
+    fn a_chapter_in_a_playlist_survives_a_reorder() {
+        let dir = std::env::temp_dir().join(format!("app5-lists-book-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The sample's chapters are copies of its songs: a real one is not a song.
+        let mut lib = cinder_ui::Library::sample();
+        let (song, other) = (lib.songs[0].object_id, lib.songs[1].object_id);
+        let chapter = 900_001;
+        lib.books[1].chapters[0].object_id = chapter;
+        let uri = lib.books[1].paths[0].clone();
+        let mut files = crate::backend::Files {
+            song: crate::backend::rows_of(&lib),
+            ..Default::default()
+        };
+        for (id, path) in [
+            (song, "/m/a.flac".to_string()),
+            (chapter, uri.clone()),
+            (other, "/m/b.flac".to_string()),
+        ] {
+            files.id.insert(path.clone(), id);
+            files.path.insert(id, path);
+        }
+        let body = format!("#EXTM3U\n/m/a.flac\n{uri}\n");
+        std::fs::write(dir.join("PC.m3u8"), body).unwrap();
+        let mut store = Store::open(&dir);
+        let id = store.lists[0].id;
+        let mut s = Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(files),
+            ..Default::default()
+        };
+        apply(&mut store, &mut s, Edit::Add(id, vec![other]));
+        let shown: Vec<i64> = s.playlists[0]
+            .track_list
+            .iter()
+            .map(|t| t.object_id)
+            .collect();
+        // What Up Next's editor does with the rows it has: the first song to the end.
+        let mut order = shown.clone();
+        order.rotate_left(1);
+        apply(&mut store, &mut s, Edit::Order(id, order));
+        let saved = std::fs::read_to_string(dir.join("PC.m3u8")).unwrap();
+        // Up Next ▸ Save with a book in it: the new playlist has its chapters.
+        apply(&mut store, &mut s, Edit::New("Book".into(), vec![chapter]));
+        let made = std::fs::read_to_string(dir.join("Book.m3u8")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            made.contains(&uri),
+            "an empty playlist was said to be saved: {made}"
+        );
+        assert_eq!(shown, [song, chapter, other]);
+        assert!(saved.contains(&uri), "the chapter was deleted: {saved}");
     }
 
     /// A playlist's own join is its `#CINDER-GLUE` line, survives a reorder and a reread, and a

@@ -53,7 +53,12 @@ pub fn date(wday: usize, mday: i32, mon: usize) -> String {
         text("November"),
         text("December"),
     ];
-    crate::ui_format!("{} {} {}", day[wday % 7], mday, month[mon % 12])
+    // The order is the language's own: Chinese says month, day, weekday, the month as a number.
+    let order = crate::i18n::text_with_key("{day} {n} {month}", "Date, in its order");
+    let (n, m) = (mday.to_string(), (mon % 12 + 1).to_string());
+    let (day, month) = (day[wday % 7], month[mon % 12]);
+    let args = [("day", day), ("n", &n), ("month", month), ("m", &m)];
+    crate::i18n::format_template(order, &args)
 }
 
 /// `words` in `st`, fitted to `p.w` and set about its anchor.
@@ -154,6 +159,14 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_date_is_in_the_languages_own_order() {
+        use crate::i18n::{enter, Language};
+        assert_eq!(date(5, 25, 11), "Friday 25 December");
+        let _zh = enter(Language::SimplifiedChinese);
+        assert_eq!(date(5, 25, 11), "12月25日 星期五");
+    }
 
     /// A clock too large for its place is drawn smaller, never cut to "14:…".
     #[test]

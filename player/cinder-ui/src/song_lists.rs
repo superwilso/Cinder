@@ -68,6 +68,22 @@ pub fn album_display_order(lib: &Library, sort: usize) -> Vec<usize> {
     order
 }
 
+/// An album's name as shown: the files with no album in their tags are one with no name.
+pub fn album_shown(name: &str) -> &str {
+    match name.trim() {
+        "" => crate::i18n::text("Unknown album"),
+        _ => name,
+    }
+}
+
+/// The same for an artist.
+pub fn artist_shown(name: &str) -> &str {
+    match name.trim() {
+        "" => crate::i18n::text("Unknown artist"),
+        _ => name,
+    }
+}
+
 /// 1842 -> "1,842".
 pub fn group_thousands(n: usize) -> String {
     let s = n.to_string();
@@ -135,6 +151,15 @@ pub fn n_albums(n: u32) -> String {
         crate::ui_format!("{} album", n)
     } else {
         crate::ui_format!("{} albums", n)
+    }
+}
+
+/// "1 artist" / "3 artists".
+pub fn n_artists(n: u32) -> String {
+    if n == 1 {
+        crate::ui_format!("{} artist", n)
+    } else {
+        crate::ui_format!("{} artists", n)
     }
 }
 

@@ -343,13 +343,12 @@ pub fn mem_label(total_kb: i32, avail_kb: i32) -> String {
     format!("{} / {} MB", used / 1024, total_kb / 1024)
 }
 
-/// Plain megabytes, switching to GB once it would need five digits — "54.1 GB" reads where
-/// "55296 MB" does not.
+/// Megabytes, or GB from 1 GB up: one unit on both sides of "3.4 GB / 55.9 GB".
 pub fn mb_label(mb: i32) -> String {
     if mb == UNKNOWN || mb < 0 {
         return "—".into();
     }
-    if mb >= 10000 {
+    if mb >= 1024 {
         return format!("{}.{} GB", mb / 1024, (mb % 1024) * 10 / 1024);
     }
     format!("{} MB", mb)
@@ -638,9 +637,10 @@ mod tests {
     }
 
     #[test]
-    fn big_volumes_switch_to_gb_because_five_digits_of_mb_do_not_read() {
+    fn a_gigabyte_and_more_is_said_in_gb() {
         assert_eq!(mb_label(512), "512 MB");
-        assert_eq!(mb_label(9999), "9999 MB");
+        assert_eq!(mb_label(1023), "1023 MB");
+        assert_eq!(size_pair(57241, 53789), "3.3 GB / 55.8 GB");
         assert_eq!(mb_label(56320), "55.0 GB");
         // The music volume: 55 GB total with 1 GB left is the state that matters, and it has to be
         // legible at a glance.

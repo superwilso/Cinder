@@ -348,6 +348,29 @@ pub fn marquee(
     max_w
 }
 
+/// Where a line may break: after a space or a "/", and after any Chinese or Japanese character,
+/// which has no spaces round it. Not before a mark that closes or after one that opens.
+fn pieces(v: &str) -> impl Iterator<Item = &str> {
+    let cjk = |c: char| matches!(c as u32, 0x2e80..=0x9fff | 0xff00..=0xffef);
+    let closes = |c: char| "，。、；：！？）》」』】”’…·,.;:!?)%".contains(c);
+    let opens = |c: char| "（《「『【“‘(".contains(c);
+    let mut rest = v;
+    std::iter::from_fn(move || {
+        let mut chars = rest.char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            let next = chars.peek().map(|n| n.1);
+            let word = matches!(c, ' ' | '/');
+            let ideo = !opens(c) && next.is_some_and(|n| !closes(n) && (cjk(c) || cjk(n)));
+            if word || (ideo && next != Some(' ')) {
+                let (head, tail) = rest.split_at(i + c.len_utf8());
+                rest = tail;
+                return Some(head);
+            }
+        }
+        Some(std::mem::take(&mut rest)).filter(|s| !s.is_empty())
+    })
+}
+
 /// Split `v` into lines that each be `w` wide at most. Greedy by word, then by character for a
 /// single "word" longer than that — which is the normal case for a file path.
 /// A line keeps the space it was split at: `trim_end` where it is centred or measured.
@@ -356,7 +379,7 @@ pub(crate) fn wrap(f: &FontSet, v: &str, st: &TextStyle, w: f32) -> Vec<String> 
     let mut line = String::new();
     // The space a line ends on is not seen: it needs no room.
     let fits = |s: &str| text::measure(f, s.trim_end_matches(' '), st) <= w;
-    for word in v.split_inclusive(['/', ' ']) {
+    for word in pieces(v) {
         let mut word = word;
         // A single fragment wider than the column: break it at the last character that fits,
         // repeatedly. Without this the loop would emit one over-wide line and draw past the edge.
@@ -506,6 +529,34 @@ pub fn spinner(c: &mut Canvas, cx: i32, cy: i32, r: i32, dot: i32, phase: f32, c
             for dx in 0..dot {
                 c.blend(px + dx - dot / 2, py + dy - dot / 2, col, alpha);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    use super::*;
+
+    /// Seen in the 12-25 look at every screen: "共 13" alone on a line, and lines starting "，".
+    #[test]
+    fn chinese_breaks_between_its_characters_but_not_before_a_mark() {
+        fn all(v: &str) -> Vec<&str> {
+            pieces(v).collect()
+        }
+        assert_eq!(all("共 13 种样式。"), ["共 ", "13 ", "种", "样", "式。"]);
+        assert_eq!(all("（长按）封面"), ["（长", "按）", "封", "面"]);
+        assert_eq!(all("用 Flint 同步"), ["用 ", "Flint ", "同", "步"]);
+        assert_eq!(all("a b/c, d"), ["a ", "b/", "c, ", "d"], "as before");
+        assert_eq!(all(""), [""; 0]);
+        let f = FontSet::load();
+        let _all = crate::text::scale_guard();
+        let st = sty(Family::Sans, Weight::Regular, 24.0, Theme::day().ink, 0.0);
+        let words = "共 13 种样式。长按封面也可打开，滑动切换样式，点按即可返回。";
+        let lines = wrap(&f, words, &st, 200.0);
+        assert_eq!(lines.concat(), words);
+        for l in &lines {
+            assert!(!l.starts_with(['，', '。', '）']), "{lines:?}");
+            assert!(text::measure(&f, l.trim_end(), &st) <= 200.0, "{lines:?}");
         }
     }
 }

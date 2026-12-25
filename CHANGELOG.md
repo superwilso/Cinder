@@ -18,6 +18,35 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
+- **Chinese is complete again, in v0.5.** More than 300 texts added since the last pass were still in
+  English. Chinese and Japanese lines now break where they should, and dates are written in the
+  language's own order. *Covered by tests.*
+- **Songs without tags say so, in v0.5.** Their album and artist are "Unknown album" and "Unknown
+  artist" in the Library, on their pages and on the Shelf; the names were blank. *Covered by a test.*
+- **The Library says what it is waiting for, in v0.5:** "Loading…", or that it did not load. It said
+  "No music yet" for both.
+- **Lists keep what is on a card that is out, in v0.5.** A set-aside list on the Shelf was deleted by a
+  tap, or by a rebuild of the library, while its card was out or still being read; and a rebuild could
+  save the part of Up Next that was found over the whole one. *Covered by tests.*
+- **Powering off keeps the last seconds, in v0.5:** the volume, a like or rating, an audiobook's place,
+  the FM station and anything still waiting to be saved. Up Next made before the first play is saved
+  too. *Covered by tests, except the audiobook and FM.*
+- **A file sent again over Wi-Fi after a stall arrives.** The second copy ended in an error when the
+  first gave up. *Covered by a test.*
+- **Audiobook chapters stay in playlists, in v0.5.** Editing a playlist that held one hid it, and moving
+  a song then removed it from the file; saving Up Next with a book in it made an empty playlist.
+  *Covered by a test.*
+- **The Up Next row you drag is the one that moves, in v0.5,** also when the song ends while you hold it.
+  *Covered by a test.*
+- **One of something is "1 song", in v0.5,** not "1 songs", and long counts are grouped everywhere.
+  Storage changes to GB from 1 GB, in v0.4 too. *Covered by tests.*
+- **A song's menu stays about its song, in v0.5.** Going back to a menu after opening another song's
+  showed the second song, so Unlike or Keep with next there would have changed the wrong one.
+  *Covered by a test.*
+- **An audiobook keeps its cover and name everywhere, in v0.5:** Up Next, Now Playing, the Shelf and the
+  phone remote. *Covered by a test.*
+- **Waking the player with the visualiser on no longer stalls.** Sony's analyzer was started and stopped
+  again before the music was found, a pause of about 0.3 s. *Covered by a test.*
 - **What you make is saved, or Cinder says so and keeps trying, in v0.5.** Likes, ratings, bookmarks
   and songs kept together that could not be written (a full drive) were only noted in the log, and
   could be gone after a restart. Each now says it is not saved and is tried again every ten seconds,

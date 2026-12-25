@@ -485,6 +485,8 @@ impl Reader {
 pub struct Tap {
     shared: Arc<Shared>,
     thread: Option<std::thread::Thread>,
+    /// When it last began to look: at its first call, or after a while of not being wanted.
+    began_us: i64,
 }
 
 struct Shared {
@@ -529,14 +531,17 @@ impl Tap {
                 parked: AtomicBool::new(false),
             }),
             thread: None,
+            began_us: i64::MIN / 2,
         }
     }
 
     /// Keep reading for another second. Called every frame while the visualiser is switched on, so
     /// that opening its page finds the music already there. Costs a store when the thread runs.
     pub fn want(&mut self) {
-        self.shared.wanted_us.store(now_us(), Ordering::Relaxed);
+        let now = now_us();
+        self.shared.wanted_us.store(now, Ordering::Relaxed);
         if self.thread.is_none() {
+            self.began_us = now;
             let shared = self.shared.clone();
             let t = std::thread::Builder::new()
                 .name("viz-tap".into())
@@ -544,6 +549,7 @@ impl Tap {
             self.thread = t.ok().map(|t| t.thread().clone());
         }
         if self.shared.parked.load(Ordering::Relaxed) {
+            self.began_us = now;
             if let Some(t) = &self.thread {
                 t.unpark();
             }
@@ -556,8 +562,11 @@ impl Tap {
     }
 
     /// Packets it can read have come lately, so a frame is on its way even if none can be drawn yet.
+    /// One that has only just begun to look counts too: starting the analyzer for the moment before
+    /// the first packet holds the screen for a quarter of a second.
     pub fn receiving(&self, within_ms: i64) -> bool {
-        now_us() - self.shared.reader().packet_us < within_ms * 1000
+        let last = self.shared.reader().packet_us.max(self.began_us);
+        now_us() - last < within_ms * 1000
     }
 
     /// The sound goes to a card with a long buffer, not to Bluetooth.

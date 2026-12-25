@@ -149,7 +149,10 @@ pub fn rows(d: &Draft) -> (Vec<Row>, Vec<Do>) {
     };
     let mut out = vec![(
         Row {
-            label: cinder_ui::ui_format!("{n} songs match", n = d.n),
+            label: match d.n {
+                1 => text("1 song matches").into(),
+                n => cinder_ui::ui_format!("{n} songs match", n = n),
+            },
             sub: text("It keeps itself up to date").into(),
             kind: Kind::Hero(cinder_ui::set5::Glyph::Rules),
         },

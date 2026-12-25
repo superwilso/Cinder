@@ -117,3 +117,33 @@ fn usb_storage_cuts_an_upload_that_has_gone_quiet() {
     let mut rest = Vec::new();
     let _ = c.read_to_end(&mut rest); // the share closed it: this returns
 }
+
+/// A client that gave up on a stalled upload sends the file again, and the old connection then dies.
+#[test]
+fn a_retried_upload_survives_the_stalled_one() {
+    let s = Share::new("retry");
+    let part_len = |n: u64| {
+        fs::read_dir(&s.root)
+            .unwrap()
+            .flatten()
+            .any(|e| e.metadata().is_ok_and(|m| m.len() == n))
+    };
+    let mut a = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    a.write_all(&put_head("/k7m2qx9p/a.flac", 100)).unwrap();
+    a.write_all(b"only ten b").unwrap();
+    wait_until("the first upload to start", || part_len(10));
+    let mut b = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+    b.write_all(&put_head("/k7m2qx9p/a.flac", 3)).unwrap();
+    b.write_all(b"a").unwrap();
+    wait_until("the second upload to start", || part_len(1));
+    drop(a);
+    std::thread::sleep(Duration::from_millis(500)); // the first one's end
+    assert!(uploading(), "USB storage would not wait for the second");
+    b.write_all(b"bc").unwrap();
+    let mut out = Vec::new();
+    let _ = b.read_to_end(&mut out);
+    let out = String::from_utf8_lossy(&out);
+    assert!(out.starts_with("HTTP/1.1 201"), "{out}");
+    assert_eq!(fs::read(s.root.join("a.flac")).unwrap(), b"abc");
+    assert_eq!(s.files(), ["a.flac"]);
+}

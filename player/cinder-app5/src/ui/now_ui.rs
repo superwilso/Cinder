@@ -82,7 +82,7 @@ pub(super) fn np_fill<'a>(
 
 /// Where the song is in the queue, and what comes after it.
 pub(super) fn np_place<'a>(s: &'a Snapshot, q: &Queue) -> np5::Place<'a> {
-    let next = q.next().first().and_then(|id| s.song(*id));
+    let next = q.next().first().and_then(|id| s.row(*id));
     np5::Place {
         n: q.idx + 1,
         count: q.list.len(),
@@ -159,7 +159,7 @@ pub(super) fn draw_now(
     }
     if on(Key::NightNext) && !viz {
         let songs: Vec<(&str, &str)> = (q.next().iter())
-            .filter_map(|id| s.song(*id))
+            .filter_map(|id| s.row(*id))
             .take(3)
             .map(|r| (r.title.as_str(), r.artist.as_str()))
             .collect();

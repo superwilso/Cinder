@@ -82,7 +82,13 @@ impl Queue {
         }
         for p in &mut self.parked {
             m.place(&mut p.place);
-            m.list(&mut p.saved.list, &mut p.saved.idx);
+            if p.original.is_some() {
+                // Held for its missing files: they stay as 0, so it keeps its length and place.
+                let to = |i: &mut i64| *i = m.songs.get(i).copied().unwrap_or(0);
+                p.saved.list.iter_mut().for_each(to);
+            } else {
+                m.list(&mut p.saved.list, &mut p.saved.idx);
+            }
             if let Some(pre) = &mut p.saved.unshuffled {
                 m.ids(pre);
             }
@@ -94,7 +100,12 @@ impl Queue {
         self.keys.clear();
         self.glue.clear();
         (self.again, self.undo) = (None, None);
+        // What a start without the card found is still not the list to save.
+        let short = self.short == Some(self.rev);
         self.rev += 1;
+        if short {
+            self.short = Some(self.rev);
+        }
         self.shelf_rev += 1;
     }
 }
@@ -157,6 +168,41 @@ mod tests {
             (&[3][..], 3)
         );
         assert!(q.rev > rev.0 && q.shelf_rev > rev.1, "both are saved again");
+    }
+
+    /// A list held for an absent card stays through a rebuild of the database.
+    #[test]
+    fn a_renumbering_keeps_the_absent_cards_shelf_list() {
+        let (old, new) = (library(&[(1, 1)]), library(&[(1, 2)]));
+        let m = Moves::between((&old.0, &old.1), (&new.0, &new.1)).unwrap();
+        let mut q = Queue::default();
+        q.parked.push(Parked {
+            place: Place::UpNext,
+            original: Some("place=upnext\nctx=7,8\nidx=2\n".into()),
+            saved: Saved {
+                list: vec![0, 0],
+                idx: 1,
+                ..Default::default()
+            },
+        });
+        q.renumber(&m);
+        assert_eq!(q.parked.len(), 1, "gone from the Shelf");
+        assert_eq!(
+            (&q.parked[0].saved.list[..], q.parked[0].saved.idx),
+            (&[0, 0][..], 1)
+        );
+    }
+
+    /// Up Next found only in part at a start is still not the list to save after a renumbering.
+    #[test]
+    fn a_renumbering_does_not_make_a_part_found_up_next_the_saved_one() {
+        let (old, new) = (library(&[(1, 1)]), library(&[(1, 2)]));
+        let m = Moves::between((&old.0, &old.1), (&new.0, &new.1)).unwrap();
+        let mut q = Queue::default();
+        assert!(q.play(&[1], 0, &old.0));
+        q.short = Some(q.rev);
+        q.renumber(&m);
+        assert_eq!(q.short, Some(q.rev));
     }
 
     #[test]

@@ -329,10 +329,20 @@ impl Queue {
         let Some(p) = self.parked.get(i) else {
             return false;
         };
-        let (place, mut s) = (p.place.clone(), p.saved.clone());
+        let (place, held) = (p.place.clone(), p.original.is_some());
+        // Set aside with files missing: its lines are read again, the card may be in now.
+        let mut s = match p.original.as_deref() {
+            Some(b) if b.contains("#files=") => {
+                crate::resume::paths::Reader::new(files).read(b, "")
+            }
+            _ => p.saved.clone(),
+        };
         s.fit(files);
         let Some(&song) = s.list.get(s.idx) else {
-            self.drop_parked(i);
+            // One held for missing files stays for them; Edit takes it off.
+            if !held {
+                self.drop_parked(i);
+            }
             return false;
         };
         // The rest of a cleared list is its own song alone: nothing of it is lost.
