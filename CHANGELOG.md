@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-25
+
 - **v0.5 is now the player.** Releases carry the new screens; v0.4 is built only with `CINDER_APP=4`.
   Your library, queue, place, playlists, likes and sound settings carry over. v0.4's 140 % text
   size becomes Huge and every other size Big, unless you chose a size in v0.5. The start screen and
@@ -1737,7 +1739,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 Releases 0.1.0 to 0.3.22: [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 
-[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.6...HEAD
+[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.5.0-rc1...HEAD
+[0.5.0]: https://github.com/superwilso/Cinder/compare/v0.4.6...v0.5.0-rc1
 [0.4.6]: https://github.com/superwilso/Cinder/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/superwilso/Cinder/compare/v0.4.3...v0.4.4
