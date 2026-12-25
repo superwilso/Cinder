@@ -576,7 +576,7 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 ## [Unreleased]
 
-## [0.4.6] — 2026-12-14
+## [0.4.6] — 2026-12-25
 
 - **AAC plays at the right speed on AirPods (#73).** They keep the Bluetooth link at 48 kHz and refuse the
   change to a song's 44.1, so most music played 9 % fast. Such songs are now converted to the link's
@@ -1715,8 +1715,8 @@ v0.5 builds only with `CINDER_APP=5`; release packages carry v0.4.
 
 Releases 0.1.0 to 0.3.22: [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 
-[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.6-rc1...HEAD
-[0.4.6]: https://github.com/superwilso/Cinder/compare/v0.4.5...v0.4.6-rc1
+[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/superwilso/Cinder/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/superwilso/Cinder/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/superwilso/Cinder/compare/v0.4.2...v0.4.3
