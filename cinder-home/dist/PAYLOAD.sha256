@@ -2,8 +2,8 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.5.0-rc2
-512882238545419f04f2f2ad11584a94e5989005e651dbbacc0e50433707fb13  cinder-home/dist/stable/cinder-home
+tag v0.5.0-rc3
+ff8fdde5e8d92f76b4f84a28ed737fdc90822029012453031c910b79cde7b889  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
 caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/stable/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/stable/cinder-msc
@@ -80,7 +80,7 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 5e64324cb9e779fc918ee6dc52a038bec3bd0b63184011f70e087ba060d21519  cinder-home/dist/stable/cinder-part-ZillaSlab-SemiBold.ttf
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/stable/cinder-part-libcinder_shape.so
 fbf54d87e5cfff0db675db202fafb1d20f952fd8a181b4e4f960aa025bf73bfc  cinder-home/dist/stable/cinder-part-zh-CN.words
-3f05ced42cf6d157e3ce3495596cc3c1e8853decfd6c8a9eba2d9a196b7e7b08  cinder-home/dist/dev/cinder-home
+db4bbd788dd42e77cb687ce1cab20749011a0c57db515f85098077469aa9dd62  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
 caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/dev/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/dev/cinder-msc
@@ -157,4 +157,4 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 5e64324cb9e779fc918ee6dc52a038bec3bd0b63184011f70e087ba060d21519  cinder-home/dist/dev/cinder-part-ZillaSlab-SemiBold.ttf
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/dev/cinder-part-libcinder_shape.so
 fbf54d87e5cfff0db675db202fafb1d20f952fd8a181b4e4f960aa025bf73bfc  cinder-home/dist/dev/cinder-part-zh-CN.words
-cce54539da3859dee7d5a8bbff07791c008a1059f70138384e641c313d534423  cinder-home/dist/dev/cinder-probe
+b300dfecaa2ebe8e77c913e2754174f09f76441dc08a1abe088d7bb98cd89319  cinder-home/dist/dev/cinder-probe
