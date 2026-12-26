@@ -2,10 +2,10 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.5.0-rc1
-b2ff2b165331fc5313fc3925e62aeb5ededa8c201a214d3dc11c7b8da49f268c  cinder-home/dist/stable/cinder-home
+tag v0.5.0-rc2
+512882238545419f04f2f2ad11584a94e5989005e651dbbacc0e50433707fb13  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
-5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/stable/cinder-power
+caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/stable/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/stable/cinder-msc
 3e04132e558dae887bfeecfffeed5658acdd1b80fe0bc1e95631385ca9126ef5  cinder-home/dist/stable/cinder-clock
 deed9461695550b5fc10291cee48e43158e192b4b5a08c1df7f6f91e83ea31cc  cinder-home/dist/stable/cinder-fm
@@ -79,10 +79,10 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 31e46445d9c5df10c741474022955191f617b8988afe4d8a86c51c51f895adbf  cinder-home/dist/stable/cinder-part-ZillaSlab-Regular.ttf
 5e64324cb9e779fc918ee6dc52a038bec3bd0b63184011f70e087ba060d21519  cinder-home/dist/stable/cinder-part-ZillaSlab-SemiBold.ttf
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/stable/cinder-part-libcinder_shape.so
-def2aa897a5edb0f8faea7fb3b474f7f794694dd92f0395318107ca7a5fc0fa3  cinder-home/dist/stable/cinder-part-zh-CN.words
-a87ae6fea93df529200d47c6c59695243e9c851cb09f05b3e5068769d82b1262  cinder-home/dist/dev/cinder-home
+fbf54d87e5cfff0db675db202fafb1d20f952fd8a181b4e4f960aa025bf73bfc  cinder-home/dist/stable/cinder-part-zh-CN.words
+3f05ced42cf6d157e3ce3495596cc3c1e8853decfd6c8a9eba2d9a196b7e7b08  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
-5e06b895af633962064290a3ab4ed956f64239aa5433ccb3e3b9e0b6e3b37401  cinder-home/dist/dev/cinder-power
+caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/dev/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/dev/cinder-msc
 3e04132e558dae887bfeecfffeed5658acdd1b80fe0bc1e95631385ca9126ef5  cinder-home/dist/dev/cinder-clock
 deed9461695550b5fc10291cee48e43158e192b4b5a08c1df7f6f91e83ea31cc  cinder-home/dist/dev/cinder-fm
@@ -156,5 +156,5 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 31e46445d9c5df10c741474022955191f617b8988afe4d8a86c51c51f895adbf  cinder-home/dist/dev/cinder-part-ZillaSlab-Regular.ttf
 5e64324cb9e779fc918ee6dc52a038bec3bd0b63184011f70e087ba060d21519  cinder-home/dist/dev/cinder-part-ZillaSlab-SemiBold.ttf
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/dev/cinder-part-libcinder_shape.so
-def2aa897a5edb0f8faea7fb3b474f7f794694dd92f0395318107ca7a5fc0fa3  cinder-home/dist/dev/cinder-part-zh-CN.words
-5cdb94386c0d10f8739197587cb6ae4dfcdaed342b63bebfb052bc14b48c5027  cinder-home/dist/dev/cinder-probe
+fbf54d87e5cfff0db675db202fafb1d20f952fd8a181b4e4f960aa025bf73bfc  cinder-home/dist/dev/cinder-part-zh-CN.words
+cce54539da3859dee7d5a8bbff07791c008a1059f70138384e641c313d534423  cinder-home/dist/dev/cinder-probe

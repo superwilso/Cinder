@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-25
+
 - **The screen gets much darker at night.** Night's backlight went no lower than about 10 %, which is
   Sony's own limit. It now goes down to 0.4 %, and the five Brightness steps move the backlight itself, so
   colours stay clearer. The brightest night step is as it was. Where the player refuses, Night looks as before.
@@ -37,8 +39,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   to the Shelf could open another one. A pin whose card is out waits for it. *Device-unverified.*
 - **An update over Wi-Fi shows how far the download is.** The bar vanished as soon as the download began.
   *Device-unverified.*
-
-## [0.5.0] — 2026-12-25
 
 - **v0.5 is now the player.** Releases carry the new screens; v0.4 is built only with `CINDER_APP=4`.
   Your library, queue, place, playlists, likes and sound settings carry over. v0.4's 140 % text
