@@ -277,11 +277,22 @@ pub unsafe extern "C" fn cinder_update_check(note: *mut c_char, cap: libc::c_int
     } else {
         device::VERSION
     };
-    let found = net::latest_release(version);
+    let (said, code) = heard(net::latest_release(version));
+    wifi::touch();
+    put_note(&said, note, cap);
+    code
+}
+
+/// The check's answer: in words, and as [`cinder_update_check`] returns it.
+fn heard(found: Result<Option<(String, u64)>, String>) -> (String, libc::c_int) {
     let mut s = st();
+    // An automatic check that was out when Install was tapped: the offer stays the one agreed to.
+    if s.phase == Phase::Installing {
+        return (s.note.clone(), 0);
+    }
     s.phase = Phase::Idle;
     s.error.clear();
-    let (said, code) = match found {
+    match found {
         Ok(Some((tag, bytes))) => {
             let said = cinder_ui::ui_format!("Cinder {tag} is ready", tag = shown(&tag));
             s.offer = tag;
@@ -298,11 +309,7 @@ pub unsafe extern "C" fn cinder_update_check(note: *mut c_char, cap: libc::c_int
             s.error = e.clone();
             (e, -1)
         }
-    };
-    drop(s);
-    wifi::touch();
-    put_note(&said, note, cap);
-    code
+    }
 }
 
 fn on_cable() -> bool {
@@ -376,14 +383,19 @@ pub unsafe extern "C" fn cinder_update_stage(note: *mut c_char, cap: libc::c_int
     code
 }
 
-/// `cinder-power update` came back (it does not when it works): the page says why.
+/// `cinder-power update` came back (it does not when it works): the page says why. Or what the
+/// button asked for never ran, `note` empty: a check goes back to its button.
 ///
 /// # Safety
 /// `note` is a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_update_failed(note: *const c_char) {
     let mut s = st();
-    (s.phase, s.note) = (Phase::Failed, crate::words(note));
+    if s.phase == Phase::Checking {
+        (s.phase, s.error) = (Phase::Idle, crate::words(note));
+    } else {
+        (s.phase, s.note) = (Phase::Failed, crate::words(note));
+    }
     drop(s);
     wifi::touch();
 }
@@ -502,6 +514,11 @@ mod tests {
         assert_eq!(r[0].label, "Unpacking…");
         assert!(!r.iter().any(|r| matches!(r.kind, Kind::Bar(..))), "no bar");
         assert_eq!(press(), Press::Nothing, "running");
+        // An automatic check that was already out answers now: this install goes on, with its release.
+        heard(Ok(Some(("v9.0.1".into(), 1))));
+        heard(Ok(None));
+        assert_eq!(st().offer, "v9.0.0");
+        assert_eq!(st().phase, Phase::Installing);
         // It stopped.
         unsafe { cinder_update_failed(c"The download is damaged; try again".as_ptr()) };
         let (h, sub, b) = hero_and_button();
@@ -511,6 +528,11 @@ mod tests {
         unsafe { cinder_update_failed(c"".as_ptr()) };
         assert_eq!(hero_and_button().1, "Nothing on the player changed");
         assert_eq!(press(), Press::Act(ACT_INSTALL));
+        // A check that never ran gives its button back, and nothing "did not install".
+        st().offer.clear();
+        st().phase = Phase::Checking;
+        unsafe { cinder_update_failed(c"".as_ptr()) };
+        assert_eq!(hero_and_button().2.as_deref(), Some("Check now"));
         unsafe {
             device::cinder_set_battery_detail(0, c"".as_ptr(), c"".as_ptr(), 0, 0, 0, c"".as_ptr())
         };

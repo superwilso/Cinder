@@ -35,7 +35,7 @@ impl Release {
         fs::create_dir_all(root.join("dir")).unwrap();
         run(
             &root.join("site"),
-            "cd cinder-home/dist/stable; echo app >cinder-home; echo pkg >cinder_home_install.upg
+            "cd cinder-home/dist/stable; echo app >cinder-home; echo pkg >cinder_home_install.upg; echo ip >wifi-dhcp.sh
              echo mine >cinder_components.conf; cd ../../..
              { echo tag v0.5.0; sha256sum cinder-home/dist/stable/*; } >PAYLOAD.sha256
              openssl genpkey -algorithm ed25519 -out ../k 2>/dev/null
@@ -95,9 +95,10 @@ fn a_signed_release_is_taken() {
         r.fetch("v0.5.0").0.unwrap(),
         [
             pair("cinder-home", "cinder-home"),
+            pair("wifi-dhcp.sh", "cinder-wifi-dhcp.sh"),
             pair("cinder_home_install.upg", "NW_WM_FW.UPG")
         ],
-        "the player's own choices stay"
+        "the player's own choices stay, and the package goes to the drive after its files"
     );
 }
 

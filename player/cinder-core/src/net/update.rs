@@ -26,6 +26,8 @@ const KEY: &str = include_str!("release_key.pem");
 const LIST: &str = "PAYLOAD.sha256";
 const SIGNATURE: &str = "PAYLOAD.sha256.sig";
 const ARCHIVE: &str = "cinder-payload.tar.gz";
+/// What Sony's updater installs, on the drive.
+const PACKAGE: &str = "NW_WM_FW.UPG";
 
 /// Where the archive lands while it downloads: its size is how far the download got.
 pub fn archive_path() -> std::path::PathBuf {
@@ -38,8 +40,8 @@ pub fn archive_path() -> std::path::PathBuf {
 /// nw-wm1a package.
 pub fn stage_name(file: &str, w1: bool) -> Option<String> {
     match file {
-        "cinder_home_install.upg" => (!w1).then(|| "NW_WM_FW.UPG".into()),
-        "cinder_home_install.nw-wm1a.upg" => w1.then(|| "NW_WM_FW.UPG".into()),
+        "cinder_home_install.upg" => (!w1).then(|| PACKAGE.into()),
+        "cinder_home_install.nw-wm1a.upg" => w1.then(|| PACKAGE.into()),
         "cinder_components.conf" | "cinder-gpunode" => None,
         f if f.starts_with("cinder_home_uninstall") => None,
         f if f.starts_with("wifi-") => Some(format!("cinder-wifi-{}", &f[5..])),
@@ -176,9 +178,11 @@ fn fetch(
         }
         files.push((name.to_string(), dest));
     }
-    if !files.iter().any(|(_, dest)| dest == "NW_WM_FW.UPG") {
+    if !files.iter().any(|(_, dest)| dest == PACKAGE) {
         return Err("This release has no package for this player".into());
     }
+    // The package goes last: if a move fails, the drive holds no package beside half its files.
+    files.sort_by_key(|(_, dest)| dest == PACKAGE);
     Ok(files)
 }
 
@@ -213,6 +217,8 @@ pub fn update_stage(tag: &str, w1: bool, say: &mut dyn FnMut(&str)) -> Result<()
         say,
     )
     .and_then(|files| {
+        // An older one, left from before, must not be there while its files are replaced either.
+        let _ = std::fs::remove_file(format!("/contents/{PACKAGE}"));
         for (name, dest) in files {
             let to = format!("/contents/{dest}");
             let _ = std::fs::remove_file(&to);

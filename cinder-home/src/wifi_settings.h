@@ -144,7 +144,8 @@ static void* wifi_thread(void* arg) {
         clog_(pm);
     }
     bool do_lb = online && job->lb && (connected || job->act == CINDER_ACT_WIFI_LISTENBRAINZ);
-    bool do_up = online && job->update;
+    // Check now runs with no link too, as an install does: curl fails at once and the page says why.
+    bool do_up = job->update && (online || job->act == CINDER_ACT_WIFI_UPDATE_CHECK);
     std::string lb_note, up_note;
     int up_rc = -2;
     if (do_lb) {
@@ -170,7 +171,6 @@ static void* wifi_thread(void* arg) {
     // the Wi-Fi page's strip says why.
     bool flash = false;
     if (job->act == CINDER_ACT_WIFI_UPDATE_INSTALL) {
-        g_wifi_updating = true;
         clog_("wifi: update install -> downloading");
         char nb[96];
         int src = cinder_update_stage(nb, (int)sizeof nb);
@@ -198,6 +198,13 @@ static void* wifi_thread(void* arg) {
     return nullptr;
 }
 
+// `act` will not run. A page that waits for its answer gets one: an empty scan, or an update that
+// stopped. Without it, it would say "Looking for networks…" or "Checking…" and refuse every tap.
+static void wifi_dropped(int act) {
+    if (act == CINDER_ACT_WIFI_SCAN) cinder_set_wifi_scan("");
+    if (act == CINDER_ACT_WIFI_UPDATE_CHECK || act == CINDER_ACT_WIFI_UPDATE_INSTALL) cinder_update_failed("");
+}
+
 // Start a worker for `act` (0 = just a status poll). `join`: the stdin bytes for a join.
 static void wifi_start(int act, const std::string& join = std::string()) {
     pthread_mutex_lock(&g_wifi_mu);
@@ -206,9 +213,8 @@ static void wifi_start(int act, const std::string& join = std::string()) {
         // A poll can wait for the next one. Anything the user asked for runs when this worker is
         // done (wifi_tick): a dropped "off" left the radio up behind a switch that said off.
         if (act != 0 && act != CINDER_ACT_WIFI_LISTENBRAINZ) {
-            // One waits, the newest. A scan it replaces still gets its answer (an empty one), or
-            // Network would say "Looking for networks…" and refuse SCAN for good.
-            if (g_wifi_pending == CINDER_ACT_WIFI_SCAN && act != CINDER_ACT_WIFI_SCAN) cinder_set_wifi_scan("");
+            // One waits, the newest.
+            if (g_wifi_pending != act) wifi_dropped(g_wifi_pending);
             std::fill(g_wifi_pending_join.begin(), g_wifi_pending_join.end(), '\0');
             g_wifi_pending = act;
             g_wifi_pending_join = join;
@@ -222,14 +228,17 @@ static void wifi_start(int act, const std::string& join = std::string()) {
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_t th;
-    // The update check: when its switch asks, else once a day on a job that may find the link up.
+    // The update check: when the user taps Check now, else (with its switch on) once a day on a job
+    // that may find the link up. Never beside an install, which fetches the release the user agreed to.
     // g_wifi_last_update moves only when a check actually ran (wifi_tick), so a poll before the
     // link is up does not use the day's check.
     bool due = g_wifi_last_update < 0 || now_ms() - g_wifi_last_update > 24LL * 3600 * 1000;
-    bool want_up = cinder_wifi_updates() != 0
-                && (act == CINDER_ACT_WIFI_UPDATE_CHECK
-                    || (due && (act == CINDER_ACT_WIFI_ON || act == CINDER_ACT_WIFI_JOIN || act == CINDER_ACT_WIFI_WPS
-                            || g_wifi_connected)));
+    const bool install = act == CINDER_ACT_WIFI_UPDATE_INSTALL;
+    bool want_up = act == CINDER_ACT_WIFI_UPDATE_CHECK
+                || (!install && due && cinder_wifi_updates() != 0
+                    && (act == CINDER_ACT_WIFI_ON || act == CINDER_ACT_WIFI_JOIN || act == CINDER_ACT_WIFI_WPS
+                        || g_wifi_connected));
+    if (install) g_wifi_updating = true;   // from here, not from the download: USB must not take the drive
     WifiJob* job = new WifiJob{act, join, cinder_wifi_clock() != 0, cinder_wifi_lb() != 0, want_up,
                                cinder_wifi_serving() != 0 || cinder_wifi_airplay() != 0};
     if (pthread_create(&th, &at, wifi_thread, job) != 0) {
@@ -238,7 +247,8 @@ static void wifi_start(int act, const std::string& join = std::string()) {
         g_wifi_running = false;
         pthread_mutex_unlock(&g_wifi_mu);
         clog_("wifi: pthread_create FAILED");
-        if (act == CINDER_ACT_WIFI_SCAN) cinder_set_wifi_scan("");   // the page waits for an answer
+        if (install) g_wifi_updating = false;
+        wifi_dropped(act);
     }
     pthread_attr_destroy(&at);
 }

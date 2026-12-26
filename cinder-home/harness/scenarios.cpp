@@ -2046,6 +2046,26 @@ static void s_rapid_skip(void) {
           "housekeeping kept running through the burst");
 }
 
+// Settings > System > Updates, with "Check when Wi-Fi connects" off (its default). Check now is the
+// user asking: it is asked once, link or no link, because the page says "Checking…" until it hears
+// (audit of 3bcf057e). An install stages what was offered and never looks for another release.
+static void update_tap(int act, int automatic, int checks, int stages) {
+    healthy_device();
+    cinder_harness_input_enable();
+    const long long acts[] = {act, 0};
+    cinder_harness_script_seq("cinder_input", acts, 2);
+    cinder_harness_script("cinder_wifi_updates", automatic);
+    cinder_harness_script("cinder_update_stage", -1);
+    cinder_harness_key_at(30000, 106, 1);
+    cinder_harness_key_at(30060, 106, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count("cinder_update_check"), checks, "times GitHub was asked");
+    check_eq(cinder_harness_count("cinder_update_stage"), stages, "times an update was fetched");
+}
+static void s_update_check(void)   { update_tap(69 /* CINDER_ACT_WIFI_UPDATE_CHECK */, 0, 1, 0); }
+static void s_update_install(void) { update_tap(74 /* CINDER_ACT_WIFI_UPDATE_INSTALL */, 1, 0, 1); }
+
 // ── ▷ and ◁ inside a file with a CUE sheet ─────────────────────────────────────────────────────
 // One file holding a whole album: the FFI answers cinder_cue_skip with where the next (or earlier)
 // CUE track starts, and the shell SEEKS there instead of asking PlayerService for another file.
@@ -4122,6 +4142,8 @@ static const Scenario kScenarios[] = {
     {"rapid-skip",        s_rapid_skip,              "skipping faster than PlayerService answers must not wedge the UI"},
     {"rapid-skip-touch",  s_rapid_skip_touch,        "the same burst from the glass, where the panel keeps streaming"},
     {"cue-skip",          s_cue_skip,                "▷/◁ inside a CUE file seek to its tracks instead of skipping"},
+    {"update-check",      s_update_check,            "Check now asks GitHub with automatic checks off"},
+    {"update-install",    s_update_install,          "an install fetches the offered release and looks for no other"},
     {"contents-orphan",   s_contents_orphan,         "/contents unmounted by something that is not us is taken back"},
     {"contents-ours",     s_contents_orphan_not_ours,"…but a session we started is left alone"},
     {"repeat-all",        s_repeat_all,              "a queue that runs out loops Cinder's context, once"},
