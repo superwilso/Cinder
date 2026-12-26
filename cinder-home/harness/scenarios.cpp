@@ -1418,9 +1418,15 @@ static void s_auto_off_idle(void) {
     check_range(at, 60000, 66000, "powered off a minute after the last input");
 
     int tries = cinder_harness_count(helper);
-    std::printf("  .... %d attempts over the hour, %d log lines\n", tries, cinder_harness_count("log"));
+    // From the first attempt on: start-up's own lines are not this scenario's business.
+    int lines = cinder_harness_count_between("log", at, 3600000);
+    std::printf("  .... %d attempts over the hour, %d log lines\n", tries, lines);
     check_range(tries, 1, 20, "a helper that cannot work is retried slowly, not once a second");
-    check_range(cinder_harness_count("log"), 0, 120, "and does not narrate every attempt");
+    check_range(lines, 1, 60, "and does not narrate every attempt");
+    // On every Linux, and never the player's.
+    FILE* real = std::fopen("/sys/kernel/uevent_seqnum", "r");
+    check(real == nullptr, "this machine's own /sys is hidden from the app");
+    if (real) std::fclose(real);
 }
 
 static void s_auto_off_playing(void) {

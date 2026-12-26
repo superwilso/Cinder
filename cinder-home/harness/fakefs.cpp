@@ -221,6 +221,17 @@ static const char* after_the_end(const char* path, bool writing, const char* tar
     return writing && std::strncmp(path, "/sys/", 5) == 0 && cinder_harness_over() ? "/dev/null" : target;
 }
 
+// /sys never falls through to this machine's own: it describes the hardware, and a GitHub runner that
+// has cpufreq files got two log lines more than one without (v0.5.0-rc2's release stopped on it).
+// The name inside the tree is not there, so the app sees what it sees on a player without the file.
+static bool hidden_sys(const char* path, char* out, int cap) {
+    if (std::strncmp(path, "/sys/", 5) != 0) return false;
+    const std::string m = mapped(path);
+    if (m.empty() || (int)m.size() + 1 > cap) return false;
+    std::memcpy(out, m.c_str(), m.size() + 1);
+    return true;
+}
+
 // ── the overrides ────────────────────────────────────────────────────────────────────────────
 // `open` as well as `fopen`, because the app uses both and the difference matters in exactly the
 // place it is hardest to see: entering a USB-MSC session moves the app's own log fds off /contents
@@ -248,7 +259,7 @@ extern "C" int open(const char* path, int flags, ...) {
     if (resolve(path, writing ? "w" : "r", redirected, (int)sizeof redirected)) {
         target = after_the_end(path, writing, redirected);
         faked = true;
-    }
+    } else if (hidden_sys(path, redirected, (int)sizeof redirected)) target = redirected;
     if (path[0] == '/')
         cinder_harness_record((std::string(faked ? "open:" : "open(absent):") + path).c_str(), 0);
     return (int)syscall(SYS_openat, AT_FDCWD, target, flags, (int)mode);
@@ -294,7 +305,7 @@ extern "C" FILE* fopen(const char* path, const char* mode) {
     if (path && mode && resolve(path, mode, redirected, (int)sizeof redirected)) {
         target = after_the_end(path, is_write_mode(mode), redirected);
         faked = true;
-    }
+    } else if (path && hidden_sys(path, redirected, (int)sizeof redirected)) target = redirected;
     if (path && path[0] == '/') {
         // Traced because "opened once per second for the life of the process" is a defect this
         // project has already had to fix once, and it is invisible anywhere else.
