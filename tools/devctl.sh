@@ -6,6 +6,7 @@
 #   tools/devctl.sh hold voldn|volup|play|next|prev MS     hold a key MS milliseconds (ramp tests)
 #   tools/devctl.sh tap X Y                                screen coordinates, 480x800
 #   tools/devctl.sh swipe X0 Y0 X1 Y1                      one drag
+#   tools/devctl.sh swipeback X0 Y0 X1 Y1                  a drag taken back: there, a pause, back, let go
 #   tools/devctl.sh holddrag X0 Y0 X1 Y1 [MS]              hold MS (700), then drag
 #   tools/devctl.sh shot [out.png]                         cinder-home/tools/screenshot.sh (~17 s: misses toasts)
 #   tools/devctl.sh fbshot [out.png]                       the visible framebuffer page as it is, ~1 s:
@@ -67,7 +68,7 @@ hold)   # hold a key for MS milliseconds (volume ramp tests): devctl.sh hold vol
 tap)
     x=$(( $2 * 2 )) y=$(( $3 * 2 ))
     sh_ "sendevent $TOUCH 1 330 1; sendevent $TOUCH 3 48 40; sendevent $TOUCH 3 50 40; sendevent $TOUCH 3 53 $x; sendevent $TOUCH 3 54 $y; sendevent $TOUCH 0 2 0; sendevent $TOUCH 0 0 0; sendevent $TOUCH 3 48 0; sendevent $TOUCH 0 2 0; sendevent $TOUCH 1 330 0; sendevent $TOUCH 0 0 0" ;;
-swipe|holddrag)
+swipe|holddrag|swipeback)
     x0=$(($2*2)) y0=$(($3*2)) x1=$(($4*2)) y1=$(($5*2)) n=12
     # One write a step: a `sendevent` per value was six processes a step, and on a busy player the
     # first step took so long that Cinder read the swipe as a hold (12-21). An event is 8 bytes of
@@ -80,6 +81,12 @@ swipe|holddrag)
     for ((i=1;i<=n;i++)); do
         cmd+=" w \"\$H$(at $(( x0+(x1-x0)*i/n )) $(( y0+(y1-y0)*i/n )))\$S\";"
     done
+    if [ "$1" = swipeback ]; then
+        cmd+=" usleep 400000;"
+        for ((i=n-1;i>=0;i--)); do
+            cmd+=" w \"\$H$(at $(( x0+(x1-x0)*i/n )) $(( y0+(y1-y0)*i/n )))\$S\";"
+        done
+    fi
     sh_ "$cmd w \"$(ev 3 48 0)$(ev 0 2 0)$(ev 1 330 0)$(ev 0 0 0)\"" ;;
 shot) shift; exec bash cinder-home/tools/screenshot.sh "$@" ;;
 fbshot)

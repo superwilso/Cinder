@@ -326,11 +326,7 @@ void input_pump() {
                             if (g_screen_auto_off) screen_auto_wake();
                         }
                         g_touch_down = false; g_touch_start_x = -1; g_touch_start_y = -1;
-                        g_drag_active = false; g_drag_vel = 0.0f;
-                        g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
-    g_shelfswipe_active = false; g_shelfswipe_tested = false;
-    g_quickpull_active = false; g_quickpull_tested = false;
-                            g_touch_down_ms = now_ms(); g_reorder_hold_tested = false; g_hold_queued = false;
+                        touch_contact_reset();
                         // AND SWALLOW THE REST OF THIS CONTACT. Clearing the state above is not
                         // enough: the finger is still on the glass and the panel keeps streaming
                         // positions, but `screen_auto_wake` has already set g_screen_on — so the
@@ -376,10 +372,7 @@ void input_pump() {
                         g_touch_cur_x = val; g_touch_saw_pos = true;
                         if (!g_touch_down) {
                             g_touch_down = true; g_touch_start_x = val; g_touch_start_y = -1;
-                            g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
-    g_shelfswipe_active = false; g_shelfswipe_tested = false;
-    g_quickpull_active = false; g_quickpull_tested = false;
-                            g_touch_down_ms = now_ms(); g_reorder_hold_tested = false; g_hold_queued = false;
+                            touch_contact_reset();
                             cinder_touch_down();   // finger down stops an in-flight fling
                         } else if (g_touch_start_x < 0) g_touch_start_x = val;
                         // Also drive the classifier from HERE, not only from ABS_Y: a panel that
@@ -401,10 +394,7 @@ void input_pump() {
                         if (val) {
                             if (!g_touch_down) {
                                 g_touch_down = true; g_touch_start_x = -1; g_touch_start_y = -1;
-                                g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
-    g_shelfswipe_active = false; g_shelfswipe_tested = false;
-    g_quickpull_active = false; g_quickpull_tested = false;
-                            g_touch_down_ms = now_ms(); g_reorder_hold_tested = false; g_hold_queued = false;
+                                touch_contact_reset();
                                 cinder_touch_down();
                             }
                         } else {

@@ -28,9 +28,9 @@ use lyrics_ui::draw_lyrics;
 use motion_ui::{pulse_dim, ring};
 use now_ui::{draw_lock, draw_now, now_playing, np_fill, np_place, np_viz};
 use page_ui::{draw_page, page_view};
+use pick_ui::{draw_pick, pick_items};
 #[cfg(test)]
 use places_ui::{places_list, tiles, Go};
-use sheets_ui::pick_items;
 use song_ui::{act_icon, act_sub, act_word, acts, Act};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -58,6 +58,7 @@ mod mood_ui;
 mod motion_ui;
 mod now_ui;
 mod page_ui;
+mod pick_ui;
 mod places_ui;
 mod play_for_ui;
 mod prefs_ui;
@@ -661,6 +662,24 @@ impl Ui {
         self.play_at(self.source(), ids, start, &self.snap.clone())
     }
 
+    /// A tap on row `at` of a list. The playing song, tapped where it plays from, only plays on.
+    fn play_row(&mut self, ids: &[i64], at: usize) -> i32 {
+        let here = self.source();
+        if !self.q().plays_here(here.as_ref(), ids, at) {
+            return self.play(ids, at);
+        }
+        self.dirty = true;
+        if self.live.0 != 0 {
+            self.q().restart_here(&self.snap.files);
+            return ACT_PLAY_INDEX;
+        }
+        if self.snap.playing {
+            ACT_NONE
+        } else {
+            ACT_PLAYPAUSE
+        }
+    }
+
     // A phone selection has no relationship to the page open on the player.
     // Use the current backend snapshot even when the panel is asleep.
     pub(crate) fn phone_action(&mut self, s: &Snapshot, action: cinder_core::remote::Cmd) -> i32 {
@@ -690,9 +709,7 @@ impl Ui {
             // A live source has the output, so the paused song is started again, at its place.
             let restart = ok && kept && self.live.0 != 0;
             if restart {
-                let (at, ms) = (q.idx, q.position_ms());
-                q.jump(at, &s.files);
-                q.start_at(ms);
+                q.restart_here(&s.files);
             }
             (ok, aside, kept && !restart)
         };
@@ -1088,8 +1105,8 @@ impl Ui {
                     self.queued(&ids, kind.plays_next(dir > 0), None);
                 }
             }
-            Screen::Search
-            | Screen::Name(_)
+            Screen::Search => self.swipe_found(swipe, dir, y),
+            Screen::Name(_)
             | Screen::Settings(_)
             | Screen::Rules
             | Screen::Bt(_)

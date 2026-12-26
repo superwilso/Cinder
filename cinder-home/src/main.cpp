@@ -1275,6 +1275,19 @@ static bool  g_reorder_hold_tested = false;
 static bool  g_hold_queued = false;
 // Scrollbar drag: the bar at the right edge owns the contact, like the reorder handle does.
 static bool  g_sbar_active = false;
+// This contact has been TAP_SLOP or more from where it began, wherever it is now: not a tap.
+static bool  g_touch_travelled = false;
+
+// Nothing owns the contact any more, and nothing is known about the next one.
+static void touch_contact_reset() {
+    g_drag_active = false; g_drag_vel = 0.0f;
+    g_scrub_active = false; g_scrub_tested = false;
+    g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
+    g_shelfswipe_active = false; g_shelfswipe_tested = false;
+    g_quickpull_active = false; g_quickpull_tested = false;
+    g_reorder_hold_tested = false; g_hold_queued = false; g_touch_travelled = false;
+    g_touch_down_ms = now_ms();
+}
 // The actual touchscreen fd. Other input nodes report ABS_X/ABS_Y too (e.g. `m_batch_input`, a
 // sensor-batch device — ABS=13f), so we MUST only treat ABS/BTN_TOUCH from THIS fd as touch, or
 // the sensor stream overwrites the real finger coordinates and every tap lands at garbage.

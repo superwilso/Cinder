@@ -16,6 +16,28 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **The screen gets much darker at night.** Night's backlight went no lower than about 10 %, which is
+  Sony's own limit. It now goes down to 0.4 %, and the five Brightness steps move the backlight itself, so
+  colours stay clearer. The brightest night step is as it was. Where the player refuses, Night looks as before.
+  *Levels device-verified; the night use is not yet.*
+- **Brightness 1 by day is darker.** Steps 1 and 2 looked the same. The first is now about half as bright;
+  the others are as they were. *Device-verified.*
+- **A swipe you take back does nothing.** Swiping a song to queue it, then bringing it back before letting go,
+  played the song. The same goes for a Back or skip swipe. *Device-verified for a song.*
+- **Tapping the song that is playing leaves Up Next alone.** In the place it plays from, the tap put the rest
+  of the album in again and undid what you had queued or moved. *Device-verified.*
+- **Swipe to queue in Search.** A song, album or artist among the results slides as it does in the Library,
+  with the same Undo. *Device-verified.*
+- **Add to playlist is easier to read.** New playlist is a button in the theme's colour. Each playlist has its
+  cover, its songs and when it was last edited, and the newest edit comes first. Library ▸ Playlists can sort
+  by **Recently edited** as well. *The sheet is device-verified; the sort is not.*
+- **The side bar works at once.** A drag up or down the right edge brings in the letters or the scroll bar and
+  moves the list, with no scroll first. A tap there still opens the row's ••• menu. *Device-verified.*
+- **Pins stay with their songs.** After the library's database was rebuilt while Cinder was off, a song pinned
+  to the Shelf could open another one. A pin whose card is out waits for it. *Device-unverified.*
+- **An update over Wi-Fi shows how far the download is.** The bar vanished as soon as the download began.
+  *Device-unverified.*
+
 ## [0.5.0] — 2026-12-25
 
 - **v0.5 is now the player.** Releases carry the new screens; v0.4 is built only with `CINDER_APP=4`.

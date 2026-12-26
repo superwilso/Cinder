@@ -203,6 +203,7 @@ static void scrub_carry() {
 // 100 px was still too far: 14 Back swipes in four minutes started at 10 to 17 px, stopped at 70 to
 // 98 and did nothing (the owner's log, 12-24). 60 is what every other sideways swipe needs.
 static const int SWIPE_TRAVEL = 60;
+static const int TAP_SLOP = 26;   // sloppy thumbs drift this far and still mean a tap
 static const int EDGE_BACK_W = 56, EDGE_BACK_TRAVEL = SWIPE_TRAVEL;
 
 static void touch_release() {
@@ -263,8 +264,10 @@ static void touch_release() {
         if (sx <= EDGE_BACK_W && dx >= EDGE_BACK_TRAVEL) {   // left-edge → rightward = Back
             int act = cinder_input(CINDER_BTN_BACK);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
-        } else if (adx < 26 && ady < 26) {           // ~stationary = tap (26: sloppy thumbs drift)
-            int act = cinder_tap(cx, cy);
+        } else if (adx < TAP_SLOP && ady < TAP_SLOP) {
+            // ~stationary = tap, but only if it never went further: a swipe taken back to where it
+            // began is a change of mind, and as a tap it played the row it had been queueing.
+            int act = g_touch_travelled ? CINDER_ACT_NONE : cinder_tap(cx, cy);
             if (act != CINDER_ACT_NONE) carry_out_input(act);
         } else if (adx > ady && adx >= SWIPE_TRAVEL) {
             // Horizontal swipe: onboarding pages, NP skip, rightward-on-a-song-row = add to queue
@@ -280,11 +283,7 @@ static void touch_release() {
     // already in flight when the row starts travelling back.
     if (g_hswipe_active) cinder_swipe_release();
     g_touch_down = false; g_touch_start_x = -1; g_touch_start_y = -1;
-    g_drag_active = false; g_drag_vel = 0.0f;
-    g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
-    g_shelfswipe_active = false; g_shelfswipe_tested = false;
-    g_quickpull_active = false; g_quickpull_tested = false;
-                            g_touch_down_ms = now_ms(); g_reorder_hold_tested = false; g_hold_queued = false;
+    touch_contact_reset();
 }
 
 // Called on every touch position update while the contact is down: promote a mostly-vertical
@@ -292,6 +291,9 @@ static void touch_release() {
 static void touch_drag_motion() {
     if (!g_touch_down || g_touch_start_x < 0 || g_touch_start_y < 0 || g_touch_cur_y < 0) return;
     int uy = touch_ui_y(g_touch_cur_y);
+    if (std::abs(uy - touch_ui_y(g_touch_start_y)) >= TAP_SLOP ||
+        std::abs(touch_ui_x(g_touch_cur_x) - touch_ui_x(g_touch_start_x)) >= TAP_SLOP)
+        g_touch_travelled = true;
     // Classify ONCE per contact, on the first motion after both coordinates are known (X and Y
     // arrive as separate events, so finger-down alone doesn't have a position yet). The hit test
     // uses the START point: a scrub only begins if the finger LANDED on the rail, so a list drag

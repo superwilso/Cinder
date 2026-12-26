@@ -27,6 +27,11 @@ const LIST: &str = "PAYLOAD.sha256";
 const SIGNATURE: &str = "PAYLOAD.sha256.sig";
 const ARCHIVE: &str = "cinder-payload.tar.gz";
 
+/// Where the archive lands while it downloads: its size is how far the download got.
+pub fn archive_path() -> std::path::PathBuf {
+    Path::new(UPDATE_DIR).join(ARCHIVE)
+}
+
 /// The name a payload file goes to the drive under, as installer/build.rs stages it; None = not
 /// staged (the other key's package, the uninstall packages, the PC's own copy of the choices,
 /// files from older builds). `w1`: the player runs Walkman One, whose updater takes only the

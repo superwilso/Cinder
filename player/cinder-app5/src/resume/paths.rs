@@ -21,6 +21,13 @@ impl Keys {
         Self(files.path.iter().map(|(&id, p)| (id, key_of(p))).collect())
     }
 
+    /// The song whose file has `key`; None when it is not here, or two have it.
+    pub fn song(&self, key: u64) -> Option<i64> {
+        let mut had = self.0.iter().filter(|(_, k)| **k == key);
+        let id = *had.next()?.0;
+        had.next().is_none().then_some(id)
+    }
+
     pub fn append(&self, body: &mut String, list: &[i64], history: &[i64]) {
         if self.0.is_empty() {
             return;

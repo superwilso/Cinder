@@ -133,8 +133,13 @@ pub struct Built {
 
 pub fn find_album<'a>(s: &'a Snapshot, id: i64, name: &str) -> Option<&'a AlbumRow> {
     let all = s.library.albums_flat();
-    all.into_iter()
-        .find(|a| (id != 0 && a.album_id == id) || (id == 0 && (a.art == name || a.name == name)))
+    let named = |a: &&AlbumRow| a.art == name || a.name == name;
+    let mut by_id = all.iter().copied().filter(|a| id != 0 && a.album_id == id);
+    let here = by_id.next();
+    // A database rebuilt while Cinder is off gives the number to another album: the name says which.
+    here.filter(named)
+        .or_else(|| all.iter().copied().find(named))
+        .or(here)
 }
 
 /// The page for `r`'s album.

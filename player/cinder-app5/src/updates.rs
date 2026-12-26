@@ -18,7 +18,6 @@ use std::time::{Duration, Instant};
 /// cinder.h `CINDER_ACT_WIFI_UPDATE_CHECK` and `CINDER_ACT_WIFI_UPDATE_INSTALL`.
 pub const ACT_CHECK: i32 = 69;
 pub const ACT_INSTALL: i32 = 74;
-const STAGING: &str = "/contents/.cinder-update/payload.tar.gz";
 const DAY: Duration = Duration::from_secs(86_400);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -101,7 +100,7 @@ pub fn rows(asking: bool) -> (Vec<Row>, Vec<What>) {
                 What::Sec,
             );
             if s.downloading && s.mb > 0 {
-                let got = std::fs::metadata(STAGING).map_or(0, |m| m.len() >> 20);
+                let got = std::fs::metadata(net::archive_path()).map_or(0, |m| m.len() >> 20);
                 let got = got.min(s.mb);
                 let figure = cinder_ui::ui_format!(
                     "{x} of {y} MB",
@@ -313,6 +312,15 @@ fn on_cable() -> bool {
     })
 }
 
+/// Step `n` of the install begins, named `t`. The first is the download itself: `press` named it, and
+/// the bar stays until the next.
+fn step(s: &mut St, n: u32, t: &str) {
+    s.downloading = n == 0;
+    if n > 0 {
+        s.note = t.to_string();
+    }
+}
+
 fn stage() -> Result<(), String> {
     let tag = st().offer.clone();
     let (pct, _) = device::battery();
@@ -332,12 +340,11 @@ fn stage() -> Result<(), String> {
             wifi::touch();
         }
     });
-    let first = st().note.clone();
+    let mut steps = 0;
     let w1 = net::is_walkman_one(std::path::Path::new("/"));
     let r = net::update_stage(&tag, w1, &mut |t| {
-        let mut s = st();
-        s.downloading = t == first;
-        s.note = t.to_string();
+        step(&mut st(), steps, t);
+        steps += 1;
     });
     done.store(true, Ordering::Relaxed);
     r
@@ -485,6 +492,15 @@ mod tests {
         let (r, _) = rows(false);
         assert_eq!(r[0].label, "Downloading Cinder 9.0.0…");
         assert!(matches!(r[1].kind, Kind::Bar(..)), "the bar");
+        // The worker names its steps: the bar is there for the whole of the first.
+        step(&mut st(), 0, "Downloading Cinder v9.0.0…");
+        let (r, _) = rows(false);
+        assert_eq!(r[0].label, "Downloading Cinder 9.0.0…");
+        assert!(matches!(r[1].kind, Kind::Bar(..)), "still the bar");
+        step(&mut st(), 1, "Unpacking…");
+        let (r, _) = rows(false);
+        assert_eq!(r[0].label, "Unpacking…");
+        assert!(!r.iter().any(|r| matches!(r.kind, Kind::Bar(..))), "no bar");
         assert_eq!(press(), Press::Nothing, "running");
         // It stopped.
         unsafe { cinder_update_failed(c"The download is damaged; try again".as_ptr()) };

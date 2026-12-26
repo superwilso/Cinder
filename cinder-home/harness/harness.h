@@ -154,6 +154,8 @@ void cinder_harness_key_at(long long at_ms, int code, int value);   // raw evdev
 void cinder_harness_tap_at(long long at_ms, int x, int y);
 void cinder_harness_press_at(long long at_ms, int x, int y, long long hold_ms);   // a still finger
 void cinder_harness_swipe_at(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms);
+// …out to x1,y1 and back to x0,y0 before the finger lifts.
+void cinder_harness_drag_back_at(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms);
 
 // ── the fake radio (fake_pst.cpp), as a test fixture ─────────────────────────────────────────
 // The Bluetooth fake is stateful: SetRfOnOff drives what GetBtStatus reports, and a connect only

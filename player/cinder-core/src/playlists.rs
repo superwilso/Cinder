@@ -111,6 +111,18 @@ pub struct Playlist {
     pub read_only: bool,
 }
 
+impl Playlist {
+    /// When the list was last changed: the player's stamp, else the file's mtime (a list a PC
+    /// wrote carries no stamp).
+    pub fn edited_at(&self) -> Option<i64> {
+        self.edited.filter(|&t| t > 0).or_else(|| {
+            let at = fs::metadata(&self.file).ok()?.modified().ok()?;
+            let at = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+            Some(at.as_secs() as i64)
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Store {
     pub dir: PathBuf,
@@ -852,6 +864,7 @@ pub fn rows(store: &Store, db: Option<&cinder_db::Db>) -> Vec<cinder_ui::model::
                 smart: false,
                 rules: String::new(),
                 edited: list.edited.is_some(),
+                edited_at: list.edited_at(),
                 // An `#EXTIMG:` line or a picture dropped beside the file — either way, a cover
                 // the owner chose, which is what the page offers to put back to automatic.
                 cover_custom: list.cover_is_custom(),
@@ -1074,6 +1087,23 @@ mod tests {
             uris(&Store::open(&dir.0).lists[0]),
             ["/x/b.flac", "/x/a.flac", "/x/a.flac"]
         );
+    }
+
+    #[test]
+    fn a_list_with_no_stamp_is_dated_by_its_file() {
+        let dir = Dir::new("mtime");
+        let file = dir.0.join("pc.m3u8");
+        fs::write(&file, "#EXTM3U\n/x/a.flac\n").unwrap();
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let pc = fs::File::options().write(true).open(&file).unwrap();
+        pc.set_modified(then).unwrap();
+        let mut list = Store::open(&dir.0).lists.remove(0);
+        assert_eq!(list.edited_at(), Some(1_000_000_000));
+        // The player's stamp wins; one with no readable time does not.
+        list.edited = Some(77);
+        assert_eq!(list.edited_at(), Some(77));
+        list.edited = Some(0);
+        assert_eq!(list.edited_at(), Some(1_000_000_000));
     }
 
     /// Every write by the player stamps the file as edited; a file a PC wrote carries no stamp,

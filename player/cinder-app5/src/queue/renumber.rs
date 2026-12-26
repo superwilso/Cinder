@@ -80,6 +80,7 @@ impl Queue {
         if let Some(p) = &mut self.src {
             m.place(p);
         }
+        self.from = None; // the old numbers'
         for p in &mut self.parked {
             m.place(&mut p.place);
             if p.original.is_some() {

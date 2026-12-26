@@ -6,6 +6,9 @@ use cinder_ui::keyboard;
 use cinder_ui::search::Hit as Found;
 use cinder_ui::type5::{self, Secret, TypeHit, Typed};
 
+/// (top, height) of a row, or (top, bottom) of where rows show.
+type Span = (i32, i32);
+
 /// What the typing screens and the playlist sheet hold.
 #[derive(Default)]
 pub(super) struct TypingUi {
@@ -153,6 +156,28 @@ impl Ui {
         )
     }
 
+    /// The result row under `y` as a swipe takes it: its band, where rows show, and its songs
+    /// in the Library's order.
+    pub(super) fn found_row(&self, y: i32) -> Option<(Span, Span, Vec<i64>)> {
+        let TypeHit::Row(i) = self.type_hit(cinder_ui::canvas::W as i32 / 2, y)? else {
+            return None;
+        };
+        let lib = &self.snap.library;
+        let ids: Vec<i64> = match self.typing.found.1[i] {
+            Found::Song(k) => vec![lib.songs[k].object_id],
+            Found::Album(k) => {
+                let tracks = &lib.albums_flat()[k].track_list;
+                tracks.iter().map(|t| t.object_id).collect()
+            }
+            Found::Artist(k) => self.artist_songs(&lib.artists[k].name),
+            Found::Book(_) => Vec::new(),
+        };
+        let (keys, rows) = (self.typing.typed.keys, &self.typing.found.1);
+        let top = type5::row_y(self.size, keys, rows, i) - self.typing.scroll;
+        let band = (top, type5::row_h(self.size));
+        (!ids.is_empty()).then(|| (band, type5::list_clip(self.size, keys), ids))
+    }
+
     /// A key; true when Done was.
     fn key(&mut self, k: keyboard::Key) -> bool {
         let w = &mut self.typing.typed;
@@ -203,7 +228,7 @@ impl Ui {
                             .collect();
                         let at = songs.iter().position(|s| *s == k).unwrap_or(0);
                         let ids: Vec<i64> = songs.iter().map(|&s| lib.songs[s].object_id).collect();
-                        return self.play(&ids, at);
+                        return self.play_row(&ids, at);
                     }
                     Found::Book(_) => {}
                 }
@@ -282,23 +307,6 @@ impl Ui {
             _ => {}
         }
         ACT_NONE
-    }
-
-    /// "Add to playlist": a new one, or one of the player's own.
-    pub(super) fn tap_pick(&mut self, y: i32) {
-        let items = pick_items(&self.snap);
-        match sheet5::genre_hit(items.len(), self.pick_scroll, y) {
-            SheetHit::Item(i) => {
-                self.sheet = None;
-                let ids = std::mem::take(&mut self.typing.adding);
-                match items[i].0 {
-                    Some(id) => self.edit(Edit::Add(id, ids)),
-                    None => self.name(Naming::New(ids), ""),
-                }
-            }
-            SheetHit::Close => self.sheet = None,
-            SheetHit::Panel => {}
-        }
     }
 
     pub(super) fn take_out(&mut self, id: i64, k: usize) {
@@ -414,5 +422,187 @@ mod tests {
         u.go(Screen::Search);
         crate::ui::tests::draw(&mut u, s);
         assert_eq!(u.typing.found.1, type5::results(&s.library, "a"));
+    }
+
+    /// Search for "a" over the sample library: artists, albums and songs.
+    fn found() -> (Ui, Arc<Snapshot>) {
+        let mut u = test_ui();
+        let mut lib = cinder_ui::Library::sample();
+        lib.prepare_order();
+        let s = Arc::new(Snapshot {
+            library: Arc::new(lib),
+            ..Snapshot::default()
+        });
+        u.open_search();
+        u.typing.typed.text = "a".into();
+        u.typing.typed.keys = false;
+        crate::ui::tests::draw(&mut u, &s);
+        (u, s)
+    }
+
+    /// Scroll result `i` to the top of the list, or as far as it goes; a y on its row.
+    fn show(u: &mut Ui, i: usize) -> i32 {
+        let (z, keys, rows) = (u.size, u.typing.typed.keys, u.typing.found.1.clone());
+        let top = type5::list_clip(z, keys).0;
+        let at = type5::row_y(z, keys, &rows, i);
+        u.typing.scroll = (at - top).min(type5::max_scroll(z, keys, &rows));
+        at - u.typing.scroll + type5::row_h(z) / 2
+    }
+
+    fn first(u: &Ui, want: impl Fn(&Found) -> bool) -> usize {
+        u.typing.found.1.iter().position(want).unwrap()
+    }
+
+    fn flick(u: &mut Ui, dir: i32, y: i32) -> bool {
+        let took = u.swipe_track(dir * 85, y);
+        u.swipe(dir, 240, y);
+        u.swipe_release();
+        took
+    }
+
+    #[test]
+    fn a_swiped_result_queues_what_its_library_row_would() {
+        let _turn = crate::settings::fresh();
+        let (mut u, s) = found();
+        let lib = &s.library;
+        let songs = first(&u, |h| matches!(h, Found::Song(_)));
+        let Found::Song(k) = u.typing.found.1[songs] else {
+            unreachable!()
+        };
+        let mut cases = vec![(songs, vec![lib.songs[k].object_id])];
+        // An album and an artist, each as its Library view's own row has it: the fullest found.
+        let found = u.typing.found.1.clone();
+        for view in [View::Albums, View::Artists] {
+            u.go(Screen::Library);
+            u.set_view(view);
+            crate::ui::tests::draw(&mut u, &s);
+            let (i, ids) = (found.iter().enumerate())
+                .filter_map(|(i, hit)| {
+                    let k = match (view, hit) {
+                        (View::Albums, Found::Album(k)) | (View::Artists, Found::Artist(k)) => *k,
+                        _ => return None,
+                    };
+                    let row = u.lists.order.rows.iter().position(|&r| r == k)?;
+                    Some((i, u.row_songs(row).0))
+                })
+                .max_by_key(|c| c.1.len())
+                .unwrap();
+            assert!(ids.len() > 1, "{view:?}");
+            cases.push((i, ids));
+            u.back();
+        }
+        crate::ui::tests::draw(&mut u, &s);
+        for (i, ids) in cases {
+            for dir in [1, -1] {
+                u.q().list = vec![-1, -2];
+                let y = show(&mut u, i);
+                assert!(flick(&mut u, dir, y), "result {i}");
+                let mut want = vec![-1, -2];
+                let at = if dir < 0 { 1 } else { 2 };
+                want.splice(at..at, ids.iter().copied());
+                assert_eq!(u.q().list, want, "result {i} to the {dir}");
+                assert!(u.fx_note().is_some());
+                assert_eq!((&u.screen, &*u.typing.typed.text), (&Screen::Search, "a"));
+                assert!(!u.typing.typed.keys && u.sheet.is_none());
+                assert!(u.note_undo(400, u.toast_bot() - 32));
+                assert_eq!(u.q().list, [-1, -2]);
+            }
+        }
+    }
+
+    #[test]
+    fn the_row_the_finger_landed_on_is_queued_though_the_results_change() {
+        let _turn = crate::settings::fresh();
+        let (mut u, s) = found();
+        let i = first(&u, |h| matches!(h, Found::Song(_)));
+        let Found::Song(k) = u.typing.found.1[i] else {
+            unreachable!()
+        };
+        u.q().list = vec![-1];
+        let y = show(&mut u, i);
+        assert!(u.swipe_track(85, y));
+        u.typing.typed.text = "zzzz".into();
+        crate::ui::tests::draw(&mut u, &s);
+        assert!(u.typing.found.1.is_empty());
+        u.swipe(1, 240, y);
+        u.swipe_release();
+        assert_eq!(u.q().list, [-1, s.library.songs[k].object_id]);
+        // A release no row followed (the Back band's) queues nothing.
+        u.swipe(-1, 20, y);
+        assert_eq!(u.q().list.len(), 2);
+    }
+
+    #[test]
+    fn only_result_rows_swipe() {
+        let _turn = crate::settings::fresh();
+        let (mut u, s) = found();
+        let z = u.size;
+        let (top, _) = type5::list_clip(z, false);
+        assert!(!u.swipe_track(85, top + 10), "a heading");
+        assert!(!u.swipe_track(85, top - 30), "the field");
+        assert!(!u.swipe_track(85, 790), "the return bar");
+        u.typing.typed.keys = true;
+        let (top, foot) = type5::list_clip(z, true);
+        assert!(!u.swipe_track(85, foot + 40), "the keyboard");
+        // A row the keyboard cuts off swipes by the part that shows, and stays inside the list.
+        let row_h = type5::row_h(z);
+        let rows = u.typing.found.1.clone();
+        let (i, at) = (0..rows.len())
+            .map(|i| (i, type5::row_y(z, true, &rows, i)))
+            .find(|&(_, at)| at < foot && at + row_h > foot)
+            .expect("a row across the keys' edge");
+        let (band, clip, _) = u.found_row(at + 1).unwrap();
+        assert_eq!((band, clip), ((at, row_h), (top, foot)), "result {i}");
+        // Nor a book, were there one.
+        u.typing.found.1 = vec![cinder_ui::search::Hit::Book(0)];
+        let y = show(&mut u, 0);
+        assert!(!u.swipe_track(85, y));
+        let _ = crate::settings::set("v5_row_swipe", "off");
+        u.typing.found.0 = Default::default();
+        crate::ui::tests::draw(&mut u, &s);
+        let y = show(&mut u, 0);
+        assert!(!u.swipe_track(85, y), "switched off");
+    }
+
+    /// Half under the field or the keys, the row slides inside the list only.
+    #[test]
+    fn a_sliding_result_stays_between_the_field_and_the_keys() {
+        let _turn = crate::settings::fresh();
+        let (mut u, s) = found();
+        for keys in [false, true] {
+            u.typing.typed.keys = keys;
+            let z = u.size;
+            let (top, foot) = type5::list_clip(z, keys);
+            let row_h = type5::row_h(z);
+            let rows = u.typing.found.1.clone();
+            // Scrolled so result 2 is half under the field.
+            u.typing.scroll = type5::row_y(z, keys, &rows, 2) - top + row_h / 2;
+            let across = (0..rows.len())
+                .map(|i| type5::row_y(z, keys, &rows, i) - u.typing.scroll)
+                .find(|&at| at < foot && at + row_h > foot);
+            for y in [Some(top + 2), across.map(|at| at.max(top) + 1)]
+                .into_iter()
+                .flatten()
+            {
+                u.fx = Default::default();
+                crate::ui::tests::draw(&mut u, &s);
+                let still = u.canvas.buf.clone();
+                assert!(u.swipe_track(120, y), "keys {keys} y {y}");
+                crate::ui::tests::draw(&mut u, &s);
+                let w = cinder_ui::canvas::W;
+                let changed: Vec<i32> = (0..800)
+                    .filter(|&r| {
+                        let r = r as usize * w..(r as usize + 1) * w;
+                        u.canvas.buf[r.clone()] != still[r]
+                    })
+                    .collect();
+                assert!(!changed.is_empty(), "keys {keys} y {y}");
+                assert!(
+                    changed.iter().all(|&r| (top..foot).contains(&r)),
+                    "keys {keys}: {:?} outside {top}..{foot}",
+                    (changed.first(), changed.last())
+                );
+            }
+        }
     }
 }

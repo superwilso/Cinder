@@ -193,6 +193,7 @@ Any genre	任意流派
 App data free	应用数据可用空间
 Apple's · AirPods and Beats	适合 AirPods 和 Beats
 Applies to Bluetooth and USB-DAC.	适用于蓝牙和 USB-DAC。
+Apr	4月
 April	4月
 Arm Resonance	唱臂共振
 Arrow	返回箭头
@@ -209,6 +210,7 @@ Audiobook	有声书
 Audiobook · {}	有声书 · {}
 Audiobooks	有声书
 Audiobooks play on the player only	有声书只能在播放器上播放
+Aug	8月
 August	8月
 Auto	自动
 Auto power off	自动关机
@@ -489,6 +491,7 @@ Day or night	日间或夜间
 Daytime	白天
 Dead	失效
 Debug log	调试日志
+Dec	12月
 December	12月
 Delete	删除
 Delete from the player	从播放器删除
@@ -550,6 +553,7 @@ Each profile has its own mono switch	每个声音配置各自保存单声道开�
 Edge bar	边缘栏
 Edit	编辑
 Edit playlist	编辑播放列表
+Edited	编辑
 Effects chain running. About 11% more drain.	音效处理运行中，耗电约多 11%。
 Effects chain skipped. The least battery.	跳过音效处理，耗电最少。
 Emotional	抒情
@@ -600,6 +604,7 @@ FOUR THINGS TO KNOW	四个要点
 FROM SONY'S MUSIC DATABASE. RESCAN TO REFRESH.	数据来自 SONY 音乐数据库。重新扫描以刷新。
 FULL	完整
 Fast	快
+Feb	2月
 February	2月
 Female Vocal	女声
 Fetch missing album art	获取缺少的专辑封面
@@ -764,6 +769,7 @@ Its songs are not in the library	其中的歌曲不在曲库中
 Its tracks are missing from the library.	播放列表中的曲目未在曲库中找到。
 JAZZ	爵士
 JOINED	已连接
+Jan	1月
 January	1月
 Join	连接
 Join Wi-Fi first	请先连接 Wi-Fi
@@ -774,9 +780,11 @@ Joined	已连接
 Joined, {s}	已连接，信号{s}
 Joining…	正在连接…
 Joins your network at start	开机时自动连接网络
+Jul	7月
 July	7月
 Jump to a song	跳到这首歌
 Jump to that song	跳到这首歌曲
+Jun	6月
 June	6月
 KEEP WITH NEXT	与下一首相连
 Keep	保留
@@ -911,6 +919,7 @@ Make them on the device — rename, add and remove tracks.	在设备上创建播
 Make yours on last.fm (any name will do)	在 last.fm 上创建（名称随意）
 Male Vocal	男声
 Map it on a computer, or sync with Flint	在电脑上映射为网络驱动器，或用 Flint 同步
+Mar	3月
 March	3月
 Matrix	矩阵
 Maximum	最高频率
@@ -1107,6 +1116,7 @@ Nothing saved yet. Save the sound you have now.	暂无预设，可保存当前�
 Nothing to pin here	此处没有可固定的内容
 Nothing to shuffle	没有可随机播放的曲目
 Nothing yet. Songs come here three months after you last played them.	暂无。歌曲在最后一次播放三个月后会出现在这里。
+Nov	11月
 November	11月
 Now Playing	正在播放
 Now Playing button	正在播放界面按钮
@@ -1134,6 +1144,7 @@ OUTPUT : {}	输出：{}
 OUTPUT LEVEL	输出电平
 OVER THE MUSIC	与音乐混合
 OVER USB-DAC / RADIO	与 USB-DAC／收音机混合
+Oct	10月
 October	10月
 Off	关闭
 Off in ClearAudio+ mode	ClearAudio+ 模式下关闭
@@ -1425,6 +1436,7 @@ Receiver mode	接收模式
 Receiver not ready	接收器尚未就绪
 Recent	最近
 Recently added	最近添加
+Recently edited	最近编辑
 Recently played	最近播放
 Reconnect from your phone to apply.	请在手机上重新连接以应用设置。
 Reconnecting headphones to restore volume	正在重新连接耳机以恢复音量
@@ -1615,6 +1627,7 @@ SensMe channels come from an analysis tag inside	SensMe 频道需要文件内的
 Sent	已发送
 Sent 1 song	已发送 1 首歌曲
 Sent {} songs	已发送 {} 首歌曲
+Sep	9月
 September	9月
 Servers	服务器
 Set by the palette	由配色方案决定
@@ -1631,6 +1644,8 @@ Settings reset	设置已重置
 Share the drive	共享存储空间
 Shared secret	Shared secret
 Shelf	书签架
+Short date with its year, in its order	{year}年{m}月{n}日
+Short date, in its order	{m}月{n}日
 Show	显示
 Show as	显示方式
 Show moods and similar songs	显示心情与相似歌曲
@@ -2242,6 +2257,10 @@ yesterday	昨天
 {peer} connected	{peer} 已连接
 {plays} PLAYS	播放 {plays} 次
 {p} %	{p}%
+{songs}, edited today	{songs}，今天编辑
+{songs}, edited yesterday	{songs}，昨天编辑
+{songs}, edited {date}	{songs}，{date}编辑
+{songs}, edited {n} days ago	{songs}，{n} 天前编辑
 {sony_count} Sony playlist(s) cannot be edited here	{sony_count} 个 Sony 播放列表无法在此编辑
 {s} SEC	{s} 秒
 {time} LEFT	剩余 {time}

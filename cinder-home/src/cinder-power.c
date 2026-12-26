@@ -33,6 +33,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <string.h>
+#include "night_dim.h"
 
 /* The mounts worth flushing before the power is cut. /contents and /contents_ext hold the user's
  * music, settings and log; /data holds the launcher's state. Anything else is read-only or tmpfs. */
@@ -91,6 +92,10 @@ static int cpu_verb(const char *verb)
      * The other readers: the display PHY (only == 4) and the USB-DAC rate limit at setup. */
     if (strncmp(verb, "usbid", 5) == 0 && verb[5] >= '0' && verb[5] <= '4' && !verb[6])
         return put("/sys/module/icx_pm_helper/parameters/icx_bid2", verb + 5) ? 0 : 4;
+    /* night1..night5, day1 — the backlight below Sony's floor, one verb a brightness step. */
+    if (strcmp(verb, "day1") == 0) return setuid(0) == 0 ? night_dim_verb(ND_DAY1) : 3;
+    if (strncmp(verb, "night", 5) == 0 && verb[5] >= '1' && verb[5] <= '5' && !verb[6])
+        return setuid(0) == 0 ? night_dim_verb(verb[5] - '0') : 3;
     return 2;
 }
 

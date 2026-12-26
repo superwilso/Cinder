@@ -2,16 +2,18 @@
 //! aside. Pins live in `cinder_v5.conf`; the set-aside lists in `shelf5.conf`, beside v0.4's
 //! `queue.conf` and in its format.
 
-use crate::backend::Snapshot;
+use crate::backend::{Files, Snapshot};
 use crate::moods::Mix;
 use crate::pages::find_album;
 use crate::prefs::Group;
-use crate::queue::Queue;
-use crate::resume::{self, Saved};
+use crate::queue::{renumber::Moves, Queue};
+use crate::resume::{self, paths::Keys, Saved};
 use crate::{settings, sound, wifi};
+use cinder_core::art_cache::key_of;
 use cinder_ui::i18n::text;
 use cinder_ui::icons;
 use cinder_ui::lib5::View;
+use cinder_ui::model::SongRow;
 use cinder_ui::sheet5::Icon;
 use cinder_ui::shelf5::PINS;
 use cinder_ui::song_lists::{album_shown, artist_shown};
@@ -449,12 +451,12 @@ fn save(all: &[String]) -> Vec<settings::Save> {
 }
 
 /// None: all six are taken.
-pub fn pin(p: &Place) -> Option<Vec<settings::Save>> {
+pub fn pin(p: &Place, s: &Snapshot) -> Option<Vec<settings::Save>> {
     let mut all = kept();
     if all.len() >= PINS {
         return None;
     }
-    all.push(p.line());
+    all.push(keyed(p, file_key(p, &s.files, &s.library.songs)));
     Some(save(&all))
 }
 
@@ -470,16 +472,59 @@ pub fn unpin(i: usize) -> Vec<settings::Save> {
     }
 }
 
-/// The pins of a library whose ids moved (`queue/renumber.rs`): the ones to write.
-pub fn renumber(m: &crate::queue::renumber::Moves) -> Vec<settings::Save> {
-    let moved = |l: String| match Place::parse(&l) {
-        Some(mut p) => {
-            m.place(&mut p);
-            p.line()
-        }
-        None => l,
+/// A pin's last field: the path key (`resume/paths.rs`) of the song it names, or of one of its
+/// album's. A database rebuilt while Cinder is off gives the numbers to other songs; the file stays.
+const KEY: &str = "|#";
+
+fn keyed(p: &Place, key: Option<u64>) -> String {
+    key.map_or(p.line(), |k| format!("{}{KEY}{k:016x}", p.line()))
+}
+
+fn file_key(p: &Place, files: &Files, songs: &[SongRow]) -> Option<u64> {
+    let song = match p {
+        Place::Moment(id, _) | Place::Mix(Mix::Similar(id)) => *id,
+        Place::Album(id, _) if *id != 0 => songs.iter().find(|r| r.album_id == *id)?.object_id,
+        _ => return None,
     };
-    save(&kept().into_iter().map(moved).collect::<Vec<_>>())
+    files.path.get(&song).map(|p| key_of(p))
+}
+
+/// A library was read: each pin's numbers are made those its file has now, 0 (gone) while it is not
+/// here. One from before pins kept a key gets its own. The answer is what to write.
+pub fn follow(
+    keys: &Keys,
+    files: &Files,
+    songs: &[SongRow],
+    moves: Option<&Moves>,
+) -> Vec<settings::Save> {
+    let was = kept();
+    let now = |l: &String| {
+        let mut p = Place::parse(l)?;
+        let key = l.rsplit_once(KEY);
+        let Some(key) = key.and_then(|k| u64::from_str_radix(k.1, 16).ok()) else {
+            if let Some(m) = moves {
+                m.place(&mut p);
+            }
+            return Some(keyed(&p, file_key(&p, files, songs)));
+        };
+        let song = keys.song(key).unwrap_or(0);
+        match &mut p {
+            Place::Moment(id, _) | Place::Mix(Mix::Similar(id)) => *id = song,
+            Place::Album(id, _) => {
+                let row = files.song.get(&song).and_then(|r| songs.get(*r));
+                *id = row.map_or(0, |r| r.album_id);
+            }
+            _ => {}
+        }
+        Some(keyed(&p, Some(key)))
+    };
+    let new: Vec<String> = (was.iter())
+        .map(|l| now(l).unwrap_or_else(|| l.clone()))
+        .collect();
+    if new == was {
+        return Vec::new();
+    }
+    save(&new)
 }
 
 // ---- Up Nexts set aside ----
@@ -589,6 +634,7 @@ mod tests {
     /// Lines in v0.4's own form, as its settings file holds them.
     #[test]
     fn v04s_pins_carry_over_until_one_is_changed() {
+        let none = Snapshot::default();
         let _one = settings::fresh();
         let body = "pin0=album|albums|1|4|-1|1829|31|0|12|1|Just Coolin'|Art Blakey & The Jazz \
                     Messengers|25|-1|Amy Winehouse|-8039065387612828078";
@@ -597,15 +643,15 @@ mod tests {
         let _ = settings::set("pin1", "fm|albums|0|0|-1|0|0|0|0|0|FM radio||-1|-1||-1");
         let album = Place::Album(25, "Just Coolin'".into());
         assert_eq!(pins(), std::slice::from_ref(&album));
-        assert!(pin(&Place::UpNext).is_some());
+        assert!(pin(&Place::UpNext, &none).is_some());
         assert_eq!(pins(), [album.clone(), Place::UpNext]);
         assert_eq!(settings::get("pin0").as_deref(), Some(line), "v0.4's stays");
         // One a newer build wrote is kept, not shown, and counts.
         let _ = settings::set("v5_pin2", "fm|97.3");
         for ms in 0..3 {
-            assert!(pin(&Place::Moment(1, ms)).is_some());
+            assert!(pin(&Place::Moment(1, ms), &none).is_some());
         }
-        assert!(pin(&Place::Bt).is_none(), "six");
+        assert!(pin(&Place::Bt, &none).is_none(), "six");
         unpin(0);
         assert_eq!(pins()[0], Place::UpNext);
         assert_eq!(settings::get("v5_pin1").as_deref(), Some("fm|97.3"));
@@ -614,6 +660,68 @@ mod tests {
         }
         assert!(pins().is_empty(), "and v0.4's do not come back");
         unpin(9);
+    }
+
+    /// The library's database was rebuilt while Cinder was off: the numbers belong to other songs.
+    /// Each pin follows its file, waits while the file is not here, and comes back with it.
+    #[test]
+    fn pins_follow_their_files_through_a_rebuild() {
+        let _one = settings::fresh();
+        // (song, album, file) of each row, in the library's order.
+        let lib = |rows: &[(i64, i64, &str)]| {
+            let files = Files {
+                path: rows.iter().map(|r| (r.0, r.2.to_string())).collect(),
+                song: rows.iter().enumerate().map(|(k, r)| (r.0, k)).collect(),
+                ..Default::default()
+            };
+            let song = |r: &(i64, i64, &str)| SongRow {
+                object_id: r.0,
+                album_id: r.1,
+                ..Default::default()
+            };
+            let songs: Vec<SongRow> = rows.iter().map(song).collect();
+            (files, songs)
+        };
+        let read = |(f, songs): &(Files, Vec<SongRow>)| follow(&Keys::new(f), f, songs, None);
+        let of = |song, album| {
+            [
+                Place::Moment(song, 61_000),
+                Place::Mix(Mix::Similar(song)),
+                Place::Album(album, "A".into()),
+                Place::UpNext,
+            ]
+        };
+        let before = lib(&[(1, 10, "/a"), (2, 20, "/b")]);
+        // Pins as rc1 wrote them, with no key: they get one, once.
+        let lines: Vec<String> = of(2, 20).iter().map(Place::line).collect();
+        save(&lines);
+        read(&before);
+        assert_eq!(kept().iter().filter(|l| l.contains(KEY)).count(), 3);
+        assert_eq!(pins(), of(2, 20));
+        let after = lib(&[(1, 20, "/b"), (2, 10, "/a")]);
+        read(&after);
+        assert_eq!(pins(), of(1, 20));
+        // The card is out: gone, not another song. Then in again, under new numbers.
+        read(&lib(&[(1, 10, "/c")]));
+        assert_eq!(pins(), of(0, 0));
+        read(&lib(&[(7, 70, "/b"), (1, 10, "/c")]));
+        assert_eq!(pins(), of(7, 70));
+        // Pinned here, it has its key from the start.
+        for _ in 0..4 {
+            unpin(0);
+        }
+        let (files, songs) = before;
+        let s = Snapshot {
+            library: std::sync::Arc::new(cinder_ui::Library {
+                songs,
+                ..Default::default()
+            }),
+            files: std::sync::Arc::new(files),
+            ..Default::default()
+        };
+        assert!(pin(&Place::Moment(2, 5), &s).is_some());
+        read(&after);
+        assert_eq!(pins(), [Place::Moment(1, 5)]);
     }
 
     /// One write for all six lines: six of them, stopped half way, left some old pins and some new.
@@ -627,7 +735,7 @@ mod tests {
         let c = std::ffi::CString::new(conf.to_str().unwrap()).unwrap();
         unsafe { settings::cinder_settings_load(c.as_ptr()) };
         for ms in 0..PINS as i32 {
-            let saves = pin(&Place::Moment(1, ms)).unwrap();
+            let saves = pin(&Place::Moment(1, ms), &Snapshot::default()).unwrap();
             assert_eq!(saves.len(), 1);
             saves[0].write();
         }

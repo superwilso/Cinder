@@ -586,14 +586,23 @@ pub fn night() -> bool {
     flag("night_now", false)
 }
 
-/// `t` as the Brightness row leaves it at night. The shell pins the backlight to its floor then, so
+/// The backlight itself follows the Brightness row at night (`cinder_set_night_light`).
+static LIGHT: AtomicBool = AtomicBool::new(false);
+/// Night's colours when it does: only its two lowest steps still ask the panel to pass less.
+const LIT_PCT: [u32; 5] = [52, 74, 100, 100, 100];
+
+/// `t` as the Brightness row leaves it at night. Where the backlight cannot go under Sony's floor
 /// the colours are all the row has left (v0.4's ladder). By day `t` is as it was.
 pub fn night_dim(t: cinder_ui::theme::Theme) -> cinder_ui::theme::Theme {
     if !night() {
         return t;
     }
     let step = cinder_get_brightness().clamp(1, 5) as usize - 1;
-    t.scaled(cinder_ui::theme::Theme::NIGHT_LEVEL_PCT[step])
+    t.scaled(if LIGHT.load(Ordering::SeqCst) {
+        LIT_PCT[step]
+    } else {
+        cinder_ui::theme::Theme::NIGHT_LEVEL_PCT[step]
+    })
 }
 
 /// The minute of the local day.
@@ -608,11 +617,18 @@ pub extern "C" fn cinder_get_night() -> libc::c_int {
     night() as libc::c_int
 }
 
-/// Once a second: the shell's "theme changed" action when the clock turned Night on or off.
+#[no_mangle]
+pub extern "C" fn cinder_set_night_light(ok: libc::c_int) {
+    LIGHT.store(ok != 0, Ordering::SeqCst);
+}
+
+/// Once a second: the shell's "theme changed" action when the clock turned Night on or off, or its
+/// colours changed because the backlight does the dimming now ([`LIGHT`]).
 #[no_mangle]
 pub extern "C" fn cinder_night_tick() -> libc::c_int {
-    static WAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let now = night();
+    static WAS: AtomicU8 = AtomicU8::new(0);
+    let on = night();
+    let now = u8::from(on) + u8::from(on && LIGHT.load(Ordering::SeqCst));
     if WAS.swap(now, Ordering::SeqCst) == now {
         return 0;
     }
@@ -627,6 +643,7 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     *STORE.lock().unwrap() = None;
+    LIGHT.store(false, Ordering::SeqCst);
     let mut late = LATE.lock().unwrap_or_else(|e| e.into_inner());
     (late.saves, late.tried, late.shown) = (vec![], None, SAVED);
     SHOWN.store(SAVED, Ordering::SeqCst);

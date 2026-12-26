@@ -165,11 +165,7 @@ static void screen_auto_off() {
     g_screen_auto_off = true;
     // Drop any in-flight contact so the waking touch starts a fresh gesture.
     g_touch_down = false; g_touch_start_x = -1; g_touch_start_y = -1; g_touch_saw_pos = false;
-    g_drag_active = false; g_drag_vel = 0.0f;
-    g_scrub_active = false; g_scrub_tested = false; g_hswipe_active = false; g_reorder_active = false; g_sbar_active = false;
-    g_shelfswipe_active = false; g_shelfswipe_tested = false;
-    g_quickpull_active = false; g_quickpull_tested = false;
-                            g_touch_down_ms = now_ms(); g_reorder_hold_tested = false; g_hold_queued = false;
+    touch_contact_reset();
     panel_dark();
     apply_pump_interval();   // nothing on screen needs 50 Hz IPC latency
     clog_("screen: idle timeout -> panel off (touch or Power wakes it)");

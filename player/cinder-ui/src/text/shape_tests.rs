@@ -274,6 +274,7 @@ fn a_right_to_left_line_too_long_for_its_box_starts_at_its_right_end() {
 /// tried in cutting them fit in the cache, with room to spare.
 #[test]
 fn a_page_of_long_names_is_shaped_once() {
+    let _scale = scale_guard();
     let f = with_fonts();
     let page = || {
         for row in 0..12 {

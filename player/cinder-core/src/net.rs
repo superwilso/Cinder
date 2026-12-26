@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::Command;
 
 mod update;
-pub use update::{component, stage_name, update_stage};
+pub use update::{archive_path, component, stage_name, update_stage};
 
 const BUSYBOX: &str = "/system/xbin/busybox";
 

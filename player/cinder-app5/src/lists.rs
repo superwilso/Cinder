@@ -203,6 +203,7 @@ fn row(l: &Playlist, s: &Snapshot) -> PlaylistRow {
         track_list: members.into_iter().map(|m| m.0.clone()).collect(),
         user: !l.read_only,
         edited: l.edited.is_some(),
+        edited_at: l.edited_at(),
         cover_custom: l.cover_is_custom(),
         // A chosen cover stays; the automatic one follows the songs (`auto_playlist_covers`).
         cover_album_id: old

@@ -619,6 +619,7 @@ pub fn build_library_with(
             smart: false,
             rules: String::new(),
             edited: false,
+            edited_at: None,
             cover_album_id: 0, // the automatic cover, filled by `auto_playlist_covers` below
             name: p.name.clone(),
             tracks: p.track_count.max(0) as u32,

@@ -1021,6 +1021,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let old = (&*s.files, &s.library.songs[..]);
             let moves = Moves::between(old, (&b.files, &b.library.songs));
             let keys = crate::resume::paths::Keys::new(&b.files);
+            let songs = &b.library.songs;
+            let pins = crate::shelf::follow(&keys, &b.files, songs, moves.as_ref());
             {
                 let mut q = own.queue.lock().unwrap();
                 q.file_keys = keys;
@@ -1028,12 +1030,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                     q.renumber(m);
                 }
             }
-            if let Some(m) = &moves {
+            if moves.is_some() {
                 eprintln!("cinder-app5: the library was renumbered: Up Next and the pins follow");
-                for w in crate::shelf::renumber(m) {
-                    // Behind the writes already waiting, as `named` does.
-                    let _ = own.tx.send(Cmd::Save(w));
-                }
+            }
+            for w in pins {
+                // Behind the writes already waiting, as `named` does.
+                let _ = own.tx.send(Cmd::Save(w));
             }
             s.library = b.library;
             s.files = b.files;

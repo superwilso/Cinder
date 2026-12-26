@@ -90,14 +90,17 @@ pub(super) fn np_place<'a>(s: &'a Snapshot, q: &Queue) -> np5::Place<'a> {
     }
 }
 
-/// Today as the lock says it ("Saturday 6 December"), in local time as the status bar's clock is.
-fn today() -> String {
-    let mut now: libc::time_t = 0;
+/// Unix `at` in local time, as the status bar's clock is.
+pub(super) fn local_time(at: i64) -> libc::tm {
+    let at = at as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe {
-        libc::time(&mut now);
-        libc::localtime_r(&now, &mut tm);
-    }
+    unsafe { libc::localtime_r(&at, &mut tm) };
+    tm
+}
+
+/// Today as the lock says it ("Saturday 6 December").
+fn today() -> String {
+    let tm = local_time(crate::backend::now_unix());
     cinder_ui::lock5::date(tm.tm_wday as usize, tm.tm_mday, tm.tm_mon as usize)
 }
 

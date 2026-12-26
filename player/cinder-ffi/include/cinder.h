@@ -580,6 +580,9 @@ int cinder_remote_take_uploaded(void);
 /* Night on a schedule: call ~1x/sec. Returns CINDER_ACT_THEME_CHANGED when Night just came on or
  * went off (carry it out like the switch: the backlight follows), else CINDER_ACT_NONE. */
 int  cinder_night_tick(void);
+/* v0.5: the night backlight went below Sony's floor (1), or could not (0). Any thread. Only then do
+ * the colours stop doing all of Night's darkening. */
+void cinder_set_night_light(int ok);
 /* Push battery percent (0..100) to the status bar; repaints only on change. */
 void cinder_set_battery(int pct);
 /* Settings > Device: the hardware's vital signs. Split into four calls rather than one wide one so

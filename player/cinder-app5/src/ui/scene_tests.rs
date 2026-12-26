@@ -641,7 +641,7 @@ fn sheets(t: &mut Shots) {
                     u.q().play_from(Some(place.clone()), &ids, 1, &s.files);
                     u.q().play_from(None, &[now], 0, &s.files);
                     for p in [place, crate::shelf::Place::UpNext] {
-                        assert!(crate::shelf::pin(&p).is_some());
+                        assert!(crate::shelf::pin(&p, &u.snap).is_some());
                     }
                     u.sheet = Some(sheet);
                 }

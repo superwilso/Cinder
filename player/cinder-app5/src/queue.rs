@@ -62,6 +62,8 @@ pub struct Queue {
     pub glue: String,
     /// What the list was started from; None: made by hand, or unknown.
     pub src: Option<Place>,
+    /// The songs `src` had when the list was started, in any order ([`sum`]); None: not known.
+    from: Option<(usize, i64)>,
     /// The lists set aside, the last one first.
     pub parked: Vec<Parked>,
     /// Bumped when `src` or `parked` change.
@@ -109,6 +111,15 @@ pub struct Queue {
     /// The row a history tap put back in front, and its song: Up Next calls it playing again
     /// while that row plays. Any edit that moves it simply stops matching (`again`).
     again: Option<(usize, i64)>,
+}
+
+/// Which songs these are, in any order: a list sorted another way is the same one.
+fn sum(ids: &[i64]) -> (usize, i64) {
+    (
+        ids.len(),
+        ids.iter()
+            .fold(0, |a: i64, id| a.wrapping_add(id.wrapping_mul(*id))),
+    )
 }
 
 impl Queue {
@@ -246,7 +257,26 @@ impl Queue {
             return (false, None);
         }
         self.undo = self.kept.then(|| Box::new(before));
-        (true, self.set_aside(aside, place))
+        let aside = self.set_aside(aside, place);
+        self.from = Some(sum(ids));
+        (true, aside)
+    }
+
+    /// Row `at` of `place`'s songs is the one playing, and that place is what plays: a tap on it
+    /// leaves Up Next as it is, whatever was queued, moved or shuffled since (owner, 12-26). Other
+    /// words in Search or another filter on Songs make it another list.
+    pub fn plays_here(&self, place: Option<&Place>, ids: &[i64], at: usize) -> bool {
+        self.now().is_some_and(|n| ids.get(at) == Some(&n))
+            && !self.armed
+            && matches!((place, &self.src), (Some(a), Some(b)) if a.same(b))
+            && self.from.is_none_or(|f| f == sum(ids))
+    }
+
+    /// Start the playing song again from where it is: a live source had the output.
+    pub fn restart_here(&mut self, files: &Files) {
+        let ms = self.pos_ms;
+        self.jump(self.idx, files);
+        self.start_at(ms);
     }
 
     /// The toast's Undo after a kept tap: Up Next and the Shelf as they were, the song playing on.
@@ -259,7 +289,7 @@ impl Queue {
             return false;
         }
         (self.list, self.idx, self.unshuffled, self.glue) = (b.list, b.idx, b.unshuffled, b.glue);
-        (self.src, self.parked) = (b.src, b.parked);
+        (self.src, self.from, self.parked) = (b.src, None, b.parked);
         self.shelf_rev += 1;
         self.changed();
         true
@@ -315,7 +345,7 @@ impl Queue {
         let gone = [aside.as_ref().map(|a| a.place.clone()), place.clone()];
         self.parked
             .retain(|p| !gone.iter().flatten().any(|g| g.same(&p.place)));
-        self.src = place;
+        (self.src, self.from) = (place, None);
         let name = aside.as_ref().map(|a| a.place.clone());
         self.parked.splice(0..0, aside);
         self.parked.truncate(CARRY);
@@ -748,7 +778,7 @@ impl Queue {
 
     /// What was playing before the restart. Nothing starts: the first ▶ does.
     pub fn restore(&mut self, s: crate::resume::Saved) {
-        self.refill_at = None;
+        (self.refill_at, self.from) = (None, None);
         self.resume = !s.list.is_empty();
         (self.list, self.idx, self.hist) = (s.list, s.idx, s.hist);
         (self.unshuffled, self.glue, self.pos_ms) = (s.unshuffled, s.glue, s.pos_ms);

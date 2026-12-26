@@ -226,7 +226,7 @@ impl Ui {
                 }
             }
             ShelfHit::New => {
-                let saves = self.here().and_then(|p| shelf::pin(&p));
+                let saves = self.here().and_then(|p| shelf::pin(&p, &self.snap));
                 match saves {
                     Some(saves) => {
                         self.cmds.extend(saves.into_iter().map(Cmd::Save));

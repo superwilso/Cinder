@@ -292,6 +292,17 @@ pub struct PlaylistRow {
     /// `#CINDER-EDITED:` line (see `docs/PLAYLISTS.md`). Drawn as an EDITED tag on the row, so the
     /// owner can see which lists Flint has yet to take back.
     pub edited: bool,
+    /// When it was last changed, unix seconds: that stamp, else the file's own time. None where
+    /// there is no file (Sony's database, a smart playlist).
+    pub edited_at: Option<i64>,
+}
+
+impl PlaylistRow {
+    /// The newest edit first, the undated last; then by name.
+    pub fn by_edited(&self, o: &Self) -> std::cmp::Ordering {
+        let newest = o.edited_at.cmp(&self.edited_at);
+        newest.then_with(|| crate::collate::cmp(&self.name, &o.name))
+    }
 }
 
 /// Alphabetical ranks, computed once per library so the lists that re-sort EVERY FRAME compare
@@ -794,6 +805,7 @@ impl Library {
                 smart: false,
                 rules: String::new(),
                 edited: false,
+                edited_at: None,
                 track_list: (0..p.k as usize)
                     .filter_map(|i| songs.get((i + pi) % songs.len().max(1)).cloned())
                     .collect(),

@@ -115,7 +115,7 @@ impl Ui {
             Some(LibHit::Row(k)) => match self.lib.view {
                 View::Songs => {
                     let (ids, start) = self.row_songs(k);
-                    self.play(&ids, start)
+                    self.play_row(&ids, start)
                 }
                 View::Albums => {
                     let a = self.snap.library.albums_flat()[self.lists.order.rows[k]];
@@ -252,12 +252,13 @@ impl Ui {
         to.is_some()
     }
 
-    /// A touch that starts on the rail: it owns the drag (the shell's scrollbar gesture).
+    /// A vertical drag that starts on the rail, shown or not: it owns the contact (the shell's
+    /// scrollbar gesture) and brings the rail in. A tap on a hidden rail stays the row's.
     pub fn sbar_begin(&mut self, x: i32, y: i32) -> bool {
         let here = matches!(self.screen, Screen::Library | Screen::Page(Kind::Album(..)))
             && self.sheet.is_none()
             && !self.locked;
-        let on = here && self.hide.rail() && self.rail_to(Some(x), y, false);
+        let on = here && self.rail_to(Some(x), y, false);
         self.lists.sbar = on.then_some(y);
         on
     }
@@ -300,16 +301,18 @@ impl Ui {
                 let p = &self.snap.playlists[rows[k]];
                 (p.track_list.iter().map(|t| t.object_id).collect(), 0)
             }
-            View::Artists => {
-                let name = &lib.artists[rows[k]].name;
-                let ids = cinder_ui::song_lists::song_order(lib, 5)
-                    .into_iter()
-                    .filter(|&i| lib.songs[i].group_artist() == name)
-                    .map(|i| lib.songs[i].object_id)
-                    .collect();
-                (ids, 0)
-            }
+            View::Artists => (self.artist_songs(&lib.artists[rows[k]].name), 0),
         }
+    }
+
+    /// An artist's songs, in the order their row and a Search result play them.
+    pub(super) fn artist_songs(&self, name: &str) -> Vec<i64> {
+        let lib = &self.snap.library;
+        cinder_ui::song_lists::song_order(lib, 5)
+            .into_iter()
+            .filter(|&i| lib.songs[i].group_artist() == name)
+            .map(|i| lib.songs[i].object_id)
+            .collect()
     }
 
     /// The scope the Library shuffle bar represents.

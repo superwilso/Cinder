@@ -718,6 +718,28 @@ static void s_real_night_dark(void) {
     check(cinder_harness_count(bl) > before_wake, "the touch woke the panel");
     check_eq(cinder_harness_arg(bl, before_wake), 1,
              "it woke at the Night level: the schedule turned Night on while the panel was dark");
+#ifdef CINDER_APP5
+    // …and then below Sony's floor, by the root helper, at the Brightness row's step. Never by day.
+    const char* dim = "system:/system/vendor/cinder/bin/cinder-power night4";
+    check_eq(cinder_harness_count_between(dim, 0, 199000), 0, "not by day, nor on a dark panel");
+    check(cinder_harness_count_between(dim, 199000, 220000) >= 1, "Night's backlight step was asked for");
+#endif
+}
+
+// Day's two lowest steps look the same on Sony's driver, so v0.5 takes the first below its floor.
+static void s_real_day_first_step(void) {
+    if (!real_ui_only()) return;
+    if (!seed_from_map(true)) return;
+    backlight_node_reachable();
+    settings_append("night=0\nnight_sched=0\nbrightness=1\n");
+    cinder_harness_set_budget_ms(20000);
+    cinder_harness_run();
+    const int asked = cinder_harness_count("system:/system/vendor/cinder/bin/cinder-power day1");
+#ifdef CINDER_APP5
+    check(asked >= 1, "day's first step goes below Sony's floor");
+#else
+    check_eq(asked, 0, "v0.4 leaves the backlight at Sony's floor");
+#endif
 }
 
 // ── a USB storage session, then ▶ (device, 2026-09-28) ───────────────────────────────────────
@@ -1882,6 +1904,26 @@ static void s_edge_back(void) {
     check_eq(cinder_harness_count_between("cinder_input", 34000, 39000), 0, "40 px is not Back");
     check_eq(cinder_harness_count_between("cinder_input", 39000, 45000), 0, "nor is a swipe from the middle");
     check_eq(cinder_harness_count_between("cinder_swipe", 39000, 45000), 1, "which is the row's");
+}
+
+// A swipe held and brought back before the finger lifts is a change of mind: the row went with it and
+// came home, and the lift must neither queue the song nor play it (owner, 12-26). Nor may a Back
+// swipe from the edge taken back act on what is under the thumb.
+static void s_swipe_taken_back(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_swipe_track", 1);
+    cinder_harness_drag_back_at(30000, 200, 400, 330, 404, 400);
+    cinder_harness_drag_back_at(35000, 12, 400, 120, 404, 400);
+    cinder_harness_tap_at(40000, 200, 400);                   // the next touch is a tap again
+    cinder_harness_set_budget_ms(45000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("cinder_tap", 29000, 39000), 0, "a swipe taken back is not a tap");
+    check_eq(cinder_harness_count_between("cinder_swipe", 29000, 39000), 0, "nor a swipe");
+    check_eq(cinder_harness_count_between("cinder_input", 29000, 39000), 0, "nor Back");
+    check_eq(cinder_harness_count_between("cinder_swipe_release", 29000, 34000), 1, "the row goes home");
+    check_eq(cinder_harness_count_between("cinder_tap", 39000, 45000), 1, "the next tap is a tap");
 }
 
 // A finger that lands on a slider and then moves up is scrolling the page: the slider gives it back,
@@ -3983,6 +4025,7 @@ static const Scenario kScenarios[] = {
 #ifdef CINDER_ASYNC_PLAYER
     {"real-stuck-player", s_real_stuck_player,       "a hung player call leaves the player marked as held"},
 #endif
+    {"real-day-first-step", s_real_day_first_step,   "day's lowest Brightness goes below Sony's floor (real UI, v0.5)"},
     {"real-night-dark",   s_real_night_dark,         "Night coming on with the panel dark keeps it dark (real UI)"},
     {"real-msc-play",     s_real_msc_then_play,      "▶ after a USB storage session plays the queue (real UI)"},
     {"real-bt-tap",       s_real_bt_tap_row,         "tap the connected headphones to hang up, again to connect (real UI)"},
@@ -4065,6 +4108,7 @@ static const Scenario kScenarios[] = {
     {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},
     {"touch-gestures",    s_touch_gestures,          "a tap is a tap and a drag is a drag"},
     {"edge-back",         s_edge_back,               "a Back swipe needs no more travel than any other swipe"},
+    {"swipe-taken-back",  s_swipe_taken_back,        "a swipe brought back before the lift does nothing: no tap, no queue, no Back"},
     {"slider-scroll",     s_scroll_from_a_slider,    "a scroll that starts on a slider scrolls the page"},
     {"button-codes",      s_button_codes,            "raw evdev codes decode to the right buttons"},
     {"volume-ramp",       s_volume_ramp,             "the rocker accelerates, stops on release, gives up when stuck"},

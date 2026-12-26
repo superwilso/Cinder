@@ -51,15 +51,6 @@ fn genre_name(lib: &cinder_ui::model::Library, g: Option<i64>) -> String {
         )
 }
 
-/// "New playlist", then the ones the player can change: (id, name, songs).
-pub(super) fn pick_items(s: &Snapshot) -> Vec<(Option<i64>, String, u32)> {
-    let new = cinder_ui::i18n::text("New playlist").to_string();
-    let mine = s.playlists.iter().filter(|p| p.user);
-    std::iter::once((None, new, 0))
-        .chain(mine.map(|p| (Some(p.id), p.name.clone(), p.tracks)))
-        .collect()
-}
-
 impl Ui {
     /// The sheet that is up, if any, over the screen `draw` has just drawn. `here` is the place
     /// the Shelf would keep.
@@ -241,7 +232,7 @@ impl Ui {
                 return true;
             }
             Some(Sheet::Cover(id)) => sheet5::genre_max_scroll(self.cover_rows(id)),
-            Some(Sheet::Pick) => sheet5::genre_max_scroll(pick_items(&self.snap).len()),
+            Some(Sheet::Pick) => sheet5::pick::max_scroll(self.size, pick_items(&self.snap).len()),
             Some(Sheet::Viz) => sheet5::viz::max_scroll(),
             _ => return false,
         };
@@ -422,13 +413,4 @@ fn draw_size(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size) {
     let names = ["Big, text 130 %", "Huge, text 150 %"];
     let head = ("", text("Size"));
     sheet5::sort(c, t, f, size, head, &names, sel, false, None);
-}
-
-/// Its taps: `tap_pick`, with the typing of a new playlist's name.
-fn draw_pick(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Snapshot, scroll: i32) {
-    let items = pick_items(s);
-    let rows: Vec<(&str, u32)> = items.iter().map(|i| (i.1.as_str(), i.2)).collect();
-    let title = cinder_ui::i18n::text("Add to playlist");
-    let none = usize::MAX;
-    sheet5::genres(c, t, f, size, ("", title), &rows, none, scroll);
 }

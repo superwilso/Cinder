@@ -141,6 +141,7 @@ impl View {
                 ("Recently played", Played),
                 ("Title", V4(0)),
                 ("Yours first", Own),
+                ("Recently edited", Edited),
             ],
             View::Folders => &[("Name", V4(0))],
         }
@@ -177,6 +178,8 @@ pub enum By {
     Added,
     /// Playlists this player owns first (Playlists).
     Own,
+    /// Last changed, newest first (Playlists).
+    Edited,
 }
 
 /// The Sort chip's word for a sort, and its reverse where a word fits: the board's short form.
@@ -184,7 +187,11 @@ pub fn sort_word(name: &str, desc: bool) -> &'static str {
     crate::i18n::text(match name {
         "Title" | "Name" if desc => "Z–A",
         "Most played" if desc => "Least",
-        "Recently added" | "Recently played" | "Year" | "Release date" if desc => "Oldest",
+        "Recently added" | "Recently played" | "Recently edited" | "Year" | "Release date"
+            if desc =>
+        {
+            "Oldest"
+        }
         "Title" | "Name" => "A–Z",
         "Artist" => "Artist",
         "Album" => "Album",
@@ -192,6 +199,7 @@ pub fn sort_word(name: &str, desc: bool) -> &'static str {
         "Recently played" => "Played",
         "Most played" => "Most",
         "Yours first" => "Yours",
+        "Recently edited" => "Edited",
         _ => "Year",
     })
 }
@@ -417,7 +425,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
                 By::Added => by_key_desc(&mut r, |i| get(i).1),
                 By::Played => by_key_desc(&mut r, |i| get(i).2),
                 By::Plays => by_key_desc(&mut r, |i| get(i).3),
-                By::V4(_) | By::Own => {}
+                By::V4(_) | By::Own | By::Edited => {}
             }
             r
         }
@@ -436,6 +444,7 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
             match by {
                 By::Played => by_key_desc(&mut r, last),
                 By::Own => by_key_desc(&mut r, |i| pl[i].user as i64),
+                By::Edited => r.sort_by(|&a, &b| pl[a].by_edited(&pl[b])),
                 _ => {}
             }
             r
@@ -1479,6 +1488,34 @@ mod tests {
         let mut l = Library::sample();
         l.prepare_order();
         l
+    }
+
+    #[test]
+    fn playlists_sort_by_when_they_were_edited() {
+        let mut l = lib();
+        let list = |id, name: &str, edited_at| PlaylistRow {
+            id,
+            name: name.into(),
+            edited_at,
+            ..Default::default()
+        };
+        l.playlists = vec![
+            list(1, "Undated", None),
+            list(2, "Old", Some(100)),
+            list(NEW_LIST, "", None),
+            list(3, "New", Some(500)),
+            list(4, "Also undated", None),
+        ];
+        let mut st = State::default();
+        st.set_view(View::Playlists);
+        let sorts = View::Playlists.sorts();
+        assert_eq!(sorts[0].0, "Recently played", "the default stays");
+        st.set_sort(sorts.iter().position(|s| s.1 == By::Edited).unwrap());
+        let ids: Vec<i64> = build(&src(&l), &st)
+            .into_iter()
+            .map(|i| l.playlists[i].id)
+            .collect();
+        assert_eq!(ids, [NEW_LIST, 3, 2, 4, 1]);
     }
 
     /// Every tap lands on what the screen drew there, at both sizes and in every view.

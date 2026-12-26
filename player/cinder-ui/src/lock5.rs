@@ -61,6 +61,37 @@ pub fn date(wday: usize, mday: i32, mon: usize) -> String {
     crate::i18n::format_template(order, &args)
 }
 
+/// "9 Nov", "9 Nov 2025" with a year, in the player's language. `mon` counts from January.
+pub fn short_date(mday: i32, mon: usize, year: Option<i32>) -> String {
+    use crate::i18n::{text, text_with_key};
+    let month = [
+        text("Jan"),
+        text("Feb"),
+        text("Mar"),
+        text("Apr"),
+        text("May"),
+        text("Jun"),
+        text("Jul"),
+        text("Aug"),
+        text("Sep"),
+        text("Oct"),
+        text("Nov"),
+        text("Dec"),
+    ];
+    let order = match year {
+        None => text_with_key("{n} {month}", "Short date, in its order"),
+        Some(_) => text_with_key(
+            "{n} {month} {year}",
+            "Short date with its year, in its order",
+        ),
+    };
+    let (n, m) = (mday.to_string(), (mon % 12 + 1).to_string());
+    let year = year.map_or_else(String::new, |y| y.to_string());
+    let month = month[mon % 12];
+    let args = [("n", &*n), ("m", &m), ("month", month), ("year", &year)];
+    crate::i18n::format_template(order, &args)
+}
+
 /// `words` in `st`, fitted to `p.w` and set about its anchor.
 fn put(c: &mut Canvas, f: &FontSet, p: &Placed, words: &str, st: &TextStyle) {
     let words = fit(f, words, st, p.w as f32);

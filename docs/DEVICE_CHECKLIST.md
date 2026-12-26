@@ -1733,3 +1733,19 @@ Only a player can show these. Have a theme with `type.font = serif` in `cinder_t
 | 74.2 | Unticked | Install with "Fonts for themes" off, restart, pick the serif theme. | Words draw in the normal font, nothing cut or overlapping; Look ▸ Theme says the font needs the box; one "not installed" line a file in `cinderhome.log`, none repeating. | **Pass** 12-25 with the fonts taken off the player: Magazine draws in the normal font, the note is on Look ▸ Theme under the tiles, one line a file in the log. Your own `cinder_font.ttf` was used in place of the missing one. |
 | 74.3 | Stays off | Update from the player after 74.2. | The fonts are still not installed. | |
 | 74.4 | First page in a theme face | With the box on, restart with the serif theme chosen. | No visible wait before the first page. | **Pass** 12-25: Magazine chosen, no wait; all 12 shared themes drew in their own fonts from the files. |
+
+## 75 — 2026-12-26 — v0.5.0-rc2: a darker night, and fixes from rc1
+
+| # | What | Do | Expect | Result |
+|---|---|---|---|---|
+| 75.1 | How dark the backlight goes | `cinder-power night1` to `night5` at night, reading register F400A0A0 | 4, 8, 20, 45, 101 of 1024, steady and readable; refused by day | **Pass** 12-26: the owner saw every step from 101 to 4 steady, twice; the helper set all five, answered 7 by day, and waited while the screen slept |
+| 75.2 | Night in use | A night or two with Night on: change Brightness, let the screen sleep and wake it, open the pull-down | Darker than rc1 at every step but the fifth. No flicker. At a wake Sony's level may show for a blink | |
+| 75.3 | Night ends | Night until a time a few minutes ahead, screen on; then the same with it off | The day level comes back, at once or at the next wake | |
+| 75.4 | A swipe taken back | Swipe a song right, hold, bring it back, let go. The same from the left edge | Nothing plays, nothing is queued, no Back | **Pass** 12-26: a song in Songs and one in Search, dragged out and back; queue and song unchanged. The left edge is run in the simulator only. |
+| 75.5 | The playing song tapped | Play an album, queue two songs, tap the playing song in the album | It plays on, Up Next is unchanged, no message. Paused, it plays | **Pass** 12-26 in Songs: one song queued, the paused song tapped; it played on, Up Next unchanged, no message |
+| 75.6 | Pins after a rebuild | Pin a song's place, rebuild the database with Cinder stopped, start | The pin opens the same song | |
+| 75.7 | The update's bar | Update over Wi-Fi from the player | "Downloaded, x of y MB" grows until Unpacking | |
+| 75.8 | Day's lowest step | Brightness 1, then 2, by day; let the screen sleep and wake it at 1 | 1 is clearly darker than 2 and stays so after a wake; register F400A0A0 reads 0x3C at 1 | **Pass** 12-26: 0x3C at step 1, 0x6E at 2, 0x94 at 3; 0x3C again after a wake. At night 0x4, 0x8, 0x14, 0x2D, 0x65, and 0x4 after a wake |
+| 75.9 | Swipe in Search | Search, hide the keys, swipe a song, an album and an artist, both ways; Undo | Each slides and queues as its Library row does; Undo takes it back | **Pass** 12-26 for a song and an artist, to the right, and Undo. An album and the left swipe are tested on the PC |
+| 75.10 | Side bar at once | Open Songs, drag from the right edge without scrolling first; then tap there before any scroll. The same in a long album | The drag brings the bar in and moves the list; the tap opens the row's menu | **Pass** 12-26 in Songs. A long album is tested on the PC |
+| 75.11 | Add to playlist | Open it with several playlists; add a song to an old one and open it again | Covers and dates are right, the list just used is first, New playlist opens the keyboard | **Pass** 12-26 for covers, dates and order. Adding a song was not tried, to leave the playlists alone |

@@ -697,7 +697,10 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     u.act(Act::AddTo);
     assert_eq!(u.sheet, Some(Sheet::Pick));
     draw(&mut u, &s);
-    let pick = |i| (0..800).find(|&y| sheet5::genre_hit(2, 0, y) == SheetHit::Item(i));
+    let pick = |i| {
+        let hit = |y: &i32| sheet5::pick::hit(Size::Big, 1, 0, *y) == SheetHit::Item(i);
+        (0..800).find(hit)
+    };
     u.tap(240, pick(1).unwrap());
     assert!(matches!(u.cmds.pop(), Some(Cmd::List(Edit::Add(-5, a))) if a == [ids[0]]));
     u.open_actions(ids[0]);
@@ -1268,7 +1271,7 @@ fn the_shelf_pins_opens_and_carries_on() {
     assert!(crate::shelf::pins().is_empty() && !u.shelf_edit);
     // A pin of something that left the library says so.
     u.tap(240, 790);
-    let _ = crate::shelf::pin(&Place::Album(987_654, "Gone".into()));
+    let _ = crate::shelf::pin(&Place::Album(987_654, "Gone".into()), &u.snap);
     u.open_shelf();
     draw(&mut u, &s);
     let (x, y) = find(&u, ShelfHit::Pin(0), 0, 1, true);
@@ -1608,7 +1611,7 @@ fn the_bars_leave_as_the_library_scrolls() {
 }
 
 #[test]
-fn an_album_rail_drags_to_both_ends_only_after_scrolling() {
+fn an_album_rail_drags_to_both_ends_before_and_after_scrolling() {
     let _turn = crate::settings::fresh();
     let s = held_snap();
     let a = s.library.albums_flat()[0];
@@ -1621,7 +1624,15 @@ fn an_album_rail_drags_to_both_ends_only_after_scrolling() {
         u.page.items = (1..=80).map(|i| Item::Song(i, Some(i as u32))).collect();
         let max = u.page_max();
         assert!(max > h);
-        assert!(!u.sbar_begin(x + 10, y + 10));
+        cinder_ui::rail5::set_edge(cinder_ui::rail5::Edge::Off);
+        assert!(!u.sbar_begin(x + 10, y + 10), "switched off: the list's");
+        cinder_ui::rail5::set_edge(cinder_ui::rail5::Edge::Letters);
+        assert!(!u.hide.rail());
+        assert!(u.sbar_begin(x + 10, y + h - 1), "with no scroll before");
+        assert_eq!((u.page_scroll, u.hide.rail()), (max, true));
+        u.sbar_release();
+        u.page_scroll = 0;
+        u.hide = Default::default();
         u.drag(100);
         assert!(!u.sbar_begin(x - 1, y + 10));
         assert!(!u.sbar_begin(x + 10, y - 1), "leave the header alone");
@@ -1654,7 +1665,8 @@ fn long_library() -> Arc<Snapshot> {
 
 /// The A–Z rail (owner 12-01, as v0.4): a tap low on the rail goes to the end of the list, one at
 /// the top to the start, a drag from there follows the finger; a tap left of it is a row. Until
-/// the list scrolls there is no rail, and its place is the rows' (owner 12-13).
+/// the list scrolls there is no rail, and a tap on its place is the row's (owner 12-13); a drag
+/// from there brings it in at once.
 #[test]
 fn the_rail_scrolls_the_library() {
     let _turn = crate::settings::fresh();
@@ -1665,7 +1677,17 @@ fn the_rail_scrolls_the_library() {
     draw(&mut u, &s);
     let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
     let max = lib5::max_scroll(u.size, &u.lib, u.lists.order.rows.len());
-    assert!(!u.sbar_begin(ax + 10, ay + 1), "not before a scroll");
+    u.tap(ax + 10, ay + ah / 2);
+    assert_eq!((u.lib.scroll_px, u.sheet), (0, Some(Sheet::Actions)));
+    u.sheet = None;
+    assert!(!u.sbar_begin(ax + 10, ay - 1), "the header's");
+    assert!(!u.sbar_begin(ax + 10, ay + ah), "the mini-bar's");
+    assert!(!u.hide.rail());
+    assert!(u.sbar_begin(ax + 10, ay + ah / 2), "with no scroll before");
+    assert!(u.lib.scroll_px > 0 && u.hide.rail());
+    assert!(u.toast.on.is_some(), "the letter");
+    u.sbar_release();
+    (u.lib.scroll_px, u.hide, u.toast.on) = (0, Default::default(), None);
     u.drag(20);
     draw(&mut u, &s);
     u.tap(ax + 10, ay + ah - 2);
@@ -1694,6 +1716,31 @@ fn the_rail_scrolls_the_library() {
     u.sheet = None;
     assert!(u.sbar_begin(ax + 10, ay + ah / 2));
     assert!(u.lib.scroll_px > 0);
+}
+
+/// No rail to wake: a list that fits, or the Edge bar off, scrolls from the strip as anywhere.
+#[test]
+fn a_drag_at_the_edge_is_the_lists_without_a_rail() {
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    u.set_view(View::Songs);
+    let mut lib = cinder_ui::Library::sample();
+    lib.songs.truncate(2);
+    lib.prepare_order();
+    let short = Arc::new(Snapshot {
+        library: Arc::new(lib),
+        ..Snapshot::default()
+    });
+    draw(&mut u, &short);
+    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
+    assert!(!u.sbar_begin(ax + 10, ay + ah / 2), "nothing to scroll");
+    draw(&mut u, &long_library());
+    cinder_ui::rail5::set_edge(cinder_ui::rail5::Edge::Off);
+    assert!(!u.sbar_begin(ax + 10, ay + ah / 2), "switched off");
+    assert!(!u.hide.rail());
+    cinder_ui::rail5::set_edge(cinder_ui::rail5::Edge::Letters);
+    assert!(u.sbar_begin(ax + 10, ay + ah / 2));
 }
 
 /// Look ▸ Theme ▸ Adjust (owner 12-03): the chosen tile tapped again opens it, as does its row;
@@ -2029,6 +2076,82 @@ fn tapping_the_playing_song_does_not_restart_it() {
     });
     assert_eq!(u.play(&[2, 3], 0), ACT_PLAYPAUSE, "paused: it plays");
     assert_eq!(u.play(&[3, 4], 0), ACT_PLAY_INDEX, "another song starts");
+}
+
+/// The playing song tapped in the place it plays from: Up Next stays exactly as it is, and says
+/// nothing (owner, 12-26). It was rebuilt from the album, undoing whatever was queued or moved.
+#[test]
+fn tapping_the_playing_song_where_it_plays_leaves_up_next_alone() {
+    let _turn = crate::settings::fresh();
+    let files = Arc::new(crate::backend::Files {
+        path: (1..=9).map(|i| (i, format!("/m/{i}"))).collect(),
+        ..Default::default()
+    });
+    let mut u = test_ui();
+    let snap = |playing| {
+        Arc::new(Snapshot {
+            files: files.clone(),
+            playing,
+            ..Snapshot::default()
+        })
+    };
+    let album = |n: i64| Screen::Page(Kind::Album(n, String::new()));
+    u.snap = snap(true);
+    u.screen = album(1);
+    assert_eq!(
+        u.play_row(&[1, 2, 3, 4], 1),
+        ACT_PLAY_INDEX,
+        "a new song starts"
+    );
+    u.toast.on = None;
+    let same = |u: &mut Ui, ids: &[i64], at: usize, act: i32, why: &str| {
+        let now = |u: &Ui| {
+            let q = u.q();
+            (q.list.clone(), q.idx, q.rev)
+        };
+        let was = now(u);
+        assert_eq!(u.play_row(ids, at), act, "{why}");
+        assert_eq!(now(u), was, "{why}");
+        assert!(u.toast.on.is_none(), "{why}: says nothing");
+    };
+    same(&mut u, &[1, 2, 3, 4], 1, ACT_NONE, "untouched");
+    u.q().insert(&[8, 9], true);
+    same(&mut u, &[1, 2, 3, 4], 1, ACT_NONE, "songs queued");
+    u.q().toggle_shuffle();
+    same(&mut u, &[1, 2, 3, 4], 1, ACT_NONE, "shuffled");
+    same(
+        &mut u,
+        &[4, 3, 2, 1],
+        2,
+        ACT_NONE,
+        "the page sorted another way",
+    );
+    u.snap = snap(false);
+    same(&mut u, &[1, 2, 3, 4], 1, ACT_PLAYPAUSE, "paused: it plays");
+    // Kept over a restart: the first ▶ resumes this very list.
+    let seq = crate::resume::encode(&u.q());
+    let saved = crate::resume::parse(&seq, "track=2\npos=61000\n");
+    u.q().restore(saved);
+    same(&mut u, &[1, 2, 3, 4], 1, ACT_PLAYPAUSE, "after a restart");
+    // FM or a server has the output: the song starts again from where it was.
+    u.live.0 = cinder_ui::live::FM;
+    u.q().moved_to(61_000);
+    let list = u.q().list.clone();
+    assert_eq!(u.play_row(&[1, 2, 3, 4], 1), ACT_PLAY_INDEX);
+    assert_eq!(u.q().list, list);
+    assert_eq!(u.q().take_seek(), 61_000);
+    u.live.0 = 0;
+    // Another place, or the same one showing other songs, is another list, as before.
+    u.snap = snap(true);
+    u.q().toggle_shuffle();
+    u.screen = album(2);
+    assert_eq!(u.play_row(&[7, 2, 5], 1), ACT_NONE);
+    assert_eq!(u.q().list, [7, 2, 5]);
+    u.screen = Screen::Search;
+    u.play_row(&[2, 3], 0);
+    assert_eq!(u.q().list, [2, 3]);
+    u.play_row(&[6, 2, 4], 1);
+    assert_eq!(u.q().list, [6, 2, 4], "other words in Search");
 }
 
 /// Controls' swipes on Now Playing: up opens the Shelf unless told otherwise, down is off, and a

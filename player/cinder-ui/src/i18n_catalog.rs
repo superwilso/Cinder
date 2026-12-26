@@ -721,6 +721,18 @@ macro_rules! ui_format {
     ("{p} %" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{p} %", "{p}\u{1f}" $(, $($args)*)?)
     };
+    ("{songs}, edited today" $(, $($args:tt)*)?) => {
+        $crate::ui_filled!("{songs}, edited today", "{songs}\u{1f}" $(, $($args)*)?)
+    };
+    ("{songs}, edited yesterday" $(, $($args:tt)*)?) => {
+        $crate::ui_filled!("{songs}, edited yesterday", "{songs}\u{1f}" $(, $($args)*)?)
+    };
+    ("{songs}, edited {date}" $(, $($args:tt)*)?) => {
+        $crate::ui_filled!("{songs}, edited {date}", "{songs}\u{1f}{date}\u{1f}" $(, $($args)*)?)
+    };
+    ("{songs}, edited {n} days ago" $(, $($args:tt)*)?) => {
+        $crate::ui_filled!("{songs}, edited {n} days ago", "{songs}\u{1f}{n}\u{1f}" $(, $($args)*)?)
+    };
     ("{sony_count} Sony playlist(s) cannot be edited here" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{sony_count} Sony playlist(s) cannot be edited here", "{sony_count}\u{1f}" $(, $($args)*)?)
     };

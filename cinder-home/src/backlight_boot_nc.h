@@ -77,6 +77,31 @@ void load_bl_cfg() {
     if (g_bl.day_pinned) clog_("backlight: day= pinned by cinder_backlight.conf — Settings Brightness will not move the panel");
 }
 
+#ifdef CINDER_APP5
+// Below Sony's floor: the root helper sets the backlight's duty (night_dim.h), one step of the
+// Brightness row each at night, and day's first (kDayFirst). It holds for half a second, so it runs on a thread. The UI is told how it went:
+// without it the colours have to do all the darkening (`settings::night_dim`).
+static const int kDayFirst = 6;
+static void night_dim_write(int step) {
+    static int fails = 0;
+    if (fails >= 3) return;
+    char verb[8], m[96];
+    if (step == kDayFirst) std::strcpy(verb, "day1");
+    else std::snprintf(verb, sizeof verb, "night%d", step);
+    std::snprintf(m, sizeof m, "/system/vendor/cinder/bin/cinder-power %s", verb);
+    const int st = std::system(m), rc = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    if (rc == 7) return;   // another level or a dark screen by now
+    cinder_set_night_light(rc == 0);
+    if (rc == 0) return;
+    ++fails;
+    std::snprintf(m, sizeof m, "backlight: %s refused (rc=%d)%s", verb, rc,
+                  fails >= 3 ? " — Sony's floor for this session" : "");
+    clog_(m);
+}
+#include "latest_write.h"
+static LatestWrite g_night_dim{night_dim_write};
+#endif
+
 // Write the panel backlight: night → minimal, day → normal. No-op if no node / level unset.
 void set_backlight(int night) {
     if (!g_bl_read) load_bl_cfg();
@@ -125,6 +150,12 @@ void set_backlight(int night) {
     // goes second and settles the GRADED level, whose 0..max scale is the one we actually know.
     FILE* f = std::fopen(g_bl.path, "w");
     if (f) { std::fprintf(f, "%d", level); std::fclose(f); }
+#ifdef CINDER_APP5
+    // After the node, whose write is what the helper builds on. A level from cinder_backlight.conf is
+    // somebody's own choice and stays what it says.
+    if (level == 1 && !(night ? g_bl.night_pinned : g_bl.day_pinned))
+        g_night_dim.ask(night ? cinder_get_brightness() : kDayFirst);
+#endif
 }
 
 // Apply the UI's brightness level (1..5) by recomputing the DAY level, then re-writing the panel.
@@ -187,6 +218,11 @@ void recompute_day_level() {
     if (lvl < 1 || lvl > 5) lvl = 4;
     g_bl.day = g_bl.max * permille[lvl - 1] / 1000;
     if (g_bl.day < 1) g_bl.day = 1;             // never fully dark
+#ifdef CINDER_APP5
+    // Day's first two steps, 2 and 7 of 255, look the same: Sony's driver adds its floor to both. The
+    // first is the node's lowest and the root helper's duty for it (set_backlight).
+    if (lvl == 1) g_bl.day = 1;
+#endif
     // NIGHT FOLLOWS THE BRIGHTNESS ROW. It used to be a fixed 3% of max_brightness computed once
     // in load_bl_cfg(), which had two consequences: the Brightness row did nothing at all while
     // the night theme was on, and the floor (7 raw of 255) was brighter than a dark room wants.

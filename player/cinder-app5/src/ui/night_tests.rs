@@ -78,6 +78,36 @@ fn nights_top_step_is_the_themes_own_night() {
     assert_eq!(u.theme, own.scaled(Theme::NIGHT_LEVEL_PCT[0]));
 }
 
+/// Where the backlight itself goes under Sony's floor, the colours stop doing its work: the top three
+/// steps are the theme's own, and the page takes them as soon as the shell says so.
+#[test]
+fn a_backlight_that_follows_leaves_the_colours_clearer() {
+    let _turn = crate::settings::fresh();
+    let s = snap();
+    let mut u = test_ui();
+    u.prefs_rev = Some(0);
+    crate::settings::remember("night_now", "1");
+    crate::settings::cinder_night_tick();
+    let dim = |u: &mut Ui| {
+        [1, 2, 3, 4, 5].map(|k| {
+            light(u, &s, k);
+            u.theme.dim_pct
+        })
+    };
+    assert_eq!(dim(&mut u), Theme::NIGHT_LEVEL_PCT);
+    crate::settings::cinder_set_night_light(1);
+    assert_eq!(crate::settings::cinder_night_tick(), ACT_THEME);
+    assert_eq!(crate::settings::cinder_night_tick(), ACT_NONE, "once");
+    assert_eq!(dim(&mut u), [52, 74, 100, 100, 100]);
+    crate::settings::cinder_set_night_light(0);
+    assert_eq!(
+        crate::settings::cinder_night_tick(),
+        ACT_THEME,
+        "refused later"
+    );
+    assert_eq!(dim(&mut u), Theme::NIGHT_LEVEL_PCT);
+}
+
 /// Theme tiles and accent dots are colours of their own, not the page's: they follow too.
 #[test]
 fn at_night_the_tiles_and_dots_follow_too() {

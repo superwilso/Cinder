@@ -152,7 +152,7 @@ impl Ui {
                 Item::Song(id, _) => {
                     let songs = self.page.songs.clone();
                     let at = songs.iter().position(|s| *s == id).unwrap_or(0);
-                    return self.play(&songs, at);
+                    return self.play_row(&songs, at);
                 }
                 Item::Album(id, name, _) => self.go(Screen::Page(Kind::Album(id, name))),
                 Item::Tile(..) => return self.open_mood(i),

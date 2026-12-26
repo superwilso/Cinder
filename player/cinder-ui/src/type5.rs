@@ -79,6 +79,16 @@ fn list_bottom(size: Size, keys: bool) -> i32 {
     }
 }
 
+/// A result row's height.
+pub fn row_h(size: Size) -> i32 {
+    lib5::geo(size).row_h
+}
+
+/// Where result rows show: under the field, above the keys or the return bar.
+pub fn list_clip(size: Size, keys: bool) -> (i32, i32) {
+    (list_top(size, keys), list_bottom(size, keys))
+}
+
 /// A section head's height (the live player's 20 + 8 padding and a 13 px line).
 const HEAD: i32 = 44;
 

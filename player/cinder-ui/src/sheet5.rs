@@ -13,6 +13,7 @@ use crate::theme::Theme;
 use crate::widgets::{center_in, fill_rect, fit, hline, shrink, stroke_rect, sty};
 
 pub(crate) mod grid;
+pub mod pick;
 pub mod viz;
 use crate::np5::Size;
 use crate::slots::Rect;

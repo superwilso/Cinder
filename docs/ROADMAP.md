@@ -7,7 +7,7 @@ you are taking, or report a result there.
 
 ## Now: v0.5.0, the next major release
 
-v0.5 is the app from here on and is not released yet. v0.4 gets fixes only. Big is the normal size. The core
+v0.5 is the app from here on: v0.5.0-rc1 is out, the final release follows once it has had some days of use. v0.4 gets fixes only. Big is the normal size. The core
 screens, receiver, media servers, 12 shared themes and the [theme editor](PLAN_v0.5.md#the-themes-site-t6t8)
 are built. The immediate work is reliable playback, settings and queue recovery, followed by the
 remaining screens and player tests.

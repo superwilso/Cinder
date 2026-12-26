@@ -101,7 +101,7 @@ impl Ui {
             }
             Row::Track(_) => {
                 let (ids, start) = self.folder_songs(k);
-                self.play(&ids, start)
+                self.play_row(&ids, start)
             }
         }
     }

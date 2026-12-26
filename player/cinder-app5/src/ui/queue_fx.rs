@@ -17,6 +17,8 @@ struct Live {
     dx: i32,
     kind: Kind,
     home: bool,
+    /// A Search result's songs, taken as the finger landed: the results can change under it.
+    ids: Vec<i64>,
 }
 
 pub(super) struct Note {
@@ -212,7 +214,12 @@ impl Ui {
         let Some(kind) = crate::prefs::row_swipe() else {
             return false;
         };
+        let mut ids = Vec::new();
         let found = match self.screen {
+            Screen::Search => self.found_row(y).map(|(band, clip, songs)| {
+                ids = songs;
+                (band, clip, kind)
+            }),
             Screen::NowPlaying if dx < 0 => self
                 .night_row(y)
                 .map(|(_, top, h)| ((top, h), (top, top + h), Kind::Up)),
@@ -261,9 +268,19 @@ impl Ui {
             dx,
             kind,
             home: false,
+            ids,
         });
         self.dirty = true;
         true
+    }
+
+    /// A Search result let go: queues what the finger landed on.
+    pub(super) fn swipe_found(&mut self, swipe: Option<Kind>, dir: i32, y: i32) {
+        let live = self.fx.slide.as_mut().filter(|s| !s.home && s.y == y);
+        if let (Some(kind), Some(s)) = (swipe, live) {
+            let ids = std::mem::take(&mut s.ids);
+            self.queued(&ids, kind.plays_next(dir > 0), None);
+        }
     }
 
     /// The finger came up: the row eases home (`fx_tick`).

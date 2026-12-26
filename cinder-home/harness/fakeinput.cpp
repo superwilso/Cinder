@@ -161,7 +161,7 @@ void cinder_harness_press_at(long long at_ms, int x, int y, long long hold_ms) {
 }
 
 // A swipe, delivered as `steps` intermediate frames so the app sees travel rather than teleporting.
-void cinder_harness_swipe_at(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms) {
+static void drag(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms, bool back) {
     const int steps = 8;
     queue(at_ms, 1, EV_ABS, ABS_MT_POSITION_X, x0);
     queue(at_ms, 1, EV_ABS, ABS_MT_POSITION_Y, y0);
@@ -169,12 +169,21 @@ void cinder_harness_swipe_at(long long at_ms, int x0, int y0, int x1, int y1, lo
     queue(at_ms, 1, EV_SYN, 0, 0);
     for (int i = 1; i <= steps; i++) {
         const long long t = at_ms + dur_ms * i / steps;
-        queue(t, 1, EV_ABS, ABS_MT_POSITION_X, x0 + (x1 - x0) * i / steps);
-        queue(t, 1, EV_ABS, ABS_MT_POSITION_Y, y0 + (y1 - y0) * i / steps);
+        const int k = back ? (i <= steps / 2 ? 2 * i : 2 * (steps - i)) : i;
+        queue(t, 1, EV_ABS, ABS_MT_POSITION_X, x0 + (x1 - x0) * k / steps);
+        queue(t, 1, EV_ABS, ABS_MT_POSITION_Y, y0 + (y1 - y0) * k / steps);
         queue(t, 1, EV_SYN, 0, 0);
     }
     queue(at_ms + dur_ms + 50, 1, EV_KEY, BTN_TOUCH, 0);
     queue(at_ms + dur_ms + 50, 1, EV_SYN, 0, 0);
+}
+
+void cinder_harness_swipe_at(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms) {
+    drag(at_ms, x0, y0, x1, y1, dur_ms, false);
+}
+
+void cinder_harness_drag_back_at(long long at_ms, int x0, int y0, int x1, int y1, long long dur_ms) {
+    drag(at_ms, x0, y0, x1, y1, dur_ms, true);
 }
 
 // Called by the virtual clock every time it moves, with its lock held — same contract as the
