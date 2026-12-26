@@ -27,7 +27,7 @@
 //! case, curly punctuation, `feat.` credits and re-issue suffixes are folded away, and anything
 //! that marks a *different recording* (live, remix, acoustic, demo) is left alone.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Name of the file the PC writes, beside `cinder_liked.conf`.
 pub const IMPORT_NAME: &str = "cinder_liked_import.tsv";
@@ -302,11 +302,31 @@ pub fn import_path(liked_path: &str) -> String {
     }
 }
 
-/// Read, resolve and consume the import file. Returns the new liked set on success.
+/// Every row of the imports beside `liked_paths`, as [`key`]s: what the PC still has as liked.
+pub fn import_keys(liked_paths: &[&str]) -> HashSet<String> {
+    let bodies = liked_paths
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(import_path(p)).ok());
+    bodies
+        .map(|b| parse_import(&b))
+        .filter(|i| i.had_header)
+        .flat_map(|i| i.tracks)
+        .map(|(artist, title)| key(&artist, &title))
+        .collect()
+}
+
+/// The import beside `liked_path` is applied and saved.
 ///
 /// Consuming means a rename to `…​.tsv.done`, not a delete: the PC uses the file's absence as
 /// the signal that the push landed, and keeping the content makes a failed sync inspectable over
-/// USB. A rename is also atomic, so a power cut cannot apply the import twice.
+/// USB. Called after the save, so a save that fails leaves the import for the next load.
+pub fn consume(liked_path: &str) {
+    let path = import_path(liked_path);
+    let _ = std::fs::rename(&path, format!("{path}{DONE_SUFFIX}"));
+}
+
+/// Read and resolve the import file. Returns the songs it names on success; [`consume`] it once
+/// they are saved.
 pub fn apply_import<'a, I>(liked_path: &str, songs: I) -> (Outcome, Option<BTreeSet<i64>>)
 where
     I: Iterator<Item = (i64, &'a str, &'a str, &'a str)>,
@@ -323,7 +343,6 @@ where
     if ids.is_empty() && !import.tracks.is_empty() {
         return (Outcome::Unresolved(import.tracks.len()), None);
     }
-    let _ = std::fs::rename(&path, format!("{path}{DONE_SUFFIX}"));
     (Outcome::Applied(ids.len(), missing), Some(ids))
 }
 
@@ -540,6 +559,8 @@ mod tests {
         );
         assert_eq!(outcome, Outcome::Applied(1, 0));
         assert_eq!(ids.unwrap().into_iter().collect::<Vec<_>>(), vec![3]);
+        assert!(import.exists(), "until it is saved");
+        consume(liked.to_str().unwrap());
         assert!(!import.exists());
         assert!(dir.join(format!("{IMPORT_NAME}{DONE_SUFFIX}")).exists());
         let _ = std::fs::remove_dir_all(&dir);

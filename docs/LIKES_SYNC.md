@@ -36,7 +36,8 @@ hand over USB-MSC, which matters for a list the owner curated by hand and cannot
 4. **rows present but nothing resolved → ignore and leave it in place**, so the next boot retries
    (that shape means the library had not loaded, not that the list is empty);
 5. otherwise **replace** the liked set with the resolved ids, rewrite `cinder_liked.conf` and the
-   `cinder_loved.tsv` export, and rename the import to `…​.tsv.done`.
+   `cinder_loved.tsv` export, and rename the import to `…​.tsv.done` once they are saved. A like
+   whose song is away is judged by the name it keeps, so taking the card out loses nothing.
 
 **Replace, not merge**, because the import is the merged whole list, not a delta — a track missing
 from it was deliberately unliked somewhere, and merging would make an unlike impossible to express.

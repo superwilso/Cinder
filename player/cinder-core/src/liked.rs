@@ -125,6 +125,38 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
     (liked, stale)
 }
 
+/// `liked` after an import: the songs it names, and nothing it leaves out, since it is the whole list
+/// and a song missing from it was unliked elsewhere. A like whose card is out is named like any other
+/// (the PC's copy holds it) and stays; one with no name to look for stays too.
+pub fn replaced<'a>(
+    files: &[&str],
+    liked: &BTreeSet<i64>,
+    named: (BTreeSet<i64>, &HashSet<String>),
+    song: impl Fn(i64) -> Option<Song<'a>>,
+) -> BTreeSet<i64> {
+    let (mut out, keys) = named;
+    let away = away(files);
+    out.extend(liked.iter().filter(|id| {
+        let key = match (song(**id), away.get(id)) {
+            (Some(s), _) => crate::likes::key(s.artist, s.title),
+            (_, Some(k)) => crate::likes::key(&k.artist, &k.title),
+            _ => return true,
+        };
+        keys.contains(&key)
+    }));
+    out
+}
+
+/// The likes in `files` that hold a path, by the id each has while its song is away.
+fn away(files: &[&str]) -> HashMap<i64, Kept> {
+    files
+        .iter()
+        .flat_map(|f| read(f).unwrap_or_default())
+        .filter(|k| !k.path.is_empty())
+        .map(|k| (parked(&k.path), k))
+        .collect()
+}
+
 /// Write the list to every one of `files` whose drive is there, and the PC's copy beside it.
 ///
 /// The copy is `artist \t title`, one like a line: what Last.fm's `track.love` takes. It names the
@@ -137,12 +169,7 @@ pub fn save<'a>(
     liked: &BTreeSet<i64>,
     song: impl Fn(i64) -> Option<Song<'a>>,
 ) -> std::io::Result<()> {
-    let away: HashMap<i64, Kept> = files
-        .iter()
-        .flat_map(|f| read(f).unwrap_or_default())
-        .filter(|k| !k.path.is_empty())
-        .map(|k| (parked(&k.path), k))
-        .collect();
+    let away = away(files);
     let mut list = String::new();
     let mut names = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");
     for &id in liked {

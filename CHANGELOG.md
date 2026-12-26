@@ -37,6 +37,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   moves the list, with no scroll first. A tap there still opens the row's ••• menu. *Device-verified.*
 - **Pins stay with their songs.** After the library's database was rebuilt while Cinder was off, a song pinned
   to the Shelf could open another one. A pin whose card is out waits for it. *Device-unverified.*
+- **Songs unliked on Last.fm or the computer are unliked on the player too.** The likes Flint sends were only
+  ever added, so an unliked song stayed and the next sync loved it again. Likes for songs on a card that is out
+  stay unless they were unliked too, and an import that could not be saved waits for the next start.
+  *Device-unverified.*
 - **Check now looks for an update with automatic checks off.** Off is the default, and there the page said
   "Checking…" until the next restart. An install also fetches the release you agreed to, even if an automatic
   check finds a newer one meanwhile, and puts its package on the drive after all its files.

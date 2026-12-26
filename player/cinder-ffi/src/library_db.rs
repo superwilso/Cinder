@@ -191,6 +191,9 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
             );
         }
         likes::Outcome::Applied(liked_n, missing) => {
+            cinder_core::liked::PATHS
+                .iter()
+                .for_each(|p| likes::consume(p));
             eprintln!(
                 "cinder-ffi: liked import applied — {liked_n} liked, {missing} not on this device"
             );

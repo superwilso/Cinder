@@ -2,9 +2,8 @@
 //!
 //! Same rules as v0.4 (`cinder_core::likes`): the file is the whole list, rows are matched by
 //! artist + title, an unmatched file is left for the next load, a consumed one is renamed
-//! `.done`. Like v0.4 the result is merged into what is already liked, then saved
-//! (`cinder_core::liked`). It runs on the
-//! library-build thread, so a large library never stalls a frame.
+//! `.done`. The result takes the place of what was liked (`docs/LIKES_SYNC.md`), is saved
+//! (`cinder_core::liked`), and only then is the file consumed. It runs on the library-build thread, so a large library never stalls a frame.
 
 use crate::backend::Files;
 use cinder_core::liked;
@@ -30,9 +29,20 @@ pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> (BTreeSe
         .iter()
         .filter_map(|s| song(lib, files, s.object_id))
         .collect();
-    let (mut liked, stale) = liked::load(lists, &songs);
-    let landed = matches!(apply(lib, lists, &mut liked), Outcome::Applied(..));
-    if !(stale || landed) {
+    let (liked, stale) = liked::load(lists, &songs);
+    if let Some(named) = apply(lib, lists).1 {
+        let keys = likes::import_keys(lists);
+        let new = liked::replaced(lists, &liked, (named, &keys), |id| song(lib, files, id));
+        match liked::save(lists, &new, |id| song(lib, files, id)) {
+            Ok(()) => {
+                lists.iter().for_each(|l| likes::consume(l));
+                return (new, true);
+            }
+            // The import waits for the next load, and the likes stay as they were.
+            Err(e) => eprintln!("cinder-app5: liked import not saved, will retry: {e}"),
+        }
+    }
+    if !stale {
         return (liked, true);
     }
     let done = liked::save(lists, &liked, |id| song(lib, files, id));
@@ -42,8 +52,8 @@ pub fn open(lib: &cinder_ui::Library, files: &Files, lists: &[&str]) -> (BTreeSe
     (liked, done.is_ok())
 }
 
-/// Apply the import found beside each of `liked_paths` to `liked`.
-fn apply(lib: &cinder_ui::Library, liked_paths: &[&str], liked: &mut BTreeSet<i64>) -> Outcome {
+/// The import found beside each of `liked_paths`, and the songs of `lib` it names.
+fn apply(lib: &cinder_ui::Library, liked_paths: &[&str]) -> (Outcome, Option<BTreeSet<i64>>) {
     // album_id -> the artist the album is filed under, so a featured-artist track is found by the
     // name the PC knows it by (see `likes::resolve`).
     let filed_under: HashMap<i64, &str> = lib
@@ -68,13 +78,10 @@ fn apply(lib: &cinder_ui::Library, liked_paths: &[&str], liked: &mut BTreeSet<i6
              — left in place for the next boot"
         ),
         Outcome::Applied(n, missing) => {
-            eprintln!("cinder-app5: liked import applied — {n} liked, {missing} not on this device")
+            eprintln!("cinder-app5: liked import read — {n} liked, {missing} not on this device")
         }
     }
-    if let Some(ids) = imported {
-        liked.extend(ids);
-    }
-    outcome
+    (outcome, imported)
 }
 
 #[cfg(test)]
@@ -108,13 +115,56 @@ mod tests {
             "# artist\ttitle\nbob marley\tNo Woman No Cry\nNobody\tNothing\n",
         )
         .unwrap();
-        let mut liked = BTreeSet::new();
-        let out = apply(&lib(), &[&path], &mut liked);
+        let (out, named) = apply(&lib(), &[&path]);
         assert_eq!(out, Outcome::Applied(1, 1));
-        assert_eq!(liked, BTreeSet::from([11]));
+        assert_eq!(named, Some(BTreeSet::from([11])));
+        assert_eq!(open(&lib(), &files(11), &[&path]).0, BTreeSet::from([11]));
         assert!(!file.exists() && d.join("cinder_liked_import.tsv.done").exists());
         // A second load finds no file.
-        assert_eq!(apply(&lib(), &[&path], &mut liked), Outcome::None);
+        assert_eq!(apply(&lib(), &[&path]).0, Outcome::None);
+    }
+
+    fn files(id: i64) -> Files {
+        Files {
+            path: HashMap::from([(id, "/m/no woman.flac".to_string())]),
+            song: HashMap::from([(id, 0)]),
+            ..Default::default()
+        }
+    }
+
+    /// The import is the whole list: a song it leaves out was unliked elsewhere. One whose card is
+    /// out is judged by its name, and a like from before paths were kept has none, so it stays.
+    #[test]
+    fn a_song_the_import_leaves_out_is_unliked() {
+        let (d, path) = dir("replace");
+        let body = "# artist\ttitle\nOn Card\tKept\n";
+        std::fs::write(d.join(likes::IMPORT_NAME), body).unwrap();
+        let list = "11\n#\t/m/no woman.flac\tBob Marley\tNo Woman No Cry\n\
+                    21\n#\t/contents_ext/a.flac\tOn Card\tKept\n\
+                    22\n#\t/contents_ext/b.flac\tOn Card\tGone\n77\n";
+        std::fs::write(&path, list).unwrap();
+        let mut lib = lib();
+        // Something of the import is here: with nothing at all it waits.
+        lib.songs[1].artist = "On Card".into();
+        lib.songs[1].title = "Kept".into();
+        lib.songs[1].object_id = 12;
+        let (liked, saved) = open(&lib, &files(11), &[&path]);
+        assert!(saved && liked.contains(&12) && liked.contains(&77));
+        assert!(!liked.contains(&11), "unliked on the PC");
+        let now = std::fs::read_to_string(&path).unwrap();
+        assert!(now.contains("a.flac") && !now.contains("b.flac"), "{now}");
+        assert!(!d.join(likes::IMPORT_NAME).exists());
+    }
+
+    /// A save that fails changes nothing and leaves the import for the next load.
+    #[test]
+    fn an_import_that_cannot_be_saved_waits() {
+        let (d, path) = dir("unsaved");
+        std::fs::create_dir(&path).unwrap(); // a folder where the list goes: no read, no write
+        let import = d.join(likes::IMPORT_NAME);
+        std::fs::write(&import, "# artist\ttitle\nbob marley\tNo Woman No Cry\n").unwrap();
+        assert_eq!(open(&lib(), &files(11), &[&path]).0, BTreeSet::new());
+        assert!(import.exists());
     }
 
     /// An import lands in the saved list, by path; a later library with other ids still finds it.
@@ -126,11 +176,6 @@ mod tests {
             "# artist\ttitle\nbob marley\tNo Woman No Cry\n",
         )
         .unwrap();
-        let files = |id| Files {
-            path: HashMap::from([(id, "/m/no woman.flac".to_string())]),
-            song: HashMap::from([(id, 0)]),
-            ..Default::default()
-        };
         let mut lib = lib();
         assert_eq!(
             open(&lib, &files(11), &[&path]),
@@ -146,9 +191,7 @@ mod tests {
     #[test]
     fn no_file_changes_nothing() {
         let (d, path) = dir("none");
-        let mut liked = BTreeSet::from([5]);
-        assert_eq!(apply(&lib(), &[&path], &mut liked), Outcome::None);
-        assert_eq!(liked, BTreeSet::from([5]));
+        assert_eq!(apply(&lib(), &[&path]), (Outcome::None, None));
         assert!(!d.join("cinder_liked.conf").exists());
     }
 
@@ -156,8 +199,7 @@ mod tests {
     fn rows_matching_nothing_stay_for_the_next_load() {
         let (d, path) = dir("none_match");
         std::fs::write(d.join(likes::IMPORT_NAME), "# artist\ttitle\nX\tY\n").unwrap();
-        let mut liked = BTreeSet::new();
-        assert_eq!(apply(&lib(), &[&path], &mut liked), Outcome::Unresolved(1));
-        assert!(d.join(likes::IMPORT_NAME).exists() && liked.is_empty());
+        assert_eq!(apply(&lib(), &[&path]), (Outcome::Unresolved(1), None));
+        assert!(d.join(likes::IMPORT_NAME).exists());
     }
 }
