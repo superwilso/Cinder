@@ -249,6 +249,14 @@ impl Place {
             "sound" => Place::Sound(sound::Page::Main),
             "soundscape" => Place::Sound(sound::Page::Scapes),
             "bt" => Place::Bt,
+            "books" => Place::Spot(Spot::Books),
+            "radio" => Place::Wifi(wifi::Page::Radio),
+            "fm" => Place::Spot(Spot::Fm),
+            "usbdac" => Place::Spot(Spot::UsbDac),
+            "rx" => Place::Spot(Spot::Receiver),
+            "tone" => Place::Sound(sound::Page::Tone),
+            "daceq" => Place::Sound(sound::Page::Dac),
+            "volcurve" => Place::Sound(sound::Page::Curve),
             "settings" => Place::Settings(Group::All),
             _ => return None,
         })
@@ -631,6 +639,25 @@ mod tests {
         assert_eq!(Place::Artist("a|b\nc".into()).line(), "artist|a b c");
     }
 
+    /// Every screen v0.4 could pin that v0.5 has.
+    #[test]
+    fn v04s_pinned_screens_carry_over() {
+        for (token, place) in [
+            ("books", Place::Spot(Spot::Books)),
+            ("radio", Place::Wifi(wifi::Page::Radio)),
+            ("fm", Place::Spot(Spot::Fm)),
+            ("usbdac", Place::Spot(Spot::UsbDac)),
+            ("rx", Place::Spot(Spot::Receiver)),
+            ("tone", Place::Sound(sound::Page::Tone)),
+            ("daceq", Place::Sound(sound::Page::Dac)),
+            ("volcurve", Place::Sound(sound::Page::Curve)),
+            ("queue", Place::UpNext),
+        ] {
+            let line = format!("{token}|albums|0|0|-1|0|0|0|0|0|Name||-1|-1||-1");
+            assert_eq!(Place::from_v4(&line), Some(place), "{token}");
+        }
+    }
+
     /// Lines in v0.4's own form, as its settings file holds them.
     #[test]
     fn v04s_pins_carry_over_until_one_is_changed() {
@@ -640,7 +667,7 @@ mod tests {
                     Messengers|25|-1|Amy Winehouse|-8039065387612828078";
         let line = body.strip_prefix("pin0=").unwrap();
         let _ = settings::set("pin0", line);
-        let _ = settings::set("pin1", "fm|albums|0|0|-1|0|0|0|0|0|FM radio||-1|-1||-1");
+        let _ = settings::set("pin1", "zappin|albums|0|0|-1|0|0|0|0|0|Zappin||-1|-1||-1");
         let album = Place::Album(25, "Just Coolin'".into());
         assert_eq!(pins(), std::slice::from_ref(&album));
         assert!(pin(&Place::UpNext, &none).is_some());

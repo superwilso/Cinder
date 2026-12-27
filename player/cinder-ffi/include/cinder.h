@@ -763,7 +763,8 @@ int cinder_alarm_watch(int audible);
  * onboarding, or already open) — on 0 the shell should let the contact scroll as usual. */
 int  cinder_shelf_swipe(void);
 /* A vertical drag ended dy px down (negative = up): on Now Playing, open what Settings ▸ Swipe up /
- * Swipe down picked (#51). 1 = taken (do not fling). */
+ * Swipe down picked (#51). 1 = taken (do not fling); another value but 0 = taken, and an action
+ * to carry out. */
 int  cinder_np_swipe(int dy);
 /* Top-edge pull DOWN opens the quick-settings panel — only when Settings ▸ Pull-down panel is on
  * (default OFF). Ask cinder_quick_pull_begin once per vertical contact, with its START point, before

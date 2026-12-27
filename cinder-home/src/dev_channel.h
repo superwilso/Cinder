@@ -242,7 +242,9 @@ static void touch_release() {
         // velocity to the fling (unless the finger held still before lifting — stale velocity
         // must not fling).
         int dy = (g_touch_cur_y >= 0 ? touch_ui_y(g_touch_cur_y) : 0) - touch_ui_y(g_touch_start_y);
-        if (g_touch_cur_y >= 0 && cinder_np_swipe(dy)) {
+        int took = g_touch_cur_y >= 0 ? cinder_np_swipe(dy) : 0;
+        if (took) {
+            if (took != 1) carry_out_input(took);   // Bluetooth asks for its paired list
         } else if (now_ms() - g_drag_last_ms <= 120 && (g_drag_vel > 220.0f || g_drag_vel < -220.0f))
             cinder_touch_fling((int)g_drag_vel);
     } else if (g_touch_down && g_touch_start_x >= 0) {

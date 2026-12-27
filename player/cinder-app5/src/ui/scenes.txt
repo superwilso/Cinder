@@ -110,9 +110,9 @@ big-settings-library-end 0ad510376f33f5df
 big-settings-moods b6bc7da551e13bad
 big-settings-moods-part b6bc7da551e13bad
 big-settings-moods-end b6bc7da551e13bad
-big-settings-controls a74e556dbc0f33f0
-big-settings-controls-part fbb9fa40129bbeb6
-big-settings-controls-end fbb9fa40129bbeb6
+big-settings-controls c4ccd586dabd3952
+big-settings-controls-part fd7ac34aa497cc65
+big-settings-controls-end fde8c1c1110fdbbf
 big-settings-power 23bbd25037676b4f
 big-settings-power-part 23bbd25037676b4f
 big-settings-power-end 23bbd25037676b4f
@@ -266,7 +266,7 @@ big-lock 3d95246453e9ee92
 big-sheet-actions cdd0824ed70cfe3d
 big-sheet-places 8289a7cc98605590
 big-sheet-places-end 8289a7cc98605590
-big-sheet-views 0df5b6f8f9630de6
+big-sheet-views 1484ce317841a807
 big-sheet-sort 1c95b11b635b7c2f
 big-sheet-filter b6cd6f26e70856db
 big-sheet-genre d3394937f4aaf6d3
@@ -432,9 +432,9 @@ huge-settings-library-end 498dd90fa8b1bb81
 huge-settings-moods 14e21d94f665d999
 huge-settings-moods-part 14e21d94f665d999
 huge-settings-moods-end 14e21d94f665d999
-huge-settings-controls 94b79640a222da4b
-huge-settings-controls-part e1815d6a288eedf2
-huge-settings-controls-end dc78b78e30f7da97
+huge-settings-controls 5b29381ca4b620cf
+huge-settings-controls-part e83b176c973302eb
+huge-settings-controls-end d63d65ff983d9485
 huge-settings-power fc337f498bd34da1
 huge-settings-power-part fc337f498bd34da1
 huge-settings-power-end fc337f498bd34da1
@@ -588,7 +588,7 @@ huge-lock 268bf9ef6e93b8a4
 huge-sheet-actions 7f3fd97ed8c63eca
 huge-sheet-places 0e4965b0d9651061
 huge-sheet-places-end 0e4965b0d9651061
-huge-sheet-views 05f90f625fe195b7
+huge-sheet-views 51e56d7c26e37306
 huge-sheet-sort 7cfda31d2d3f8eeb
 huge-sheet-filter 67aa73d1633ff12c
 huge-sheet-genre e952b367f754ef63

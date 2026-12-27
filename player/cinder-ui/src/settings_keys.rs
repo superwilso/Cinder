@@ -955,6 +955,11 @@ fn library_v5(l: &mut List) {
             ("shelf", "Shelf"),
             ("upnext", "Up Next"),
             ("library", "Library"),
+            ("menu", "Places"),
+            ("sound", "Sound"),
+            ("eq", "Equalizer"),
+            ("bluetooth", "Bluetooth"),
+            ("folders", "Folders"),
         ]),
         "shelf",
     );
@@ -962,7 +967,16 @@ fn library_v5(l: &mut List) {
         "np_swipe_down",
         "Swipe down on Now Playing",
         "",
-        words(&[("off", "Off"), ("menu", "Places"), ("library", "Library")]),
+        words(&[
+            ("off", "Off"),
+            ("menu", "Places"),
+            ("library", "Library"),
+            ("upnext", "Up Next"),
+            ("sound", "Sound"),
+            ("eq", "Equalizer"),
+            ("bluetooth", "Bluetooth"),
+            ("folders", "Folders"),
+        ]),
         "off",
     );
     l.switch(

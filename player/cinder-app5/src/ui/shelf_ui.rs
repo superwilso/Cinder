@@ -216,6 +216,10 @@ impl Ui {
                     self.say(text("Its songs are not in the library"));
                     return ACT_NONE;
                 }
+                let book = matches!(self.q().src, Some(Place::Book(_)));
+                if book {
+                    self.play_through();
+                }
                 self.sheet = None;
                 self.go(Screen::NowPlaying);
                 return ACT_PLAY_INDEX;

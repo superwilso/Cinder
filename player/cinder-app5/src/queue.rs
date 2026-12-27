@@ -342,6 +342,17 @@ impl Queue {
 
     /// `place` plays now and `aside` waits on the Shelf: one list a place, [`CARRY`] in all.
     fn set_aside(&mut self, aside: Option<Parked>, place: Option<Place>) -> Option<Place> {
+        // The list playing is on the Shelf as well only when `carry` found part of it: the whole
+        // one stays there, not the part.
+        // ponytail: with its old place; the part's own would need both lists matched.
+        let whole = self
+            .src
+            .as_ref()
+            .and_then(|s| self.parked.iter().position(|p| p.place.same(s)));
+        let aside = match (aside, whole) {
+            (Some(_), Some(k)) => Some(self.parked.remove(k)),
+            (aside, _) => aside,
+        };
         let gone = [aside.as_ref().map(|a| a.place.clone()), place.clone()];
         self.parked
             .retain(|p| !gone.iter().flatten().any(|g| g.same(&p.place)));
@@ -359,7 +370,7 @@ impl Queue {
         let Some(p) = self.parked.get(i) else {
             return false;
         };
-        let (place, held) = (p.place.clone(), p.original.is_some());
+        let (place, held, whole) = (p.place.clone(), p.original.is_some(), p.clone());
         // Set aside with files missing: its lines are read again, the card may be in now.
         let mut s = match p.original.as_deref() {
             Some(b) if b.contains("#files=") => {
@@ -367,7 +378,9 @@ impl Queue {
             }
             _ => p.saved.clone(),
         };
+        let all = s.list.len();
         s.fit(files);
+        let part = s.list.len() < all;
         let Some(&song) = s.list.get(s.idx) else {
             // One held for missing files stays for them; Edit takes it off.
             if !held {
@@ -384,6 +397,11 @@ impl Queue {
         self.start_list(files);
         self.start_at(s.pos_ms);
         self.set_aside(aside, Some(place));
+        if part {
+            // Some of it is not here (its card is out): what is here plays, and the Shelf keeps it all.
+            self.parked.insert(self.parked.len().min(1), whole);
+            self.parked.truncate(CARRY);
+        }
         !self.pending.is_empty()
     }
 
@@ -828,6 +846,17 @@ impl Queue {
         self.pos_ms
     }
 
+    /// A book plays its chapters in order, once (as in v0.4): Shuffle off, and Repeat all and
+    /// album off, which would start it again and lose its finished mark. Repeat one stays.
+    pub fn play_through(&mut self) {
+        self.shuffle = false;
+        if matches!(self.repeat, REPEAT_ALL | REPEAT_ALBUM) {
+            self.repeat = 0;
+        }
+        self.lap = false;
+        self.rev += 1;
+    }
+
     pub fn cycle_repeat(&mut self) {
         self.repeat = match self.repeat {
             0 => REPEAT_ALL,
@@ -1151,6 +1180,37 @@ mod tests {
         assert!(!q.carry(0, &none));
         assert!(q.parked.is_empty() && q.now() == Some(4));
         assert!(!q.carry(0, &f));
+    }
+
+    /// With the card out, a list plays what is here and stays whole on the Shelf, however often it
+    /// is taken up and set aside, over a restart too, until all of it plays.
+    #[test]
+    fn a_list_with_songs_missing_is_never_cut_down() {
+        let all = files(9);
+        let mut half = files(9);
+        for id in [2, 4] {
+            let path = half.path.remove(&id).unwrap();
+            half.id.remove(&path);
+        }
+        let list = Place::Playlist(7, "Mixed".into());
+        let other = Place::Album(1, String::new());
+        let mut q = Queue::default();
+        q.play_from(Some(list.clone()), &[1, 2, 3, 4], 0, &all);
+        q.play_from(Some(other.clone()), &[8, 9], 0, &all);
+        for _ in 0..3 {
+            let i = q.parked.iter().position(|p| p.place == list).unwrap();
+            assert!(q.carry(i, &half));
+            assert_eq!(q.list, [1, 3], "what is here plays");
+            q.position(31_000, 60_000, true, &half, &[]);
+            let was = q.play_from(Some(other.clone()), &[8, 9], 0, &half).1;
+            assert_eq!(was.as_ref(), Some(&list), "one place, once");
+            let on: Vec<&Parked> = q.parked.iter().filter(|p| p.place == list).collect();
+            assert_eq!(on.len(), 1);
+            assert_eq!(on[0].saved.list, [1, 2, 3, 4], "all of it waits");
+        }
+        assert!(q.carry(0, &all));
+        assert_eq!(q.list, [1, 2, 3, 4]);
+        assert!(q.parked.iter().all(|p| p.place != list), "it all plays");
     }
 
     /// Repeat album laps the album's run of the list; songs added to nothing wait for ▶.

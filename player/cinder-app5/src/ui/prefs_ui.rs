@@ -75,28 +75,33 @@ impl Ui {
     }
 
     /// A vertical swipe on Now Playing ended `dy` px down (up is negative): open what Controls
-    /// picked (v0.4's `np_swipe_up` / `np_swipe_down`, same words). True when it took the swipe.
-    pub fn np_swipe(&mut self, dy: i32) -> bool {
+    /// picked (v0.4's `np_swipe_up` / `np_swipe_down`, same words). None: not taken; else the
+    /// action for the shell.
+    pub fn np_swipe(&mut self, dy: i32) -> Option<i32> {
         if self.screen != Screen::NowPlaying || self.sheet.is_some() || self.locked || dy.abs() < 80
         {
-            return false;
+            return None;
         }
         let key = if dy < 0 {
             "np_swipe_up"
         } else {
             "np_swipe_down"
         };
+        let mut act = ACT_NONE;
         match settings::get(key).as_deref() {
-            // Down offers only Off, Places and Library, so v0.4's "upnext" there is Off.
-            Some("upnext") if dy < 0 => self.go(Screen::UpNext),
+            Some("upnext") => self.go(Screen::UpNext),
             Some("library") => self.go(Screen::Library),
-            Some("menu") if dy > 0 => self.open_places(),
-            // Up: anything else, v0.4's other words among them, is what Controls shows: the Shelf.
-            _ if dy < 0 => return self.open_shelf(),
-            _ => return false,
+            Some("menu") => self.open_places(),
+            Some("sound") => self.go(Screen::Sound(crate::sound::Page::Main)),
+            Some("eq") => self.go(Screen::Sound(crate::sound::Page::Eq)),
+            Some("bluetooth") => act = self.open_bt(crate::bt::Page::Main),
+            Some("folders") => act = self.open_folders(),
+            // Up: anything else, v0.4's "off" among them, is what Controls shows: the Shelf.
+            _ if dy < 0 => return self.open_shelf().then_some(ACT_NONE),
+            _ => return None,
         }
         self.dirty = true;
-        true
+        Some(act)
     }
 
     pub(super) fn set_rows(&self, g: Group) -> (Vec<set5::Row>, Vec<What>) {

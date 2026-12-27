@@ -16,6 +16,17 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **Audiobooks play in order again.** With Shuffle on, a book's chapters were shuffled, and Repeat all or
+  album started it over. Starting a book, or carrying on with it from the Shelf, now turns those off, as v0.4
+  did. Repeat one stays as it was. *Device-unverified.*
+- **Audiobooks are back in the Library.** Tap the Library's name: they are under the other lists. *Device-verified.*
+- **A list on the Shelf keeps the songs whose card is out.** Carrying on with it played what was there and
+  dropped the rest for good. It still plays what is there; the whole list stays on the Shelf. *Device-unverified.*
+- **All of v0.4's pinned pages come along.** Audiobooks, internet radio, FM, USB-DAC, Bluetooth receiver, Tone,
+  DAC and Volume curve pins were dropped on the way to v0.5. *Device-unverified.*
+- **Swiping up or down on Now Playing can open more.** Sound, Equalizer, Bluetooth and Folders are back, and up
+  and down offer the same places. *Bluetooth and Folders device-verified.*
+
 ## [0.5.0] — 2026-12-25
 
 - **The screen gets much darker at night.** Night's backlight went no lower than about 10 %, which is

@@ -111,7 +111,11 @@ fn a_v04_swipe_does_what_controls_says() {
             u.np_swipe(dy);
             let did = match (u.screen, u.sheet) {
                 (Screen::UpNext, _) => "Up Next",
+                (Screen::Library, _) if u.lib.view == View::Folders => "Folders",
                 (Screen::Library, _) => "Library",
+                (Screen::Sound(crate::sound::Page::Eq), _) => "Equalizer",
+                (Screen::Sound(_), _) => "Sound",
+                (Screen::Bt(_), _) => "Bluetooth",
                 (_, Some(Sheet::Shelf)) => "Shelf",
                 (_, Some(Sheet::Places)) => "Places",
                 (Screen::NowPlaying, None) => "Off",

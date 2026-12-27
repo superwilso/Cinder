@@ -249,9 +249,17 @@ impl Ui {
     }
 
     fn tap_views(&mut self, x: i32, y: i32) {
-        let hit = sheet5::sort_hit(self.size, folders_ui::pickable().len(), false, x, y);
+        let views = folders_ui::pickable();
+        let n = views.len() + usize::from(crate::books::on());
+        let hit = sheet5::sort_hit(self.size, n, false, x, y);
         if let SheetHit::Item(i) = hit {
-            self.set_view(folders_ui::pickable()[i]);
+            match views.get(i) {
+                Some(v) => self.set_view(*v),
+                None => {
+                    self.sheet = None;
+                    self.open_books();
+                }
+            }
         }
         self.close_after(Sheet::Views, hit);
     }
@@ -328,7 +336,11 @@ impl Ui {
 
 fn draw_views(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, view: View) {
     let views = folders_ui::pickable();
-    let names: Vec<&str> = views.iter().map(|v| v.name()).collect();
+    let mut names: Vec<&str> = views.iter().map(|v| v.name()).collect();
+    // Not a view of the Library: its own screen, listed here for who looks here (#76).
+    if crate::books::on() {
+        names.push(cinder_ui::i18n::text("Audiobooks"));
+    }
     let sel = views.iter().position(|v| *v == view).unwrap_or(0);
     let head = ("", cinder_ui::i18n::text("Show"));
     sheet5::sort(c, t, f, size, head, &names, sel, false, None);

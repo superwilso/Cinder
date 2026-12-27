@@ -977,10 +977,11 @@ pub extern "C" fn cinder_swipe_release() {
     });
 }
 
-/// A vertical drag ended `dy` px down on Now Playing: what Controls picked. 1: it took it.
+/// A vertical drag ended `dy` px down on Now Playing: what Controls picked. 1: it took it;
+/// another value but 0: it took it, and that is an action to carry out.
 #[no_mangle]
 pub extern "C" fn cinder_np_swipe(dy: libc::c_int) -> libc::c_int {
-    with_ui(|u| u.np_swipe(dy) as i32)
+    with_ui(|u| u.np_swipe(dy).map_or(0, |act| act.max(1)))
 }
 
 /// A swipe up from the bottom edge: the Shelf. 0: not here.

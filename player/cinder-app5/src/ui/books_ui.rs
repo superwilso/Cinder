@@ -29,6 +29,18 @@ impl Ui {
         ACT_NONE
     }
 
+    /// [`Queue::play_through`], and the two settings saved: before the book starts, so its
+    /// chapters are never dealt.
+    pub(super) fn play_through(&mut self) {
+        let (shuffle, repeat) = {
+            let mut q = self.q();
+            q.play_through();
+            (q.shuffle, q.repeat)
+        };
+        self.keep("shuffle", shuffle as u8);
+        self.keep("repeat", repeat);
+    }
+
     /// Play book `i` from its `chapter` (an index into the book's chapters) and `ms` into it.
     /// Chapters the library has no file for are left out, as the player cannot play them.
     fn play_book(&mut self, i: usize, chapter: usize, ms: i64) -> i32 {
@@ -48,6 +60,10 @@ impl Ui {
             .iter()
             .filter(|c| files.path.contains_key(&c.object_id))
             .count();
+        if ids.is_empty() {
+            return ACT_NONE;
+        }
+        self.play_through();
         let act = self.play(&ids, at);
         // The seek lands once the list is playing: a started list (not a kept song) takes it.
         if act == ACT_PLAY_INDEX {
@@ -243,5 +259,50 @@ mod tests {
         u.tap_book_line(&Kind::Book(1), n, true);
         u.draw(&s);
         assert!(!u.page.taps.iter().any(|t| matches!(t, Tap::Mark(_))));
+    }
+
+    /// Chapters in order, once, whatever the music was set to, from Resume and from the Shelf.
+    #[test]
+    fn a_book_never_shuffles_or_loops() {
+        use crate::queue::{REPEAT_ALBUM, REPEAT_ALL, REPEAT_ONE};
+        let _turn = settings::fresh();
+        let modes = [
+            (REPEAT_ALL, 0),
+            (REPEAT_ALBUM, 0),
+            (REPEAT_ONE, REPEAT_ONE),
+            (0, 0),
+        ];
+        for (set, left) in modes {
+            let (mut u, s) = open();
+            u.go(Screen::Page(Kind::Book(1)));
+            u.draw(&s);
+            let music = |u: &Ui| {
+                let mut q = u.q();
+                (q.shuffle, q.repeat) = (true, set);
+            };
+            music(&u);
+            assert_eq!(u.resume_book(&Kind::Book(1)), ACT_PLAY_INDEX);
+            let paths = &s.library.books[1].paths;
+            let check = |u: &Ui| {
+                let q = u.q();
+                assert_eq!(q.pending[q.start..], paths[2..], "from the saved chapter");
+                assert_eq!((q.shuffle, q.repeat), (false, left));
+            };
+            check(&u);
+            assert_eq!(settings::get("shuffle").as_deref(), Some("0"));
+            // Set aside for one song, then taken up again from the Shelf.
+            let song = s.library.songs[0].object_id;
+            u.q().play_from(None, &[song], 0, &s.files);
+            music(&u);
+            u.go(Screen::NowPlaying);
+            assert!(u.open_shelf());
+            let (x, y) = (0..480)
+                .step_by(8)
+                .flat_map(|x| (0..800).step_by(8).map(move |y| (x, y)))
+                .find(|&(x, y)| u.shelf_hit(x, y) == cinder_ui::shelf5::ShelfHit::Carry(0))
+                .unwrap();
+            assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+            check(&u);
+        }
     }
 }

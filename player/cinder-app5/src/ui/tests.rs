@@ -97,6 +97,11 @@ fn the_transport_answers_and_the_title_opens_this_songs_actions() {
 /// at its ends, a fling carries it, and Back (or the return bar) goes back to Now Playing.
 #[test]
 fn the_library_opens_scrolls_and_goes_back() {
+    let _one = crate::tests::SERIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // Off: the picker lists the views alone.
+    crate::books::ON.store(false, std::sync::atomic::Ordering::SeqCst);
     let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     // Enough songs to scroll: the sample's, eight times over.
@@ -2160,27 +2165,61 @@ fn tapping_the_playing_song_where_it_plays_leaves_up_next_alone() {
 fn now_playings_swipes_open_what_controls_picked() {
     let _turn = crate::settings::fresh();
     let mut u = test_ui();
-    assert!(!u.np_swipe(-79), "too short");
-    assert!(!u.np_swipe(200), "down is off");
-    assert!(u.np_swipe(-200) && u.sheet == Some(Sheet::Shelf));
+    assert_eq!(u.np_swipe(-79), None, "too short");
+    assert_eq!(u.np_swipe(200), None, "down is off");
+    assert!(u.np_swipe(-200).is_some() && u.sheet == Some(Sheet::Shelf));
     u.sheet = None;
     let _ = crate::settings::set("np_swipe_up", "upnext");
     let _ = crate::settings::set("np_swipe_down", "menu");
-    assert!(u.np_swipe(-200) && u.screen == Screen::UpNext);
+    assert!(u.np_swipe(-200).is_some() && u.screen == Screen::UpNext);
     u.screen = Screen::NowPlaying;
-    assert!(u.np_swipe(200) && u.sheet == Some(Sheet::Places));
+    assert!(u.np_swipe(200).is_some() && u.sheet == Some(Sheet::Places));
 }
 
-/// A swipe v0.4 offered and v0.5 does not: Controls shows the first choice (Shelf), so up does it.
+/// Every place v0.4's swipes could open (#51), up and down, and Bluetooth asks the shell for the
+/// paired list as its other doors do.
 #[test]
-fn a_v04_swipe_word_does_what_controls_shows() {
+fn a_swipe_opens_every_place_v04s_did() {
     let _turn = crate::settings::fresh();
-    let mut u = test_ui();
-    for word in ["menu", "sound", "eq", "bluetooth", "folders"] {
-        let _ = crate::settings::set("np_swipe_up", word);
-        u.sheet = None;
-        assert!(u.np_swipe(-200) && u.sheet == Some(Sheet::Shelf), "{word}");
+    let bt = Some(crate::bt::opened(crate::bt::Page::Main));
+    for (key, dy) in [("np_swipe_up", -200), ("np_swipe_down", 200)] {
+        for (word, to, act) in [
+            ("sound", Screen::Sound(crate::sound::Page::Main), Some(0)),
+            ("eq", Screen::Sound(crate::sound::Page::Eq), Some(0)),
+            ("upnext", Screen::UpNext, Some(0)),
+            ("bluetooth", Screen::Bt(crate::bt::Page::Main), bt),
+            ("library", Screen::Library, Some(0)),
+            ("folders", Screen::Library, Some(0)),
+        ] {
+            let mut u = test_ui();
+            let _ = crate::settings::set(key, word);
+            assert_eq!((u.np_swipe(dy), &u.screen), (act, &to), "{key}={word}");
+            assert_eq!(u.lib.view == View::Folders, word == "folders");
+        }
     }
+}
+
+/// The Library's picker lists Audiobooks (#76) while they are on, and opens their screen.
+#[test]
+fn the_librarys_picker_opens_audiobooks() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let _one = crate::tests::SERIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _turn = crate::settings::fresh();
+    let was = crate::books::ON.swap(true, SeqCst);
+    let mut u = test_ui();
+    u.go(Screen::Library);
+    u.sheet = Some(Sheet::Views);
+    let n = View::ALL.len();
+    let y = (0..800)
+        .find(|&y| sheet5::sort_hit(u.size, n + 1, false, 240, y) == SheetHit::Item(n))
+        .unwrap();
+    u.tap(240, y);
+    crate::books::ON.store(was, SeqCst);
+    assert_eq!((&u.screen, u.sheet), (&Screen::Books, None));
+    u.back();
+    assert_eq!(u.screen, Screen::Library);
 }
 
 /// Delete on Song info and Album info: absent while the switch is off; the first tap arms it, the
