@@ -327,7 +327,9 @@ fn now_playing(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown
     let t = tinted.as_ref().unwrap_or(t);
     if tinted.is_some() {
         crate::look::clear_page(c, t, 0, H as i32);
-        bar(c, f, t, np);
+        if !crate::scene::bar_hidden() {
+            bar(c, f, t, np);
+        }
     }
     let tools = np5::tools_of(&d.sizes);
     let tools = tools.as_deref().unwrap_or(&np5::Tool::DEFAULT);
@@ -379,17 +381,62 @@ pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
 /// The editor and the layout tests ask for an explicit column. Its parts use the same
 /// Big or Huge coordinates even when a theme starts with Crop on the player.
 pub fn draw(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
-    draw_column(f, d, tokens, shot)
+    draw_column(f, d, tokens, shot, live())
+}
+
+/// [`draw`] with a theme's own controls as `live` says: a finger down, a moment of motion.
+pub fn draw_live(
+    f: &FontSet,
+    d: &DataLook,
+    tokens: &Tokens,
+    shot: Shot,
+    live: crate::scene::Live,
+) -> Canvas {
+    draw_column(f, d, tokens, shot, live)
+}
+
+/// What a theme's own list and sliders show in a picture of it.
+pub fn live() -> crate::scene::Live {
+    let rows = [
+        ("Pictures", "3:58"),
+        ("Atlas Hands", "4:12"),
+        ("Shine", "3:31"),
+        ("Butterfly Culture", "5:02"),
+        ("Box of Stones", "2:47"),
+        ("One Another", "4:40"),
+        ("The Meantime", "3:09"),
+        ("Don't Go Slow", "3:55"),
+    ];
+    crate::scene::Live {
+        volume: 0.7,
+        balance: 0.5,
+        list: crate::scene::Rows {
+            first: 1,
+            shift: 0,
+            playing: 2,
+            rows: (rows.iter().enumerate())
+                .map(|(i, (title, time))| (format!("{}. {title}", i + 2), time.to_string()))
+                .collect(),
+        },
+        ..Default::default()
+    }
 }
 
 /// A gallery visitor sees the cover the theme starts with on the player.
 pub fn gallery(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
     let crop = d.np[0];
-    draw_column(f, d, tokens, Shot { crop, ..shot })
+    draw_column(f, d, tokens, Shot { crop, ..shot }, live())
 }
 
-fn draw_column(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
+fn draw_column(
+    f: &FontSet,
+    d: &DataLook,
+    tokens: &Tokens,
+    shot: Shot,
+    live: crate::scene::Live,
+) -> Canvas {
     crate::look::set_active_if_new(d);
+    crate::scene::set_live(live);
     crate::chrome::set_bare_bar(!lib5::top_bar());
     let size = if shot.huge { Size::Huge } else { Size::Big };
     let t = theme(tokens, shot.night);
@@ -397,7 +444,10 @@ fn draw_column(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas
     crate::scale::set_big_bar(shot.huge);
     let mut c = Canvas::new();
     crate::look::clear_page(&mut c, &t, 0, H as i32);
-    bar(&mut c, f, &t, &np);
+    // Now Playing, and what opens over it, may hide the bar.
+    if !(matches!(shot.screen, 0 | 3 | 7 | 8) && crate::scene::bar_hidden()) {
+        bar(&mut c, f, &t, &np);
+    }
     // Night starts with the small cover, unless the theme has one already or asks for the big.
     let small = shot.night && np5::small_at_night(d);
     let cover = if shot.crop {
@@ -409,6 +459,12 @@ fn draw_column(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas
         small,
         ..np5::shown(size, cover)
     };
+    // A visualiser with a place of its own is shown on, so the picture has it.
+    let mut np = np;
+    if crate::scene::here(v).0.viz.is_some() {
+        np.viz_size = np5::viz::ON;
+        np.viz_seed = 0.8;
+    }
     match shot.screen {
         0 | 3 | 7 | 8 => {
             now_playing(&mut c, &t, f, &np, v, d);
@@ -472,6 +528,10 @@ const PLACE: np5::Place = np5::Place {
     n: 3,
     count: 12,
     next: "Box of Stones",
+    year: 1977,
+    track: 3,
+    khz: 44,
+    kbps: 921,
 };
 
 /// The Songs list with the first song playing. A sample other than the first renames every third.

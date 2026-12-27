@@ -474,6 +474,10 @@ pub fn shows_date() -> bool {
 /// A theme whose cover is already small (Ledger, Clock) keeps its own layout at night, and has
 /// no Cover or night choices to adjust (owner 12-03).
 pub fn small_cover(s: &crate::sizes::Sizes) -> bool {
+    // A theme with parts of its own keeps them at night, as one with a small cover keeps its page.
+    if s.turned || s.scene.iter().any(|s| !s.is_empty()) {
+        return true;
+    }
     s.np_slots
         .iter()
         .any(|s| s.cover.is_some_and(|(_, w)| w < 240))
@@ -495,7 +499,12 @@ fn small_title(g: &Geo, s: &Slots, v: Shown) -> Rect {
 
 /// The cover runs under the status bar (Big Art): the app draws the bar again over it.
 pub fn cover_under_bar(v: Shown) -> bool {
-    !v.small && !slots(v).gone(none::PAGE) && geo(v).cover_top < crate::chrome::BAR5_H
+    let z = &crate::look::active().sizes;
+    if v.small || z.turned || z.bar_hidden {
+        return false;
+    }
+    let cover = !slots(v).gone(none::PAGE) && geo(v).cover_top < crate::chrome::BAR5_H;
+    cover || z.scene[col(v)].top() < crate::chrome::BAR5_H
 }
 
 /// Where the toolbar starts with the default cover: what sits over it (a theme's trial bar)
@@ -539,6 +548,37 @@ fn cover_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32) {
     }
     let w = if v.crop { W as i32 } else { h.min(W as i32) };
     ((W as i32 - w) / 2, y, w, h)
+}
+
+/// The back arrow's chip, in the lyrics chip's style and big enough for a thumb.
+const BACK_W: i32 = 64;
+const BACK_H: i32 = 56;
+/// A chip this close to the glass takes taps up to it.
+const REACH: i32 = 24;
+
+fn back_chip_at(x: i32, y: i32) -> Rect {
+    (x, y, BACK_W, BACK_H)
+}
+
+/// Where a theme put the back arrow: the chip drawn, and its target, out to a near side or foot of
+/// the glass (the top is the status bar's). None with Night's small cover, where Cinder places the
+/// parts itself.
+fn back_of(s: &Slots, v: Shown) -> Option<(Rect, Rect)> {
+    let (x, y) = s.back.filter(|_| !v.small)?;
+    let chip = back_chip_at(x, y);
+    let (w, h) = (W as i32, crate::canvas::H as i32);
+    let x0 = if x <= REACH { 0 } else { x };
+    let x1 = if w - (x + BACK_W) <= REACH {
+        w
+    } else {
+        x + BACK_W
+    };
+    let y1 = if h - (y + BACK_H) <= REACH {
+        h
+    } else {
+        y + BACK_H
+    };
+    Some((chip, (x0, y, x1 - x0, y1 - y)))
 }
 
 /// The lyrics button: on the cover's corner, or level with the heart where the cover is small.
@@ -637,6 +677,7 @@ pub(crate) fn parts(g: &Geo, s: &Slots, v: Shown) -> Vec<(&'static str, Rect)> {
                 .map_or(none, |(x, y, _)| (x, y, CODEC_W.min(W as i32 - x), CODEC_H)),
         ),
         ("clock", s.clock.unwrap_or(none)),
+        ("back", back_of(s, v).map_or(none, |b| b.0)),
         ("elapsed", s.elapsed.unwrap_or(none)),
         ("facts", s.facts.unwrap_or(none)),
         (
@@ -676,6 +717,18 @@ pub(crate) fn clears_the_times(g: &Geo, s: &Slots) -> bool {
 
 /// What is where, for `v` with `tools` in the bar.
 pub fn layout(v: Shown, lyrics: bool, tools: usize) -> Layout {
+    // Turned, none of Cinder's own parts are drawn, so none takes a tap.
+    if crate::look::active().sizes.turned {
+        let rail = Rail {
+            x0: 0,
+            y: 0,
+            w: 0,
+            h: 0,
+            grab_top: 0,
+            grab_bot: -1,
+        };
+        return Layout::new(rail, 0, 0);
+    }
     layout_of(geo(v), &slots(v), v, lyrics, tools)
 }
 
@@ -702,7 +755,10 @@ pub(crate) fn layout_of(g: &Geo, s: &Slots, v: Shown, lyrics: bool, tools: usize
     // The cover's swipes start below the status bar, wherever a theme puts the cover.
     let mut l = Layout::new(rail, cy.max(g.top), cy + ch);
     let rect = |l: &mut Layout, (x, y, w, h): Rect, hit| l.push(Shape::Rect { x, y, w, h }, hit);
-    // The toolbar is drawn last.
+    // The back arrow is drawn last, over everything, then the toolbar.
+    if let Some((_, target)) = back_of(s, v) {
+        rect(&mut l, target, Hit::Back);
+    }
     let (n, cells) = bar_slots(s, tools);
     if !s.gone(none::TOOLBAR) {
         for (i, &(x, w)) in cells.iter().take(n as usize).enumerate() {
@@ -780,16 +836,34 @@ pub(crate) fn render_of(
     tools: &[Tool],
     (g, sl): (&Geo, &Slots),
 ) {
-    crate::look::clear_page(c, t, g.top, crate::canvas::H as i32 - g.top);
+    let sizes = &crate::look::active().sizes;
+    let (own, scene) = (&sizes.decor[col(v)], &sizes.scene[col(v)]);
+    // A hidden status bar leaves its rows to the page. A theme's picture over all of them leaves
+    // nothing to clear.
+    let top = if sizes.bar_hidden || sizes.turned {
+        0
+    } else {
+        g.top
+    };
+    if crate::scene::covers_from(t, col(v)) > top {
+        crate::look::clear_page(c, t, top, crate::canvas::H as i32 - top);
+    }
+    crate::scene::render(c, t, np, col(v));
+    if sizes.turned {
+        own.boxes(c, t, false);
+        own.boxes(c, t, true);
+        return;
+    }
     // A theme's own boxes, where the usual cover is: Night's small one has a header of its own.
-    let own = &crate::look::active().sizes.decor[col(v)];
     if !v.small {
         own.boxes(c, t, false);
     }
     let (cx, cy, cw, ch) = cover_rect_of(g, sl, v);
     // The visualiser takes the cover's place (or sits dimmed over it); Night's small cover stays.
     let page = !sl.gone(none::PAGE);
-    let (showing, over) = (np.viz_size != viz::OFF && page, np.viz_size == viz::OVER);
+    // A visualiser with a place of its own leaves the cover be.
+    let showing = np.viz_size != viz::OFF && page && scene.viz.is_none();
+    let over = np.viz_size == viz::OVER;
     let hides = showing && !over && !v.small;
     let nothing = np.title.is_empty() && np.artist.is_empty();
     // At a third in Night, or with the palette (not further) where the full cover was asked for.
@@ -1026,6 +1100,14 @@ pub(crate) fn render_of(
             v.size,
         );
     }
+
+    // A theme's back arrow, in the lyrics chip's style.
+    if let Some(((x, y, w, h), _)) = back_of(sl, v) {
+        fill_rect(c, x, y, w, h, t.panel);
+        stroke_rect(c, x, y, w, h, t.ctrl(), 1);
+        let (cx, cy) = ((x + w / 2) as f32, (y + h / 2) as f32);
+        icons::back(c, cx, cy, 30.0, t.ink);
+    }
 }
 
 /// What `type.title.effect` draws behind the title: how far off, and in which colour. Every copy is
@@ -1049,6 +1131,12 @@ pub struct Place<'a> {
     pub n: usize,
     pub count: usize,
     pub next: &'a str,
+    /// The song's release year and its number on its album; 0 where the library has none.
+    pub year: i32,
+    pub track: i32,
+    /// The file's sample rate and bit rate, in thousands a second; 0 where they are not known.
+    pub khz: u32,
+    pub kbps: u32,
 }
 
 /// A theme's own seek bars, signs and words, over everything [`render`] drew.
@@ -1062,7 +1150,14 @@ pub fn render_words(
 ) {
     if !v.small {
         let own = &crate::look::active().sizes.decor[col(v)];
-        draw_own(c, t, f, own, np, place, true);
+        let mut values = values(np, place);
+        if crate::scene::live(|l| l.time_left) {
+            // `do time`: played and left change places.
+            values.0.swap(8, 9);
+        }
+        // The theme's controls lie over Cinder's parts, under its words.
+        crate::scene::render_live(c, t, f, np, &values, col(v));
+        own.over(c, t, f, np, &values, true);
     }
 }
 
@@ -1098,6 +1193,10 @@ pub(crate) fn values(np: &NowPlaying, place: Place) -> crate::decor::Values {
         song(total(np.elapsed, np.remaining).unwrap_or_default()),
         song(place.next.into()),
         format!("{}%", np.battery),
+        song(some(place.year.max(0) as usize)),
+        song(some(place.track.max(0) as usize)),
+        song(some(place.khz as usize)),
+        song(some(place.kbps as usize)),
     ])
 }
 
@@ -1255,7 +1354,7 @@ fn parts_of_themes(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, g: &
 /// which opens Up Next; under the lyric line when that is shown (`line`). Nothing at Day, or with
 /// the big cover.
 pub fn next_rect(v: Shown, line: bool) -> Option<(i32, i32, i32, i32)> {
-    if !v.small {
+    if !v.small || crate::look::active().sizes.turned {
         return None;
     }
     let g = geo(v);
@@ -1291,6 +1390,10 @@ pub fn render_next(
     line: bool,
     songs: &[(&str, &str)],
 ) {
+    // A turned page has only the theme's own parts.
+    if crate::look::active().sizes.turned {
+        return;
+    }
     let px = 22.0;
     let tst = sty(Family::Sans, Weight::Regular, px, t.dim, 0.0);
     let ast = sty(Family::Sans, Weight::Regular, px - 4.0, t.faint, 0.0);
@@ -1375,6 +1478,8 @@ pub(crate) fn tools_of(sizes: &crate::sizes::Sizes) -> Option<Vec<Tool>> {
         .find(|t| !t.is_empty())
 }
 
+#[cfg(test)]
+mod back_tests;
 #[cfg(test)]
 mod none_tests;
 #[cfg(test)]

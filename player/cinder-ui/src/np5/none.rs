@@ -33,7 +33,9 @@ const FLAGS: [(&str, u16); 11] = [
 ];
 
 /// Slots with a value of their own for none, not a flag.
-const OTHERS: [&str; 6] = ["times", "codec", "clock", "veil", "elapsed", "facts"];
+const OTHERS: [&str; 7] = [
+    "times", "codec", "clock", "veil", "elapsed", "facts", "back",
+];
 
 /// The five controls, left to right as Cinder has them, with their slot words.
 pub(crate) const BUTTONS: [(&str, u16, Hit); 5] = [
@@ -83,6 +85,7 @@ pub(crate) fn delete(s: &mut Slots, slot: &str) -> bool {
         "veil" => s.veil = None,
         "elapsed" => s.elapsed = None,
         "facts" => s.facts = None,
+        "back" => s.back = None,
         _ => return false,
     }
     true

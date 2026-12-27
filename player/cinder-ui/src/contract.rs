@@ -22,6 +22,7 @@ mod lock;
 mod places;
 mod ret;
 mod rows;
+mod scene;
 pub mod warn;
 pub mod words;
 
@@ -42,7 +43,7 @@ impl Check<'_> {
     /// The key to change for `field`: parts only a slot places are named by their slot line.
     fn key(&self, field: &str) -> String {
         match field {
-            "codec" | "clock" | "elapsed" | "facts" | "extras" => {
+            "back" | "codec" | "clock" | "elapsed" | "facts" | "extras" => {
                 format!("layout.{}.{field}", self.size)
             }
             _ => format!("size.{}.{}.{field}", self.table, self.size),
@@ -113,11 +114,22 @@ pub fn report(s: &Sizes) -> Report {
             ends: false,
         };
         now_playing(&mut c, g, &d.now_playing[i], sl, v);
+        // A turned page draws none of Cinder's parts.
+        if s.turned {
+            continue;
+        }
         // A theme with its own small cover keeps its layout at night (`np5::small_cover`).
         np_overlaps(&mut c, g, sl, v, !np5::small_cover(s));
+        let before = c.out.marks.len();
         warn::deleted(c.out, c.size, sl);
+        let said = c.out.marks.split_off(before);
+        let missed = said
+            .into_iter()
+            .filter(|m| !scene::replaces(&s.scene[i], &m.slot));
+        c.out.marks.extend(missed);
         warn::cut_text(c.out, c.size, g, sl);
     }
+    scene::check(s, &mut out);
     warn::way_out(&mut out, s);
     for (i, size) in ["big", "huge"].iter().enumerate() {
         let mut c = Check {
@@ -222,7 +234,8 @@ fn now_playing(c: &mut Check, g: &np5::Geo, cinder: &np5::Geo, sl: &np5::Slots, 
     };
     for (i, (first, a)) in parts.iter().enumerate() {
         for (field, b) in &parts[i + 1..] {
-            if *first == "cover_h" && on_veil(b) {
+            // The back arrow sits on the cover, as the lyrics chip does.
+            if *first == "cover_h" && (on_veil(b) || *field == "back") {
                 continue;
             }
             if (*first, *field) == ("times_base", "row_top") && np5::clears_the_times(g, sl) {
@@ -270,6 +283,7 @@ fn target(hit: crate::now_playing::Hit) -> (&'static str, &'static str) {
     match hit {
         Hit::Lyrics => ("the lyrics button", "page"),
         Hit::Like => ("the heart", "like"),
+        Hit::Back => ("the back arrow", "back"),
         Hit::Info => ("the title", "title"),
         Hit::PlayPause => ("Play", "transport"),
         Hit::Prev => ("Previous", "transport"),
@@ -313,7 +327,7 @@ fn np_overlaps(c: &mut Check, g: &np5::Geo, sl: &np5::Slots, v: np5::Shown, nigh
                 if ox > 0 && oy > 0 {
                     let ((p, _), (q, slot)) = (target(a.0), target(b.0));
                     if p != q {
-                        let text = format!("the tap areas of {p} and {q} overlap{when}: {q} wins");
+                        let text = format!("the tap areas of {p} and {q} overlap{when}: {p} wins");
                         c.tap_warning(slot, text);
                     }
                 }
@@ -606,10 +620,26 @@ mod tests {
             "50 px is too small to tap; 56 or more (big)",
             "208 px does not fit in `chips_h` (164) (huge)",
             "two lines of text do not fit in a 84 px row (big)",
-            "the tap areas of Next and the heart overlap: the heart wins (big)",
+            "the tap areas of Next and the heart overlap: Next wins (big)",
         ] {
             assert!(all.contains(want), "missing {want:?} in:\n{all}");
         }
+        // The winner the warning names is the one a tap gets: the earlier target.
+        let v = np5::Shown {
+            size: np5::Size::Big,
+            crop: false,
+            small: false,
+            ends: false,
+        };
+        let l = np5::layout_of(&s.now_playing[0], &s.np_slots[0], v, true, 5);
+        use crate::now_playing::Hit;
+        let [next, heart] = [Hit::Next, Hit::Like].map(|h| l.at(h).unwrap().bounds());
+        let (x, y) = (next.0.max(heart.0), next.1.max(heart.1));
+        assert!(
+            y < heart.1 + heart.3 && x < heart.0 + heart.2,
+            "they overlap"
+        );
+        assert_eq!(l.hit(x, y), Some(Hit::Next));
         // Zero height is not taste: a seek band of nothing, a toolbar below the panel.
         let mut s = Sizes::default();
         s.set("now_playing.big.rail_bot", "560").unwrap();

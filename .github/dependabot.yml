@@ -50,7 +50,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "zune-jpeg"       # album-art decode
         update-types: ["version-update:semver-major"]
-      - dependency-name: "fontdue"         # glyph rasteriser; a raster change is a visual change
+      - dependency-name: "ab_glyph"        # glyph rasteriser; a raster change is a visual change
         update-types: ["version-update:semver-major"]
       - dependency-name: "embedded-graphics"
         update-types: ["version-update:semver-major"]

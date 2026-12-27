@@ -129,7 +129,7 @@ pub(crate) fn blit_centered(c: &mut Canvas, t: &Theme, fr: &Frame, cx: i32, cy: 
 
 /// The picture `src` (straight alpha, `0xAARRGGBB`, dimmed to `dim` per cent) over `dst`, which
 /// may itself be see-through.
-fn over(dst: &mut u32, src: u32, dim: u32) {
+pub(crate) fn over(dst: &mut u32, src: u32, dim: u32) {
     let a = src >> 24;
     if a == 0 {
         return;
@@ -205,7 +205,7 @@ struct Key {
 }
 
 /// A cheap fingerprint of the cover: where it lives, how big, and 64 of its bytes.
-fn fingerprint(c: Option<Cover>) -> u64 {
+pub(crate) fn fingerprint(c: Option<Cover>) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100_0000_01b3);
     match c {
@@ -358,37 +358,67 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
             }
         }
     }
-    l.rows = px
-        .chunks(w.max(1))
-        .map(|row| {
-            let mut r = RowRuns::default();
-            for (x, &v) in row.iter().enumerate() {
-                match v >> 24 {
-                    0 => continue,
-                    255 => match r.opaque.last_mut() {
-                        Some(o) if o.1 == x => o.1 = x + 1,
-                        _ => r.opaque.push((x, x + 1)),
-                    },
-                    _ => r.soft.push((x, v)),
-                }
-                r.span = (if r.span.1 == 0 { x } else { r.span.0 }, x + 1);
-            }
-            r
-        })
-        .collect();
-    l.rgb = px.iter().map(|v| v & 0xff_ffff).collect();
+    l.fill(&px);
     l
 }
 
 impl Layer {
-    fn draw(&self, c: &mut Canvas) {
+    /// A layer of straight-alpha `px`, `w` to a row, with its corner at (`x`, `y`).
+    pub(crate) fn from_argb(x: i32, y: i32, w: usize, px: &[u32]) -> Layer {
+        let mut l = Layer {
+            x,
+            y,
+            w,
+            rgb: Vec::new(),
+            rows: Vec::new(),
+        };
+        l.fill(px);
+        l
+    }
+
+    fn fill(&mut self, px: &[u32]) {
+        self.rows = px
+            .chunks(self.w.max(1))
+            .map(|row| {
+                let mut r = RowRuns::default();
+                for (x, &v) in row.iter().enumerate() {
+                    match v >> 24 {
+                        0 => continue,
+                        255 => match r.opaque.last_mut() {
+                            Some(o) if o.1 == x => o.1 = x + 1,
+                            _ => r.opaque.push((x, x + 1)),
+                        },
+                        _ => r.soft.push((x, v)),
+                    }
+                    r.span = (if r.span.1 == 0 { x } else { r.span.0 }, x + 1);
+                }
+                r
+            })
+            .collect();
+        self.rgb = px.iter().map(|v| v & 0xff_ffff).collect();
+    }
+
+    /// The row of the panel from which this covers everything to the foot; 800 when it does not.
+    pub(crate) fn solid_from(&self) -> i32 {
+        let foot = self.y + self.rows.len() as i32;
+        if self.x != 0 || self.w != W || foot != H as i32 {
+            return H as i32;
+        }
+        let solid = |r: &&RowRuns| r.opaque.first() == Some(&(0, W));
+        foot - self.rows.iter().rev().take_while(solid).count() as i32
+    }
+
+    pub(crate) fn draw(&self, c: &mut Canvas) {
+        self.draw_at(c, self.x, self.y);
+    }
+
+    /// Draw with its corner at (`x`, `y`) instead.
+    pub(crate) fn draw_at(&self, c: &mut Canvas, x0: i32, y0: i32) {
         for (dy, row) in self.rows.iter().enumerate() {
             let (lo, hi) = row.span;
-            let Some((skip, dst)) = c.row_run(
-                self.y + dy as i32,
-                self.x + lo as i32,
-                hi.saturating_sub(lo),
-            ) else {
+            let Some((skip, dst)) =
+                c.row_run(y0 + dy as i32, x0 + lo as i32, hi.saturating_sub(lo))
+            else {
                 continue;
             };
             let (from, to) = (lo + skip, lo + skip + dst.len());
@@ -409,13 +439,14 @@ impl Layer {
     }
 }
 
-/// The last few layers: Big, Big cropped, Huge and Night's small cover each keep theirs.
+/// The last two layers (about 1 MB each): this song's, and the one a skip back returns to.
 static CACHE: Mutex<Vec<(Key, Arc<Layer>)>> = Mutex::new(Vec::new());
-const KEPT: usize = 4;
+const KEPT: usize = 2;
 
 /// Drop every kept layer: a new look never reuses one, so a switch frees them (about 1 MB each).
 pub(crate) fn forget() {
     CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    crate::scene::forget();
 }
 
 /// Draw the layer for `s`: from the cache when the cover and the look are the ones it was

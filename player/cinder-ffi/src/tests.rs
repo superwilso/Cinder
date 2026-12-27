@@ -2098,7 +2098,7 @@ fn a_clamped_band_still_lands_inside_the_eq_field() {
 
 struct ZappinNullPresent;
 impl present::PresentTarget for ZappinNullPresent {
-    fn present(&mut self, _: &[u32]) {}
+    fn present(&mut self, _: &[u32], _: std::ops::Range<usize>) {}
 }
 
 /// The phone remote as a phone sees it: the code once, then the library, search and Play by

@@ -110,10 +110,11 @@ fn neutral(n: &Neutrals, i: usize) -> u32 {
 }
 
 /// Now Playing's slots at Big, Big with the cover cropped and Huge, each with a line that parses.
-const NP_SLOTS: [(&str, &str); 13] = [
+const NP_SLOTS: [(&str, &str); 14] = [
     ("page", "cover 432 @ 24,52 lyrics top-right"),
     ("title", "24,516 w376 align left size 34"),
     ("like", "400,516"),
+    ("back", "16,48"),
     ("rail", "24,596 w432"),
     ("times", "split"),
     ("transport", "617 pitch 120 ends shuffle,repeat"),
@@ -220,6 +221,28 @@ pub fn all() -> Vec<Key> {
             ..key(k, group, "text", Def::None)
         });
     }
+    // The pictures parts are cut from: a theme names its sheets as it likes, `art` here.
+    for (k, help) in [("sheet.art", "art.png"), ("sheet.art.cells", "9x13 digits")] {
+        out.push(Key {
+            help: Some(help),
+            ..key(k, "pictures", "text", Def::None)
+        });
+    }
+    for (k, words) in [
+        ("np.bar", &["show", "hide"][..]),
+        ("np.turn", &["none", "left"][..]),
+        ("art.from", &crate::scene::sheets::ArtFrom::WORDS[..]),
+    ] {
+        out.push(Key {
+            options: words.to_vec(),
+            ..key(k, "pictures", "choice", Def::Text(words[0].into()))
+        });
+    }
+    out.push(limits(
+        key("size.text", "type", "whole", Def::Num(100.0)),
+        *crate::sizes::TEXT.start() as f32,
+        *crate::sizes::TEXT.end() as f32,
+    ));
     out.push(type_role("type.title", d.title, look::TITLE_PX));
     out.push(type_role("type.row", d.row_type, look::ROW_PX));
     out.push(choice(
@@ -432,8 +455,12 @@ pub fn all() -> Vec<Key> {
             .is_ok(),
         ..key(&k, "layout", "layout", Def::None)
     };
-    for size in ["big", "crop", "huge"] {
-        for (slot, help) in NP_SLOTS.into_iter().chain(NP_BUTTONS).chain(own_lines()) {
+    // `all`: the three columns at once.
+    for size in ["all", "big", "crop", "huge"] {
+        for (slot, help) in (NP_SLOTS.into_iter().chain(NP_BUTTONS))
+            .chain(own_lines())
+            .chain(scene_lines())
+        {
             out.push(layout(format!("layout.{size}.{slot}"), help));
         }
     }
@@ -455,6 +482,22 @@ fn own_lines() -> impl Iterator<Item = (&'static str, &'static str)> {
     let bars = crate::decor::BARS.map(|s| (s, "24,736 432x24 colour accent"));
     let icons = crate::decor::ICONS.map(|s| (s, "24,60 size 32 heart colour accent"));
     (texts.into_iter().chain(boxes)).chain(bars.into_iter().chain(icons))
+}
+
+/// The lines of a theme's pictures and controls (`scene`): Now Playing only.
+fn scene_lines() -> impl Iterator<Item = (&'static str, &'static str)> {
+    use crate::scene::*;
+    let pics = PIC_SLOTS.map(|s| (s, "0,44 480x300 disc colour dim"));
+    let buttons = BUTTON_SLOTS.map(|s| (s, "0,0 266x480 do prev"));
+    let sliders = SLIDER_SLOTS.map(|s| (s, "28,126 433x18 do seek"));
+    let letters = LETTER_SLOTS.map(|s| (s, "84,45 w110 sheet art size 23 \"{played}\""));
+    let one = [
+        ("viz", "42,75 133x28 colours #29ce10"),
+        ("list", "14,237 446x540 row 34 size 18"),
+    ];
+    (pics.into_iter().chain(buttons))
+        .chain(sliders.into_iter().chain(letters))
+        .chain(one)
 }
 
 fn num(v: f32) -> String {
@@ -493,7 +536,7 @@ pub fn json() -> String {
             if k.none {
                 s.push_str(",\"none\":true");
             }
-            if k.key.starts_with("picture.") {
+            if k.key.starts_with("picture.") || k.key == "sheet.art" {
                 s.push_str(",\"file\":\"png\"");
             } else if k.key == "type.font.file" {
                 s.push_str(",\"file\":\"font\"");
@@ -520,6 +563,9 @@ mod tests {
         // A hard edge needs the colour it changes to.
         if let Some(mode) = k.key.strip_suffix(".bg.split") {
             return format!("{mode}.bg.to = #000000\n{}", one(&k.key, text_of(k)));
+        }
+        if let Some(sheet) = k.key.strip_suffix(".cells") {
+            return format!("{sheet} = art.png\n{}", one(&k.key, text_of(k)));
         }
         one(&k.key, text_of(k))
     }
@@ -568,6 +614,8 @@ mod tests {
                 let k = l.split('=').next().unwrap_or("").trim();
                 if !l.trim_start().starts_with('#')
                     && l.contains('=')
+                    // A sheet's name is the theme's own.
+                    && !k.starts_with("sheet.")
                     && !known.iter().any(|n| n == k)
                 {
                     missing.push(format!("{}: {k}", e.file_name().to_string_lossy()));

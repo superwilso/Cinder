@@ -5535,7 +5535,8 @@ impl App {
                         self.push(Screen::Menu);
                         vec![]
                     }
-                    None => vec![],
+                    // Back is v0.5's: this layout never has it.
+                    Some(Hit::Back) | None => vec![],
                 }
             }
             Screen::Zappin => match crate::retro_preview::hit(

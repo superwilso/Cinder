@@ -268,10 +268,12 @@ impl Ui {
         let avail = self.lib.view.sorts_for(&self.snap.library);
         let hit = sheet5::sort_hit(self.size, avail.len(), true, x, y);
         match hit {
-            SheetHit::Item(i) if i < avail.len() => self.lib.set_sort(avail[i]),
             SheetHit::Item(i) => {
-                self.lib.desc = i > avail.len();
-                self.lib.scroll_px = 0;
+                match avail.get(i) {
+                    Some(&sort) => self.lib.set_sort(sort),
+                    None => (self.lib.desc, self.lib.scroll_px) = (i > avail.len(), 0),
+                }
+                self.save_sorts();
             }
             SheetHit::Close => self.sheet = None,
             SheetHit::Panel => {}

@@ -315,6 +315,22 @@ pub fn marquee(
         return tw;
     }
     let travel = tw - max_w;
+    let off = slid(travel);
+    // Right-to-left text starts at its right end.
+    let off = if text::rtl(f, s, st) {
+        travel - off
+    } else {
+        off
+    };
+    c.set_clip_x(x as i32, (x + max_w).ceil() as i32);
+    text::draw(c, f, x - off, baseline, s, st);
+    c.clear_clip_x();
+    max_w
+}
+
+/// Where a line `travel` px too long for its box stands now: it waits, goes to its end, waits and
+/// comes back. Asks for the next frame, so only a line that is drawn may call it.
+pub(crate) fn slid(travel: f32) -> f32 {
     let scroll_ms = (travel / MARQUEE_PX_PER_S * 1000.0).max(1.0) as u32;
     // dwell, out, dwell, back
     let half = MARQUEE_DWELL_MS + scroll_ms;
@@ -342,16 +358,7 @@ pub fn marquee(
     };
     let px_ms = (1000.0 / MARQUEE_PX_PER_S) as u32;
     MARQUEE_WAIT.fetch_min(dwell_left.max(px_ms), Ordering::Relaxed);
-    // Right-to-left text starts at its right end.
-    let off = if text::rtl(f, s, st) {
-        travel - off
-    } else {
-        off
-    };
-    c.set_clip_x(x as i32, (x + max_w).ceil() as i32);
-    text::draw(c, f, x - off, baseline, s, st);
-    c.clear_clip_x();
-    max_w
+    off
 }
 
 /// Where a line may break: after a space or a "/", and after any Chinese or Japanese character,

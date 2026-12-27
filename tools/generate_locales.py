@@ -34,6 +34,8 @@ SCRIPT_FONTS = FONTS / "script"
 # The themes' fonts are named where the app reads them; their box is written by hand in components.conf.
 THEME_FONTS = ROOT / "player/cinder-ui/src/text/theme_fonts.rs"
 THEME_BOX = "theme-fonts"
+# tools/bundle_themes.py packs it.
+BUNDLE, BUNDLE_BOX = "themes.zip", "themes"
 # The library that joins letters (player/cinder-shape): on the player with any script's box.
 SHAPE_LIB = "libcinder_shape.so"
 SOURCES = [ROOT / "player/cinder-ui/src", ROOT / "player/cinder-ffi/src", ROOT / "player/cinder-app5/src", ROOT / "player/cinder-core/src"]
@@ -200,6 +202,7 @@ def parts_list(langs, scripts, conf):
     if scripts:
         rows.append((SHAPE_LIB, [s["id"] for s in scripts]))
     rows += [(font, [THEME_BOX]) for font in theme_fonts()]
+    rows.append((BUNDLE, [BUNDLE_BOX]))
     missing = {i for _, ids in rows for i in ids} - set(defaults)
     if missing:
         raise SystemExit(f"{COMPONENTS.name}: no checkbox for {', '.join(sorted(missing))}")

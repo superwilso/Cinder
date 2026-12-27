@@ -105,6 +105,8 @@ pub enum What {
     Lang,
     /// Tile `k` of the themes (then the refused ones), of the colours.
     ThemeTile,
+    /// A Winamp skin or tape from the drive for the theme (`art_choice`); the first is its own.
+    ArtTile,
     /// Theme at night: the first tile is the day's theme.
     NightTile,
     ColourTile,
@@ -667,14 +669,20 @@ pub fn theme_id() -> String {
         .unwrap_or_else(day_theme_id)
 }
 
-/// The theme kept; else v0.4's Now Playing style where it is now a theme (Nocturne, Terminal,
-/// Clock), read and never written; else Cinder's.
+/// The theme kept; else v0.4's Now Playing style, all of them themes now, read and never written;
+/// else Cinder's. (Cassette and Winamp are the bundle's: without it, `Looks` has Cinder's for them.)
 pub fn day_theme_id() -> String {
     settings::get("v5_theme")
         .filter(|t| !t.is_empty())
         .or_else(|| {
-            settings::get("style")
-                .filter(|s| matches!(s.as_str(), "nocturne" | "terminal" | "clock"))
+            let style = settings::get("style")?;
+            let id = match style.as_str() {
+                "nocturne" | "terminal" | "clock" => &style,
+                "cassette" => "cassette-clear",
+                "winamp" => "winamp-ember",
+                _ => return None,
+            };
+            Some(id.to_string())
         })
         .unwrap_or_else(|| cinder_ui::palette::BUILTIN_ID.to_string())
 }
@@ -748,6 +756,59 @@ fn accent_rows(s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         kind: Kind::Accents(grid.iter().map(shown).collect(), sel),
     };
     (vec![row], vec![What::AccentTile])
+}
+
+/// Under a theme that can wear a Winamp skin or a cassette from the drive: those there are, and where
+/// more go. Only while the theme is in force, which is when the drive has been looked at.
+fn art_rows(s: &Snapshot, id: &str) -> Vec<(Row, What)> {
+    let Some(want) = crate::art_choice::wanted(s).filter(|_| theme_id() == id) else {
+        return Vec::new();
+    };
+    let (names, worn) = crate::art_choice::names();
+    let row = |label: &str, kind| Row {
+        label: label.to_string(),
+        sub: String::new(),
+        kind,
+    };
+    let (title, how) = if want.is_wsz() {
+        (
+            text("Winamp skin"),
+            text("To wear a Winamp skin, copy its .wsz file to the player, not into a folder."),
+        )
+    } else {
+        (
+            text("Cassette"),
+            text(
+                "To play your own cassette, copy its folder to cinder_cassette/tape on the player.",
+            ),
+        )
+    };
+    let mut out = Vec::new();
+    if !names.is_empty() {
+        let first = (None, text("Theme’s own").to_string(), String::new());
+        let more = names.into_iter().map(|n| {
+            let shown = n
+                .rsplit_once('.')
+                .filter(|(_, e)| e.eq_ignore_ascii_case("wsz"));
+            (
+                None,
+                shown.map_or(n.clone(), |(stem, _)| stem.to_string()),
+                String::new(),
+            )
+        });
+        let tiles = std::iter::once(first).chain(more).collect();
+        out.push((row(title, Kind::Sec), Sec));
+        out.push((
+            row("", Kind::Tiles(tiles, Some(worn.map_or(0, |i| i + 1)))),
+            ArtTile,
+        ));
+    }
+    if crate::art_choice::bad() {
+        let why = text("The one picked can’t be used, so the theme’s own is shown.");
+        out.push((row(why, Kind::Note), Sec));
+    }
+    out.push((row(how, Kind::Note), Sec));
+    out
 }
 
 /// Look ▸ Theme, Theme at night and Colours: the tiles, what did not load, and where more come from.
@@ -835,6 +896,10 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
         } else {
             Group::Adjust
         }));
+        for (r, a) in art_rows(s, &adjusted(s, nights).id) {
+            out.push(r);
+            acts.push(a);
+        }
         out.push(row(
             "Copy theme folders to cinder_themes on the player: each holds a theme.conf.",
             String::new(),
@@ -1153,9 +1218,13 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             }
             UseCinder if chosen.look.id == cinder_ui::palette::BUILTIN_ID => continue,
             UseCinder => Kind::Choice(Glyph::Look),
-            ThemeTile | NightTile | ColourTile | AccentTile | What::Accent | What::Adjust(..) => {
-                continue
-            }
+            ArtTile
+            | ThemeTile
+            | NightTile
+            | ColourTile
+            | AccentTile
+            | What::Accent
+            | What::Adjust(..) => continue,
             Tools => {
                 let n = tools().len();
                 Kind::Step(vec![Step {
@@ -1441,6 +1510,12 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             Some(l) => (save("language", l.token()), 0),
             None => (vec![], 0),
         },
+        ArtTile => {
+            let (names, _) = crate::art_choice::names();
+            let name = k.checked_sub(1).and_then(|i| names.get(i));
+            let save = crate::art_choice::pick(&theme_id(), name.map(String::as_str));
+            (save.into_iter().collect(), 0)
+        }
         What::Adjust(key, night) => (crate::adjust::choose(&adjusted(s, night), key, k), 0),
         UseCinder => {
             let mut saves = save("v5_theme", "cinder");
@@ -1459,12 +1534,14 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn v0_4_s_nocturne_terminal_and_clock_carry_over() {
+    fn every_style_of_v0_4_carries_over() {
         let _turn = crate::settings::fresh();
         let _ = crate::settings::set("style", "terminal");
         assert_eq!(super::day_theme_id(), "terminal");
         let _ = crate::settings::set("style", "cassette");
-        assert_eq!(super::day_theme_id(), "cinder");
+        assert_eq!(super::day_theme_id(), "cassette-clear");
+        let _ = crate::settings::set("style", "winamp");
+        assert_eq!(super::day_theme_id(), "winamp-ember");
         let _ = crate::settings::set("style", "clock");
         let _ = crate::settings::set("v5_theme", "ledger");
         assert_eq!(super::day_theme_id(), "ledger");

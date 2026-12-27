@@ -57,11 +57,7 @@ impl Ui {
 
     /// Every view's layout, in `View::ALL` order.
     fn save_layouts(&mut self) {
-        let at = View::ALL
-            .iter()
-            .position(|v| *v == self.lib.view)
-            .unwrap_or(0);
-        self.lists.views[at] = self.lib;
+        self.file_view();
         let words: Vec<String> = self.lists.views.iter().map(|s| s.layout_word()).collect();
         let save = settings::set("v5_layout", &words.join(","));
         self.cmds.extend(save.map(Cmd::Save));
@@ -76,10 +72,7 @@ impl Ui {
         for (st, w) in self.lists.views.iter_mut().zip(words.split(',')) {
             st.set_layout_word(w);
         }
-        let at = View::ALL
-            .iter()
-            .position(|v| *v == self.lib.view)
-            .unwrap_or(0);
+        let at = library_ui::at(self.lib.view);
         (self.lib.layout, self.lib.across) =
             (self.lists.views[at].layout, self.lists.views[at].across);
     }

@@ -2,7 +2,7 @@
 //!
 //! Renders into a 480x800 XRGB8888 buffer (the device panel format:
 //! `/dev/graphics/fb0`, mtkfb, 0x00RRGGBB). `embedded-graphics` draws the
-//! primitives; `fontdue` rasterises the Cinder type scale (proportional Hanken
+//! primitives; `ab_glyph` rasterises the Cinder type scale (proportional Hanken
 //! Grotesk + mono JetBrains Mono). Backends (host PNG / device framebuffer)
 //! live in their own crates and just hand us a `Canvas`.
 // Draw helpers take position, size, colours and style as plain arguments, the way the rest of
@@ -87,6 +87,7 @@ pub mod receiver;
 pub mod retro_preview;
 pub mod rows5;
 pub mod scale;
+pub mod scene;
 pub mod search;
 pub mod select5;
 pub mod sensme;

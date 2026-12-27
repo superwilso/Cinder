@@ -1,11 +1,9 @@
 //! The listener's own font: `cinder_font.ttf` at the top of the drive, drawn for all Sans text.
 
-use super::{parse_font, FontSet};
-use fontdue::Font;
+use super::{parse_font, Font, FontSet};
 use std::sync::Arc;
 
-/// The largest one loaded: fontdue parses every outline at load, and a CJK font's worth of them is
-/// an out-of-memory kill, which here is a restart.
+/// The largest one loaded: its bytes stay in memory.
 pub const USER_FONT_MAX: usize = 2 * 1024 * 1024;
 
 impl FontSet {

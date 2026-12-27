@@ -82,6 +82,9 @@ pub fn refresh(s: &mut Snapshot, tx: Sender<Cmd>) {
     s.mood_rev += 1;
     s.moods = Default::default();
     s.related = Default::default();
+    if !enabled() {
+        return;
+    }
     let generation = s.mood_rev;
     let files = s.files.clone();
     let _ = std::thread::Builder::new()

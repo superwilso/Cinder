@@ -8,6 +8,7 @@ use crate::canvas::{Canvas, H, W};
 use crate::icons;
 use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::np5::Size;
+use crate::sizes::tall;
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center_in, disc, fill_rect, fit, right, shrink, stroke_rect, sty};
@@ -209,12 +210,12 @@ fn entry_style(size: Size) -> Style {
         Size::Big => Style {
             label: 28.0,
             sub: 22.0,
-            min: 88,
+            min: tall(88),
         },
         Size::Huge => Style {
             label: 32.0,
             sub: 25.0,
-            min: 104,
+            min: tall(104),
         },
     }
 }
@@ -297,12 +298,12 @@ fn style(size: Size) -> Style {
         Size::Big => Style {
             label: 28.0,
             sub: 21.0,
-            min: 84,
+            min: tall(84),
         },
         Size::Huge => Style {
             label: 32.0,
             sub: 25.0,
-            min: 96,
+            min: tall(96),
         },
     }
 }

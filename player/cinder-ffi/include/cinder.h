@@ -53,6 +53,8 @@ int cinder_settings_load(const char *path);
  * `n` CINDER_ACT_* to carry out for what changed; returns how many. v0.4 reads its file at a start
  * only and answers 0. */
 int cinder_settings_reread(int *acts, int n);
+/* The screen has been off for two seconds: let go of what only drawing needs. */
+void cinder_trim(void);
 
 /* Resume across a reboot. `seq_path` holds the playback context + user queue (object ids, written
  * only when they change); `pos_path` holds the current track + position (30 bytes, written at most

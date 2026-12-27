@@ -61,6 +61,7 @@ fn every_slot_parts_lists_takes_none_and_is_listed_back() {
         "page",
         "title",
         "like",
+        "back",
         "rail",
         "times",
         "transport",
@@ -152,6 +153,7 @@ fn a_deleted_part_has_no_picture_and_no_target() {
     assert!(hits(&s).contains(&Hit::PlayPause));
     // The parts only a theme places: drawn when set, back to nothing at none.
     for (slot, line) in [
+        ("back", "16,48"),
         ("codec", "24,468"),
         ("clock", "0,52 480x250"),
         ("veil", "0,424 480x116"),

@@ -270,6 +270,22 @@ impl State {
         };
     }
 
+    /// The sort as the settings file keeps it: its name, `-` first when the other way round.
+    pub fn sort_token(&self) -> String {
+        let sorts = self.view.sorts();
+        let way = if self.desc { "-" } else { "" };
+        format!("{way}{}", sorts[self.sort.min(sorts.len() - 1)].0)
+    }
+
+    /// Take a [`sort_token`](Self::sort_token). Anything else is the view's own sort. The scroll
+    /// is left alone.
+    pub fn set_sort_token(&mut self, w: &str) {
+        let w = w.trim();
+        let (desc, name) = w.strip_prefix('-').map_or((false, w), |n| (true, n));
+        let at = self.view.sorts().iter().position(|s| s.0 == name);
+        (self.sort, self.desc) = at.map_or((0, false), |i| (i, desc));
+    }
+
     /// The layout as the settings file keeps it: `list`, `compact` or `grid1` to `grid5`.
     pub fn layout_word(&self) -> String {
         match self.layout {
@@ -1621,6 +1637,33 @@ mod tests {
             Some("1 playlist")
         );
         assert_eq!(shuffle_count(View::Folders, 9), None);
+    }
+
+    /// Every view's every sort goes round both ways; junk is the view's own.
+    #[test]
+    fn sort_tokens_round_trip() {
+        for view in View::ALL {
+            let mut st = State::default();
+            st.set_view(view);
+            for sort in 0..view.sorts().len() {
+                for desc in [false, true] {
+                    (st.sort, st.desc) = (sort, desc);
+                    let token = st.sort_token();
+                    assert!(
+                        !token.contains(','),
+                        "{token}: the views are split on commas"
+                    );
+                    (st.sort, st.desc) = (0, false);
+                    st.set_sort_token(&token);
+                    assert_eq!((st.sort, st.desc), (sort, desc), "{token}");
+                }
+            }
+            for junk in ["", "-", "Loudest", "-Loudest", "title"] {
+                (st.sort, st.desc) = (view.sorts().len() - 1, true);
+                st.set_sort_token(junk);
+                assert_eq!((st.sort, st.desc), (0, false), "{junk:?}");
+            }
+        }
     }
 
     /// The settings words go round; junk and out-of-range across leave the layout alone; v0.4's

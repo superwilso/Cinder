@@ -2320,5 +2320,10 @@
   "Station already added": "已添加",
   "A song, by itself": "歌曲",
   "Date with year, in its order": "{year}年{m}月{n}日 {day}",
-  "Never played": "从未播放"
+  "Never played": "从未播放",
+  "Winamp skin": "Winamp 皮肤",
+  "To wear a Winamp skin, copy its .wsz file to the player, not into a folder.": "要使用 Winamp 皮肤，请将 .wsz 文件复制到播放器根目录，不要放进文件夹。",
+  "Cassette": "磁带",
+  "To play your own cassette, copy its folder to cinder_cassette/tape on the player.": "要使用自己的磁带，请将其文件夹复制到播放器的 cinder_cassette/tape 中。",
+  "The one picked can’t be used, so the theme’s own is shown.": "所选的文件无法使用，现显示主题自带的画面。"
 }

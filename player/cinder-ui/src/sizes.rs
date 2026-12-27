@@ -120,6 +120,9 @@ const BIG_HUGE: [&str; 2] = ["big", "huge"];
 /// Every size table, with the active theme's numbers in it. `Default` is Cinder's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sizes {
+    /// `size.text`: every letter drawn from a font, in percent of the listener's Size.
+    /// The rows follow ([`tall`], [`Sizes::shrink`]).
+    pub(crate) text: i32,
     /// Now Playing at Big, Big with the cover cropped, and Huge.
     pub(crate) now_playing: [np5::Geo; 3],
     /// Now Playing's layout slots, by the same columns (`layout.<size>.<slot>`).
@@ -138,6 +141,11 @@ pub struct Sizes {
     /// A theme's own words and boxes (`decor`): Now Playing's columns, then the lock's Big and Huge.
     pub(crate) decor: [crate::decor::Decor; 3],
     pub(crate) lock_decor: [crate::decor::Decor; 2],
+    /// The parts made of a theme's own pictures (`scene`), by Now Playing's columns.
+    pub(crate) scene: [crate::scene::Scene; 3],
+    /// `np.turn = left`: Now Playing on its side. `np.bar = hide`: no status bar over it.
+    pub(crate) turned: bool,
+    pub(crate) bar_hidden: bool,
 }
 
 fn with_bar(g: lib5::Geo) -> lib5::Geo {
@@ -151,6 +159,7 @@ fn with_bar(g: lib5::Geo) -> lib5::Geo {
 impl Default for Sizes {
     fn default() -> Self {
         Sizes {
+            text: 100,
             now_playing: [np5::BIG, np5::BIG_CROP, np5::HUGE],
             np_slots: Default::default(),
             library: [lib5::BIG, lib5::HUGE],
@@ -162,6 +171,9 @@ impl Default for Sizes {
             places: [np5::Size::Big, np5::Size::Huge].map(crate::sheet5::Grid::of),
             decor: Default::default(),
             lock_decor: Default::default(),
+            scene: Default::default(),
+            turned: false,
+            bar_hidden: false,
         }
     }
 }
@@ -196,7 +208,55 @@ pub struct Key {
     pub field: Field,
 }
 
+/// How small `size.text` goes. Never over 100: Huge is the way up, and pages leave no room past it.
+pub const TEXT: std::ops::RangeInclusive<i32> = 70..=100;
+
+/// The least a row shrinks to: a finger still hits it.
+const ROW_MIN: i32 = 56;
+
+/// A row of `h` px at the active theme's text size.
+pub(crate) fn tall(h: i32) -> i32 {
+    shrunk(h, crate::look::active().sizes.text)
+}
+
+fn shrunk(h: i32, pct: i32) -> i32 {
+    (h * pct / 100).max(h.min(ROW_MIN))
+}
+
+/// The Library's heights at `pct` percent; its letters shrink where they are drawn. The return bar
+/// stays: its words sit by its middle, and it is there to be hit.
+fn smaller(g: lib5::Geo, pct: i32) -> lib5::Geo {
+    if pct == 100 {
+        return g;
+    }
+    let part = |v: i32| (v * pct + 50) / 100;
+    // Letters round to whole pixels, so the second line keeps two more than its share.
+    let line = (g.sub_base - g.title_base) * pct / 100 + 3;
+    let row_h = shrunk(g.row_h, pct);
+    lib5::Geo {
+        head_h: shrunk(g.head_h, pct),
+        chips_h: g.chips_h - 2 * (g.chip_h - shrunk(g.chip_h, pct)),
+        chip_h: shrunk(g.chip_h, pct),
+        row_h,
+        cover: part(g.cover),
+        title_base: part(g.title_base),
+        sub_base: part(g.title_base) + line,
+        row_max: row_h + part(g.row_max - g.row_h),
+        ..g
+    }
+}
+
 impl Sizes {
+    /// `size.text`, read before a theme's other lines, so those have the last word.
+    pub(crate) fn shrink(&mut self, v: &str) -> Result<(), String> {
+        let (lo, hi) = (*TEXT.start() as f32, *TEXT.end() as f32);
+        let pct = read::<i32>(v, lo, hi).map_err(|e| format!("{e}, got `{v}`"))?;
+        self.text = pct;
+        self.library = self.library.map(|g| smaller(g, pct));
+        self.library_bar = self.library.map(with_bar);
+        Ok(())
+    }
+
     /// `rest` is the key after `size.`: `<table>.<size>.<field>`.
     pub fn set(&mut self, rest: &str, v: &str) -> Result<(), String> {
         let (table, rest) = rest.split_once('.').unwrap_or((rest, ""));
@@ -219,14 +279,29 @@ impl Sizes {
         let Some((size, slot)) = rest.split_once('.') else {
             return Ok(false);
         };
+        let (screen, part) = slot.split_once('.').unwrap_or((slot, ""));
+        let other = matches!(screen, "lock" | "return" | "row" | "places");
+        if size == "all" {
+            if other {
+                return Err("`all` is for Now Playing's parts: name `big` or `huge`".into());
+            }
+            for size in NOW_PLAYING {
+                if !self.set_layout(&format!("{size}.{slot}"), v)? {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
         let Some(i) = NOW_PLAYING.iter().position(|s| *s == size) else {
             return Ok(false);
         };
         if crate::decor::is(slot) {
-            return self.decor[i].set(slot, v).map(|_| true);
+            return self.decor[i].set(slot, v, self.turned).map(|_| true);
         }
-        let (screen, part) = slot.split_once('.').unwrap_or((slot, ""));
-        if !matches!(screen, "lock" | "return" | "row" | "places") {
+        if crate::scene::is(slot) {
+            return self.scene[i].set(slot, v, self.turned).map(|_| true);
+        }
+        if !other {
             return np5::slots::set(&mut self.now_playing[i], &mut self.np_slots[i], slot, v)
                 .map(|_| true);
         }
@@ -234,7 +309,7 @@ impl Sizes {
             return Err(format!("names size `{size}`: {}", BIG_HUGE.join(" | ")));
         };
         match screen {
-            "lock" if crate::decor::is(part) => self.lock_decor[i].set(part, v)?,
+            "lock" if crate::decor::is(part) => self.lock_decor[i].set(part, v, false)?,
             "lock" => crate::lock5::slots::set(&mut self.lock[i], part, v)?,
             "return" => {
                 crate::parts5::ret::set(&mut self.library[i], &mut self.ret[i], part, v)?;
@@ -287,7 +362,18 @@ impl Sizes {
         };
         let (boxes, words): (Vec<_>, Vec<_>) =
             (own.spots().into_iter()).partition(|s| crate::decor::BOXES.contains(&s.slot));
+        // Turned, only words, boxes and the theme's own pictures are drawn.
+        if !lock && self.turned {
+            parts.clear();
+        }
         parts.splice(0..0, boxes);
+        if !lock {
+            let scene = self.scene[np5::col(v)].spots(self.turned);
+            let (pics, controls): (Vec<_>, Vec<_>) =
+                (scene.into_iter()).partition(|s| s.slot.starts_with("pic."));
+            parts.splice(0..0, pics);
+            parts.extend(controls);
+        }
         parts.extend(words);
         if !lock && v.small {
             parts = np5::slots::at_night(
@@ -314,6 +400,7 @@ impl Sizes {
     /// Whether some words of the theme's own hold the live field `field`, on any screen.
     pub(crate) fn words_name(&self, field: &str) -> bool {
         (self.decor.iter().chain(&self.lock_decor)).any(|d| d.names(field))
+            || self.scene.iter().any(|s| s.names(field))
     }
 
     /// Every size key, in order, with Cinder's value and its limits.
@@ -343,6 +430,55 @@ mod tests {
                 f.lo,
                 f.hi
             );
+        }
+    }
+
+    /// `size.text`: the letters and the rows shrink together, a theme's own number for a row wins
+    /// wherever its line stands, and nothing goes past what the pages have room for.
+    #[test]
+    fn a_theme_s_text_size_takes_the_rows_along() {
+        let _scale = crate::text::scale_guard();
+        let theme = |body: &str| crate::look::DataLook::parse_lenient("small", body);
+        let (d, errs) = theme("name = Small\nformat = 2\nsize.text = 75 # a comment\n");
+        assert!(errs.is_empty(), "{errs:?}");
+        assert_eq!(
+            [&d.sizes.library[0], &d.sizes.library[1]].map(|g| g.row_h),
+            [66, 78]
+        );
+        assert_eq!(d.sizes.library_bar[0].row_h, 66);
+        crate::look::with_active(&d, || {
+            assert_eq!(crate::text::scaled(28.0), 21.0);
+            assert_eq!(crate::text::scaled(15.0), 13.0, "still to be read");
+            assert_eq!([tall(84), tall(64), tall(40)], [63, 56, 40]);
+        });
+        assert_eq!((crate::text::scaled(28.0), tall(84)), (28.0, 84));
+        let (d, errs) =
+            theme("name = S\nformat = 2\nsize.library.big.row_h = 90\nsize.text = 75\n");
+        assert!(errs.is_empty(), "{errs:?}");
+        assert_eq!(d.sizes.library[0].row_h, 90);
+        for bad in ["69", "101", "80.5", "small", ""] {
+            let (d, errs) = theme(&format!("name = S\nformat = 2\nsize.text = {bad}\n"));
+            assert_eq!((errs.len(), d.sizes.text), (1, 100), "`{bad}`: {errs:?}");
+        }
+        // Whatever the theme says, Cinder's numbers stay within the editor's limits.
+        for pct in TEXT {
+            for g in [lib5::BIG, lib5::HUGE].map(|g| smaller(g, pct)) {
+                for f in lib5::Geo::FIELDS {
+                    let v = g.get(f.key).unwrap();
+                    assert!((f.lo..=f.hi).contains(&v), "{pct} %: {} = {v}", f.key);
+                }
+            }
+        }
+    }
+
+    /// Rounding must not push a row's two lines into each other at any size (92 % did).
+    #[test]
+    fn long_and_tall_names_fit_at_every_text_size() {
+        let _scale = crate::text::scale_guard();
+        for pct in [70, 75, 82, 88, 92, 96] {
+            let body = format!("name = S\nformat = 2\nsize.text = {pct}\n");
+            let (d, _) = crate::look::DataLook::parse_lenient("small", &body);
+            assert_eq!(crate::hostile::check(d), [""; 0], "{pct} %");
         }
     }
 

@@ -49,6 +49,7 @@ part player && [ "$QUICK" = 0 ] && step "audit5" bash -c "cd player && CARGO_PRO
 if part scripts; then
     step "locales" python3 tools/generate_locales.py --check
     step "new language" python3 -B tools/test_new_language.py
+    step "themes bundle" python3 -B tools/bundle_themes.py --check
     step "parts install" bash cinder-home/tools/test_parts_install.sh
     step "shaping library" bash cinder-home/tools/test_shape_lib.sh
     step "host syntax" tools/host_syntax_check.sh

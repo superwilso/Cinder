@@ -1,7 +1,7 @@
 //! A 480x800 XRGB8888 software canvas. Stores `u32` pixels as `0x00RRGGBB`,
 //! matching the device framebuffer exactly so the device backend is a memcpy.
 //! Implements `embedded-graphics` `DrawTarget` so primitives draw onto it, and
-//! exposes `blend()` for the fontdue text path.
+//! exposes `blend()` for the text path.
 
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
@@ -17,6 +17,8 @@ pub struct Canvas {
     /// chrome above or below; everything else draws with the full-screen default.
     clip_top: i32,
     clip_bot: i32,
+    /// The rows this frame is for ([`Canvas::set_band`]); no clip reaches past them.
+    band: (i32, i32),
     /// Horizontal clip band [clip_x0, clip_x1), the exact counterpart of the vertical one. The
     /// marquee sets it around a title's box so the scrolled run is cut off at the box edge instead
     /// of sliding across whatever is beside it.
@@ -103,6 +105,7 @@ impl Canvas {
             buf: vec![0; W * H],
             clip_top: 0,
             clip_bot: H as i32,
+            band: (0, H as i32),
             clip_x0: 0,
             clip_x1: W as i32,
             off_x: 0,
@@ -139,13 +142,27 @@ impl Canvas {
 
     /// Restrict drawing to rows `top..bottom` (screen coords). Pair with `clear_clip`.
     pub fn set_clip_y(&mut self, top: i32, bottom: i32) {
-        self.clip_top = top.clamp(0, H as i32);
-        self.clip_bot = bottom.clamp(self.clip_top, H as i32);
+        let (first, end) = self.band;
+        self.clip_top = top.clamp(first, end);
+        self.clip_bot = bottom.clamp(self.clip_top, end);
     }
 
     pub fn clear_clip(&mut self) {
-        self.clip_top = 0;
-        self.clip_bot = H as i32;
+        (self.clip_top, self.clip_bot) = self.band;
+    }
+
+    /// Draw only rows `top..bottom` of the next frame, whatever clips it sets; `None` is all of
+    /// them. The other rows hold an old frame, and only [`Canvas::rows`] go to the glass.
+    pub fn set_band(&mut self, rows: Option<(i32, i32)>) {
+        let (top, bottom) = rows.unwrap_or((0, H as i32));
+        let top = top.clamp(0, H as i32);
+        self.band = (top, bottom.clamp(top, H as i32));
+        self.clear_clip();
+    }
+
+    /// The rows this frame draws.
+    pub fn rows(&self) -> std::ops::Range<usize> {
+        self.band.0 as usize..self.band.1 as usize
     }
 
     /// Restrict drawing to columns `x0..x1` (screen coords, BEFORE `off_x`). Pair with
@@ -160,7 +177,8 @@ impl Canvas {
     }
 
     pub fn fill(&mut self, c: Rgb888) {
-        self.buf.fill(to_u32(c));
+        let rows = self.rows();
+        self.buf[rows.start * W..rows.end * W].fill(to_u32(c));
         if let Some(ink) = self.text_ink.as_deref_mut() {
             ink.owner.fill(0);
         }
@@ -555,6 +573,24 @@ impl DrawTarget for Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_band_holds_whatever_is_drawn_and_whatever_clip_is_set() {
+        let mut c = Canvas::new();
+        c.fill(Rgb888::new(1, 1, 1));
+        c.set_band(Some((100, 110)));
+        assert_eq!(c.rows(), 100..110);
+        c.fill(Rgb888::new(2, 2, 2));
+        c.set_clip_y(90, 105);
+        crate::widgets::fill_rect(&mut c, 0, 0, W as i32, H as i32, Rgb888::new(3, 3, 3));
+        c.set_clip_y(200, 300);
+        crate::widgets::fill_rect(&mut c, 0, 0, W as i32, H as i32, Rgb888::new(4, 4, 4));
+        c.clear_clip();
+        let row = |y: usize| c.buf[y * W] & 0xff;
+        assert_eq!([99, 100, 104, 105, 109, 110].map(row), [1, 3, 3, 2, 2, 1]);
+        c.set_band(None);
+        assert_eq!(c.rows(), 0..H);
+    }
 
     #[test]
     fn faded_is_between_the_two() {

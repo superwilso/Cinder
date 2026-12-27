@@ -181,7 +181,7 @@ it can be pasted in an issue). A key left out is Cinder's.
 - **Never stuck.** A theme is on trial until Keep (it goes back by itself after 15 s, and Cinder starts
   in its own theme if a trial was still on). Power's menu has "Use Cinder's theme" while another is on.
 - **Built in:** Cinder (a test proves the files draw exactly as the code does), Big Art, Paper Soft,
-  Ledger, and v0.4's Nocturne, Terminal and Clock remade as files. Cassette and Winamp stay code.
+  Ledger, and v0.4's Nocturne, Terminal and Clock remade as files. Cassette and Winamp are theme files too, in the themes bundle (rc4).
 - **One check.** The player, the editor (the drawing code as WebAssembly) and the
   [cinder-themes](https://github.com/superwilso/cinder-themes) CI (`cinder-host --check-theme`) run the
   same Rust. Flint checks keys and ranges from a generated list in `contracts/`.
@@ -251,7 +251,7 @@ the player pictures; Cinder's orange for the main action only; red and green for
   once in 12 runs). It checks each theme and renders its preview PNGs. Palettes keep the flint-core checker.
 - `actions/deploy-pages` publishes the generated site.
 - The editor is `cinder-ui` built for `wasm32-unknown-unknown`. Its only dependencies are embedded-graphics
-  and fontdue, and its fonts are bundled. Tried 12-14: it builds as it is, draws Now Playing from a
+  and ab_glyph, and its fonts are bundled. Tried 12-14: it builds as it is, draws Now Playing from a
   `theme.conf` in 2–5 ms, the same screens as on the player, and is 705 KB to download. A small `cinder-wasm` crate in Cinder exports one call: draw this
   screen, at this size, by day or night, with this `theme.conf`, giving RGBA pixels and the verdicts.
 
@@ -269,7 +269,7 @@ the player pictures; Cinder's orange for the main action only; red and green for
   (like Sony's fonts, `ab_glyph`), so a face in use costs its drawn glyphs, not a parsed font (a parsed one was
   1.5-2.3 MB), and the lock lays the artist under the title's measured height, so all six fit the hostile names.
 - **A theme's own files:** `picture.frame = <file>.png` (a square, at most 480, drawn over the cover) and
-  `type.font.file = <file>.ttf`; 2 MB a folder, 1 MB a file, plain names. **`picture.background` is built
+  `type.font.file = <file>.ttf`; 4 MB a folder, 1 MB a file, plain names. **`picture.background` is built
   but switched off** (`BACKGROUNDS` in `look/files.rs`): a full-screen picture made a frame 64 % slower at
   best against the 10 % budget, so the player refuses the key as "not supported yet".
 - **The site** (cinder-themes `site/`): plain Python builds it, no packages; gallery, a page per theme and
@@ -811,7 +811,7 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | same | done | keep (owner 12-01) |
 | Back arrow on Now Playing (opt-in) | Buttons and gestures | same | missing | after v0.5.0, as an extra option; perhaps set in the themes site's editor (owner 12-21) |
 | Swipe up / swipe down destinations | Buttons and gestures | same | done (12-07) | keep |
-| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp stay code in the same list (owner 12-01) |
+| Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp are theme files with pictures of their own (owner 12-26) |
 | Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | after v0.5.0, as extra options (requested on GitHub; owner 12-21) |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
 | Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output. Live titles return to the source or server folder | same | built for local songs, FM, USB-DAC, internet radio, receiver, server songs and AirPlay. Player checks in 65.22 and 71.5 | keep (new) |

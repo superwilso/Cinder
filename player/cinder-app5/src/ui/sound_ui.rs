@@ -169,12 +169,17 @@ impl Ui {
             self.slide_to(x, y);
         }
         if self.slide.held.take().is_some() {
-            let saves = std::mem::take(&mut self.slide.saves);
-            self.cmds.extend(saves.into_iter().map(Cmd::Save));
-            // Once more: the shell drops moves that come too fast, and the last may be one.
-            SLID.store(std::mem::take(&mut self.slide.act), Ordering::SeqCst);
-            crate::speakers::drop_volume();
+            self.slide_done();
         }
+    }
+
+    /// A slider was let go: its writes, and its last move again.
+    pub(super) fn slide_done(&mut self) {
+        let saves = std::mem::take(&mut self.slide.saves);
+        self.cmds.extend(saves.into_iter().map(Cmd::Save));
+        // Once more: the shell drops moves that come too fast, and the last may be one.
+        SLID.store(std::mem::take(&mut self.slide.act), Ordering::SeqCst);
+        crate::speakers::drop_volume();
     }
 
     /// Something a Sound page shows changed on its own.

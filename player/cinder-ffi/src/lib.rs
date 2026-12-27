@@ -477,7 +477,7 @@ pub fn set_virtual_present(sink: FrameSink) {
 struct VirtualPresent(FrameSink);
 
 impl present::PresentTarget for VirtualPresent {
-    fn present(&mut self, buf: &[u32]) {
+    fn present(&mut self, buf: &[u32], _: std::ops::Range<usize>) {
         (self.0)(buf)
     }
 }
@@ -1001,8 +1001,7 @@ pub extern "C" fn cinder_render_tick() {
     scroll_timing::covers(t_covers.elapsed().as_micros() as u64);
     // Wampy's user font: a TTF/OTF at the top of the drive replaces Cinder's Sans. Looked for once
     // the drive is readable (it is not for the first seconds of a boot; the launcher's log there is
-    // the sign), and only up to USER_FONT_MAX: fontdue parses every outline at load, and a CJK
-    // font's worth of them is an out-of-memory kill, which here is a restart.
+    // the sign), and only up to USER_FONT_MAX.
     if !r.font_tried && std::path::Path::new("/contents/cinderhome.log").exists() {
         r.font_tried = true;
         if let Ok(b) = std::fs::read(USER_FONT) {

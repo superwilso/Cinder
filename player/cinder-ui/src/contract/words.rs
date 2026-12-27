@@ -12,6 +12,10 @@ pub fn add(d: &mut DataLook, f: &FontSet) {
         n: 3,
         count: 12,
         next: "Box of Stones",
+        year: 1977,
+        track: 3,
+        khz: 192,
+        kbps: 9216,
     };
     let v = np5::values(&np5::sample(), place);
     let mut out = Report::default();

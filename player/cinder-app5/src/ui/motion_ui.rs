@@ -79,6 +79,7 @@ impl Ui {
     pub fn stop_fling(&mut self) {
         self.step_end();
         self.motion.fling_v = 0.0;
+        self.dirty |= self.scene.press.take().is_some();
     }
 
     /// A title too long for its line slides: whether it is due a frame. What overflowed was said
@@ -120,7 +121,17 @@ impl Ui {
         }
         // Likewise the ring: a repaint a step, and one to take it down.
         self.dirty |= ring(self.snap.lib == LoadState::Loading) != self.motion.ring;
-        let viz_moved = self.viz_tick(dt as u32);
+        let mut viz_moved = self.viz_tick(dt as u32);
+        let now = cinder_core::ear_clock::now_us();
+        // In a place of its own, with nothing over the page, only its rows change.
+        let own = cinder_ui::scene::here(self.np()).0.viz.is_some();
+        if viz_moved && own && self.sheet.is_none() {
+            (self.scene.viz_due, viz_moved) = (true, false);
+        } else if viz_moved {
+            // The frame it wants shows the reels as well.
+            self.scene.due_us = now;
+        }
+        self.scene.due |= self.scene_tick(now);
         self.dirty |= self.step_tick();
         self.bars_tick();
         if self.vol_at.is_some_and(|t| t.elapsed() > VOLUME) {

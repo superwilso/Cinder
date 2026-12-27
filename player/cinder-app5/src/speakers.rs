@@ -100,6 +100,14 @@ pub fn on() -> bool {
     phase() == Phase::On
 }
 
+/// The speaker's volume, 0..=100, while it has the music: the finger's while it drags.
+pub fn level() -> Option<u32> {
+    if !on() {
+        return None;
+    }
+    with(|s| s.drag.or(s.volume))
+}
+
 /// Looking for speakers, or reaching one (the ring in the status bar).
 pub fn busy() -> bool {
     with(|s| s.searching || s.phase == Phase::Starting)

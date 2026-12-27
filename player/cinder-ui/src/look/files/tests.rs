@@ -200,7 +200,7 @@ fn too_big_is_refused_by_file_and_by_folder() {
     }
     std::fs::write(d.join("g.png"), "100 100 1 2 3 255").unwrap();
     let e = why(load(&d, "picture.frame = g.png"));
-    assert!(e.contains("the folder holds") && e.contains("2 MB"), "{e}");
+    assert!(e.contains("the folder holds") && e.contains("4 MB"), "{e}");
 }
 
 #[cfg(unix)]

@@ -8,10 +8,8 @@
 
 use super::scripts::{script_of, FONTS};
 use super::shape_lib::{library, Face, Glyph, ShapeFn, NO_FONT};
-use super::{blit, FontSet, Lazy, TextStyle, Weight, GLYPH_CACHE_MAX};
+use super::{blit, Font, FontSet, Metrics, TextStyle, Weight, GLYPH_CACHE_MAX};
 use crate::canvas::Canvas;
-use ab_glyph::Font as _;
-use fontdue::Metrics;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,9 +32,7 @@ const _: () = assert!(SLOTS < NO_FONT as usize);
 
 struct ScriptFont {
     bytes: &'static [u8],
-    raster: Lazy,
-    /// Font units in an em.
-    em: f32,
+    raster: Font,
 }
 
 #[derive(Clone, Copy)]
@@ -110,11 +106,9 @@ impl Shaper {
                     .map_or_else(|| part.read(), |d| part.load(d));
                 #[cfg(not(test))]
                 let bytes = part.read();
-                let raster = Lazy(ab_glyph::FontRef::try_from_slice(bytes?).ok()?);
                 Some(Box::new(ScriptFont {
                     bytes: bytes?,
-                    em: raster.0.units_per_em()?,
-                    raster,
+                    raster: Font::fixed(bytes?)?,
                 }))
             })
             .as_deref()
@@ -214,7 +208,7 @@ impl Shaper {
                 let item = if g.font == NO_FONT {
                     Item::Ch(char::from_u32(g.id)?)
                 } else {
-                    let em = self.font(g.font)?.em;
+                    let em = self.font(g.font)?.raster.em;
                     Item::Glyph {
                         font: g.font,
                         id: g.id as u16,

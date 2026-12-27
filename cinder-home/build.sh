@@ -490,7 +490,7 @@ cp -f "$HERE/deploy/parts.list" "$DIST/cinder-parts.list"
 while read -r f _; do
     case "$f" in ''|'#'*) continue ;; esac
     for src in "$REPO/player/cinder-ui/locales/$f" "$REPO/player/cinder-ui/assets/fonts/$f" \
-               "$REPO/player/cinder-ui/assets/fonts/script/$f" "$HERE/$f"; do
+               "$REPO/player/cinder-ui/assets/fonts/script/$f" "$REPO/player/cinder-ui/assets/$f" "$HERE/$f"; do
         [ -f "$src" ] && break
     done
     cp -f "$src" "$DIST/cinder-part-$f"

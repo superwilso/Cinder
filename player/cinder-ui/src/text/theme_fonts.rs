@@ -1,9 +1,8 @@
 //! The six `type.font` faces a v0.5 theme can pick (serif slab narrow clear round pixel): Latin
 //! cuts of OFL fonts, made by `assets/fonts/make_theme_fonts.py`. Each file is a part (`parts.rs`,
-//! the installer's "Fonts for themes"), read when first drawn from, and then a glyph at a time like
-//! Sony's fonts (`text::Lazy`): a face costs the glyphs drawn from it (dropped when the theme goes)
-//! and no parsed outlines, which in fontdue were 0.5-0.8 MB a weight. Characters they lack take the
-//! same road as Hanken's (`FontSet::resolve`). A file that is not there draws as Sans.
+//! the installer's "Fonts for themes"), read when first drawn from; the glyphs drawn go with the theme. Characters
+//! they lack take the same road as Hanken's (`FontSet::resolve`). A file that is not there draws as
+//! Sans.
 use super::Weight;
 use crate::look::FontV;
 
@@ -36,7 +35,7 @@ pub(super) fn slot(w: Weight) -> usize {
 #[cfg(feature = "theme-fonts")]
 mod files {
     use crate::parts::Part;
-    use crate::text::Lazy;
+    use crate::text::Font;
     use std::sync::OnceLock;
 
     // tools/generate_locales.py takes the names for parts.list from these lines.
@@ -78,15 +77,12 @@ mod files {
 
     /// Face `i` at slot `s` (`super::slot`); None when its file is not there or is damaged. Asked
     /// of the folder once, so one log line a file.
-    pub(crate) fn face(i: u8, s: usize) -> Option<&'static Lazy> {
-        static READ: [OnceLock<Option<Lazy>>; 17] = [const { OnceLock::new() }; 17];
+    pub(crate) fn face(i: u8, s: usize) -> Option<&'static Font> {
+        static READ: [OnceLock<Option<Font>>; 17] = [const { OnceLock::new() }; 17];
         let n = FACES[i as usize][s];
         let read = || {
             let part = &PARTS[n];
-            let face = part
-                .read()
-                .and_then(|b| ab_glyph::FontRef::try_from_slice(b).ok())
-                .map(Lazy);
+            let face = part.read().and_then(Font::fixed);
             // A damaged file has had its line (`parts::right_file`); one not there has none.
             if face.is_none() && !crate::parts::dir().join(part.name).exists() {
                 eprintln!("cinder: {} not installed: drawn as Sans", part.name);

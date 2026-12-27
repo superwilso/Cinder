@@ -33,5 +33,5 @@ pub const PARTS: &[(&str, &str)] = &[
 ];
 
 /// The Rust libraries: how many, and the licences they are used under.
-pub const RUST_COUNT: usize = 55;
+pub const RUST_COUNT: usize = 49;
 pub const RUST_LICENCES: &str = "Apache-2.0, MIT, Unicode-3.0, Zlib";

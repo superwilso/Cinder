@@ -8,6 +8,7 @@
 use crate::canvas::{Canvas, H, W};
 use crate::kit::{self, Row};
 use crate::parts5::Chip;
+use crate::sizes::tall;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center_in, fill_rect, fit, hline, shrink, stroke_rect, sty};
@@ -148,7 +149,7 @@ fn act_row(size: Size, n: usize) -> i32 {
         (Size::Huge, true) => 82,
     };
     let room = CLOSE_TOP - 20 - HEAD - crate::chrome::STATUS_H;
-    nominal.min(room / n.max(1) as i32)
+    tall(nominal).min(room / n.max(1) as i32)
 }
 
 /// The board's top for six rows; a longer sheet rises, a shorter one sits lower.
@@ -550,7 +551,7 @@ fn opt_h(size: Size, dir: bool, n: usize) -> i32 {
         Size::Huge => 92,
     };
     let room = CLOSE_TOP - 16 - head_h(dir) - crate::chrome::STATUS_H;
-    nominal.min(room / n.max(1) as i32)
+    tall(nominal).min(room / n.max(1) as i32)
 }
 
 /// From the last choice's foot to the direction pair: its kicker and "Order", then a gap.

@@ -340,6 +340,7 @@ Cancel	取消
 Cannot keep this one	无法与此歌曲相连
 Caps: the next letter is a capital	大写：下一个字母大写
 Car audio	车载音响
+Cassette	磁带
 Centre	居中
 Change it any time in Settings	可随时在设置中更改
 Changes not saved	更改未保存
@@ -1902,6 +1903,7 @@ The list is cinder_radio.txt on the player's drive. Edit or remove stations ther
 The music goes on here, from the same place	从同一位置继续播放
 The newest. Checked over Wi-Fi	已是最新。已通过 Wi-Fi 检查
 The newest. Checked today over Wi-Fi	已是最新。已通过 Wi-Fi 检查
+The one picked can’t be used, so the theme’s own is shown.	所选的文件无法使用，现显示主题自带的画面。
 The phone remote could not start	手机遥控无法启动
 The player changed. Choose again.	播放器状态已更改，请重新选择。
 The player has no speaker: connect headphones or Bluetooth to hear the alarm.	播放器没有扬声器：请连接耳机或蓝牙，否则听不到。
@@ -1947,7 +1949,9 @@ Times a second. More costs more battery	每秒刷新次数，越多越耗电
 Title	标题
 Title, artist or album	标题、歌手或专辑
 To change every colour, the letters, the shapes and where things sit, use Cinder Themes in a computer’s browser: superwilso.github.io/cinder-themes	要更改每种颜色、字体、形状和位置，请在电脑浏览器中使用 Cinder Themes：superwilso.github.io/cinder-themes
+To play your own cassette, copy its folder to cinder_cassette/tape on the player.	要使用自己的磁带，请将其文件夹复制到播放器的 cinder_cassette/tape 中。
 To the headphone jack as 1-bit	耳机插孔 · 原生 1-bit 输出
+To wear a Winamp skin, copy its .wsz file to the player, not into a folder.	要使用 Winamp 皮肤，请将 .wsz 文件复制到播放器根目录，不要放进文件夹。
 Today	今天
 Tone Control	音调控制
 Tone Control in use (Advanced)	正在使用音调控制（高级设置）
@@ -2121,6 +2125,7 @@ Wi-Fi is off. It uses battery only while it is on.	Wi-Fi 已关闭。仅在开�
 Wi-Fi options	Wi-Fi 选项
 Wi-Fi password	Wi-Fi 密码
 Wi-Fi stays on while AirPlay is enabled.	开启 AirPlay 后，无线网络将保持连接。
+Winamp skin	Winamp 皮肤
 Wind	风声
 Wired headphones only. A boost lowers everything else.	仅限有线耳机。提升频段会降低其他频段。
 Wired output only — Bluetooth is not affected	仅影响有线输出，蓝牙不受影响

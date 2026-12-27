@@ -34,6 +34,8 @@ impl Ui {
         self.trial.looks_seen = self.snap.looks.clone();
         self.size = prefs::size();
         self.load_layouts();
+        self.load_sorts();
+        self.read_place();
         cinder_ui::rail5::set_edge(prefs::edge());
         self.motion.moving_bars = settings::flag("v5_bars", true);
         self.q().no_park = !settings::flag("v5_park", true);
@@ -54,6 +56,11 @@ impl Ui {
         if self.the != the {
             self.the = the;
             self.cmds.push(Cmd::IgnoreThe(the));
+        }
+        // Off is not loaded either.
+        let moods = crate::moods::enabled();
+        if std::mem::replace(&mut self.moods, moods) != moods {
+            self.cmds.push(Cmd::ReloadMoods);
         }
         // v0.5's first start: the welcome page, once. Marked seen as it opens, so a restart
         // halfway never shows it twice; Places ▸ Help ▸ First start opens it again.
@@ -78,7 +85,13 @@ impl Ui {
     /// picked (v0.4's `np_swipe_up` / `np_swipe_down`, same words). None: not taken; else the
     /// action for the shell.
     pub fn np_swipe(&mut self, dy: i32) -> Option<i32> {
-        if self.screen != Screen::NowPlaying || self.sheet.is_some() || self.locked || dy.abs() < 80
+        // A drag down a theme's list was the list's.
+        let listed = self.scene.press == Some(cinder_ui::scene::Control::List);
+        if self.screen != Screen::NowPlaying
+            || self.sheet.is_some()
+            || self.locked
+            || listed
+            || dy.abs() < 80
         {
             return None;
         }

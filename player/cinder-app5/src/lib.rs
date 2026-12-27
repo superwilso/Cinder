@@ -13,6 +13,7 @@ mod about;
 mod adjust;
 mod airplay;
 mod alarm;
+mod art_choice;
 mod artist_photo;
 mod backend;
 mod books;
@@ -198,12 +199,21 @@ pub extern "C" fn cinder_render_tick() {
     let s = backend().snapshot();
     let mut g = ui().lock().unwrap();
     let Some(u) = g.as_mut() else { return };
+    u.lit = true;
     // While the library builds the busy ring turns, so every tick draws.
     let moving = u.tick() || u.title_slides();
     let spinning = s.lib == backend::LoadState::Loading || moving;
-    if !u.dirty && !spinning && !u.moved() && u.drawn == s.version {
+    let still = !u.dirty && !spinning && !u.moved() && u.drawn == s.version;
+    // Only a theme's reels or its visualiser moved: their rows alone are drawn, a tenth of the page
+    // or so.
+    let rows = if still { u.take_due() } else { None };
+    if still && rows.is_none() {
         return;
     }
+    if !still {
+        u.drop_due();
+    }
+    u.canvas.set_band(rows);
     u.draw(&s);
     for c in u.cmds.drain(..) {
         backend().send(c);
@@ -216,6 +226,7 @@ pub extern "C" fn cinder_render_tick() {
     } else {
         FRAMES_PRESENTED.fetch_add(1, Ordering::SeqCst);
     }
+    canvas.set_band(None);
 }
 
 #[no_mangle]
@@ -340,6 +351,11 @@ pub extern "C" fn cinder_set_play_position(
 
 #[no_mangle]
 pub extern "C" fn cinder_clock_tick() {
+    // No frame since the last second: the screen went off by itself.
+    with_ui(|u| {
+        u.dark_check();
+        0
+    });
     speakers::tick();
     servers::tick();
     fetch::tick();
@@ -759,6 +775,11 @@ pub extern "C" fn cinder_resume_flush() {
         k.update(&queue(), true);
     }
     persist::write_pending();
+    // Before the backend's flush below, which writes it.
+    with_ui(|u| {
+        u.keep_place();
+        0
+    });
     // The rest waits for its moment or its turn on the backend, and neither comes after this.
     books::flush_now();
     for c in volume::flush() {

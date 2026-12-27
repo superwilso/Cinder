@@ -26,4 +26,5 @@ ZillaSlab-Bold.ttf theme-fonts=1
 ZillaSlab-Regular.ttf theme-fonts=1
 ZillaSlab-SemiBold.ttf theme-fonts=1
 libcinder_shape.so font-arabic=0 font-hebrew=0 font-devanagari=0
+themes.zip themes=1
 zh-CN.words lang-zh-cn=0

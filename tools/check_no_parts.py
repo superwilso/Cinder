@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_no_parts.py <app> — fail if the v0.5 player app holds what only a part should: a translation,
-a language or script font, or the shaping library's code (cinder-home/deploy/parts.list).
+a language or script font, the themes bundle, or the shaping library's code (cinder-home/deploy/parts.list).
 cinder-home/build.sh runs it. It catches a dependency that switched cinder-ui's `bundled-parts` or
 `shape-linked` back on."""
 import sys
@@ -25,8 +25,8 @@ for line in (ROOT / "cinder-home/deploy/parts.list").read_text("utf8").splitline
         if probe not in (ROOT / "cinder-home" / name).read_bytes():
             sys.exit(f"FAIL: {name} does not say {probe!r}: this check no longer sees the library's code")
     else:
-        fonts = UI / "assets/fonts"
-        path = fonts / name if (fonts / name).is_file() else fonts / "script" / name
+        dirs = [UI / "assets/fonts", UI / "assets/fonts/script", UI / "assets"]
+        path = next(d / name for d in dirs if (d / name).is_file())
         # The whole file, as include_bytes! puts it: a piece of it can be in another font too.
         probe = path.read_bytes()
     if probe and probe in app:

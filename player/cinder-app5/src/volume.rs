@@ -111,6 +111,18 @@ pub fn step(up: bool) -> bool {
     moved
 }
 
+/// Put the jack's level at `to`, as a slider does. False: it is held. The shell clamps it to the
+/// region's limit when it writes, as for the buttons.
+pub fn set_jack(to: u8) -> bool {
+    if held() {
+        return false;
+    }
+    crate::alarm::user_key(false);
+    settings::keep("volume", &to.min(VOL_MAX).to_string());
+    *MOVED.lock().unwrap() = Some(Instant::now());
+    true
+}
+
 /// The level on the readout's 0..=120, whichever output it is.
 pub fn shown() -> u8 {
     let (key, max) = key();

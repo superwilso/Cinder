@@ -577,8 +577,8 @@ mod tests {
                 .2,
             vec![1, 2, 3, 255]
         );
-        let big = rgba_png(2000, 2, png::ColorType::Grayscale, &vec![0; 4000]);
-        assert!(decode_png_rgba(&big).unwrap_err().contains("2000 x 2"));
+        let big = rgba_png(5000, 2, png::ColorType::Grayscale, &vec![0; 10000]);
+        assert!(decode_png_rgba(&big).unwrap_err().contains("5000 x 2"));
         assert!(decode_png_rgba(b"nope").is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }

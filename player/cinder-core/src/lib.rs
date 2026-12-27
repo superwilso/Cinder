@@ -4,6 +4,7 @@
 //! through this crate.
 
 pub mod art_cache;
+pub mod art_drive;
 pub mod art_load;
 pub mod artist_photos;
 pub mod books;

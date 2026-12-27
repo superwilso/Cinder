@@ -141,6 +141,8 @@ pub fn parse_viscolor(txt: &str) -> [u32; 24] {
     out
 }
 
+const MAX_POINTS: usize = 4096;
+
 /// region.txt: the first `[Normal]` section's polygons (`NumPoints` counts, `PointList` x,y pairs
 /// on the pixel grid's corners), as the runs of the 275×116 window outside all of them. A pixel is
 /// inside when its centre is (even-odd within a polygon, any polygon counts). Comments (`;`) are
@@ -176,8 +178,12 @@ pub fn parse_region(txt: &str) -> Vec<(i32, i32, i32)> {
     let (Some(counts), Some(points)) = (counts, points) else {
         return Vec::new();
     };
-    let total: i32 = counts.iter().sum();
-    if counts.iter().any(|&n| n < 3) || total * 2 != points.len() as i32 {
+    // The counts are the file's: they are summed without a wrap, which once let a slice run past
+    // its end, and a mask of more points than any skin draws is not walked for every pixel.
+    let total = counts.iter().try_fold(0usize, |sum, &n| {
+        (n >= 3).then(|| sum.checked_add(n as usize))?
+    });
+    if points.len() > 2 * MAX_POINTS || total.and_then(|n| n.checked_mul(2)) != Some(points.len()) {
         return Vec::new();
     }
     let mut polys: Vec<Vec<(f32, f32)>> = Vec::new();
@@ -338,6 +344,20 @@ mod tests {
         let pl =
             parse_pledit("Normal=#00FF00\nSelectedBG=#0000\u{fffd}\u{fffd}FF\nCurrent=#FFFFFF\n");
         assert_eq!((pl[0], pl[1], pl[3]), (0x00ff00, 0xffffff, PL_DEFAULT[3]));
+    }
+
+    #[test]
+    fn a_region_whose_counts_do_not_add_up_is_no_mask_not_a_panic() {
+        // Summed in 32 bits, these wrapped to a small total that matched a short list.
+        let huge = "1431655766,1431655766,1431655766";
+        let txt = format!("[Normal]\nNumPoints={huge}\nPointList=0,0,1,1\n");
+        assert!(parse_region(&txt).is_empty());
+        let many = format!(
+            "[Normal]\nNumPoints={}\nPointList={}\n",
+            MAX_POINTS + 1,
+            "1,".repeat(2 * (MAX_POINTS + 1))
+        );
+        assert!(parse_region(&many).is_empty());
     }
 
     #[test]

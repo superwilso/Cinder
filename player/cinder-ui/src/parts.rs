@@ -58,6 +58,14 @@ impl Part {
         *self.read.get_or_init(get)
     }
 
+    /// The file's bytes for one use: read each time and let go after, for a file too big to keep.
+    pub fn once(&self) -> Option<std::borrow::Cow<'static, [u8]>> {
+        #[cfg(feature = "bundled-parts")]
+        return Some(self.bytes.into());
+        #[cfg(not(feature = "bundled-parts"))]
+        right_file(&dir().join(self.name), self.len, self.sum).map(Into::into)
+    }
+
     /// `dir`'s copy, if it is the right one. A file that is not there is no error; anything else
     /// that stops it being used is logged, once, since [`Part::read`] keeps the answer.
     #[cfg_attr(all(feature = "bundled-parts", not(test)), allow(dead_code))]

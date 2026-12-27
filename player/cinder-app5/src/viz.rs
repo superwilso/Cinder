@@ -85,10 +85,20 @@ pub fn kind() -> u8 {
     settings::num("viz_kind", 0).clamp(0, cinder_ui::viz::COUNT as i32 - 1) as u8
 }
 
-/// Whether Now Playing shows the visualiser in the cover's place (v0.5's own key: v0.4's
-/// `viz_size` is the size of its strip over the cover, which v0.5 leaves as it is).
+/// The key that says whether it shows (v0.5's own: v0.4's `viz_size` is the size of its strip over
+/// the cover, which v0.5 leaves as it is), and what holds until it is set. In the cover's place it is
+/// off. A theme that gives it a place of its own shows it: that place would be empty.
+fn key() -> (&'static str, bool) {
+    match cinder_ui::scene::has_viz() {
+        true => ("v5_viz_own", true),
+        false => ("v5_viz_on", false),
+    }
+}
+
+/// Whether Now Playing shows the visualiser.
 pub fn on() -> bool {
-    settings::flag("v5_viz_on", false)
+    let (key, unset) = key();
+    settings::flag(key, unset)
 }
 
 /// "Over the cover" (v0.5's own key).
@@ -114,7 +124,7 @@ pub fn current_name() -> String {
 
 /// The saves for turning it on or off.
 pub fn set_on(on: bool) -> Option<settings::Save> {
-    settings::set("v5_viz_on", if on { "1" } else { "0" })
+    settings::set(key().0, if on { "1" } else { "0" })
 }
 
 pub fn set_kind(k: u8) -> Option<settings::Save> {

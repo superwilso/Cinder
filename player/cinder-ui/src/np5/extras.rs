@@ -17,6 +17,10 @@ pub fn render_count(
     elapsed: &str,
     (pos, len): (usize, usize),
 ) {
+    // A turned page has only the theme's own parts.
+    if crate::look::active().sizes.turned {
+        return;
+    }
     if pos == 0 || len == 0 {
         return;
     }
@@ -59,6 +63,10 @@ pub(crate) fn line_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32)
 /// The line being sung, on the panel colour over the cover. Nothing for a line without a letter or
 /// digit: an empty one, or a marker like "♬" (12-03, a real .lrc: the fonts have no ♬).
 pub fn render_line(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, line: &str) {
+    // A turned page has only the theme's own parts.
+    if crate::look::active().sizes.turned {
+        return;
+    }
     let line = line.trim();
     if !line.chars().any(char::is_alphanumeric) {
         return;

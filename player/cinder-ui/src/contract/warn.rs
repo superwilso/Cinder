@@ -103,6 +103,7 @@ pub(super) fn plain(slot: &str) -> &str {
         "page" => "the cover",
         "title" => "the title",
         "like" => "the heart",
+        "back" => "the back arrow",
         "rail" => "the seek bar",
         "times" => "the times",
         "transport" => "Play and skip",
@@ -259,9 +260,17 @@ pub(super) fn way_out(r: &mut Report, s: &Sizes) {
     let door = tools
         .iter()
         .any(|t| matches!(t, np5::Tool::Places | np5::Tool::Settings));
+    use crate::scene::Do;
     for (i, size) in ["big", "crop", "huge"].iter().enumerate() {
         // The toolbar is drawn last, so nothing covers its buttons: they are there or deleted.
-        let why = if s.np_slots[i].gone(np5::none::TOOLBAR) {
+        // A button of the theme's own leads out too.
+        let own = [Do::Places, Do::Settings, Do::Library];
+        if own.iter().any(|&a| s.scene[i].does(a)) {
+            continue;
+        }
+        let why = if s.turned {
+            "the turned page has no toolbar and no button that leads out"
+        } else if s.np_slots[i].gone(np5::none::TOOLBAR) {
             "the toolbar is deleted"
         } else if !door {
             "the toolbar has neither Places nor Settings"

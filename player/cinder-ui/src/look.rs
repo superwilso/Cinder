@@ -62,10 +62,13 @@ use crate::theme::{Theme, Tokens};
 use crate::widgets::{fill_rect, fit, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
 
+pub mod bundle;
 pub mod files;
+pub mod import;
 pub(crate) mod parts;
 mod pattern;
 pub(crate) mod shape;
+mod wear;
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";
@@ -243,6 +246,10 @@ pub struct DataLook {
     pub np: [bool; 7],
     /// The pictures and font it brings: the names here, the files once `read_folder` read them.
     pub files: Files,
+    /// The pictures its parts are cut from (`sheet.`), and where a listener's skin or tape comes
+    /// from (`art.from`).
+    pub sheets: Vec<crate::scene::sheets::SheetDef>,
+    pub art_from: crate::scene::sheets::ArtFrom,
     /// What the contract found unusual (it loads anyway), one line each.
     pub warnings: Vec<String>,
     /// Every finding that belongs to one part, refused or warned, for an editor's outline.
@@ -288,6 +295,8 @@ impl Default for DataLook {
             sizes: Default::default(),
             np: NP_KEYS.map(|k| k.2),
             files: Files::default(),
+            sheets: Vec::new(),
+            art_from: Default::default(),
             warnings: Vec::new(),
             marks: Vec::new(),
         }
@@ -326,9 +335,30 @@ impl DataLook {
     /// What `parse` reads, without refusing: the theme from every good line, and the problems.
     /// The editor draws a theme the player would turn away.
     pub fn parse_lenient(id: &str, body: &str) -> (DataLook, Vec<String>) {
+        DataLook::parse_with(id, body, Vec::new())
+    }
+
+    /// The theme as its text says it, its pictures and font let go.
+    pub fn undressed(mut self) -> DataLook {
+        self.files = files::Files {
+            names: self.files.names,
+            sticker_at: self.files.sticker_at,
+            ..Default::default()
+        };
+        self.sheets.iter_mut().for_each(|s| s.px = None);
+        self
+    }
+
+    /// `parse_lenient` with `sheets` already in hand: a skin's or a tape's.
+    fn parse_with(
+        id: &str,
+        body: &str,
+        sheets: Vec<crate::scene::sheets::SheetDef>,
+    ) -> (DataLook, Vec<String>) {
         let mut d = DataLook {
             id: id.to_string(),
             name: id.to_string(),
+            sheets,
             ..Default::default()
         };
         let mut errs = Vec::new();
@@ -344,6 +374,13 @@ impl DataLook {
         let mut layout: Vec<(usize, &str, &str)> = Vec::new();
         // `type.<part>.size` lines go in after the layout lines: the part's own size wins.
         let mut sizes_set = false;
+        for (i, raw) in body.lines().enumerate() {
+            if let Some((k, v)) = raw.split_once('=').filter(|l| l.0.trim() == "size.text") {
+                if let Err(e) = d.sizes.shrink(uncomment(v).trim()) {
+                    errs.push(format!("line {}: `{}` {e}", i + 1, k.trim()));
+                }
+            }
+        }
         for (i, raw) in body.lines().enumerate() {
             let n = i + 1;
             // A comment is a line starting `#`, or ` # ` after a value (a colour is `#1a2b3c`).
@@ -414,6 +451,7 @@ impl DataLook {
                         errs.push(bad("numbers and dots: `1.2`"));
                     }
                 }
+                "size.text" => {} // read first
                 _ if k.starts_with("size.") => {
                     if let Err(e) = d.sizes.set(&k["size.".len()..], v) {
                         errs.push(format!("line {n}: `{k}` {e}"));
@@ -508,6 +546,23 @@ impl DataLook {
                         errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
                     }
                 }
+                "np.bar" => match v {
+                    "show" | "hide" => d.sizes.bar_hidden = v == "hide",
+                    _ => errs.push(bad("show | hide")),
+                },
+                "np.turn" => match v {
+                    "none" | "left" => d.sizes.turned = v == "left",
+                    _ => errs.push(bad("none | left")),
+                },
+                "art.from" => match crate::scene::sheets::ArtFrom::parse(v) {
+                    Some(a) => d.art_from = a,
+                    None => errs.push(bad("none | wsz | tape")),
+                },
+                _ if k.starts_with("sheet.") => {
+                    if let Err(e) = crate::scene::sheets::key(&mut d.sheets, &k["sheet.".len()..], v) {
+                        errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
+                    }
+                }
                 _ if k.starts_with("day.") || k.starts_with("night.") => {
                     colours.push_str(line);
                     colours.push('\n');
@@ -527,6 +582,8 @@ impl DataLook {
                 _ => errs.push(format!("line {n}: unknown key `{k}`")),
             }
         }
+        // A line for one size wins over `all`, whichever comes first.
+        layout.sort_by_key(|(_, k, _)| !k.starts_with("layout.all."));
         for (n, k, v) in layout {
             match d.sizes.set_layout(&k["layout.".len()..], v) {
                 Ok(true) => {}
@@ -562,6 +619,8 @@ impl DataLook {
             errs.extend(e.into_iter().map(|e| format!("colours: {e}")));
         }
         errs.extend(d.fade_problems());
+        errs.extend(crate::scene::sheets::undefined(&d.sheets, &d.sizes.scene));
+        errs.extend(crate::scene::sheets::check(&d.sheets, &d.sizes.scene));
         // The contract (T4): the numbers must still make a usable player.
         let found = crate::contract::report(&d.sizes);
         errs.extend(found.problems());

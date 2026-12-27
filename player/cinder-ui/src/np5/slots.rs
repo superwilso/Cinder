@@ -5,6 +5,7 @@
 //! layout.big.page      = cover 432 @ 24,52  lyrics top-left   # or 480x404; lyrics none
 //! layout.big.title     = 24,494 w368  align left  size 34
 //! layout.big.like      = 400,498
+//! layout.big.back      = 16,48                              # a back arrow; absent unless asked for
 //! layout.big.rail      = 24,590 w432
 //! layout.big.times     = split                              # remaining | none
 //! layout.big.transport = 640  pitch 120  ends shuffle,repeat
@@ -83,6 +84,8 @@ pub struct Slots {
     pub(crate) center: bool,
     /// The heart's top-left corner.
     pub(crate) like: Option<(i32, i32)>,
+    /// The back arrow's top-left corner; none unless a theme asks.
+    pub(crate) back: Option<(i32, i32)>,
     /// The seek bar's left edge and width.
     pub(crate) rail: Option<(i32, i32)>,
     pub(crate) times: Times,
@@ -209,6 +212,10 @@ pub(crate) fn lines(g: &Geo, s: &Slots, v: super::Shown) -> Vec<Spot> {
     } else if s.gone(none::LIKE) {
         out.push(gone("like"));
     }
+    out.push(s.back.map_or_else(
+        || gone("back"),
+        |(x, y)| part("back", super::back_chip_at(x, y), format!("{x},{y}")),
+    ));
     if s.gone(none::RAIL) {
         out.push(gone("rail"));
     } else {
@@ -398,6 +405,11 @@ pub fn set(g: &mut Geo, s: &mut Slots, slot: &str, v: &str) -> Result<(), String
             let (x, y) = at(w.next(), "`400,498`: the heart's top-left corner")?;
             extra(&mut w)?;
             s2.like = Some((x, y));
+        }
+        "back" => {
+            let (x, y) = at(w.next(), "`16,48`: the back arrow's top-left corner")?;
+            extra(&mut w)?;
+            s2.back = Some((x, y));
         }
         "rail" => {
             const WANT: &str = "`24,590 w432`: the bar's left end and middle, and its width";

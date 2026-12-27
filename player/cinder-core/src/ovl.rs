@@ -13,6 +13,7 @@
 //! the first seconds of a boot, while the boot animation may still own the panel.
 
 use cinder_ui::{H, W};
+use std::ops::Range;
 
 /// `_IOW('O', 137, struct fb_overlay_config)`, 472 bytes on the player's 32-bit kernel.
 const MTKFB_QUEUE_OVERLAY_CONFIG: libc::Ioctl = 0x41D8_4F89u32 as libc::Ioctl;
@@ -97,39 +98,54 @@ impl Queued {
         })
     }
 
-    /// Present `buf` through the mapping at `base` (`map_len` bytes). Returns the rows written, 0
-    /// when the frame matched what is showing and nothing was queued.
-    pub(crate) fn present(&mut self, base: *mut u8, map_len: usize, buf: &[u32]) -> usize {
-        if buf.len() < W * H || self.shadow[self.cur] == buf[..W * H] {
+    /// Whether a page of this has been shown, so that a frame of some rows has the others to go on.
+    pub(crate) fn begun(&self) -> bool {
+        self.shadow[self.cur][0] != u32::MAX
+    }
+
+    /// Present `rows` of `buf` through the mapping at `base` (`map_len` bytes); the others stay as
+    /// they show. Returns the rows written, 0 when the frame matched what is showing and nothing
+    /// was queued.
+    pub(crate) fn present(
+        &mut self,
+        base: *mut u8,
+        map_len: usize,
+        buf: &[u32],
+        rows: Range<usize>,
+    ) -> usize {
+        let drawn = rows.start * W..rows.end * W;
+        if buf.len() < W * H || self.shadow[self.cur][drawn.clone()] == buf[drawn] {
             return 0;
         }
         let p = 1 - self.cur;
         self.wait(p);
         let copy = (W * 4).min(self.stride);
-        let mut rows = 0;
+        let mut wrote = 0;
+        let [a, b] = &mut self.shadow;
+        let (shown, next) = if p == 0 { (&*b, a) } else { (&*a, b) };
         for y in 0..H {
             let row = y * W..(y + 1) * W;
-            if self.shadow[p][row.clone()] == buf[row.clone()] {
+            let from = match rows.contains(&y) {
+                true => &buf[row.clone()],
+                false => &shown[row.clone()],
+            };
+            if next[row.clone()] == *from {
                 continue;
             }
             let dst = ((p + 1) * H + y) * self.stride;
             if dst + copy > map_len {
                 break;
             }
-            self.shadow[p][row.clone()].copy_from_slice(&buf[row.clone()]);
+            next[row].copy_from_slice(from);
             // SAFETY: bounded against the mapping above.
             unsafe {
-                std::ptr::copy_nonoverlapping(
-                    buf.as_ptr().add(y * W) as *const u8,
-                    base.add(dst),
-                    copy,
-                )
+                std::ptr::copy_nonoverlapping(from.as_ptr() as *const u8, base.add(dst), copy)
             };
-            rows += 1;
+            wrote += 1;
         }
         self.queue(p);
         self.cur = p;
-        rows.max(1)
+        wrote.max(1)
     }
 
     fn queue(&mut self, p: usize) {
@@ -206,6 +222,31 @@ impl Drop for Queued {
 mod tests {
     use super::*;
 
+    /// A frame of some rows: the page it goes to is behind in the others too, and they are caught
+    /// up from what shows, never from the old frame in the buffer.
+    #[test]
+    fn a_frame_of_some_rows_leaves_the_others_as_they_show() {
+        let stride = W * 4;
+        let mut map = vec![0u8; 3 * H * stride];
+        let mut q = Queued {
+            fd: -1,
+            pa: 0,
+            stride,
+            shadow: [vec![u32::MAX; W * H], vec![u32::MAX; W * H]],
+            fence: [-1, -1],
+            cur: 0,
+        };
+        assert!(!q.begun());
+        let (base, len) = (map.as_mut_ptr(), map.len());
+        q.present(base, len, &vec![1; W * H], 0..H);
+        q.present(base, len, &vec![2; W * H], 0..H);
+        assert!(q.begun());
+        assert_eq!(q.present(base, len, &vec![7; W * H], 5..6), H);
+        let (page, other) = (&q.shadow[q.cur], W * 6);
+        assert_eq!((page[4 * W], page[5 * W], page[other]), (2, 7, 2));
+        assert_eq!(q.present(base, len, &vec![7; W * H], 5..6), 0, "the same");
+    }
+
     #[test]
     fn frames_alternate_pages_and_write_only_what_each_page_lacks() {
         let stride = W * 4;
@@ -223,24 +264,24 @@ mod tests {
         b[5 * W] = 2;
         let len = map.len();
         assert_eq!(
-            q.present(map.as_mut_ptr(), len, &a),
+            q.present(map.as_mut_ptr(), len, &a, 0..H),
             H,
             "first frame: every row"
         );
         assert_eq!(q.cur, 1, "into fb page 2");
         assert_eq!(
-            q.present(map.as_mut_ptr(), len, &a),
+            q.present(map.as_mut_ptr(), len, &a, 0..H),
             0,
             "same frame: nothing queued"
         );
         assert_eq!(
-            q.present(map.as_mut_ptr(), len, &b),
+            q.present(map.as_mut_ptr(), len, &b, 0..H),
             H,
             "fb page 1 has never been written"
         );
         assert_eq!(q.cur, 0);
         assert_eq!(
-            q.present(map.as_mut_ptr(), len, &a),
+            q.present(map.as_mut_ptr(), len, &a, 0..H),
             1,
             "fb page 2 lacks only row 5's undo"
         );

@@ -13,6 +13,11 @@ fn empty_words(state: LoadState) -> &'static str {
     }
 }
 
+/// Where a view's state is kept in `LibraryUi::views`.
+pub(super) fn at(v: View) -> usize {
+    View::ALL.iter().position(|w| *w == v).unwrap_or(0)
+}
+
 /// What the Library keeps beside the view on show (`Ui::lib`).
 pub(crate) struct LibraryUi {
     /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
@@ -24,6 +29,14 @@ pub(crate) struct LibraryUi {
     pub(super) sbar: Option<i32>,
     /// The letter the A–Z rail last showed in the toast, so a drag says each letter once.
     rail_letter: Option<u8>,
+    /// The saved place, not yet put back (`place_ui`).
+    pub(super) place: Option<place_ui::Place>,
+    /// The saved place was looked for: once a start.
+    pub(super) place_read: bool,
+    /// The Library was the page last drawn: leaving it saves the place.
+    pub(super) shown: bool,
+    /// The view, scroll and folder as last saved or put back: the same again is not saved.
+    pub(super) left: Option<(View, i32, Option<usize>)>,
 }
 
 impl Default for LibraryUi {
@@ -38,6 +51,10 @@ impl Default for LibraryUi {
             genre_scroll: 0,
             sbar: None,
             rail_letter: None,
+            place: None,
+            place_read: false,
+            shown: false,
+            left: None,
         }
     }
 }
@@ -93,6 +110,8 @@ pub(super) fn draw_library(
 impl Ui {
     /// A tap on the Library.
     pub(super) fn tap_library(&mut self, x: i32, y: i32) -> i32 {
+        // Touched before the saved place came back: they are left where they are.
+        self.lists.place = None;
         if self.hide.rail() && self.rail_to(Some(x), y, true) {
             return ACT_NONE;
         }
@@ -183,6 +202,7 @@ impl Ui {
 
     /// The list follows the finger.
     pub(super) fn drag_library(&mut self, dy: i32) {
+        self.lists.place = None;
         let max = lib5::max_scroll(self.size, &self.lib, self.lists.order.rows.len());
         self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
         self.dirty = true;
@@ -286,15 +306,18 @@ impl Ui {
     /// Show another view, with the sort and filter it had last.
     pub(super) fn set_view(&mut self, v: View) {
         self.end_picking();
-        let at = |v: View| View::ALL.iter().position(|w| *w == v).unwrap_or(0);
+        self.lists.place = None;
         // Leaving a folder view puts it back at the top.
-        self.lists.views[at(self.lib.view)] = lib5::State {
-            folder: None,
-            ..self.lib
-        };
+        self.file_view();
+        self.lists.views[at(self.lib.view)].folder = None;
         self.lib = self.lists.views[at(v)];
         self.lib.scroll_px = 0;
         self.hide = Default::default();
+    }
+
+    /// The view on show, as `lists` keeps it.
+    pub(super) fn file_view(&mut self) {
+        self.lists.views[at(self.lib.view)] = self.lib;
     }
 
     /// The songs a row stands for, in play order, and the one to start at.

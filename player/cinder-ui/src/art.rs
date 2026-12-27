@@ -795,6 +795,12 @@ thread_local! {
     static GRAD_TICK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
+/// Empty this thread's gradient and scaled-art caches: nothing is on screen.
+pub fn forget() {
+    GRAD_CACHE.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    SCALED.with(|c| std::mem::take(&mut *c.borrow_mut()));
+}
+
 /// How many entries the cache is holding. Tests only — the cap is the contract, not the contents.
 #[doc(hidden)]
 pub fn grad_cache_len() -> usize {

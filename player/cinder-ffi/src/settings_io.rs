@@ -786,3 +786,7 @@ pub extern "C" fn cinder_settings_load(path: *const c_char) -> libc::c_int {
 pub extern "C" fn cinder_settings_reread(_acts: *mut libc::c_int, _n: libc::c_int) -> libc::c_int {
     0
 }
+
+/// v0.5's (`cinder-app5/src/ui/trim_ui.rs`); the shell never calls it here.
+#[no_mangle]
+pub extern "C" fn cinder_trim() {}

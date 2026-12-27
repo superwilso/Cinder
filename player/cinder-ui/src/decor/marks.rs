@@ -60,7 +60,7 @@ pub struct Icon {
 pub(super) fn bar(v: &str) -> Result<Bar, String> {
     const WANT: &str = "`24,736 432x24`, with `style` and `colour` if you like";
     let mut it = v.split_whitespace();
-    let (x, y, w, h) = super::area(&mut it, WANT)?;
+    let (x, y, w, h) = super::area(&mut it, WANT, false)?;
     let mut b = Bar {
         rect: (x, y, within(w, 40, W as i32 - x, "width")?, h),
         style: None,

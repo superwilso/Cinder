@@ -26,6 +26,39 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   DAC and Volume curve pins were dropped on the way to v0.5. *Device-unverified.*
 - **Swiping up or down on Now Playing can open more.** Sound, Equalizer, Bluetooth and Folders are back, and up
   and down offer the same places. *Bluetooth and Folders device-verified.*
+- **The Library remembers its sort and your place.** Each list keeps the order you sorted it in, and the
+  Library opens on the same list, scrolled where you left it, after a restart. The place is noted when you
+  leave the Library or the screen goes off. Filters and search words are not kept, so no song seems to be
+  missing. *Device-unverified.*
+- **Back on Now Playing goes back.** Opened from another screen (the clock, Return, a Shelf card), a swipe in
+  from the left edge returns to that screen and list, scrolled where you were. It did nothing in 0.5.0.
+  ([#51](https://github.com/superwilso/Cinder/issues/51)) *Device-unverified.*
+- **A theme can add a back arrow to Now Playing.** `layout.big.back = 16,48` (also `crop` and `huge`)
+  places it; it does what the swipe does. No built-in theme has one, and Night's small cover leaves it out.
+  *Device-unverified.*
+- **Cassette and Winamp are back, as themes.** Three cassettes and four Winamp windows, drawn for Cinder. A
+  Winamp theme can wear a `.wsz` skin from the player and a cassette theme your own tape folder, picked under
+  Look ▸ Theme; a `cassette.txt` beside an album still names its tape. Whoever used either in v0.4 keeps it.
+  *Device-unverified.*
+- **Themes can put their own pictures on Now Playing.** Pictures, turning reels, buttons, sliders, letters cut
+  from a sheet, a visualiser and a list of what is next, on a page that can lie on its side
+  ([how](docs/THEME_PICTURES.md)). *Device-unverified.*
+- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 23 to Look ▸ Theme. It is on
+  unless you untick it, and unticked they take no room. *Device-unverified.*
+- **A theme can set how large text is.** `size.text = 75` draws every screen at 75 % of the size picked on the
+  player (70 to 100), and lists fit more rows. Cinder Small and Cinder Medium in the bundle do just that; with
+  Big and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)).
+  *Device-unverified.*
+- **The big cover is back, as themes.** Nocturne Big and Terminal Big, both in the bundle, draw the cover from
+  edge to edge ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
+- **Cassette and Winamp themes have tiles you can tell apart.** Look ▸ Theme sketches their reels, keys and lists.
+  *Device-unverified.*
+- **Trying a theme brings you back to the themes.** When the 15 seconds run out, on Go back, or with Back, Look ▸
+  Theme opens where you left it. It ended on Now Playing
+  ([#77](https://github.com/superwilso/Cinder/issues/77)). *Device-unverified.*
+- **Only what is in use is loaded.** The fonts are read a letter at a time, only the theme in use has its
+  pictures in memory, Moods is not read while it is off, and covers kept for scrolling are let go when the
+  screen goes dark. *Device-unverified.*
 - **Whole folders go into a playlist again.** In Library ▸ Folders, hold a folder to pick it, tap any
   others, then **Add to playlist**: every song in them goes in, subfolders too, as v0.4 did
   ([#56](https://github.com/superwilso/Cinder/issues/56)).

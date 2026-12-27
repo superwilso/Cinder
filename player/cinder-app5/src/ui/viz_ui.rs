@@ -19,7 +19,7 @@ const LOOP_US: i64 = 16_000;
 /// Is a frame due, `since` µs after the last one was, at one every `every` µs? Then how far past its
 /// time it is: the next is counted from when this one was due, not from when it was drawn, or 30 a
 /// second on a 16 ms loop would come out as 20-odd. More than a frame late, the count starts afresh.
-fn frame_due(since: i64, every: i64) -> Option<i64> {
+pub(super) fn frame_due(since: i64, every: i64) -> Option<i64> {
     let late = since - every;
     (late >= -LOOP_US / 2).then_some(if late < every { late } else { 0 })
 }

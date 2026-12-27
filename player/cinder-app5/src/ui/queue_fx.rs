@@ -196,6 +196,9 @@ impl Ui {
     /// A horizontal drag on a row: it follows the finger. `dx` is the travel from where it began
     /// at `y`; true when a row took it.
     pub fn swipe_track(&mut self, dx: i32, y: i32) -> bool {
+        if self.scene_swiped(dx) {
+            return true;
+        }
         if self.locked || self.sheet.is_some() {
             return false;
         }

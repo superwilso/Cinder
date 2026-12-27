@@ -31,4 +31,5 @@ required-features = ["theme-fonts"]
 cinder-shape = { path = "../cinder-shape", optional = true }
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 embedded-graphics = "0.8"
-fontdue = "0.9"
+# A `.wsz` skin's zip (`look/import`). Already in the tree, under png.
+miniz_oxide = "0.9"

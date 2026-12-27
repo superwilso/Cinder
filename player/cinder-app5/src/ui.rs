@@ -40,6 +40,8 @@ use typing::{draw_name, draw_search};
 use up_ui::up_view;
 use up_ui::{draw_edit_list, draw_up_next, list_ids, list_name, UP_HOME};
 
+#[cfg(test)]
+mod back_tests;
 mod bars_ui;
 mod books_ui;
 mod bt_ui;
@@ -60,6 +62,7 @@ mod motion_ui;
 mod now_ui;
 mod page_ui;
 mod pick_ui;
+mod place_ui;
 mod places_ui;
 mod play_for_ui;
 mod prefs_ui;
@@ -67,6 +70,7 @@ mod preview_ui;
 mod queue_fx;
 mod receiver_ui;
 mod rules_ui;
+mod scene_ui;
 mod servers_ui;
 mod set_page;
 mod sheets_ui;
@@ -76,6 +80,7 @@ mod sound_ui;
 mod step_ui;
 mod theme_ui;
 mod toast_ui;
+mod trim_ui;
 mod typing;
 mod up_ui;
 mod usb_ui;
@@ -108,6 +113,8 @@ pub const ACT_THEME: i32 = 16;
 pub const ACT_REPEAT: i32 = 23;
 /// Take the tapped line's exact timestamp through the existing seek path.
 pub const ACT_LYRIC_SEEK: i32 = 76;
+/// Pause, then 0:00.
+pub const ACT_STOP: i32 = 61;
 
 /// The shell's button codes (`cinder_button_t`) v0.5 answers so far.
 const BTN_PLAY: i32 = 7;
@@ -267,6 +274,7 @@ pub struct Ui {
     prefs_rev: Option<u64>,
     night: bool,
     the: bool,
+    moods: bool,
     started: bool,
     /// The settings row that was tapped once and asks (while `sure` runs).
     asking: Option<usize>,
@@ -285,8 +293,12 @@ pub struct Ui {
     /// The queue card, the row following the finger and the Up Next count.
     fx: queue_fx::Fx,
     pub lib: lib5::State,
+    /// A theme's own parts on Now Playing.
+    scene: scene_ui::SceneUi,
     /// What the Library keeps beside the view on show (`library_ui.rs`).
     lists: LibraryUi,
+    /// A frame was asked for since the clock last looked: the screen is lit.
+    pub(crate) lit: bool,
     /// How far the Places sheet is scrolled, px; opening it resets this.
     places_scroll: i32,
     /// The folders picked for a playlist (`folder_pick`).
@@ -319,7 +331,7 @@ pub struct Ui {
     shelf_edit: bool,
     trial: theme_ui::Trial,
     /// The cover placeholder for (song, px), baked once: at 432 px it is past `art`'s cache and
-    /// cost ~30 ms a frame drawn fresh.
+    /// cost ~30 ms a frame drawn fresh. None while the song's own cover is there.
     cover: Option<(String, i32, cinder_ui::art::Image)>,
     viz: viz_ui::VizUi,
 }
@@ -359,6 +371,7 @@ impl Ui {
             prefs_rev: Some(0),
             night: false,
             the: false,
+            moods: true,
             started: false,
             asking: None,
             cmds: Vec::new(),
@@ -375,6 +388,7 @@ impl Ui {
                 st
             },
             lists: Default::default(),
+            lit: false,
             places_scroll: 0,
             folder_sel: Vec::new(),
             hide: Default::default(),
@@ -394,6 +408,7 @@ impl Ui {
             cover: None,
             kept: None,
             viz: Default::default(),
+            scene: Default::default(),
         }
     }
 
@@ -407,6 +422,8 @@ impl Ui {
         // Take this before reading the sender. Art arriving during draw needs another frame.
         self.wifi_rev = crate::wifi::rev();
         let s = &crate::live::view(s, self.live);
+        // Before anything here changes: the rows are still the ones that were on screen.
+        self.place_when_left();
         self.follow_library(s);
         // The Library's rows and the open page are kept by address, which a later list can take
         // over. The last snapshot is still held here, so a change cannot go unseen.
@@ -431,10 +448,7 @@ impl Ui {
         let mut np = now_playing(s);
         np_viz(&mut np, vz.as_deref(), vsig.as_ref());
         let vfade = vz.as_ref().and_then(|_| self.viz_label_fade());
-        // A file that is not in the library asks for no cover, and must not keep the last one's.
-        let real = s.covers[0]
-            .as_ref()
-            .filter(|c| Some(c.0) == self.asked[0] && Some(c.0.song) == s.now_id);
+        let real = self.real_cover(s);
         let here = (self.sheet == Some(Sheet::Shelf))
             .then(|| self.here())
             .flatten();
@@ -483,12 +497,19 @@ impl Ui {
                 self.keep_page(p.rows, p.settings)
             });
         }
+        let np_page = !self.locked && self.screen == Screen::NowPlaying;
+        if np_page {
+            self.scene_live(s, &q, v);
+        }
         let (c, t, f) = (
             &mut self.canvas,
             tinted.as_ref().unwrap_or(&self.theme),
             &self.fonts,
         );
-        cinder_ui::look::clear_page(c, t, 0, cinder_ui::canvas::H as i32);
+        // A theme's picture over the whole page needs no page under it.
+        if !(np_page && cinder_ui::scene::covers_page(t, v)) {
+            cinder_ui::look::clear_page(c, t, 0, cinder_ui::canvas::H as i32);
+        }
         // The return bar is in its place, but for the lists that `fit` it below.
         cinder_ui::hide5::set_bar(0);
         cinder_ui::scale::set_big_bar(self.size == Size::Huge);
@@ -507,7 +528,9 @@ impl Ui {
             let (clock, badge, batt) = (np.clock, np.badge, np.battery);
             cinder_ui::chrome::status_bar5(c, t, f, clock, badge, batt, busy, Some(&words))
         };
-        bar(c);
+        if !(np_page && cinder_ui::scene::bar_hidden()) {
+            bar(c);
+        }
         cinder_ui::scale::set_big_bar(false);
         let place = np_place(s, &q);
         if self.locked {
@@ -610,6 +633,7 @@ impl Ui {
             Screen::Lyrics => self.settle_lyrics(s),
             _ => {}
         }
+        self.restore_place();
         let v = self.np();
         let edge = np5::cover_edge(v);
         self.want(Slot::Now, s.now_id, edge);
@@ -801,20 +825,32 @@ impl Ui {
         if to == self.screen {
             return;
         }
-        self.typing.scroll = 0;
+        let opens = to == Screen::NowPlaying;
+        // Search keeps its place for Back from Now Playing.
+        if !opens {
+            self.typing.scroll = 0;
+        }
         let from = std::mem::replace(&mut self.screen, to);
         self.end_picking();
-        match self.screen {
-            Screen::NowPlaying => self.trail.clear(),
+        // Opening Now Playing keeps the way back, as v0.4 did; each visit away from it starts a new
+        // one, so going back and forth piles nothing up.
+        if from == Screen::NowPlaying {
+            self.trail.clear();
+        }
+        // Back must not lead to a screen that is only passed through (v0.4's rule).
+        let passing = matches!(
+            from,
+            Screen::Usb | Screen::Name(_) | Screen::Settings(Group::Welcome)
+        );
+        if !(opens && passing) {
             // Back reopens the sheet this was opened from (owner 12-01: Places ▸ Settings ▸ Back
-            // shows Places again); a question or a refusal is not reopened.
-            _ => {
-                let sheet = self
-                    .sheet
-                    .filter(|s| !matches!(s, Sheet::BtPrompt | Sheet::UsbAsk | Sheet::Refused(_)));
-                self.trail
-                    .push((from, self.page_scroll, sheet.map(|s| (s, self.about))));
-            }
+            // shows Places again); a question or a refusal is not reopened, nor one over Now
+            // Playing.
+            let sheet = self.sheet.filter(|s| {
+                !opens && !matches!(s, Sheet::BtPrompt | Sheet::UsbAsk | Sheet::Refused(_))
+            });
+            self.trail
+                .push((from, self.page_scroll, sheet.map(|s| (s, self.about))));
         }
         // Folders turned off while the Library was on it: Songs, not a view Show no longer lists.
         if self.screen == Screen::Library && !folders_ui::pickable().contains(&self.lib.view) {
@@ -843,7 +879,7 @@ impl Ui {
         (self.sheet, self.places_scroll) = (Some(Sheet::Places), 0);
     }
 
-    /// One screen back; Now Playing is the root.
+    /// One screen back; with nothing left, Now Playing.
     fn back(&mut self) {
         self.end_picking();
         let sheet;
@@ -885,6 +921,12 @@ impl Ui {
 
     /// A vertical drag: the list on screen follows the finger, and what hides with it does.
     pub fn drag(&mut self, dy: i32) {
+        // A theme's button lets go of a finger that moves; its list keeps it, and scrolls.
+        if self.scene.press == Some(cinder_ui::scene::Control::List) {
+            self.drag_list(dy);
+            return;
+        }
+        self.dirty |= self.scene.press.take().is_some();
         let at = |s: &Ui| s.lib.scroll_px + s.page_scroll;
         let before = at(self);
         self.drag_by(dy);
@@ -937,6 +979,7 @@ impl Ui {
         if let Some(k) = &mut self.kept {
             k.current = false;
         }
+        self.scene.press = None;
         let act = self.tapped(x, y);
         self.leave_scan(act)
     }
@@ -962,7 +1005,8 @@ impl Ui {
             return self.tap_sheet(sheet, x, y);
         }
         // Look ▸ Top bar: the clock goes to Now Playing, the ☰ opens Places, the bookmark the Shelf.
-        if lib5::top_bar() && y < STATUS_H {
+        let no_bar = self.screen == Screen::NowPlaying && cinder_ui::scene::bar_hidden();
+        if lib5::top_bar() && !no_bar && y < STATUS_H {
             use cinder_ui::chrome::{status_hit, StatusTap};
             match status_hit(x, y) {
                 Some(StatusTap::NowPlaying) if self.screen != Screen::NowPlaying => {
@@ -1030,6 +1074,9 @@ impl Ui {
 
     /// A finger down on a slider, the FM dial or Now Playing's seek bar; a song of unknown length has nowhere to go.
     pub fn scrub_hit(&mut self, x: i32, y: i32) -> bool {
+        if let Some(taken) = self.scene_grab(x, y) {
+            return taken;
+        }
         // The outermost strip is the shell's Back swipe's, never a bar's: a swipe that began level
         // with Balance pushed it to the right. Bars start at 24, so their ends are still in reach.
         if x < 16 {
@@ -1055,6 +1102,10 @@ impl Ui {
     }
 
     pub fn scrub_to(&mut self, x: i32, y: i32) -> i32 {
+        if self.scene.slider.is_some() {
+            self.scene_slide(x, y);
+            return -1;
+        }
         if self.slide.held.is_some() {
             if !self.slide_is_meant(x, y) {
                 return SCRUB_LET_GO;
@@ -1081,13 +1132,22 @@ impl Ui {
             return ms;
         }
         self.slide_end();
+        self.scene.press = None;
+        if self.scene.slider.take().is_some() {
+            self.slide_done();
+        }
         let total = self.snap.total_ms as f32;
         self.scrub.take().map_or(-1, |at| (at * total) as i32)
     }
 
     /// Swapped affects additions only. Off leaves all queue rows still, including at night.
     pub fn swipe(&mut self, dir: i32, x: i32, y: i32) -> i32 {
+        let on_list = self.scene.press.take() == Some(cinder_ui::scene::Control::List);
         if self.sheet.is_some() || self.locked {
+            return ACT_NONE;
+        }
+        // On a turned page the list's own drag comes as a sideways swipe.
+        if on_list && cinder_ui::scene::bar_hidden() && cinder_ui::scene::here(self.np()).1 {
             return ACT_NONE;
         }
         if self.screen == Screen::NowPlaying && self.viz_swipe(dir, x, y) {
@@ -1138,7 +1198,10 @@ impl Ui {
         match button {
             // Power toggles the screen (cinder.h). Without it a dark screen never came back
             // (51.64 run 3, 11-30): the shell asks, and anything but Sleep does nothing.
-            BTN_POWER => ACT_SLEEP,
+            BTN_POWER => {
+                self.keep_place();
+                ACT_SLEEP
+            }
             // The key can be pressed in a pocket: only the screen's button ends a source.
             BTN_PLAY if self.ends() => ACT_NONE,
             BTN_PLAY => self.play_pause(),
@@ -1178,7 +1241,7 @@ impl Ui {
             }
             BTN_BACK if self.end_picking() => ACT_NONE,
             BTN_BACK if self.screen == Screen::Library && self.folder_up() => ACT_NONE,
-            BTN_BACK if self.screen != Screen::NowPlaying => {
+            BTN_BACK if self.screen != Screen::NowPlaying || !self.trail.is_empty() => {
                 self.back();
                 self.leave_scan(ACT_NONE)
             }
@@ -1237,6 +1300,8 @@ mod perf_tests;
 mod play_for_tests;
 #[cfg(test)]
 mod scene_tests;
+#[cfg(test)]
+mod scene_ui_tests;
 #[cfg(test)]
 mod stress_tests;
 #[cfg(test)]

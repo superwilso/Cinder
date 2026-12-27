@@ -906,6 +906,7 @@ void mem_trim_tick() {
     if (lit || at == 0 || now_ms() < at) return;
     at = 0;
     const long long t0 = now_ms();
+    cinder_trim();
     malloc_trim(0);
     char m[64];
     std::snprintf(m, sizeof m, "mem: free pages handed back in %lld ms", now_ms() - t0);

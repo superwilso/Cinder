@@ -16,6 +16,7 @@ use cinder_ui::look::files::{self, Files};
 use cinder_ui::look::DataLook;
 use cinder_ui::np5::{self, Cover, Size};
 use cinder_ui::preview::{self, Shot, SCREENS};
+use cinder_ui::scene::sheets::SheetDef;
 use cinder_ui::text::FontSet;
 use cinder_ui::theme::Tokens;
 use cinder_ui::{hostile, palette};
@@ -38,6 +39,9 @@ struct State {
 
 struct Loaded {
     files: Files,
+    /// The sheets as the text named them, and as they were read.
+    asked: Vec<SheetDef>,
+    sheets: Vec<SheetDef>,
     problems: Vec<String>,
     missing: Vec<String>,
 }
@@ -97,15 +101,18 @@ fn read(s: &mut State, body: String, utf8: bool) -> (DataLook, Tokens, Vec<Strin
 /// Put the files held into `d`. One it names that is not held is a warning: the text may be all there
 /// is to check (the share page).
 fn with_files(s: &mut State, d: &mut DataLook) -> Vec<String> {
-    if d.files.names.iter().all(Option::is_none) {
+    if d.files.names.iter().all(Option::is_none) && d.sheets.is_empty() {
         return Vec::new();
     }
-    if s.loaded.as_ref().map(|l| &l.files.names) != Some(&d.files.names) {
+    let kept = |l: &Loaded| l.files.names == d.files.names && l.asked == d.sheets;
+    if !s.loaded.as_ref().is_some_and(kept) {
         let mut read = d.clone();
         let (problems, missing) =
             files::attach_held(&mut read, &s.files, png_rgba::decode_png_rgba);
         s.loaded = Some(Loaded {
             files: read.files,
+            asked: d.sheets.clone(),
+            sheets: read.sheets,
             problems,
             missing,
         });
@@ -115,6 +122,8 @@ fn with_files(s: &mut State, d: &mut DataLook) -> Vec<String> {
         sticker_at: d.files.sticker_at,
         ..l.files.clone()
     };
+    // What `attach_held` read, under the names the text gives them.
+    d.sheets.clone_from(&l.sheets);
     let gone = |n| format!("{n} is not added, so it is not shown");
     d.warnings.extend(l.missing.iter().map(gone));
     let mut errs = l.problems.clone();
@@ -306,7 +315,29 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_handed_over_is_read_and_checked_against_the_lines_as_they_move() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let png = include_bytes!("../../cinder-ui/tests/scene-theme/reel.png");
+        let hand =
+            |name: &str, b: &[u8]| unsafe { file(name.as_ptr(), name.len(), b.as_ptr(), b.len()) };
+        let body = |cut: &str| {
+            format!("format = 2\nsheet.reel = reel.png\nlayout.all.pic.1 = 0,0 40x40 sheet reel {cut}\n")
+        };
+        let json = ask(verdict, &body(""));
+        assert!(json.contains("reel.png is not added"), "{json}");
+        hand("reel.png", png);
+        let json = ask(verdict, &body("at 0,0 8x8"));
+        assert!(json.contains("\"problems\":[]"), "{json}");
+        assert!(!json.contains("not added"), "{json}");
+        // The same files, a cut past the sheet: still refused.
+        let json = ask(verdict, &body("at 4000,0 8x8"));
+        assert!(json.contains("outside sheet reel"), "{json}");
+        unsafe { unfile("".as_ptr(), 0) };
+    }
+
+    #[test]
     fn the_verdict_carries_warnings_and_marks() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let json = ask(verdict, "format = 2\nlayout.big.transport.play = none\n");
         assert!(json.contains("\"problems\":[]"), "{json}");
         assert!(
@@ -330,6 +361,7 @@ mod tests {
 
     #[test]
     fn parts_lists_a_deleted_part_with_a_null_box() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let json = unsafe {
             let body = "format = 2\nlayout.big.title = none\n";
             let p = parts(body.as_ptr(), body.len(), 0, 0, 0);
@@ -342,6 +374,7 @@ mod tests {
 
     #[test]
     fn parts_at_night_are_where_night_draws_them() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let at = |body: &str, night| {
             let p = unsafe { parts(body.as_ptr(), body.len(), 0, 0, night) };
             let all = unsafe { std::slice::from_raw_parts(p, len()) };

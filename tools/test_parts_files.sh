@@ -15,7 +15,7 @@ CINDER_SHAPE_SUM="$(python3 ../tools/part_sum.py "$dir/libcinder_shape.so")"
 export CINDER_SHAPE_SUM
 while read -r f _; do
     case "$f" in ''|'#'*|*.so) continue ;; esac
-    for src in "cinder-ui/locales/$f" "cinder-ui/assets/fonts/$f" "cinder-ui/assets/fonts/script/$f"; do
+    for src in "cinder-ui/locales/$f" "cinder-ui/assets/fonts/$f" "cinder-ui/assets/fonts/script/$f" "cinder-ui/assets/$f"; do
         [ -f "$src" ] && break
     done
     cp "$src" "$dir/$f"

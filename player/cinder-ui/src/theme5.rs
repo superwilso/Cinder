@@ -8,6 +8,8 @@
 use crate::canvas::{Canvas, H, W};
 use crate::look::PlayV;
 use crate::np5::{self, Size};
+use crate::scene::{Do, Pic, Scene, Src};
+use crate::slots::Rect;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, center_in, disc, fill_rect, fit, shrink, stroke_rect, sty};
@@ -120,6 +122,10 @@ pub fn mini(
     let v = np5::shown(size, [np5::Cover::Whole, np5::Cover::Crop][m.crop as usize]);
     let col = np5::col(v);
     let (g, sl) = (&m.sizes.now_playing[col], &m.sizes.np_slots[col]);
+    pictures(c, p, &m.sizes.scene[col], |r| {
+        let (bx, by, bw, bh) = crate::scene::phys(m.sizes.turned, r);
+        at(bx, by, bw, bh)
+    });
     let tools = matches!(sl.extras, np5::slots::Extras::Toolbar) as i32 * 3 + 4;
     for (part, (bx, by, bw, bh)) in np5::parts(g, sl, v) {
         if bw <= 0 || bh <= 0 {
@@ -205,6 +211,77 @@ pub fn at_night(p: Theme) -> Theme {
         bg: dimmed(p.bg, PCT),
         dim_pct: 100,
         ..p.scaled(PCT)
+    }
+}
+
+/// A theme's own pictures as plain shapes, as the tile has every other part: the files are read only
+/// for the theme in use.
+fn pictures(c: &mut Canvas, p: &Theme, s: &Scene, at: impl Fn(Rect) -> Rect) {
+    let round = |c: &mut Canvas, r: Rect, share: i32, ink| {
+        let (x, y, w, h) = at(r);
+        disc(
+            c,
+            x + w / 2,
+            y + h / 2,
+            (w.min(h) * share / 100).max(3) as u32,
+            ink,
+        );
+    };
+    let pics = || s.pics.iter().flatten();
+    let turns = |q: &Pic| q.turn != 0;
+    // The still pictures first: a shell lies over its reels, and would hide them.
+    for q in pics().filter(|q| matches!(q.src, Src::Sheet(_)) && !turns(q)) {
+        let (x, y, w, h) = at(q.rect);
+        if w.min(h) >= 4 {
+            fill_rect(c, x, y, w, h, p.panel);
+            stroke_rect(c, x, y, w, h, p.line, 1);
+        }
+    }
+    for q in pics() {
+        match (&q.src, q.size) {
+            (Src::Disc(_), Some((from, _))) => {
+                round(c, q.rect, from * 100 / q.rect.2.max(1), p.line)
+            }
+            (Src::Disc(_), None) => round(c, q.rect, 100, p.line),
+            (Src::Cover, _) => {
+                let (x, y, w, h) = at(q.rect);
+                fill_rect(c, x, y, w, h, p.scale_color(dimmed(p.acc, 45)));
+            }
+            (Src::Sheet(_), _) if turns(q) => {
+                round(c, q.rect, 100, p.dim);
+                round(c, q.rect, 50, p.panel);
+            }
+            _ => {}
+        }
+    }
+    if let Some(l) = &s.list {
+        let (x, y, w, h) = at(l.rect);
+        for i in 0..h / 8 {
+            let ink = if i == 1 { p.acc } else { p.dim };
+            fill_rect(c, x + 3, y + 4 + i * 8, w * (5 + i % 3) / 9, 2, ink);
+        }
+    }
+    if let Some(v) = &s.viz {
+        let (x, y, w, h) = at(v.rect);
+        for i in 0..w / 4 {
+            let tall = h * (2 + (i * 5) % 7) / 8;
+            fill_rect(c, x + i * 4, y + h - tall, 3, tall, p.acc);
+        }
+    }
+    for l in s.letters.iter().flatten() {
+        let (x, y, w, h) = at((l.at.0, l.at.1, l.w, l.size));
+        fill_rect(c, x, y, w * 3 / 4, h.clamp(1, 4), p.ink);
+    }
+    for b in s.buttons.iter().flatten().filter(|b| b.face.is_some()) {
+        let (x, y, w, h) = at(b.rect);
+        let plays = matches!(b.act, Do::Play | Do::PlayPause);
+        let ink = if plays { p.acc } else { p.dim };
+        fill_rect(c, x, y, (w - 1).max(1), h, ink);
+    }
+    for r in s.sliders.iter().flatten() {
+        let (x, y, w, h) = at(r.rect);
+        fill_rect(c, x, y + h / 2, w, 2, p.line);
+        fill_rect(c, x, y + h / 2, w * 2 / 5, 2, p.acc);
     }
 }
 
@@ -345,6 +422,38 @@ pub fn trial_hit(f: &FontSet, size: Size, x: i32, y: i32) -> Option<TrialHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A theme made of its own pictures has a tile to know it by, its files not read: four of the
+    /// Cassette and Winamp tiles were empty but for their background.
+    #[test]
+    fn a_picture_theme_has_a_tile_to_know_it_by() {
+        let _scale = crate::text::scale_guard();
+        let f = FontSet::load();
+        let t = crate::theme::CINDER.theme(false, crate::theme::Accent::Amber);
+        let drawn: Vec<(String, usize)> = crate::look::bundle::themes()
+            .iter()
+            .filter(|d| d.id.starts_with("cassette") || d.id.starts_with("winamp"))
+            .map(|d| {
+                let m = Mini {
+                    name: String::new(),
+                    look: t,
+                    play: d.play,
+                    sizes: d.sizes.clone(),
+                    crop: d.np[0],
+                    refused: false,
+                };
+                let mut c = Canvas::new();
+                mini(&mut c, &t, &f, Size::Big, (0, 0, 141, 250), &m, false, 20.0);
+                let colours: std::collections::BTreeSet<u32> = (0..216)
+                    .flat_map(|y| c.buf[W * y..W * y + 141].to_vec())
+                    .collect();
+                (d.id.clone(), colours.len())
+            })
+            .collect();
+        assert_eq!(drawn.len(), 7);
+        // Its ground, a picture, a line round it, the controls and the one in the accent.
+        assert!(drawn.iter().all(|d| d.1 >= 5), "{drawn:?}");
+    }
 
     #[test]
     fn the_trial_bar_answers_where_it_is_drawn() {

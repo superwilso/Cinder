@@ -229,11 +229,14 @@ impl Framebuffer {
     /// rotated panel, or H > yres), an unchecked `(page*H+y)*stride` would write off the end of the
     /// mmap → SIGSEGV/corruption. So each row is bounded against `map_len`; an out-of-range row is
     /// skipped rather than written. Worst case is a cosmetically clipped frame, never a crash.
-    pub fn blit(&mut self, buf: &[u32]) {
+    ///
+    /// Of a frame that drew only some `rows`, only those are looked at: the shadow has the rest.
+    pub fn blit(&mut self, buf: &[u32], rows: std::ops::Range<usize>) {
         let base = self.base as *mut u8;
+        let whole = rows == (0..H);
         if self.opened.elapsed().as_secs() >= UNCONTESTED_AFTER_S {
-            if let Some(q) = self.queued.as_mut() {
-                q.present(base, self.map_len, buf);
+            if let Some(q) = self.queued.as_mut().filter(|q| whole || q.begun()) {
+                q.present(base, self.map_len, buf, rows);
                 return;
             }
         }
@@ -266,10 +269,11 @@ impl Framebuffer {
         // paint over it, because the shadow says those rows are already correct. Hence the opening
         // window below, during which the shadow is distrusted entirely.
         // `/contents/cinder_fb_allpages` remains the escape hatch: it forces every row, every time.
-        let force_full = self.all_pages
-            || !self.shadow_valid
-            || self.opened.elapsed().as_secs() < UNCONTESTED_AFTER_S
-            || self.last_full.elapsed().as_secs() >= FULL_BLIT_EVERY_S;
+        let force_full = whole
+            && (self.all_pages
+                || !self.shadow_valid
+                || self.opened.elapsed().as_secs() < UNCONTESTED_AFTER_S
+                || self.last_full.elapsed().as_secs() >= FULL_BLIT_EVERY_S);
         // Past the point where most of the screen is changing, comparing is pure overhead — a
         // scroll or a screen transition dirties nearly every row. So the comparison switches itself
         // off once more than half the rows have differed and the rest are copied blind, which
@@ -289,7 +293,7 @@ impl Framebuffer {
         #[cfg(feature = "dev")]
         let t_copy = std::time::Instant::now();
 
-        for y in 0..H {
+        for y in rows {
             if (y + 1) * W > buf.len() {
                 break;
             }
@@ -488,8 +492,8 @@ impl Drop for Framebuffer {
 }
 
 impl present::PresentTarget for Framebuffer {
-    fn present(&mut self, buf: &[u32]) {
-        self.blit(buf)
+    fn present(&mut self, buf: &[u32], rows: std::ops::Range<usize>) {
+        self.blit(buf, rows)
     }
 }
 
@@ -511,12 +515,13 @@ pub enum Sink {
 impl Sink {
     pub fn present(&mut self, canvas: &mut Canvas) {
         use present::PresentTarget;
+        let rows = canvas.rows();
         match self {
             Sink::Sync(p) => {
-                p.present(&canvas.buf);
+                p.present(&canvas.buf, rows);
                 FRAMES_PRESENTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
-            Sink::Threaded(t) => t.submit(&mut canvas.buf),
+            Sink::Threaded(t) => t.submit(&mut canvas.buf, rows),
         }
     }
 

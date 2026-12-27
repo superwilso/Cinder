@@ -30,6 +30,7 @@
 //! (see `cinder_render_init`) — strictly less machinery, per the ladder rule.
 
 use crate::display::FRAMES_PRESENTED;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -84,7 +85,8 @@ pub fn smooth(on: bool) {
 /// Anything that can push a finished frame to the panel. `Framebuffer` on device; mocks in the
 /// tests below.
 pub trait PresentTarget: Send {
-    fn present(&mut self, buf: &[u32]);
+    /// Only `rows` of `buf` are this frame's; the others are an old one's and stay as they show.
+    fn present(&mut self, buf: &[u32], rows: Range<usize>);
 }
 
 pub struct PresentThread {
@@ -100,7 +102,7 @@ struct Shared {
 #[derive(Default)]
 struct Slot {
     /// A finished frame waiting for the present thread (depth 1 — see module doc).
-    frame: Option<Vec<u32>>,
+    frame: Option<(Vec<u32>, Range<usize>)>,
     /// A recycled buffer for the next submit's swap.
     spare: Option<Vec<u32>>,
     shutdown: bool,
@@ -136,7 +138,7 @@ impl PresentThread {
                     }
                 };
                 loop {
-                    let buf = {
+                    let (buf, rows) = {
                         let mut g = sh.slot.lock().unwrap();
                         loop {
                             if let Some(b) = g.frame.take() {
@@ -151,7 +153,7 @@ impl PresentThread {
                     // Slot is free NOW — wake a blocked submit before the (slow) present, so the
                     // render thread rasterizes the next frame while this one goes to the panel.
                     sh.cv.notify_all();
-                    presenter.present(&buf);
+                    presenter.present(&buf, rows);
                     FRAMES_PRESENTED.fetch_add(1, Ordering::SeqCst);
                     sh.slot.lock().unwrap().spare = Some(buf);
                     sh.cv.notify_all(); // wakes wait_presented
@@ -173,11 +175,12 @@ impl PresentThread {
 
     /// Hand a finished frame over by swapping `canvas_buf` with a recycled buffer. The swapped-in
     /// buffer holds a stale frame, which is fine: every screen render begins with a full
-    /// `c.fill(bg)` (the same invariant the reused-canvas optimisation already relies on).
+    /// `c.fill(bg)` (the same invariant the reused-canvas optimisation already relies on), and of a
+    /// frame that draws only some `rows` only those are shown.
     ///
     /// Blocks while the previous frame is still queued — that backpressure is the escape-ladder
     /// contract (module doc), not an implementation convenience.
-    pub fn submit(&self, canvas_buf: &mut Vec<u32>) {
+    pub fn submit(&self, canvas_buf: &mut Vec<u32>, rows: Range<usize>) {
         let mut g = self.shared.slot.lock().unwrap();
         while g.frame.is_some() && !g.shutdown {
             g = self.shared.cv.wait(g).unwrap();
@@ -193,7 +196,7 @@ impl PresentThread {
             buf.resize(canvas_buf.len(), 0);
         }
         std::mem::swap(canvas_buf, &mut buf);
-        g.frame = Some(buf);
+        g.frame = Some((buf, rows));
         drop(g);
         self.shared.cv.notify_all();
     }
@@ -236,7 +239,7 @@ mod tests {
     }
 
     impl PresentTarget for Mock {
-        fn present(&mut self, buf: &[u32]) {
+        fn present(&mut self, buf: &[u32], _rows: Range<usize>) {
             if self.delay_ms > 0 {
                 std::thread::sleep(std::time::Duration::from_millis(self.delay_ms));
             }
@@ -287,7 +290,7 @@ mod tests {
         let mut canvas = vec![0u32; 64];
         for v in [11u32, 22, 33] {
             canvas[0] = v;
-            t.submit(&mut canvas);
+            t.submit(&mut canvas, 0..1);
         }
         wait_count(&count, 3);
         assert_eq!(*seen.lock().unwrap(), vec![11, 22, 33]);
@@ -312,7 +315,7 @@ mod tests {
         let t0 = std::time::Instant::now();
         for v in 1..=4u32 {
             canvas[0] = v;
-            t.submit(&mut canvas);
+            t.submit(&mut canvas, 0..1);
         }
         // 4 submits against a 40 ms present: at least two must have waited for the pipe to drain.
         assert!(
@@ -340,7 +343,7 @@ mod tests {
         })
         .unwrap();
         let mut canvas = vec![7u32; 64];
-        t.submit(&mut canvas);
+        t.submit(&mut canvas, 0..1);
         drop(t); // joins; must not hang or panic while the mock sleeps
     }
 

@@ -36,7 +36,13 @@ pub fn viz_rect(v: Shown) -> (i32, i32, i32, i32) {
 
 /// Is `(x, y)` on it?
 pub fn viz_hit(v: Shown, x: i32, y: i32) -> bool {
-    let (bx, by, bw, bh) = viz_rect(v);
+    // A theme's own box is where it shows, in place of over the cover.
+    let z = &crate::look::active().sizes;
+    let ((bx, by, bw, bh), (x, y)) = match &z.scene[col(v)].viz {
+        Some(own) => (own.rect, crate::scene::to_page(z.turned, x, y)),
+        None if z.turned => return false,
+        None => (viz_rect(v), (x, y)),
+    };
     (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
 }
 
@@ -45,6 +51,11 @@ pub fn cover_hit(v: Shown, showing: bool, x: i32, y: i32) -> bool {
     let at = |(bx, by, bw, bh): (i32, i32, i32, i32)| {
         (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
     };
+    // A theme's own visualiser box takes this tap instead (`scene`), and a turned page has no cover.
+    let z = &crate::look::active().sizes;
+    if z.turned || z.scene[col(v)].viz.is_some() {
+        return false;
+    }
     // Under the status bar is the bar's, wherever a theme puts the cover.
     let below = y >= crate::chrome::BAR5_H && !slots(v).gone(super::none::PAGE);
     below && (at(cover_rect(v)) || (showing && viz_hit(v, x, y)))
@@ -112,6 +123,10 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: S
 /// The style's name and "n / 13" at the box's foot on the background's colour, fading in:
 /// `fade` is 0..=255, how far along it is.
 pub fn render_label(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, kind: u8, fade: u8) {
+    // A turned page has only the theme's own parts.
+    if crate::look::active().sizes.turned {
+        return;
+    }
     let (x, y, w, h) = viz_rect(v);
     let (top, band) = (y + h - LABEL_H, LABEL_H);
     c.veil_rect(x, top, w, band, t.bg, fade);

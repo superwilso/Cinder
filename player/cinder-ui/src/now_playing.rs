@@ -327,6 +327,8 @@ pub enum Hit {
     Next,
     Shuffle,
     Repeat,
+    /// The back arrow a theme placed (v0.5's `layout.<size>.back`).
+    Back,
     /// Library, Up Next, Bluetooth, Settings.
     Toolbar(u8),
     /// The band under the status bar: opens the Menu.

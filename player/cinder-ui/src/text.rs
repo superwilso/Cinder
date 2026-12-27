@@ -1,18 +1,17 @@
-//! Text engine: fontdue rasteriser (theme faces: ab_glyph) + bundled OFL fonts (Hanken Grotesk sans,
-//! JetBrains Mono mono). embedded-graphics' built-in fonts are bitmap-only, so
-//! we rasterise glyph coverage with fontdue and alpha-blend onto the Canvas.
+//! Text engine: bundled OFL fonts (Hanken Grotesk sans, JetBrains Mono mono), read a glyph at a time
+//! (`text/face.rs`). embedded-graphics' built-in fonts are bitmap-only, so we rasterise glyph
+//! coverage with ab_glyph and alpha-blend onto the Canvas.
 //! `tracking` is letter-spacing in em (multiplied by px size), per the design.
 
 use crate::canvas::Canvas;
 use crate::i18n::Language;
-use ab_glyph::{Font as _, ScaleFont as _};
 use embedded_graphics::pixelcolor::Rgb888;
-use fontdue::{Font, FontSettings, Metrics, OutlineBounds};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::LazyLock;
 
+mod face;
 mod ink;
 #[cfg(feature = "scripts")]
 mod scripts;
@@ -22,6 +21,7 @@ mod shape;
 mod shape_lib;
 mod theme_fonts;
 mod user_font;
+pub use face::{parse_font, Font, Metrics};
 pub(crate) use theme_fonts::{index as theme_font, missing as theme_font_missing};
 pub use user_font::USER_FONT_MAX;
 
@@ -133,10 +133,18 @@ pub fn touch_scale() -> f32 {
     pct as f32 / 100.0
 }
 
-/// A type size at the current UI scale: what `draw` and `measure` actually use.
+/// The smallest letters a theme's `size.text` makes of larger ones.
+const SMALLEST: f32 = 13.0;
+
+/// A type size at the current UI scale, and at the theme's (`size.text`): what `draw` and `measure`
+/// actually use.
 #[inline]
 pub fn scaled(size: f32) -> f32 {
-    size * scale_pct() as f32 / 100.0
+    let size = size * scale_pct() as f32 / 100.0;
+    match crate::look::active().sizes.text {
+        100 => size,
+        pct => (size * pct as f32 / 100.0).max(size.min(SMALLEST)),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -205,8 +213,8 @@ struct GlyphKey {
 /// own UI uses, so it goes first and the CJK faces only ever get scripts they are actually right
 /// for. Each is loaded ONLY when a glyph misses, so a Latin-only library pays for none of it.
 ///
-/// Note `SSTUI-Roman.ttf` is deliberately absent: fontdue cannot parse it (see
-/// `analysis/RE_sony_fonts.md`). `SSTUI-Bold.ttf` parses fine — the pair are not interchangeable.
+/// Note `SSTUI-Roman.ttf` is deliberately absent: it does not parse (see
+/// `analysis/RE_sony_fonts.md`). `SSTUI-Bold.ttf` does — the pair are not interchangeable.
 const FALLBACK_FONTS: &[&str] = &[
     "SST-Roman.otf",
     "SSTJpPro-Regular.otf",
@@ -219,103 +227,6 @@ const FALLBACK_FONTS: &[&str] = &[
 /// extracted rootfs and render real non-Latin text without a device.
 const FALLBACK_DIR: &str = "/system/vendor/sony/lib/fonts";
 
-/// One of Sony's fonts, read a glyph at a time (#69, 12-06). fontdue parses every outline when it
-/// loads a font: SSTJpPro was +82 MB on the player and NotoSansKR ~129 MB, so only one CJK face
-/// could ever be resident and a library with Japanese and Korean showed one of them as boxes.
-/// ab_glyph reads the tables in place, so a face costs its file (2.9 MB, 4.5 MB, 10 MB) and every
-/// script draws at once.
-pub(crate) struct Lazy(ab_glyph::FontRef<'static>);
-
-impl Lazy {
-    /// ab_glyph's scale is the font's height (ascent - descent); fontdue's `px` is the em.
-    fn scale(&self, px: f32) -> ab_glyph::PxScale {
-        let em = self.0.units_per_em().unwrap_or(1000.0);
-        ab_glyph::PxScale::from(px * self.0.height_unscaled() / em)
-    }
-
-    fn has(&self, ch: char) -> bool {
-        self.0.glyph_id(ch).0 != 0
-    }
-
-    fn advance(&self, ch: char, px: f32) -> f32 {
-        let f = self.0.as_scaled(self.scale(px));
-        f.h_advance(self.0.glyph_id(ch))
-    }
-
-    /// The same shape as `fontdue::Font::rasterize`: metrics with y up from the baseline, and
-    /// linear coverage rows from the top-left.
-    fn rasterize(&self, ch: char, px: f32) -> (Metrics, Vec<u8>) {
-        self.rasterize_id(self.0.glyph_id(ch), px)
-    }
-
-    fn rasterize_id(&self, id: ab_glyph::GlyphId, px: f32) -> (Metrics, Vec<u8>) {
-        let advance_width = self.0.as_scaled(self.scale(px)).h_advance(id);
-        let glyph = id.with_scale_and_position(self.scale(px), ab_glyph::point(0.0, 0.0));
-        let Some(o) = self.0.outline_glyph(glyph) else {
-            return (
-                Metrics {
-                    advance_width,
-                    ..Metrics::default()
-                },
-                Vec::new(),
-            );
-        };
-        let b = o.px_bounds();
-        let (w, h) = (b.width() as usize, b.height() as usize);
-        let mut cov = vec![0u8; w * h];
-        o.draw(|x, y, c| {
-            if let Some(px) = cov.get_mut(y as usize * w + x as usize) {
-                *px = (c.clamp(0.0, 1.0) * 255.0).round() as u8;
-            }
-        });
-        let m = Metrics {
-            xmin: b.min.x as i32,
-            ymin: -(b.max.y as i32),
-            width: w,
-            height: h,
-            advance_width,
-            advance_height: 0.0,
-            bounds: OutlineBounds {
-                xmin: b.min.x,
-                ymin: -b.max.y,
-                width: b.width(),
-                height: b.height(),
-            },
-        };
-        (m, cov)
-    }
-}
-
-/// The font a character resolved to: a bundled one, parsed whole, or one of Sony's, read lazily.
-#[derive(Clone, Copy)]
-enum Face<'a> {
-    Full(&'a Font),
-    Lazy(&'static Lazy),
-}
-
-impl Face<'_> {
-    fn has(self, ch: char) -> bool {
-        match self {
-            Face::Full(f) => f.lookup_glyph_index(ch) != 0,
-            Face::Lazy(f) => f.has(ch),
-        }
-    }
-
-    fn advance(self, ch: char, px: f32) -> f32 {
-        match self {
-            Face::Full(f) => f.metrics(ch, px).advance_width,
-            Face::Lazy(f) => f.advance(ch, px),
-        }
-    }
-
-    fn rasterize(self, ch: char, px: f32) -> (Metrics, Vec<u8>) {
-        match self {
-            Face::Full(f) => f.rasterize(ch, px),
-            Face::Lazy(f) => f.rasterize(ch, px),
-        }
-    }
-}
-
 /// `l`'s own UI font (an OFL subset, for a script Cinder's fonts lack) and its glyph-cache id,
 /// loaded when a render first needs a glyph. None when it has none or its file is not there: the
 /// character then takes the road of any other the bundled fonts lack, to Sony's.
@@ -326,17 +237,14 @@ fn ui_font(l: Language) -> Option<(u8, &'static Font)> {
     static LOADED: [std::sync::OnceLock<Option<Font>>; crate::i18n::FONTS] =
         [const { std::sync::OnceLock::new() }; crate::i18n::FONTS];
     let (n, part) = l.font()?;
-    let font = LOADED[n].get_or_init(|| {
-        part.read()
-            .and_then(|b| Font::from_bytes(b, FontSettings::default()).ok())
-    });
+    let font = LOADED[n].get_or_init(|| part.read().and_then(Font::fixed));
     Some((8 + n as u8, font.as_ref()?))
 }
 
 /// The language font that has `ch`: the current language's, and in [`with_fixed_ui_glyphs`] any
 /// language's.
 fn language_glyph(ch: char) -> Option<(u8, &'static Font)> {
-    let has = |l| ui_font(l).filter(|(_, f)| f.lookup_glyph_index(ch) != 0);
+    let has = |l| ui_font(l).filter(|(_, f)| f.has(ch));
     has(crate::i18n::current()).or_else(|| {
         FIXED_UI_GLYPHS
             .with(std::cell::Cell::get)
@@ -379,10 +287,9 @@ const BUNDLED_ORDER: [(Family, Weight); 7] = [
 
 /// Is `ch` in a script that fallback #`i` is actually for?
 ///
-/// The chain is five fonts totalling ~18 MB on disk. Read lazily (`Lazy`) that is what they cost,
-/// but parsed by fontdue it was ~250 MB, and a symbol that walked the chain OOM-killed the app.
-/// Each font is still only opened for the scripts it exists to provide. Anything not listed (arrows, geometric shapes,
-/// dingbats, emoji, currency, maths) resolves to `.notdef` without touching the disk.
+/// The chain is five fonts, ~18 MB on disk. Each is only opened for the scripts it exists to
+/// provide. Anything not listed (arrows, geometric shapes, dingbats, emoji, currency, maths)
+/// resolves to `.notdef` without touching the disk.
 fn fallback_covers_script(i: usize, ch: char) -> bool {
     let c = ch as u32;
     match i {
@@ -407,8 +314,7 @@ fn fallback_covers_script(i: usize, ch: char) -> bool {
                 || (0xAC00..=0xD7FF).contains(&c)
         }
         // DFPGothic: Traditional Chinese — only reached for ideographs SSTJpPro did not have. And
-        // the only one of Sony's with ḥ ḷ ṃ ṇ ṛ ṣ ṭ (names from Arabic and Indian languages), at
-        // the price of the whole file in memory, 10 MB, as for any character it is asked for.
+        // the only one of Sony's with ḥ ḷ ṃ ṇ ṛ ṣ ṭ (names from Arabic and Indian languages).
         3 => {
             (0x3400..=0x9FFF).contains(&c)
                 || (0xF900..=0xFAFF).contains(&c)
@@ -435,29 +341,26 @@ pub fn device_chain_covers(ch: char) -> bool {
 enum Slot {
     Untried,
     Absent,
-    Ready(&'static Lazy),
+    Ready(&'static Font),
 }
 
-/// The bundled fonts, each parsed the first time anything needs it. Parsing all seven is 0.7 s
-/// on the player (11-17: 707 ms of the 810 ms before the first frame, with one or two cores
-/// online at boot), so [`FontSet::load`] parses them on a thread of their own and the first
-/// frame waits only for the ones it draws with.
-fn parse(b: &[u8]) -> Font {
-    Font::from_bytes(b, FontSettings::default()).expect("font parse")
+/// The bundled fonts, in `FontSet::font_index`'s order. Opening one is a look at its table list.
+macro_rules! bundled {
+    ($($n:literal)*) => {
+        [$(LazyLock::new(|| {
+            Font::fixed(include_bytes!(concat!("../assets/fonts/", $n, ".ttf"))).expect("a font")
+        })),*]
+    };
 }
-static BUNDLED: [LazyLock<Font>; 7] = [
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/HankenGrotesk-Regular.ttf"))),
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/HankenGrotesk-SemiBold.ttf"))),
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/HankenGrotesk-Bold.ttf"))),
-    LazyLock::new(|| {
-        parse(include_bytes!(
-            "../assets/fonts/HankenGrotesk-ExtraBold.ttf"
-        ))
-    }),
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/JetBrainsMono-Light.ttf"))),
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"))),
-    LazyLock::new(|| parse(include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf"))),
-];
+static BUNDLED: [LazyLock<Font>; 7] = bundled!(
+    "HankenGrotesk-Regular"
+    "HankenGrotesk-SemiBold"
+    "HankenGrotesk-Bold"
+    "HankenGrotesk-ExtraBold"
+    "JetBrainsMono-Light"
+    "JetBrainsMono-Regular"
+    "JetBrainsMono-Bold"
+);
 
 pub struct FontSet {
     fallbacks: RefCell<Vec<Slot>>,
@@ -486,7 +389,7 @@ pub struct FontSet {
 
 impl FontSet {
     /// For the memory line: (glyph-cache bitmap bytes, glyph-cache entries, device chain fonts
-    /// parsed). A parsed chain font is tens of megabytes (see `fallback`).
+    /// open).
     pub fn mem_report(&self) -> (usize, usize, usize) {
         let g = self.glyph_cache.borrow();
         let bytes = g.values().map(|(_, b)| b.len()).sum();
@@ -500,16 +403,6 @@ impl FontSet {
     }
 
     pub fn load() -> Self {
-        let _ = std::thread::Builder::new()
-            .name("cinder-fonts".into())
-            .spawn(|| {
-                BUNDLED.iter().for_each(|f| {
-                    LazyLock::force(f);
-                });
-                // So that the first Arabic or Hindi name does not wait for it.
-                #[cfg(feature = "scripts")]
-                shape_lib::library();
-            });
         FontSet {
             fallbacks: RefCell::new((0..FALLBACK_FONTS.len()).map(|_| Slot::Untried).collect()),
             user_sans: RefCell::new(None),
@@ -526,7 +419,7 @@ impl FontSet {
 
     /// Fallback #`i`, opened on first demand. A missing/unparseable file is remembered as
     /// `Absent` so a device without Sony's fonts costs exactly one failed `read` per font, ever.
-    fn fallback(&self, i: usize) -> Option<&'static Lazy> {
+    fn fallback(&self, i: usize) -> Option<&'static Font> {
         if let Slot::Ready(f) = self.fallbacks.borrow()[i] {
             return Some(f);
         }
@@ -534,13 +427,11 @@ impl FontSet {
             return None;
         }
         let dir = std::env::var("CINDER_FONT_DIR").unwrap_or_else(|_| FALLBACK_DIR.to_string());
-        // Leak: at most five files, read once, alive until exit anyway. Buys a 'static ref so
-        // `resolve` can return it alongside a `&self`-bound primary font.
-        // ponytail: read into RAM (2.9-10 MB a face); mmap would make it page cache if it matters.
-        let loaded = std::fs::read(format!("{dir}/{}", FALLBACK_FONTS[i]))
-            .ok()
-            .and_then(|b| ab_glyph::FontRef::try_from_slice(Box::leak(b.into_boxed_slice())).ok())
-            .map(|f| &*Box::leak(Box::new(Lazy(f))));
+        // Leaked, at most five, for the plain reference `resolve` returns. The file itself is only
+        // mapped: a Japanese title costs the pages its glyphs are on, not 3 to 10 MB.
+        let loaded = face::view(&format!("{dir}/{}", FALLBACK_FONTS[i]))
+            .and_then(Font::fixed)
+            .map(|f| &*Box::leak(Box::new(f)));
         self.fallbacks.borrow_mut()[i] = match loaded {
             Some(f) => Slot::Ready(f),
             None => Slot::Absent,
@@ -561,25 +452,17 @@ impl FontSet {
     ///      geometric shapes Hanken Grotesk lacks (▸ ◁ ▷ ↕ ▶ ◀ ─ ≡ ⇒) *and* full Cyrillic. A
     ///      `Family::Sans` run containing `▸` therefore skipped a font already in memory and went
     ///      to disk.
-    ///   2. **Nothing gated the chain by script.** fontdue parses every glyph outline at load:
-    ///      measured on device, SSTJpPro-Regular costs **+82 MB of RSS** and the whole chain about
-    ///      **250 MB**. So one character that no font covers loaded all five fonts and the kernel
-    ///      killed the app:
-    ///
-    ///      ```text
-    ///      Out of memory: Kill process 1700 (cinder-probe) score 514
-    ///      Killed process 1700 (cinder-probe) total-vm:265164kB, anon-rss:251472kB
-    ///      ```
+    ///   2. **Nothing gated the chain by script.** The fonts were then parsed whole, ~250 MB for the
+    ///      chain, so one character that no font covers loaded all five and the kernel killed the
+    ///      app.
     ///
     ///      In cinder-home that is not a crash, it is a REBOOT — appmgr reboots the device when its
     ///      foreground app dies. The reported symptom was "the device crashes on the 3rd page of
     ///      the welcome screens": that page, alone in the UI, draws `Settings ▸ Theme` in Sans.
     ///
     /// The gate is deliberately strict: a symbol, arrow or dingbat NEVER loads a fallback. Those
-    /// are chrome and belong in the bundled fonts. Since 12-06 (#69) Sony's fonts are read a glyph
-    /// at a time (`Lazy`), so the chain costs its ~18 MB of files, not 250 MB, and every script can
-    /// be resident at once.
-    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, Face<'_>) {
+    /// are chrome and belong in the bundled fonts.
+    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, &Font) {
         // A theme face whose file is not there is Sans altogether: measured as it is drawn.
         #[cfg(feature = "theme-fonts")]
         let fam = match fam {
@@ -591,21 +474,21 @@ impl FontSet {
             f => f,
         };
         let id = Self::font_index(fam, w);
-        let primary = self.pick_face(fam, w);
+        let primary = self.pick(fam, w);
         // Space has no outline in some fonts but is never "missing" — skip the chain for it, and
         // for ASCII generally, which is the overwhelmingly common case and always covered.
         if (ch as u32) < 0x80 || primary.has(ch) {
             return (id, primary);
         }
         if let Some((id, font)) = language_glyph(ch) {
-            return (id, Face::Full(font));
+            return (id, font);
         }
         // A theme's face or the listener's font lacks the letter: Cinder's Sans at the same weight,
         // so a Vietnamese word is not partly in another weight or face.
         if fam != Family::Mono {
             let own = Self::font_index(Family::Sans, w);
-            if BUNDLED[own as usize].lookup_glyph_index(ch) != 0 {
-                return (own, Face::Full(&BUNDLED[own as usize]));
+            if BUNDLED[own as usize].has(ch) {
+                return (own, &BUNDLED[own as usize]);
             }
         }
         for i in 0..FALLBACK_FONTS.len() {
@@ -617,7 +500,7 @@ impl FontSet {
             if let Some(f) = self.fallback(i) {
                 if f.has(ch) {
                     // ids 16.. are the fallbacks, so they can't collide with `font_index`'s 0..6.
-                    return (16 + i as u8, Face::Lazy(f));
+                    return (16 + i as u8, f);
                 }
             }
         }
@@ -631,8 +514,8 @@ impl FontSet {
                 continue;
             }
             let alt = self.pick(f2, w2);
-            if alt.lookup_glyph_index(ch) != 0 {
-                return (Self::font_index(f2, w2), Face::Full(alt));
+            if alt.has(ch) {
+                return (Self::font_index(f2, w2), alt);
             }
         }
         // NOTHING HAS IT. The guard on this used to be a test that could not fail: it filtered
@@ -748,6 +631,12 @@ impl FontSet {
                 .as_ref()
                 .map_or(&BUNDLED[0], |f| &f.0);
         }
+        #[cfg(feature = "theme-fonts")]
+        if let Family::Theme(i) = fam {
+            if let Some(f) = theme_fonts::face(i, theme_fonts::slot(w)) {
+                return f;
+            }
+        }
         // The listener's font stands in for Cinder's Sans only: a theme's face or file wins.
         if let (Family::Sans, Some(f)) = (fam, *self.user_sans.borrow()) {
             return f;
@@ -764,22 +653,9 @@ impl FontSet {
                 Weight::Regular | Weight::SemiBold => &BUNDLED[5],
                 Weight::Bold | Weight::ExtraBold => &BUNDLED[6],
             },
-            // Theme faces are read in place (`pick_face`); only a build without them gets here.
+            // A build without them.
             Family::Theme(_) => &BUNDLED[0],
         }
-    }
-
-    /// `pick`, except a `type.font` face, which is read a glyph at a time (`theme_fonts`).
-    fn pick_face(&self, fam: Family, w: Weight) -> Face<'_> {
-        #[cfg(feature = "theme-fonts")]
-        if let Family::Theme(i) = fam {
-            if i != FILE_FACE {
-                if let Some(face) = theme_fonts::face(i, theme_fonts::slot(w)) {
-                    return Face::Lazy(face);
-                }
-            }
-        }
-        Face::Full(self.pick(fam, w))
     }
 }
 
@@ -832,78 +708,6 @@ pub fn draw_land(
         pen += m.advance_width + track;
     }
     pen
-}
-
-/// False for a font whose character map claims more characters than exist. fontdue visits every
-/// character a map claims when it loads a font, so one damaged 12-byte group saying "4 billion
-/// characters" is a load that never ends (found by fuzzing 2026-11-11), on the thread that draws.
-/// Only the three map formats that list ranges can do it: 4, 12 and 13.
-/// A TTF/OTF read as a font, or None: not a font, or a map that would never finish loading.
-pub fn parse_font(bytes: Vec<u8>) -> Option<Font> {
-    if !cmap_is_sane(&bytes) {
-        return None;
-    }
-    Font::from_bytes(bytes, FontSettings::default()).ok()
-}
-
-pub fn cmap_is_sane(b: &[u8]) -> bool {
-    let u16_at = |at: usize| {
-        b.get(at..at + 2)
-            .map(|v| u16::from_be_bytes([v[0], v[1]]) as usize)
-    };
-    let u32_at = |at: usize| {
-        b.get(at..at + 4)
-            .map(|v| u32::from_be_bytes([v[0], v[1], v[2], v[3]]) as usize)
-    };
-    let Some(tables) = u16_at(4) else {
-        return true; // not a font: the parser says so
-    };
-    let Some(cmap) = (0..tables)
-        .map(|i| 12 + 16 * i)
-        .find(|&rec| b.get(rec..rec + 4) == Some(b"cmap"))
-        .and_then(|rec| u32_at(rec + 8))
-    else {
-        return true;
-    };
-    const ALL: u64 = 0x11_0000; // every Unicode code point
-    for i in 0..u16_at(cmap + 2).unwrap_or(0) {
-        let Some(sub) = u32_at(cmap + 8 + 8 * i).map(|o| cmap + o) else {
-            return true;
-        };
-        let mut claimed = 0u64;
-        match u16_at(sub) {
-            Some(4) => {
-                let segs = u16_at(sub + 6).unwrap_or(0) / 2;
-                for k in 0..segs {
-                    let (Some(end), Some(start)) = (
-                        u16_at(sub + 14 + 2 * k),
-                        u16_at(sub + 16 + 2 * segs + 2 * k),
-                    ) else {
-                        break;
-                    };
-                    claimed += (end as u64 + 1).saturating_sub(start as u64);
-                }
-            }
-            Some(12 | 13) => {
-                for g in 0..u32_at(sub + 12).unwrap_or(0) {
-                    let (Some(start), Some(end)) =
-                        (u32_at(sub + 16 + 12 * g), u32_at(sub + 20 + 12 * g))
-                    else {
-                        break;
-                    };
-                    claimed += (end as u64 + 1).saturating_sub(start as u64);
-                    if claimed > ALL {
-                        return false;
-                    }
-                }
-            }
-            _ => {}
-        }
-        if claimed > ALL {
-            return false;
-        }
-    }
-    true
 }
 
 #[derive(Clone, Copy)]
@@ -970,7 +774,7 @@ fn blit(
     audit: bool,
 ) {
     let gx0 = (pen + m.xmin as f32).round() as i32;
-    // fontdue: bitmap top is `ymin + height` above the baseline.
+    // The bitmap's top is `ymin + height` above the baseline.
     let gy0 = (baseline - (m.height as f32 + m.ymin as f32)).round() as i32;
     for gy in 0..m.height {
         for gx in 0..m.width {
@@ -1115,94 +919,5 @@ mod localization_tests {
         let mut zh = Canvas::new();
         draw(&mut zh, &fonts, 20.0, 40.0, "Settings", &st);
         assert_eq!(en.buf, zh.buf, "a song named Settings must keep its title");
-    }
-}
-
-#[cfg(test)]
-mod cmap_tests {
-    use super::*;
-
-    /// Where a font's first format-12 character map starts.
-    fn format12(b: &[u8]) -> usize {
-        let be = |at: usize, n: usize| {
-            b[at..at + n]
-                .iter()
-                .fold(0usize, |v, x| v << 8 | *x as usize)
-        };
-        let rec = (0..be(4, 2))
-            .map(|i| 12 + 16 * i)
-            .find(|&r| &b[r..r + 4] == b"cmap")
-            .unwrap();
-        let cmap = be(rec + 8, 4);
-        (0..be(cmap + 2, 2))
-            .map(|i| cmap + be(cmap + 8 + 8 * i, 4))
-            .find(|&sub| be(sub, 2) == 12)
-            .expect("a format-12 map")
-    }
-
-    #[test]
-    fn a_font_claiming_more_characters_than_exist_is_refused_before_it_is_parsed() {
-        let good = include_bytes!("../assets/fonts/JetBrainsMono-Light.ttf");
-        for font in [
-            good as &[u8],
-            include_bytes!("../assets/fonts/HankenGrotesk-Regular.ttf"),
-            include_bytes!("../assets/fonts/CinderHansUI-Regular.otf"),
-        ] {
-            assert!(cmap_is_sane(font), "a real font passes");
-        }
-        assert!(cmap_is_sane(b"not a font"), "left to the parser to refuse");
-        assert!(cmap_is_sane(&good[..good.len() / 3]), "a cut-off copy too");
-
-        // One group's last character moved to 0xFFFFFFFF: the load that did not end.
-        let mut bad = good.to_vec();
-        let end_of_first_group = format12(&bad) + 16 + 4;
-        bad[end_of_first_group..end_of_first_group + 4].copy_from_slice(&[0xff; 4]);
-        assert!(!cmap_is_sane(&bad));
-        let t0 = std::time::Instant::now();
-        assert!(!FontSet::load().set_user_font(bad));
-        assert!(
-            t0.elapsed() < std::time::Duration::from_secs(5),
-            "refused at once"
-        );
-        assert!(
-            FontSet::load().set_user_font(good.to_vec()),
-            "and a good one is still taken"
-        );
-    }
-
-    /// A glyph read lazily lands where fontdue's would: same box to a pixel, same advance, the
-    /// same ink to a few percent. Otherwise a Japanese title next to a Latin one would sit wrong.
-    #[test]
-    fn lazy_faces_draw_like_fontdue() {
-        let path = "../../analysis/binwalk/6.bin/_6.bin.extracted/ext-root/vendor/sony/lib/fonts/SSTJpPro-Regular.otf";
-        let Ok(bytes) = std::fs::read(path) else {
-            eprintln!("skip: extracted rootfs fonts absent (run `make phase2`)");
-            return;
-        };
-        let full = Font::from_bytes(bytes.clone(), FontSettings::default()).unwrap();
-        let lazy =
-            Lazy(ab_glyph::FontRef::try_from_slice(Box::leak(bytes.into_boxed_slice())).unwrap());
-        for (ch, px) in [('日', 16.0), ('語', 24.0), ('あ', 31.5), ('ア', 48.0)] {
-            let (a, ca) = full.rasterize(ch, px);
-            let (b, cb) = lazy.rasterize(ch, px);
-            let near = |x: i64, y: i64| (x - y).abs() <= 1;
-            assert!(
-                near(a.xmin.into(), b.xmin.into())
-                    && near(a.ymin.into(), b.ymin.into())
-                    && near(a.width as i64, b.width as i64)
-                    && near(a.height as i64, b.height as i64),
-                "{ch} at {px}: fontdue {a:?}, lazy {b:?}"
-            );
-            assert!(
-                (a.advance_width - b.advance_width).abs() < 0.01,
-                "{ch}: advance"
-            );
-            let ink = |c: &[u8]| c.iter().map(|&v| v as f64).sum::<f64>();
-            let (ia, ib) = (ink(&ca), ink(&cb));
-            assert!(
-                (ia - ib).abs() / ia < 0.04,
-                "{ch} at {px}: ink {ia} vs {ib}"
-            );
-        }
     }
 }

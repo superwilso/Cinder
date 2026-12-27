@@ -1373,15 +1373,28 @@ fn a_theme_is_tried_then_kept_or_given_back() {
         (crate::prefs::theme_id().as_str(), u.theme),
         ("cinder", cinder)
     );
-    // The clock: 15 s and it goes back by itself.
-    u.go(Screen::Settings(Group::Themes));
+    let page = Screen::Settings(Group::Themes);
+    assert_eq!(u.screen, page, "to try the next one (#77)");
+    // Back is that page too, where it was left, with the theme still on trial.
+    u.page_scroll = 40;
+    let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
+    u.tap(x, y);
+    u.back();
+    assert_eq!((&u.screen, u.page_scroll), (&page, 40));
+    assert!(u.trial.at.is_some());
+    u.end_trial(false);
+    assert_eq!((&u.screen, u.page_scroll), (&page, 40), "already there");
+    u.page_scroll = 0;
+    // The clock: 15 s and it goes back by itself, from wherever the theme was looked at.
     draw(&mut u, &s);
     let (x, y) = find(&u, Group::Themes, SetHit::Opt(0, paper));
     u.tap(x, y);
+    u.go(Screen::Library);
     u.trial.at = Some(Instant::now() - Duration::from_secs(16));
     u.tick();
     draw(&mut u, &s);
     assert_eq!(crate::prefs::theme_id(), "cinder", "it went back by itself");
+    assert_eq!(u.screen, page);
     // Keep: it stays, and Power's menu offers the way out.
     u.go(Screen::Settings(Group::Themes));
     draw(&mut u, &s);
@@ -1391,6 +1404,7 @@ fn a_theme_is_tried_then_kept_or_given_back() {
     u.tap(x, theme5::trial_top(Size::Big) + 40);
     draw(&mut u, &s);
     assert!(u.trial.at.is_none());
+    assert_eq!(u.screen, Screen::NowPlaying, "kept: it stays in view");
     assert_eq!(
         crate::settings::get("v5_theme").as_deref(),
         Some("paper-soft")

@@ -9,6 +9,7 @@ use crate::lib5::{self, LibHit, Playing, Thumbs, SIDE};
 use crate::model::SongRow;
 use crate::np5::Size;
 use crate::set5::Glyph;
+use crate::sizes::tall;
 use crate::slots::Rect;
 use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::Theme;
@@ -289,10 +290,10 @@ const DEL_W: i32 = 64;
 
 /// A numbered song: one line, so less height than a row with an artist under it.
 fn track_h(size: Size) -> i32 {
-    match size {
+    tall(match size {
         Size::Big => 64,
         Size::Huge => 76,
-    }
+    })
 }
 
 /// `s` on at most `n` lines, the last one cut.
@@ -446,10 +447,10 @@ pub fn lay(f: &FontSet, t: &Theme, p: &Page) -> Laid {
 }
 
 fn link_h(size: Size) -> i32 {
-    match size {
+    tall(match size {
         Size::Big => 84,
         Size::Huge => 96,
-    }
+    })
 }
 
 /// A tile's height: the Moods page fills the screen exactly, down to the return bar.

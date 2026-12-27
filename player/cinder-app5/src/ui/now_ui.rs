@@ -3,6 +3,7 @@
 use super::*;
 use cinder_core::viz_feed::VizFeed;
 use cinder_ui::now_playing::{Hit, NowPlaying};
+use cinder_ui::scene::Do;
 use cinder_ui::theme::Theme;
 use cinder_ui::viz::Signal;
 
@@ -83,10 +84,16 @@ pub(super) fn np_fill<'a>(
 /// Where the song is in the queue, and what comes after it.
 pub(super) fn np_place<'a>(s: &'a Snapshot, q: &Queue) -> np5::Place<'a> {
     let next = q.next().first().and_then(|id| s.row(*id));
+    let song = s.now_id.and_then(|id| s.row(id));
+    let file = s.now_id.and_then(|id| s.files.file.get(&id));
     np5::Place {
         n: q.idx + 1,
         count: q.list.len(),
         next: next.map_or("", |r| &r.title),
+        year: song.map_or(0, |r| r.year),
+        track: song.map_or(0, |r| r.track),
+        khz: file.map_or(0, |f| f.sample_rate / 1000),
+        kbps: file.map_or(0, |f| f.bitrate / 1000),
     }
 }
 
@@ -171,8 +178,21 @@ pub(super) fn draw_now(
 }
 
 impl Ui {
-    /// The cover placeholder for this song at this size, baked if it is not the one kept.
+    /// The big cover of the song on Now Playing, once it is there. A file that is not in the library
+    /// asks for no cover, and must not keep the last one's.
+    pub(super) fn real_cover<'a>(
+        &self,
+        s: &'a Snapshot,
+    ) -> Option<&'a (Want, Arc<cinder_ui::art::Image>)> {
+        (s.covers[0].as_ref()).filter(|c| Some(c.0) == self.asked[0] && Some(c.0.song) == s.now_id)
+    }
+
+    /// The cover placeholder for this song at this size, baked if it is needed and not the one kept.
     pub(super) fn bake_cover(&mut self, s: &Snapshot, edge: i32) {
+        if self.real_cover(s).is_some() {
+            self.cover = None;
+            return;
+        }
         if !matches!(&self.cover, Some((k, z, _)) if *k == s.art && *z == edge) {
             let img = if self.live.0 == cinder_ui::live::AIRPLAY {
                 crate::airplay::cover(&s.art, edge)
@@ -211,6 +231,16 @@ impl Ui {
 
     /// A tap on Now Playing.
     pub(super) fn tap_now(&mut self, x: i32, y: i32) -> i32 {
+        // A theme's own controls lie over the page's parts.
+        if let Some(c) = self.scene_on(x, y) {
+            return self.scene_tap(c, x, y);
+        }
+        let lyrics = LYRICS_CHIP && self.snap.lyrics.is_some();
+        let hit = np5::layout(self.np(), lyrics, self.tools.len()).hit(x, y);
+        // A theme's arrow lies on the cover, so it goes first.
+        if hit == Some(Hit::Back) {
+            return self.np_do(Do::Back);
+        }
         if self.tap_cover(x, y) {
             return ACT_NONE;
         }
@@ -223,93 +253,110 @@ impl Ui {
                 return ACT_NONE;
             }
         }
-        match np5::layout(
-            self.np(),
-            LYRICS_CHIP && self.snap.lyrics.is_some(),
-            self.tools.len(),
-        )
-        .hit(x, y)
-        {
-            Some(Hit::PlayPause) => self.play_pause(),
+        let act = match hit {
+            Some(Hit::PlayPause) => Do::PlayPause,
+            Some(Hit::Shuffle) => Do::Shuffle,
+            Some(Hit::Repeat) => Do::Repeat,
+            Some(Hit::Next) => Do::Next,
+            Some(Hit::Prev) => Do::Prev,
+            Some(Hit::Lyrics) => Do::Lyrics,
+            Some(Hit::Like) => Do::Like,
+            Some(Hit::Info) => Do::Info,
+            Some(Hit::Toolbar(i)) => match self.tools.get(i as usize) {
+                Some(Tool::Places) => Do::Places,
+                Some(Tool::Library) => Do::Library,
+                Some(Tool::UpNext) => Do::UpNext,
+                Some(Tool::Settings) => Do::Settings,
+                Some(Tool::Lyrics) => Do::Lyrics,
+                Some(Tool::Shelf) => Do::Shelf,
+                Some(Tool::Sound) => Do::Sound,
+                Some(Tool::Bluetooth) => Do::Bluetooth,
+                Some(Tool::Sleep) => Do::Sleep,
+                _ => return ACT_NONE,
+            },
+            _ => return ACT_NONE,
+        };
+        self.np_do(act)
+    }
+
+    /// What a button on Now Playing does, one of Cinder's own or a theme's.
+    pub(super) fn np_do(&mut self, act: Do) -> i32 {
+        use cinder_ui::live::{AIRPLAY, DLNA, FM, RADIO, RECEIVER, USB_DAC};
+        match act {
+            Do::PlayPause => return self.play_pause(),
+            Do::Play if !self.snap.playing => return self.play_pause(),
+            Do::Pause if self.snap.playing => return self.play_pause(),
+            Do::Play | Do::Pause => {}
+            Do::Stop if self.ends() => return self.end_source(),
+            // A live source has no place to go back to: stop is pause.
+            Do::Stop if self.live.0 != 0 || crate::servers::on() || crate::receiver::on() => {
+                if self.snap.playing {
+                    return ACT_PLAYPAUSE;
+                }
+            }
+            Do::Stop => return ACT_STOP,
             // AirPlay and a DLNA controller have no local track. Leave the paused queue and its
             // saved modes intact.
-            Some(Hit::Shuffle | Hit::Repeat | Hit::Like)
-                if matches!(
-                    self.live.0,
-                    cinder_ui::live::AIRPLAY | cinder_ui::live::DLNA
-                ) =>
-            {
+            Do::Shuffle | Do::Repeat | Do::Like if matches!(self.live.0, AIRPLAY | DLNA) => {
                 self.say(cinder_ui::i18n::text("Use the sending device"));
-                ACT_NONE
             }
-            Some(Hit::Shuffle) => {
+            Do::Shuffle => {
                 let on = {
                     let mut q = self.q();
                     q.toggle_shuffle();
                     q.shuffle
                 };
                 self.keep("shuffle", on as u8);
-                ACT_NONE
             }
-            Some(Hit::Repeat) => {
+            Do::Repeat => {
                 let now = {
                     let mut q = self.q();
                     q.cycle_repeat();
                     q.repeat
                 };
                 self.keep("repeat", now);
-                ACT_REPEAT
+                return ACT_REPEAT;
             }
-            Some(Hit::Next) => self.skip(1),
-            Some(Hit::Prev) => self.skip(-1),
-            Some(Hit::Lyrics) => {
-                self.go(Screen::Lyrics);
-                ACT_NONE
-            }
-            Some(Hit::Like) => {
-                self.cmds.extend(self.snap.now_id.map(Cmd::Like));
-                ACT_NONE
-            }
+            Do::Next => return self.skip(1),
+            Do::Prev => return self.skip(-1),
+            Do::Lyrics => self.go(Screen::Lyrics),
+            Do::Like => self.cmds.extend(self.snap.now_id.map(Cmd::Like)),
             // A live source has no song sheet: the title opens its own screen.
-            Some(Hit::Info) if self.live.0 == cinder_ui::live::FM => self.open_fm(),
-            Some(Hit::Info) if self.live.0 == cinder_ui::live::USB_DAC => self.open_usbdac(),
-            Some(Hit::Info) if self.live.0 == cinder_ui::live::AIRPLAY => {
-                self.open_wifi(crate::wifi::Page::AirPlay)
+            Do::Info if self.live.0 == FM => return self.open_fm(),
+            Do::Info if self.live.0 == USB_DAC => return self.open_usbdac(),
+            Do::Info if self.live.0 == AIRPLAY => {
+                return self.open_wifi(crate::wifi::Page::AirPlay)
             }
-            Some(Hit::Info) if self.live.0 == cinder_ui::live::RADIO => {
-                self.open_wifi(crate::wifi::Page::Radio)
+            Do::Info if self.live.0 == RADIO => return self.open_wifi(crate::wifi::Page::Radio),
+            Do::Info if self.live.0 == RECEIVER => return self.open_bt(crate::bt::Page::Receiver),
+            Do::Info if crate::servers::on() => return self.open_server_folder(),
+            Do::Info if self.live.0 != 0 => {}
+            Do::Info => self.open_actions(self.snap.now_id.unwrap_or(0)),
+            // The left-edge swipe, drawn.
+            Do::Back => return self.input(BTN_BACK),
+            Do::Library => self.go(Screen::Library),
+            Do::Places => self.open_places(),
+            Do::UpNext => self.go(Screen::UpNext),
+            Do::Settings => self.go(Screen::Settings(Group::All)),
+            Do::Look => self.go(Screen::Settings(Group::Look)),
+            Do::Shelf => {
+                self.open_shelf();
             }
-            Some(Hit::Info) if self.live.0 == cinder_ui::live::RECEIVER => {
-                self.open_bt(crate::bt::Page::Receiver)
+            Do::Sound => self.go(Screen::Sound(crate::sound::Page::Main)),
+            Do::Bluetooth => return self.open_bt(crate::bt::Page::Main),
+            Do::Sleep => {
+                let next = Sleep::get().step();
+                next.set();
+                self.say(&sleep_words(next));
             }
-            Some(Hit::Info) if crate::servers::on() => self.open_server_folder(),
-            Some(Hit::Info) if self.live.0 != 0 => ACT_NONE,
-            Some(Hit::Info) => {
-                self.open_actions(self.snap.now_id.unwrap_or(0));
-                ACT_NONE
+            // A turned page draws no visualiser but the theme's own.
+            Do::Visualiser if self.live.0 != AIRPLAY => {
+                self.cmds
+                    .extend(crate::viz::set_on(!crate::viz::on()).map(Cmd::Save));
             }
-            Some(Hit::Toolbar(i)) => {
-                match self.tools.get(i as usize) {
-                    Some(Tool::Places) => self.open_places(),
-                    Some(Tool::Library) => self.go(Screen::Library),
-                    Some(Tool::UpNext) => self.go(Screen::UpNext),
-                    Some(Tool::Settings) => self.go(Screen::Settings(Group::All)),
-                    Some(Tool::Lyrics) => self.go(Screen::Lyrics),
-                    Some(Tool::Shelf) => {
-                        self.open_shelf();
-                    }
-                    Some(Tool::Sound) => self.go(Screen::Sound(crate::sound::Page::Main)),
-                    Some(Tool::Bluetooth) => return self.open_bt(crate::bt::Page::Main),
-                    Some(Tool::Sleep) => {
-                        let next = Sleep::get().step();
-                        next.set();
-                        self.say(&sleep_words(next));
-                    }
-                    _ => {}
-                }
-                ACT_NONE
-            }
-            _ => ACT_NONE,
+            Do::Visualiser => {}
+            Do::Time => self.scene.time_left ^= true,
         }
+        ACT_NONE
     }
 }

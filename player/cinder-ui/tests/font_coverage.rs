@@ -10,9 +10,8 @@
 //!    all — so on a Walkman, a Japanese or Russian album title is a row of boxes. That is what
 //!    the device-font fallback chain in `text.rs` exists to fix.
 
-use cinder_ui::text::{measure, Family, FontSet, TextStyle, Weight};
+use cinder_ui::text::{measure, parse_font, Family, Font, FontSet, TextStyle, Weight};
 use embedded_graphics::pixelcolor::Rgb888;
-use fontdue::{Font, FontSettings};
 
 /// Every non-ASCII codepoint that appears in a string literal anywhere in `cinder-ui/src`.
 /// Regenerate after adding one:
@@ -35,7 +34,7 @@ const MONO_ONLY: &[char] = &['\u{25B6}'];
 
 fn load(name: &str) -> Font {
     let b = std::fs::read(format!("assets/fonts/{name}")).expect("bundled font present");
-    Font::from_bytes(b, FontSettings::default()).expect("bundled font parses")
+    parse_font(b).expect("bundled font parses")
 }
 
 const SANS: &[&str] = &[
@@ -55,29 +54,20 @@ fn every_ui_char_exists_in_the_family_that_draws_it() {
     for name in MONO {
         let f = load(name);
         for &c in UI_CHARS {
-            assert!(
-                f.lookup_glyph_index(c) != 0,
-                "{name} lacks U+{:04X} {c:?}",
-                c as u32
-            );
+            assert!(f.has(c), "{name} lacks U+{:04X} {c:?}", c as u32);
         }
     }
     for name in SANS {
         let f = load(name);
         for &c in UI_CHARS.iter().filter(|c| !MONO_ONLY.contains(c)) {
-            assert!(
-                f.lookup_glyph_index(c) != 0,
-                "{name} lacks U+{:04X} {c:?}",
-                c as u32
-            );
+            assert!(f.has(c), "{name} lacks U+{:04X} {c:?}", c as u32);
         }
     }
     // Pin the exception itself, so deleting the `▶` literal (or gaining Hanken coverage) shows up
     // here as a stale rule rather than quietly widening what's allowed.
     for name in SANS {
-        assert_eq!(
-            load(name).lookup_glyph_index('\u{25B6}'),
-            0,
+        assert!(
+            !load(name).has('\u{25B6}'),
             "{name} gained U+25B6 — drop MONO_ONLY"
         );
     }

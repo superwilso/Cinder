@@ -13,11 +13,11 @@
 //! boxes lie under everything (`over`: over the cover, under the title), words on top. A theme's
 //! own seek bars and signs ([`marks`]) are drawn just under the words.
 
-use crate::canvas::{Canvas, H, W};
+use crate::canvas::Canvas;
 use crate::look::parts::Ink;
 use crate::look::FontV;
 use crate::now_playing::NowPlaying;
-use crate::slots::{at, within, Rect, Spot};
+use crate::slots::{pair, within, Rect, Spot};
 use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
 use crate::widgets::fill_rect;
@@ -37,14 +37,17 @@ const LONGEST: usize = 80;
 const TOP: i32 = crate::chrome::BAR5_H;
 
 /// What `{name}` in a text stands for.
-pub const FIELDS: [&str; 13] = [
+/// `track` is the song's number on its album; `n` is its place in the queue.
+pub const FIELDS: [&str; 17] = [
     "title", "artist", "album", "n", "count", "kind", "clock", "date", "played", "left", "length",
-    "next", "battery",
+    "next", "battery", "year", "track", "khz", "kbps",
 ];
+/// The first three of [`FIELDS`] in capitals.
+const CAPS: [&str; 3] = ["TITLE", "ARTIST", "ALBUM"];
 
 /// The live values, in [`FIELDS`]' order; one that is not known here is empty.
 #[derive(Default)]
-pub struct Values(pub [String; 13]);
+pub struct Values(pub [String; 17]);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Words {
@@ -77,6 +80,8 @@ pub struct Decor {
     boxes: [Option<Block>; MOST],
     bars: [Option<marks::Bar>; BARS.len()],
     icons: [Option<marks::Icon>; MOST],
+    /// The page these lie on is turned (`np.turn`): words and boxes only.
+    turned: bool,
 }
 
 /// Whether `slot` is one of these lines.
@@ -93,15 +98,45 @@ fn ink(v: Option<&str>) -> Result<Ink, String> {
         .ok_or_else(|| format!("`colour` wants {}", Ink::WORDS))
 }
 
-/// A `{field}` no value stands for: it is drawn as it is written, as an unfinished `{` is.
-fn unknown(words: &str) -> Option<&str> {
+/// `words` with their fields filled in; `None` when they are all fields and none has a value
+/// (nothing playing), so "/ " is not left standing.
+pub(crate) fn filled(words: &str, v: &Values) -> Option<String> {
+    let (mut out, mut any, mut live) = (words.to_string(), false, false);
+    for (i, f) in FIELDS.iter().chain(&CAPS).enumerate() {
+        if !fields(words).any(|named| named == *f) {
+            continue;
+        }
+        // Capitals are made only for words that ask: this runs every frame.
+        let val: std::borrow::Cow<str> = match i.checked_sub(FIELDS.len()) {
+            None => v.0[i].as_str().into(),
+            Some(c) => v.0[c].to_uppercase().into(),
+        };
+        live = true;
+        any |= !val.is_empty();
+        out = out.replace(&format!("{{{f}}}"), &val);
+    }
+    (any || !live).then_some(out)
+}
+
+/// Each `{field}` in `words`, known or not.
+fn fields(words: &str) -> impl Iterator<Item = &str> {
     (words.split('{').skip(1))
         .filter_map(|s| s.split_once('}'))
         .map(|(field, _)| field)
-        .find(|f| !FIELDS.contains(f))
 }
 
-fn text(v: &str) -> Result<Words, String> {
+/// Whether `words` hold the live field `field`, whatever its case: `{ALBUM}` needs the album looked
+/// up as `{album}` does. No allocation, for this is asked every frame.
+pub(crate) fn names(words: &str, field: &str) -> bool {
+    fields(words).any(|f| f.eq_ignore_ascii_case(field))
+}
+
+/// A `{field}` no value stands for: it is drawn as it is written, as an unfinished `{` is.
+fn unknown(words: &str) -> Option<&str> {
+    fields(words).find(|f| !FIELDS.contains(f) && !CAPS.contains(f))
+}
+
+fn text(v: &str, turned: bool) -> Result<Words, String> {
     const WANT: &str = "`24,52 w240 size 24 align left \"Side A\"`, with `colour`, `font`, `weight` and `cells` if you like";
     let (head, words) = v
         .split_once('"')
@@ -114,11 +149,21 @@ fn text(v: &str) -> Result<Words, String> {
         ));
     }
     let mut it = head.split_whitespace();
-    let (x, y) = at(it.next(), WANT)?;
-    let w = crate::slots::width(it.next(), x, WANT)?;
+    let (wide, high) = crate::scene::page(turned);
+    let (x, y) = it
+        .next()
+        .and_then(pair)
+        .ok_or_else(|| format!("wants {WANT}"))?;
+    let x = within(x, 0, wide, "x")?;
+    let w = (it.next().and_then(|s| s.strip_prefix('w')))
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| format!("wants {WANT}"))?;
+    let w = within(w, 44, wide - x, "width")?;
+    // A turned page has no status bar to keep clear of.
+    let top = if turned { 0 } else { TOP };
     let mut t = Words {
         x,
-        y: within(y, TOP, H as i32 - 12, "y")?,
+        y: within(y, top, high - 12, "y")?,
         w,
         size: 22,
         align: ALIGN[0],
@@ -152,28 +197,37 @@ fn text(v: &str) -> Result<Words, String> {
             _ => return Err(format!("does not know `{k}`")),
         }
     }
-    within(t.y + t.height(), 0, H as i32, "its foot")?;
+    within(t.y + t.height(), 0, high, "its foot")?;
     Ok(t)
 }
 
 /// `x,y` and `<w>x<h>`: a box on the screen, clear of the status bar.
-fn area<'a>(it: &mut impl Iterator<Item = &'a str>, want: &str) -> Result<Rect, String> {
-    let (x, y) = at(it.next(), want)?;
+fn area<'a>(
+    it: &mut impl Iterator<Item = &'a str>,
+    want: &str,
+    turned: bool,
+) -> Result<Rect, String> {
+    let (wide, high) = crate::scene::page(turned);
+    let (x, y) = it
+        .next()
+        .and_then(pair)
+        .ok_or_else(|| format!("wants {want}"))?;
+    let x = within(x, 0, wide, "x")?;
     let (w, h) = it
         .next()
         .and_then(|s| s.split_once('x'))
         .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
         .ok_or_else(|| format!("wants {want}"))?;
-    let y = within(y, TOP, H as i32 - 1, "y")?;
-    let w = within(w, 1, W as i32 - x, "width")?;
-    Ok((x, y, w, within(h, 1, H as i32 - y, "height")?))
+    let y = within(y, if turned { 0 } else { TOP }, high - 1, "y")?;
+    let w = within(w, 1, wide - x, "width")?;
+    Ok((x, y, w, within(h, 1, high - y, "height")?))
 }
 
-fn block(v: &str) -> Result<Block, String> {
+fn block(v: &str, turned: bool) -> Result<Block, String> {
     const WANT: &str = "`0,44 480x42 fill`, with `colour`, `round` and `over` if you like";
     let mut it = v.split_whitespace();
     let mut b = Block {
-        rect: area(&mut it, WANT)?,
+        rect: area(&mut it, WANT, turned)?,
         outline: false,
         ink: Ink::Panel,
         round: 0,
@@ -221,21 +275,6 @@ impl Words {
         format!("{s} \"{}\"", self.words)
     }
 
-    /// The words with their fields filled in; `None` when it is all fields and none has a value
-    /// (nothing playing), so "/ " is not left standing.
-    fn filled(&self, v: &Values) -> Option<String> {
-        let (mut out, mut any, mut live) = (self.words.clone(), false, false);
-        for (f, val) in FIELDS.iter().zip(&v.0) {
-            let tag = format!("{{{f}}}");
-            if self.words.contains(&tag) {
-                live = true;
-                any |= !val.is_empty();
-                out = out.replace(&tag, val);
-            }
-        }
-        (any || !live).then_some(out)
-    }
-
     fn style(&self, col: Rgb888) -> TextStyle {
         let (face, px) = (Family::Sans, self.size as f32);
         crate::np5::paint::styled(self.font, face, self.weight, px, col, 0.0)
@@ -259,7 +298,7 @@ impl Words {
         if let Some(ch) = missing {
             return Some(format!("the player's letters have no {ch}"));
         }
-        let words = self.filled(v)?;
+        let words = filled(&self.words, v)?;
         let (n, room) = (words.chars().count() as i32, self.w / self.cell());
         if self.cells {
             return (n > room).then(|| format!("only the first {room} letters have a card"));
@@ -270,13 +309,15 @@ impl Words {
         })
     }
 
-    fn draw(&self, c: &mut Canvas, t: &Theme, f: &FontSet, v: &Values, slide: bool) {
-        let Some(words) = self.filled(v) else { return };
+    fn draw(&self, c: &mut Canvas, t: &Theme, f: &FontSet, v: &Values, slide: bool, turned: bool) {
+        let Some(words) = filled(&self.words, v) else {
+            return;
+        };
         let col = self.ink.on(t);
         let px = self.size as f32;
         let st = self.style(col);
         if self.cells {
-            return self.board(c, t, f, &words, &st);
+            return self.board(c, t, f, &words, &st, turned);
         }
         let w = text::measure(f, &words, &st);
         let room = self.w as f32;
@@ -288,7 +329,20 @@ impl Words {
                 _ => 0.0,
             };
         let base = self.y as f32 + px * 0.95;
-        if slide {
+        if turned {
+            // The page's columns are the panel's rows.
+            let tail = match slide && w > room {
+                true => crate::widgets::slid(w - room),
+                false => 0.0,
+            };
+            let shown = match slide {
+                true => words,
+                false => crate::widgets::fit(f, &words, &st, room),
+            };
+            c.set_clip_y(self.x, self.x + self.w);
+            text::draw_land(c, f, (x - tail, base), &shown, &st, f32::MAX);
+            c.clear_clip();
+        } else if slide {
             crate::widgets::marquee(c, f, x, base, &words, &st, room);
         } else {
             text::draw(
@@ -303,7 +357,15 @@ impl Words {
     }
 
     /// A letter a card, each card split across its middle. What does not fit is left off.
-    fn board(&self, c: &mut Canvas, t: &Theme, f: &FontSet, words: &str, st: &TextStyle) {
+    fn board(
+        &self,
+        c: &mut Canvas,
+        t: &Theme,
+        f: &FontSet,
+        words: &str,
+        st: &TextStyle,
+        turned: bool,
+    ) {
         let (cw, h) = (self.cell(), self.height());
         let n = (words.chars().count() as i32).min(self.w / cw);
         let spare = self.w - n * cw;
@@ -316,8 +378,11 @@ impl Words {
         // Every card, then every letter: a W is as wide as its card, and the next one would cut it.
         for i in 0..n {
             let x = x0 + i * cw;
-            crate::look::fill_round(c, x + 1, self.y, cw - 2, h, 3, t.panel);
-            fill_rect(c, x + 1, self.y + h / 2, cw - 2, 1, t.bg);
+            let (px, py, pw, ph) = crate::scene::phys(turned, (x + 1, self.y, cw - 2, h));
+            crate::look::fill_round(c, px, py, pw, ph, 3, t.panel);
+            let cut = (x + 1, self.y + h / 2, cw - 2, 1);
+            let (px, py, pw, ph) = crate::scene::phys(turned, cut);
+            fill_rect(c, px, py, pw, ph, t.bg);
         }
         let st = TextStyle {
             size: st.size * 0.85,
@@ -327,7 +392,11 @@ impl Words {
         for (i, ch) in (0..n).zip(words.chars()) {
             let s = ch.to_uppercase().to_string();
             let left = (cw as f32 - text::measure(f, &s, &st)) / 2.0;
-            text::draw(c, f, (x0 + i * cw) as f32 + left, base, &s, &st);
+            let at = ((x0 + i * cw) as f32 + left, base);
+            match turned {
+                true => text::draw_land(c, f, at, &s, &st, f32::MAX),
+                false => text::draw(c, f, at.0, at.1, &s, &st),
+            };
         }
     }
 }
@@ -344,8 +413,8 @@ impl Block {
         )
     }
 
-    fn draw(&self, c: &mut Canvas, t: &Theme) {
-        let ((x, y, w, h), col) = (self.rect, self.ink.on(t));
+    fn draw(&self, c: &mut Canvas, t: &Theme, turned: bool) {
+        let ((x, y, w, h), col) = (crate::scene::phys(turned, self.rect), self.ink.on(t));
         if self.outline {
             crate::look::stroke_round(c, x, y, w, h, self.round, col, 2);
         } else {
@@ -356,12 +425,13 @@ impl Block {
 
 impl Decor {
     /// Set `slot` ([`is`]) from its line; `none` takes it away.
-    pub fn set(&mut self, slot: &str, v: &str) -> Result<(), String> {
+    pub fn set(&mut self, slot: &str, v: &str, turned: bool) -> Result<(), String> {
         let gone = v.trim() == "none";
+        self.turned = turned;
         if let Some(i) = TEXTS.iter().position(|s| *s == slot) {
-            self.texts[i] = (!gone).then(|| text(v)).transpose()?;
+            self.texts[i] = (!gone).then(|| text(v, turned)).transpose()?;
         } else if let Some(i) = BOXES.iter().position(|s| *s == slot) {
-            self.boxes[i] = (!gone).then(|| block(v)).transpose()?;
+            self.boxes[i] = (!gone).then(|| block(v, turned)).transpose()?;
         } else if let Some(i) = BARS.iter().position(|s| *s == slot) {
             self.bars[i] = (!gone).then(|| marks::bar(v)).transpose()?;
         } else if let Some(i) = ICONS.iter().position(|s| *s == slot) {
@@ -376,8 +446,7 @@ impl Decor {
 
     /// Whether some words hold the live field `field`: the player looks up only what is shown.
     pub(crate) fn names(&self, field: &str) -> bool {
-        let tag = format!("{{{field}}}");
-        self.texts.iter().flatten().any(|w| w.words.contains(&tag))
+        (self.texts.iter().flatten()).any(|w| names(&w.words, field))
     }
 
     /// Each line of words that will not show as it is meant to, and why.
@@ -390,7 +459,7 @@ impl Decor {
     /// The boxes under everything, or those over the cover.
     pub fn boxes(&self, c: &mut Canvas, t: &Theme, over: bool) {
         for b in self.boxes.iter().flatten().filter(|b| b.over == over) {
-            b.draw(c, t);
+            b.draw(c, t, self.turned);
         }
     }
 
@@ -405,14 +474,16 @@ impl Decor {
         v: &Values,
         slide: bool,
     ) {
-        for b in self.bars.iter().flatten() {
-            b.draw(c, t, np);
-        }
-        for i in self.icons.iter().flatten() {
-            i.draw(c, t, np);
+        if !self.turned {
+            for b in self.bars.iter().flatten() {
+                b.draw(c, t, np);
+            }
+            for i in self.icons.iter().flatten() {
+                i.draw(c, t, np);
+            }
         }
         for w in self.texts.iter().flatten() {
-            w.draw(c, t, f, v, slide);
+            w.draw(c, t, f, v, slide, self.turned);
         }
     }
 
@@ -420,7 +491,7 @@ impl Decor {
     pub fn spots(&self) -> Vec<Spot> {
         let spot = |slot, rect, value| Spot {
             slot,
-            rect,
+            rect: crate::scene::phys(self.turned, rect),
             value,
             ..Default::default()
         };
@@ -441,10 +512,11 @@ impl Decor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::{H, W};
 
     fn one(slot: &str, v: &str) -> Result<Decor, String> {
         let mut d = Decor::default();
-        d.set(slot, v).map(|_| d)
+        d.set(slot, v, false).map(|_| d)
     }
 
     #[test]
@@ -468,7 +540,7 @@ mod tests {
             let d = one(slot, v).unwrap();
             assert_eq!(d.spots()[0].value, v);
             let mut gone = d.clone();
-            gone.set(slot, "none").unwrap();
+            gone.set(slot, "none", false).unwrap();
             assert_eq!(gone, Decor::default());
         }
     }
@@ -554,15 +626,23 @@ mod tests {
         let d = one("text.1", "24,52 w240 \"Track {n} of {count}\"").unwrap();
         let w = d.texts[0].as_ref().unwrap();
         let mut v = Values::default();
-        assert_eq!(w.filled(&v), None);
+        assert_eq!(filled(&w.words, &v), None);
         (v.0[3], v.0[4]) = ("3".into(), "12".into());
-        assert_eq!(w.filled(&v).unwrap(), "Track 3 of 12");
+        assert_eq!(filled(&w.words, &v).unwrap(), "Track 3 of 12");
         assert!(d.names("count") && !d.names("date"));
+        let d2 = one("text.1", "24,52 w240 \"{ALBUM}\"").unwrap();
+        assert!(d2.names("album"));
         // One still being typed, and one from a later player, are words like any other.
         for words in ["Track {", "Track {n", "{nope}"] {
             let d = one("text.1", &format!("24,52 w240 \"{words}\"")).unwrap();
             let w = d.texts[0].as_ref().unwrap();
-            assert_eq!(w.filled(&Values::default()).unwrap(), words);
+            assert_eq!(filled(&w.words, &Values::default()).unwrap(), words);
         }
+        let d = one("text.1", "24,52 w240 \"{TITLE} / {album}, {year}\"").unwrap();
+        let w = d.texts[0].as_ref().unwrap();
+        let mut v = Values::default();
+        (v.0[0], v.0[2], v.0[13]) = ("Night Train".into(), "Ferns".into(), "1977".into());
+        assert_eq!(filled(&w.words, &v).unwrap(), "NIGHT TRAIN / Ferns, 1977");
+        assert!(d.names("title") && d.names("year"));
     }
 }

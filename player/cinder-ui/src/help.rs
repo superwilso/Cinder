@@ -308,11 +308,7 @@ mod tests {
     fn every_character_is_in_the_face_that_draws_it() {
         let load = |name: &str| {
             let path = format!("{}/assets/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
-            fontdue::Font::from_bytes(
-                std::fs::read(path).unwrap(),
-                fontdue::FontSettings::default(),
-            )
-            .unwrap()
+            crate::text::parse_font(std::fs::read(path).unwrap()).unwrap()
         };
         let (mono, sans) = (
             load("JetBrainsMono-Regular.ttf"),
@@ -321,11 +317,7 @@ mod tests {
         for (p, _, _) in parts(true) {
             let Part::Line(line) = p else { continue };
             for ch in line.how.chars() {
-                assert!(
-                    mono.lookup_glyph_index(ch) != 0,
-                    "mono lacks {ch:?} in {:?}",
-                    line.how
-                );
+                assert!(mono.has(ch), "mono lacks {ch:?} in {:?}", line.how);
             }
             for ch in line
                 .title
@@ -334,7 +326,7 @@ mod tests {
                 .chain(line.lead.chars())
             {
                 assert!(
-                    ch.is_ascii() || sans.lookup_glyph_index(ch) != 0,
+                    ch.is_ascii() || sans.has(ch),
                     "sans lacks {ch:?} in {:?}",
                     line.title
                 );

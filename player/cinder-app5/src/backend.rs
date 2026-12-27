@@ -71,6 +71,8 @@ pub enum Cmd {
     Playlists,
     /// Read the theme and palette folders in this folder (`/contents`).
     Looks(std::path::PathBuf),
+    /// Another theme is in force: read its pictures (`Own::dress`, after every command).
+    Dress,
     /// A big cover is wanted, or has been made.
     Want(Want),
     Cover(Want, Arc<cinder_ui::art::Image>),
@@ -452,6 +454,10 @@ struct Own {
     grid_want: Vec<i64>,
     /// The smart playlists (`cinder_views.conf`).
     views: Vec<cinder_ui::views::SavedView>,
+    /// The skin or tape read for the theme.
+    art: crate::art_choice::Follow,
+    /// The theme last dressed, and the skin or tape (`art_choice::rev`) it was given.
+    dressed: Option<(String, u64)>,
 }
 
 impl Own {
@@ -475,6 +481,8 @@ impl Own {
             grid_keys: Default::default(),
             grid_want: Vec::new(),
             views: Vec::new(),
+            art: Default::default(),
+            dressed: None,
         }
     }
 
@@ -519,6 +527,25 @@ impl Own {
         if let Some(words) = words {
             s.say = (s.say.0 + 1, words);
         }
+    }
+
+    /// Read the pictures of the theme in force, and let go of the last one's. Whether that changed
+    /// what is drawn.
+    fn dress(&mut self, s: &mut Snapshot) -> bool {
+        let now = (crate::prefs::theme_id(), crate::art_choice::rev());
+        if self.dressed.as_ref() == Some(&now) {
+            return false;
+        }
+        let art = crate::art_choice::chosen();
+        let was = crate::art_choice::bad();
+        let dir = crate::settings::dir().unwrap_or_default();
+        let look = crate::looks::dress(&s.looks, &now.0, art.as_deref(), &dir);
+        self.dressed = Some(now);
+        if s.looks.dressed.as_ref() == Some(&look) {
+            return was != crate::art_choice::bad();
+        }
+        Arc::make_mut(&mut s.looks).dressed = Some(look);
+        true
     }
 
     /// The playing song changed: its listen starts. Reads the file's tags for the scrobble's
@@ -592,12 +619,22 @@ fn run(rx: Receiver<Cmd>, out: Arc<Mutex<Arc<Snapshot>>>, mut own: Own) {
             changed |= apply(&mut s, &mut own, c);
         }
         // A paused player reports the same position every second: nothing to draw.
-        if !changed {
-            continue;
+        if changed {
+            publish(&mut s, &out);
         }
-        s.version += 1;
-        *out.lock().unwrap() = Arc::new(s.clone());
+        // After the publish: a tape takes a second to read, and the song must not wait for it.
+        // ponytail: other commands do wait that second; its own thread if that shows.
+        let drive = std::path::Path::new(cinder_core::art_drive::CONTENTS);
+        let art = own.art.follow(drive, crate::art_choice::wanted(&s), &s.uri);
+        if own.dress(&mut s) | art {
+            publish(&mut s, &out);
+        }
     }
+}
+
+fn publish(s: &mut Snapshot, out: &Mutex<Arc<Snapshot>>) {
+    s.version += 1;
+    *out.lock().unwrap() = Arc::new(s.clone());
 }
 
 /// Say that settings have stopped saving, once; whether there was that to say.
@@ -751,11 +788,16 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let mut l = crate::looks::read(&dir);
             l.user_font = crate::looks::user_font(&dir, s.looks.user_font.as_ref());
             crate::looks::write_verdicts(&dir, &l);
+            // Its files may have changed under the same names.
+            own.dressed = None;
+            l.dressed = s.looks.dressed.clone();
             if l == *s.looks {
                 return false;
             }
             s.looks = Arc::new(l);
         }
+        // `run` does it.
+        Cmd::Dress => return false,
         Cmd::ReloadMoods => crate::moods::refresh(s, own.tx.clone()),
         Cmd::Moods(rev, data) => {
             if rev != s.mood_rev {
@@ -1005,6 +1047,8 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             s.extra = Some(Arc::new((k, e)));
         }
         Cmd::LibLoading => {
+            // A reopen follows USB storage, where a skin or a tape may have been changed.
+            own.art.look_again(s.lib == LoadState::Ready);
             s.lib = LoadState::Loading;
             s.mood_rev += 1;
             s.moods = Default::default();
@@ -1012,6 +1056,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
         }
         // A failed reopen keeps the library already shown; v0.4 blanked it only on the first open.
         Cmd::Library(Ok(mut b)) => {
+            own.art.look_again(false);
             let stars = own.late.apply(&b.files, &mut b.liked);
             own.unsaved.likes |= !b.likes_saved;
             own.unsaved.settle();

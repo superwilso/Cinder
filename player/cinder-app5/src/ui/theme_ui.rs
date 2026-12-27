@@ -13,6 +13,8 @@ pub(super) const TRIAL: Duration = Duration::from_secs(15);
 pub(super) struct Trial {
     /// A theme on trial since then.
     pub(super) at: Option<Instant>,
+    /// Where Back went as it began: the theme page, and what led there.
+    pub(super) way_back: Vec<super::Left>,
     /// It is tried for Night, so it is drawn in Night's colours.
     pub(super) night: bool,
     /// The seconds its bar last showed.
@@ -31,6 +33,11 @@ impl Ui {
     pub(super) fn restyle(&mut self) {
         let user = self.snap.looks.user_font.as_ref().map(|u| &u.font.0);
         self.fonts.use_user_font(user);
+        if self.snap.looks.undressed(&prefs::theme_id()) {
+            // The theme before stays until the backend has read this one's pictures.
+            self.cmds.push(Cmd::Dress);
+            return;
+        }
         let chosen = prefs::chosen(&self.snap);
         let night = settings::night() || (self.trial.at.is_some() && self.trial.night);
         let theme = settings::night_dim(chosen.tokens.theme(night, prefs::accent()));
@@ -64,12 +71,15 @@ impl Ui {
         }
         eprintln!("cinder-app5: theme {id} on trial");
         (self.trial.at, self.trial.night) = (Some(Instant::now()), night);
-        (self.sheet, self.screen) = (None, Screen::NowPlaying);
-        self.trail.clear();
+        // Now Playing keeps the way back, so Back is the theme page too.
+        self.sheet = None;
+        self.go(Screen::NowPlaying);
+        self.trial.way_back = self.trail.clone();
         self.dirty = true;
     }
 
-    /// Keep the theme on trial, or go back to the one before.
+    /// Keep the theme on trial, or go back to the one before: and to the theme page, at the place it
+    /// was left, to try the next (#77).
     pub(super) fn end_trial(&mut self, keep: bool) {
         let Some(at) = self.trial.at.take() else {
             return;
@@ -90,6 +100,12 @@ impl Ui {
         } else {
             cinder_ui::ui_format!("Back to {name}", name = name)
         };
+        let way_back = std::mem::take(&mut self.trial.way_back);
+        let there = way_back.last().is_some_and(|w| w.0 == self.screen);
+        if !keep && !there && !way_back.is_empty() && self.screen != Screen::Usb {
+            self.trail = way_back;
+            self.back();
+        }
         self.say(&words);
     }
 

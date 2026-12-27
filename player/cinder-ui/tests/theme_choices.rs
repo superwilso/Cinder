@@ -18,7 +18,8 @@ const VIEWS: [(bool, bool, bool); 6] = [
 ];
 
 /// Drawn on the player but not in a preview: how it starts, and what needs another state.
-const ELSEWHERE: [&str; 4] = [
+const ELSEWHERE: [&str; 5] = [
+    "art.from", // which of the drive's files the app offers: `cinder-app5/src/art_choice.rs`
     "density",  // which size the player starts at
     "np.cover", // which cover it starts with: the preview shows both
     // How far a short page's rows grow to fill it: `page5_tests` holds it.

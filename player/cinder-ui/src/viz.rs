@@ -219,7 +219,7 @@ pub fn size_box(size: VizSize, bottom: i32, night: bool) -> Option<(i32, i32, u8
 /// Synthetic per-column level 0..1 (used when no real spectrum is supplied). Two sine components
 /// give livelier, less obviously-periodic motion than a single sine.
 #[inline]
-fn synth(i: i32, seed: f32) -> f32 {
+pub(crate) fn synth(i: i32, seed: f32) -> f32 {
     let a = (i as f32 * 1.93 + seed * 2.7).sin().abs();
     let b = (i as f32 * 0.71 - seed * 1.6).sin().abs();
     (0.14 + 0.7 * a + 0.16 * b).clamp(0.0, 1.0)

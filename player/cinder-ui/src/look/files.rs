@@ -12,6 +12,8 @@
 use super::DataLook;
 use crate::canvas::{Canvas, H, W};
 use crate::palette::{self, Palette};
+use crate::scene::sheets;
+use crate::text::Font;
 use crate::theme::{Accent, Theme, Tokens};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,7 +56,7 @@ fn exts(i: usize) -> &'static [&'static str] {
 /// are refused as not supported yet. Everything else here is built and tested; flip this to use it.
 pub const BACKGROUNDS: bool = false;
 /// The whole folder, one picture, the font.
-pub const MAX_FOLDER: u64 = 2 << 20;
+pub const MAX_FOLDER: u64 = 4 << 20;
 pub const MAX_PICTURE: u64 = 1 << 20;
 pub const MAX_FONT: u64 = 1 << 20;
 /// The frame's longest side.
@@ -94,7 +96,7 @@ impl Frame {
 
 /// The font a theme brings, compared by identity.
 #[derive(Clone)]
-pub struct FontRef(pub Arc<fontdue::Font>);
+pub struct FontRef(pub Arc<Font>);
 
 impl PartialEq for FontRef {
     fn eq(&self, o: &FontRef) -> bool {
@@ -103,8 +105,8 @@ impl PartialEq for FontRef {
 }
 
 impl std::ops::Deref for FontRef {
-    type Target = fontdue::Font;
-    fn deref(&self) -> &fontdue::Font {
+    type Target = Font;
+    fn deref(&self) -> &Font {
         &self.0
     }
 }
@@ -164,14 +166,7 @@ pub(super) fn set(d: &mut DataLook, key: &str, v: &str) -> Result<(), String> {
         }
         _ => (v, None),
     };
-    let ext = v.rsplit_once('.').map_or("", |(_, e)| e);
-    let plain = !v.is_empty()
-        && v.len() <= 64
-        && !v.starts_with('.')
-        && !v.contains("..")
-        // The characters Flint and the shared list (one line, split at spaces) take.
-        && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
-    if !plain || !exts(i).iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+    if !plain_name(v, exts(i)) {
         let (a, w) = (exts(i).join(" or ."), "a file in the theme's own folder");
         return Err(format!(
             "{w}, a plain name (letters, digits, . - _) ending .{a}"
@@ -184,26 +179,31 @@ pub(super) fn set(d: &mut DataLook, key: &str, v: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// File `i`, as named: not a link, at most `max` bytes.
-fn read(
-    dir: &Path,
-    names: &[Option<String>; N_KEYS],
-    i: usize,
-    max: u64,
-) -> Result<Vec<u8>, String> {
-    let name = names[i].as_deref().unwrap_or_default();
+/// Whether `v` names a file of the theme's own folder, ending in one of `exts`.
+pub(crate) fn plain_name(v: &str, exts: &[&str]) -> bool {
+    let ext = v.rsplit_once('.').map_or("", |(_, e)| e);
+    !v.is_empty()
+        && v.len() <= 64
+        && !v.starts_with('.')
+        && !v.contains("..")
+        // The characters Flint and the shared list (one line, split at spaces) take.
+        && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        && exts.iter().any(|e| e.eq_ignore_ascii_case(ext))
+}
+
+/// The file `key` names: not a link, at most `max` bytes.
+fn read(dir: &Path, key: &str, name: &str, max: u64) -> Result<Vec<u8>, String> {
     let path = dir.join(name);
-    super::guard(&path, max).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))?;
-    std::fs::read(&path).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))
+    super::guard(&path, max).map_err(|e| format!("`{key}`: {name}: {e}"))?;
+    std::fs::read(&path).map_err(|e| format!("`{key}`: {name}: {e}"))
 }
 
 /// Read and check the files `d` names, which sit in `dir`; holds them in `d.files`. Every problem
 /// comes back; with any, `d` is not to be used. `palettes` resolve the colours the text is held to.
 pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]) -> Vec<String> {
-    if d.files.names.iter().all(Option::is_none) {
+    if d.files.names.iter().all(Option::is_none) && d.sheets.is_empty() {
         return Vec::new();
     }
-    let names = d.files.names.clone();
     let folder: u64 = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -211,7 +211,12 @@ pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]
         .filter_map(|e| e.metadata().ok())
         .map(|m| m.len())
         .sum();
-    let mut errs = load(d, folder, &|i, max| read(dir, &names, i, max), decode);
+    let mut errs = load(
+        d,
+        folder,
+        &|key, name, max| read(dir, key, name, max),
+        decode,
+    );
     errs.extend(settle(d, palettes));
     errs
 }
@@ -233,38 +238,60 @@ pub fn attach_held(
             }
         }
     }
-    let used: std::collections::BTreeSet<&String> = d.files.names.iter().flatten().collect();
+    // A sheet not given yet is left out of the drawing too.
+    let sheets = d.sheets.clone();
+    for s in d.sheets.iter_mut() {
+        if let Some(name) = s.file.take_if(|n| !held.contains_key(n.as_str())) {
+            if !missing.contains(&name) {
+                missing.push(name);
+            }
+        }
+    }
+    let used: std::collections::BTreeSet<&String> = (d.files.names.iter().flatten())
+        .chain(d.sheets.iter().filter_map(|s| s.file.as_ref()))
+        .collect();
     let folder = used.iter().map(|n| held[*n].len() as u64).sum();
-    let take = |i: usize, max: u64| {
-        let name = names[i].as_deref().unwrap_or_default();
+    let take = |key: &str, name: &str, max: u64| {
         let b = &held[name];
-        super::size_ok(b.len() as u64, max).map_err(|e| format!("`{}`: {name}: {e}", KEYS[i]))?;
+        super::size_ok(b.len() as u64, max).map_err(|e| format!("`{key}`: {name}: {e}"))?;
         Ok(b.clone())
     };
     let errs = load(d, folder, &take, decode);
     d.files.names = names;
+    for (s, was) in d.sheets.iter_mut().zip(sheets) {
+        s.file = was.file;
+    }
     (errs, missing)
 }
 
-/// Read and check the files `d` names: `take(i, max)` gives file `i`, `folder` is what they all
-/// weigh.
+/// Read and check the files `d` names: `take(key, name, max)` gives the file `key` names, `folder`
+/// is what they all weigh.
 fn load(
     d: &mut DataLook,
     folder: u64,
-    take: &dyn Fn(usize, u64) -> Result<Vec<u8>, String>,
+    take: &dyn Fn(&str, &str, u64) -> Result<Vec<u8>, String>,
     decode: Decode,
 ) -> Vec<String> {
     let names = d.files.names.clone();
     let mut errs = Vec::new();
     if folder > MAX_FOLDER {
         errs.push(format!(
-            "the folder holds {folder} bytes, at most {MAX_FOLDER} (2 MB): make the pictures smaller"
+            "the folder holds {folder} bytes, at most {MAX_FOLDER} (4 MB): make the pictures smaller"
         ));
     }
     let named = |i: usize| names[i].is_some();
+    let file = |i: usize, max: u64| take(KEYS[i], names[i].as_deref().unwrap_or_default(), max);
     let pic = |i: usize, errs: &mut Vec<String>| -> Option<(usize, usize, Vec<u8>)> {
-        let bytes = take(i, MAX_PICTURE).map_err(|e| errs.push(e)).ok()?;
+        let bytes = file(i, MAX_PICTURE).map_err(|e| errs.push(e)).ok()?;
         let name = names[i].as_deref().unwrap_or_default();
+        // The largest any of these may be is the background: nothing wider is decoded at all.
+        if let Some((w, h)) = sheets::png_size(&bytes).filter(|s| s.0 > H || s.1 > H) {
+            errs.push(format!(
+                "`{}`: {name} is {w} x {h}, far larger than a theme needs",
+                KEYS[i]
+            ));
+            return None;
+        }
         decode(&bytes)
             .map_err(|e| errs.push(format!("`{}`: {name}: {e}", KEYS[i])))
             .ok()
@@ -329,7 +356,7 @@ fn load(
         }
     }
     if named(3) {
-        match take(3, MAX_FONT) {
+        match file(3, MAX_FONT) {
             Err(e) => errs.push(e),
             Ok(b) => match crate::text::parse_font(b) {
                 Some(f) => d.files.font = Some(FontRef(Arc::new(f))),
@@ -340,6 +367,8 @@ fn load(
             },
         }
     }
+    let sheet = |key: &str, name: &str| take(key, name, MAX_PICTURE);
+    sheets::load(&mut d.sheets, &sheet, decode, &mut errs);
     errs
 }
 
@@ -363,6 +392,8 @@ pub fn settle(d: &mut DataLook, palettes: &[Palette]) -> Vec<String> {
             ));
         }
     }
+    // Here, not where the sheets are read: the editor keeps what it has read while the lines move.
+    errs.extend(sheets::check(&d.sheets, &d.sizes.scene));
     let tokens = d.own_tokens(palettes).0;
     errs.extend(d.files.unreadable(&tokens).into_iter().flatten());
     errs

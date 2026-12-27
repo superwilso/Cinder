@@ -160,8 +160,9 @@ Either of these:
 - **Separate frames:** every picture in the folder, shown in name order.
 - **An atlas:** one picture named `atlas` plus `atlas.txt`, with one line `x y w h` per frame.
 
-A frame shows for 55 ms while the song plays. A reel stops loading at 120 frames or 24 MB of
-pixels, as the player shares its memory with everything else.
+A frame shows for 55 ms while the song plays, 120 frames at most. A tape and its reel hold 4 million
+pixels together, as the player shares its memory with everything else: of a reel past that, every second
+frame is kept and shows twice as long.
 
 ### Picture formats
 
