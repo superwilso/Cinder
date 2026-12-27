@@ -317,6 +317,9 @@ fn the_dot_of_a_compact_row_follows_the_name() {
             grid: &Default::default(),
             joined: &[],
             picked: &[],
+            heads: &[],
+            books: &crate::lib5::NO_BOOKS,
+            recent: &[],
         };
         let rows = Order::default().update(&src, &st).to_vec();
         let now = lib5::Playing {

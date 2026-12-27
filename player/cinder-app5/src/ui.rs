@@ -55,6 +55,7 @@ mod glue_ui;
 mod hold;
 mod item_ui;
 mod layout_ui;
+pub(crate) mod lib_page_ui;
 mod library_ui;
 mod lyrics_ui;
 mod mood_ui;
@@ -136,6 +137,8 @@ pub enum Sheet {
     Places,
     /// The Library's view picker (its header).
     Views,
+    /// Slim's three dots: Filter, or how the list is laid out.
+    Menu,
     /// The Library's Sort and Filter chips, and Filter's genre picker.
     Sort,
     Filter,
@@ -284,6 +287,8 @@ pub struct Ui {
     queue: Arc<Mutex<Queue>>,
     /// Up Next and the playlist editor (`up_ui.rs`).
     up: up_ui::UpNextUi,
+    /// A list held on Settings ▸ Look ▸ Library ▸ Lists.
+    list_drag: Option<lib_page_ui::ListDrag>,
     /// A − or + of the Clock page held down (`step_ui.rs`).
     stepping: Option<step_ui::Held>,
     sure: Option<Instant>,
@@ -377,6 +382,7 @@ impl Ui {
             cmds: Vec::new(),
             queue,
             up: Default::default(),
+            list_drag: None,
             stepping: None,
             sure: None,
             del: None,
@@ -453,6 +459,8 @@ impl Ui {
             .then(|| self.here())
             .flatten();
         let now_album = s.now_id.and_then(|id| s.row(id)).map_or(0, |r| r.album_id);
+        self.sync_lib();
+        let icons_there = self.icons_there();
         let q = self.queue.lock().unwrap();
         self.up.drawn_rev = q.rev;
         let text = self.np_text(s);
@@ -547,7 +555,7 @@ impl Ui {
                 &mut self.hide,
                 &self.joins,
                 &mut self.cmds,
-                self.search_on,
+                &self.lists.data,
                 &now,
                 &self.folder_sel,
             );
@@ -593,7 +601,7 @@ impl Ui {
         if lib5::top_bar() && self.screen != Screen::NowPlaying {
             cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
             bar(c);
-        } else if !self.locked && !typing && self.screen != Screen::NowPlaying {
+        } else if !self.locked && !typing && self.screen != Screen::NowPlaying && !icons_there {
             let st = lib5::Status {
                 clock: np.clock,
                 battery: np.battery,
@@ -853,8 +861,17 @@ impl Ui {
                 .push((from, self.page_scroll, sheet.map(|s| (s, self.about))));
         }
         // Folders turned off while the Library was on it: Songs, not a view Show no longer lists.
-        if self.screen == Screen::Library && !folders_ui::pickable().contains(&self.lib.view) {
-            self.set_view(View::Songs);
+        if self.screen == Screen::Library {
+            // Coming to the Library opens its front page, not the list, genre or folder left: that is
+            // where Back leads.
+            let inside = self.lib.genre.is_some() || self.lib.folder.is_some();
+            if std::mem::take(&mut self.lib.opened) || (inside && lib_page_ui::has_front()) {
+                if self.lib.genre.is_some() {
+                    self.lib.close_genre();
+                }
+                (self.lib.folder, self.lib.scroll_px) = (None, 0);
+            }
+            self.sync_lib();
         }
         match &self.screen {
             Screen::UpNext | Screen::EditList(_) => {
@@ -1022,7 +1039,11 @@ impl Ui {
         }
         // The clock goes to Now Playing from anywhere (a gesture v0.4 had and the owner kept).
         let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
-        if self.screen != Screen::NowPlaying && !typing && lib5::clock_hit(self.size, x, y) {
+        if self.screen != Screen::NowPlaying
+            && !typing
+            && !self.icons_there()
+            && lib5::clock_hit(self.size, x, y)
+        {
             self.go(Screen::NowPlaying);
             return ACT_NONE;
         }
@@ -1240,7 +1261,7 @@ impl Ui {
                 ACT_NONE
             }
             BTN_BACK if self.end_picking() => ACT_NONE,
-            BTN_BACK if self.screen == Screen::Library && self.folder_up() => ACT_NONE,
+            BTN_BACK if self.screen == Screen::Library && self.lib_back() => ACT_NONE,
             BTN_BACK if self.screen != Screen::NowPlaying || !self.trail.is_empty() => {
                 self.back();
                 self.leave_scan(ACT_NONE)

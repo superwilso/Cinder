@@ -66,24 +66,21 @@ fn the_first_start_welcomes_and_leaves_v04s_file_alone() {
 }
 
 #[test]
-fn start_on_carries_over_and_last_screen_is_shown_as_now_playing() {
+fn start_on_carries_over() {
     let _turn = settings::fresh();
     let seen = Some("v5_intro=1\n");
     let (u, _) = start("home_screen=library\n", seen);
     assert!(u.screen == Screen::Library);
     let (u, _) = start("home_screen=menu\n", seen);
     assert!(u.sheet == Some(Sheet::Places));
-    for word in ["now_playing", "last"] {
+    // Last screen with nothing noted yet: Now Playing.
+    for (word, name) in [("now_playing", "Now Playing"), ("last", "Last screen")] {
         let (u, _) = start(&format!("home_screen={word}\n"), seen);
         assert!(
             u.screen == Screen::NowPlaying && u.sheet.is_none(),
             "{word}"
         );
-        assert_eq!(
-            shown(&u, Group::Playback, "Start on"),
-            "Now Playing",
-            "{word}"
-        );
+        assert_eq!(shown(&u, Group::Playback, "Start on"), name, "{word}");
     }
 }
 

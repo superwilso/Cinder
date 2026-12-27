@@ -13,11 +13,11 @@ int cinder_report_clean(const char*, const char*, int) { return 0; }
 }
 
 // Stands in for Rust: writes a mark instead of the source, or refuses a source named "bad".
-static int fake_clean(const char* src, const char* dst, int) {
+static int fake_clean(const char* src, const char* dst, int kernel_lines) {
     if (std::strstr(src, "bad")) return 0;
     FILE* f = std::fopen(dst, "w");
     if (!f) return 0;
-    std::fputs("cleaned\n", f);
+    std::fputs(kernel_lines ? "cleaned kernel\n" : "cleaned\n", f);
     std::fclose(f);
     return 1;
 }
@@ -50,16 +50,16 @@ int main() {
     put(bad, "secret\n");
     put(empty, "");
 
-    // Files copied, raw for the dev report (kernel lines only for last_kmsg); a missing and an
+    // Every file goes through the cleaner, which is told which one is the kernel's; a missing and an
     // empty source are skipped without a fuss.
     std::string d;
     std::vector<ReportFile> files = {{log.c_str(), "cinderhome.log", false},
                                      {kmsg.c_str(), "last_kmsg.txt", true},
                                      {empty.c_str(), "dmesg.txt", false},
                                      {"/no/such", "cinderhome.log.1", false}};
-    assert(report_write(root, "restart", files, "", nullptr, 0, d) == CINDER_REPORT_SAVED);
-    assert(get(d + "/cinderhome.log") == "secret line\n");
-    assert(get(d + "/last_kmsg.txt") == "[  1.0] kept\n");
+    assert(report_write(root, "restart", files, "", fake_clean, 0, d) == CINDER_REPORT_SAVED);
+    assert(get(d + "/cinderhome.log") == "cleaned\n");
+    assert(get(d + "/last_kmsg.txt") == "cleaned kernel\n");
     assert(!there(d + "/dmesg.txt") && !there(d + "/cinderhome.log.1") && !there(d + "/info.txt"));
 
     // With the cleaner only its words arrive; a file it refuses is left out, never copied raw.

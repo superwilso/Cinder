@@ -12,9 +12,11 @@
 //! make an unlike impossible to express and the device would slowly accumulate every like it had
 //! ever seen.
 //!
-//! Two refusals guard the replace, because the failure mode is losing a hand-curated list:
+//! Three refusals guard the replace, because the failure mode is losing a hand-curated list:
 //!
 //! * a file without the `# artist\ttitle` header is not one of ours — ignored, left in place;
+//! * a file with a row that is no `artist \t title` is damaged, and what it leaves out may only be
+//!   lost — ignored, left in place until the PC writes it again;
 //! * a file with rows that resolve to **nothing** is either a library that has not finished
 //!   loading or a wildly mismatched pair of tag sets — ignored, and left in place so the next
 //!   boot can try again.
@@ -33,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 pub const IMPORT_NAME: &str = "cinder_liked_import.tsv";
 /// What it is renamed to once consumed, so the PC can tell it landed.
 pub const DONE_SUFFIX: &str = ".done";
-const HEADER_PREFIX: &str = "# artist";
+const HEADER: &str = "# artist";
 
 /// Re-issue markers: the same recording under another release. Deliberately excludes live,
 /// remix, acoustic, demo and instrumental — those are different recordings.
@@ -208,31 +210,40 @@ pub struct Import {
     /// True when the file carries our header — the proof it was written by the PC tool and not
     /// left behind by something else.
     pub had_header: bool,
+    /// Rows that are not an artist and a title.
+    pub damaged: usize,
 }
 
+/// A `#` line is a comment only when it holds no tab: an artist's name may start with one, and both
+/// sides write names as they are. The header is the one comment that has a tab.
 pub fn parse_import(body: &str) -> Import {
-    let mut tracks = Vec::new();
-    let mut had_header = false;
-    for line in body.lines() {
-        if line.starts_with('#') {
-            if line.starts_with(HEADER_PREFIX) {
-                had_header = true;
-            }
+    let mut import = Import {
+        tracks: Vec::new(),
+        had_header: false,
+        damaged: 0,
+    };
+    for line in body.lines().filter(|l| !l.trim().is_empty()) {
+        let (first, rest) = match line.split_once('\t') {
+            Some((first, rest)) => (first, Some(rest)),
+            None => (line, None),
+        };
+        if first.trim_end() == HEADER || (rest.is_none() && line.starts_with(HEADER)) {
+            import.had_header = true;
             continue;
         }
-        if line.trim().is_empty() {
-            continue;
-        }
-        let mut fields = line.trim_end_matches(['\r', '\n']).split('\t');
-        let (Some(artist), Some(title)) = (fields.next(), fields.next()) else {
+        let Some(rest) = rest else {
+            import.damaged += usize::from(!line.starts_with('#'));
             continue;
         };
-        let (artist, title) = (artist.trim(), title.trim());
-        if !artist.is_empty() && !title.is_empty() {
-            tracks.push((artist.to_string(), title.to_string()));
+        let title = rest.split('\t').next().unwrap_or(rest);
+        let (artist, title) = (first.trim(), title.trim());
+        if artist.is_empty() || title.is_empty() {
+            import.damaged += 1;
+        } else {
+            import.tracks.push((artist.to_string(), title.to_string()));
         }
     }
-    Import { tracks, had_header }
+    import
 }
 
 /// Resolve import rows against the library. Returns the object ids and how many rows matched
@@ -283,7 +294,7 @@ where
 pub enum Outcome {
     /// No import file present — the normal case on almost every boot.
     None,
-    /// Present but not ours (no header) or unreadable: left alone.
+    /// Present but not ours (no header), damaged or unreadable: left alone.
     Ignored(&'static str),
     /// Rows were present and none of them resolved: left alone so the next boot can retry.
     Unresolved(usize),
@@ -315,6 +326,20 @@ pub fn import_keys(liked_paths: &[&str]) -> HashSet<String> {
         .collect()
 }
 
+/// The import beside `liked_path` as it lies there now: its path, when it was written and its size.
+/// The liked list keeps this of an import it holds (`liked::save_import`), so one that cannot be
+/// renamed is not applied again over what was liked since.
+pub fn stamp(liked_path: &str) -> Option<String> {
+    let path = import_path(liked_path);
+    let m = std::fs::metadata(&path).ok()?;
+    let at = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some(format!(
+        "{path}\t{}\t{}",
+        at.map_or(0, |d| d.as_secs()),
+        m.len()
+    ))
+}
+
 /// The import beside `liked_path` is applied and saved.
 ///
 /// Consuming means a rename to `…​.tsv.done`, not a delete: the PC uses the file's absence as
@@ -322,7 +347,11 @@ pub fn import_keys(liked_paths: &[&str]) -> HashSet<String> {
 /// USB. Called after the save, so a save that fails leaves the import for the next load.
 pub fn consume(liked_path: &str) {
     let path = import_path(liked_path);
-    let _ = std::fs::rename(&path, format!("{path}{DONE_SUFFIX}"));
+    if let Err(e) = std::fs::rename(&path, format!("{path}{DONE_SUFFIX}")) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("cinder: {path} not renamed, will retry: {e}");
+        }
+    }
 }
 
 /// Read and resolve the import file. Returns the songs it names on success; [`consume`] it once
@@ -332,12 +361,17 @@ where
     I: Iterator<Item = (i64, &'a str, &'a str, &'a str)>,
 {
     let path = import_path(liked_path);
-    let Ok(body) = std::fs::read_to_string(&path) else {
-        return (Outcome::None, None);
+    let body = match std::fs::read_to_string(&path) {
+        Ok(body) => body,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Outcome::None, None),
+        Err(_) => return (Outcome::Ignored("it cannot be read"), None),
     };
     let import = parse_import(&body);
     if !import.had_header {
         return (Outcome::Ignored("no likesync header"), None);
+    }
+    if import.damaged > 0 {
+        return (Outcome::Ignored("a row is damaged"), None);
     }
     let (ids, missing) = resolve(songs, &import);
     if ids.is_empty() && !import.tracks.is_empty() {
@@ -346,57 +380,43 @@ where
     (Outcome::Applied(ids.len(), missing), Some(ids))
 }
 
-/// Apply imports across both internal storage and the SD card.
-pub fn apply_import_all<'a, I>(songs: I) -> (Outcome, Option<BTreeSet<i64>>)
-where
-    I: Iterator<Item = (i64, &'a str, &'a str, &'a str)> + Clone,
-{
-    apply_import_in(crate::liked::PATHS, songs)
+/// What the imports beside several liked lists came to.
+pub struct Applied<'a> {
+    pub outcome: Outcome,
+    /// The songs they name, when at least one was applied.
+    pub named: Option<BTreeSet<i64>>,
+    /// The lists whose import that was: the ones to [`consume`]. Another drive's may still wait.
+    pub from: Vec<&'a str>,
 }
 
-/// `apply_import_all` over the given liked-list paths (the volumes), so a test can use a temp dir.
-pub fn apply_import_in<'a, I>(liked_paths: &[&str], songs: I) -> (Outcome, Option<BTreeSet<i64>>)
+/// The imports of `liked_paths` (one per drive), each on its own.
+pub fn apply_import_in<'a, 'p, I>(liked_paths: &[&'p str], songs: I) -> Applied<'p>
 where
     I: Iterator<Item = (i64, &'a str, &'a str, &'a str)> + Clone,
 {
-    let mut combined_ids = BTreeSet::new();
-    let mut any_applied = false;
+    let mut all = Applied {
+        outcome: Outcome::None,
+        named: None,
+        from: Vec::new(),
+    };
     let mut total_missing = 0;
-    let mut last_outcome = Outcome::None;
-
-    for liked_path in liked_paths {
+    for &liked_path in liked_paths {
         let (outcome, ids) = apply_import(liked_path, songs.clone());
-        match outcome {
-            Outcome::Applied(_, missing) => {
-                any_applied = true;
+        match (outcome, ids) {
+            (Outcome::Applied(_, missing), Some(ids)) => {
                 total_missing += missing;
-                if let Some(set) = ids {
-                    combined_ids.extend(set);
-                }
-                last_outcome = Outcome::Applied(combined_ids.len(), total_missing);
+                let named = all.named.get_or_insert_default();
+                named.extend(ids);
+                all.outcome = Outcome::Applied(named.len(), total_missing);
+                all.from.push(liked_path);
             }
-            Outcome::Unresolved(_) => {
-                if !any_applied {
-                    last_outcome = outcome;
-                }
-            }
-            Outcome::Ignored(_) => {
-                if !any_applied && last_outcome == Outcome::None {
-                    last_outcome = outcome;
-                }
-            }
-            Outcome::None => {}
+            (Outcome::None, _) => {}
+            // The first one's reason, unless another was applied.
+            (why, _) if all.outcome == Outcome::None => all.outcome = why,
+            (why, _) => eprintln!("cinder: {}: {why:?}", import_path(liked_path)),
         }
     }
-
-    if any_applied {
-        (
-            Outcome::Applied(combined_ids.len(), total_missing),
-            Some(combined_ids),
-        )
-    } else {
-        (last_outcome, None)
-    }
+    all
 }
 
 #[cfg(test)]
@@ -462,6 +482,7 @@ mod tests {
                 .map(|(a, t)| (a.to_string(), t.to_string()))
                 .collect(),
             had_header: true,
+            damaged: 0,
         };
         resolve(
             owned
@@ -518,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_skips_junk_and_finds_the_header() {
+    fn parse_counts_junk_and_finds_the_header() {
         let import =
             parse_import("# artist\ttitle — pushed from the PC\n\nA\tB\nbroken\nC\tD\tE\n");
         assert!(import.had_header);
@@ -526,6 +547,12 @@ mod tests {
             import.tracks,
             vec![("A".into(), "B".into()), ("C".into(), "D".into())]
         );
+        assert_eq!(import.damaged, 1);
+        // What Flint writes: its second comment has no tab. An artist may start with a `#`.
+        let flint = parse_import("# artist\ttitle — x\n# Cinder merges this.\n#1 Dads\tSo\n");
+        assert_eq!(flint.tracks, vec![("#1 Dads".into(), "So".into())]);
+        assert_eq!((flint.had_header, flint.damaged), (true, 0));
+        assert_eq!(parse_import("# artist\ttitle\nA\t\n").damaged, 1);
     }
 
     #[test]

@@ -342,6 +342,13 @@ fn library(c: &mut Check, g: &lib5::Geo, cinder: &lib5::Geo) {
         c.at_least(f, v, TARGET, d);
     }
     c.at_least("head_h", g.head_h, BAND, cinder.head_h);
+    // The arranged page's bands, unless a theme takes one away (0). Shuffle keeps 12 px of air.
+    for (f, least) in [("tools_h", BAND), ("shuffle_h", BAND + 12)] {
+        let (v, d) = (g.get(f).unwrap() as i32, cinder.get(f).unwrap() as i32);
+        if v > 0 {
+            c.at_least(f, v, least, d);
+        }
+    }
     let inside = [
         // Two rows of chips and the 8 px between them (owner 12-16).
         ("chip_h", 2 * g.chip_h + 8, g.chips_h, "chips_h"),
@@ -598,6 +605,23 @@ mod tests {
             "{}",
             told(&s)
         );
+    }
+
+    #[test]
+    fn the_arranged_librarys_bands_are_checked() {
+        let mut s = Sizes::default();
+        // The tabs and the words are the only way to some lists: they cannot be taken away.
+        for k in ["library.big.tabs_h", "library.big.switch_h"] {
+            assert!(s.set(k, "0").is_err(), "{k}");
+        }
+        s.set("library.big.shuffle_h", "40").unwrap();
+        s.set("library.big.tools_h", "0").unwrap();
+        let all = told(&s);
+        assert!(
+            all.contains("40 px is too small to tap; 56 or more (big)"),
+            "{all}"
+        );
+        assert!(!all.contains("tools_h"), "{all}");
     }
 
     #[test]

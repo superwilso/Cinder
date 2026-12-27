@@ -29,6 +29,7 @@ mod fetch;
 mod fm;
 mod glue;
 mod late;
+mod lib_prefs;
 mod licence_list;
 mod likes_import;
 mod lists;

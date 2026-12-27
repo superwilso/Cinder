@@ -13,11 +13,12 @@ enum Filter {
     Genre,
 }
 
-fn filters(view: View) -> &'static [Filter] {
-    match view {
+fn filters(st: &lib5::State) -> &'static [Filter] {
+    match st.view {
         View::Playlists => &[Filter::Yours, Filter::Smart],
         // Folders show the drive as it is: the title says so, with no rows.
-        View::Folders => &[],
+        View::Genres if st.song_rows() => &[Filter::Liked, Filter::HiRes],
+        View::Folders | View::Books | View::Genres => &[],
         _ => &[Filter::Liked, Filter::HiRes, Filter::Genre],
     }
 }
@@ -95,7 +96,12 @@ impl Ui {
             }
             Sheet::Places => {}
             Sheet::Preview => Self::draw_preview_sheet(c, t, f, self.size),
-            Sheet::Views => draw_views(c, t, f, self.size, self.lib.view),
+            Sheet::Views => draw_views(c, t, f, self.size, &self.lib),
+            Sheet::Menu => {
+                let names = MENU.map(cinder_ui::i18n::text);
+                let head = ("", cinder_ui::i18n::text("More"));
+                sheet5::sort(c, t, f, self.size, head, &names, names.len(), false, None);
+            }
             Sheet::Sort => draw_sort(c, t, f, self.size, &self.lib, &s.library),
             Sheet::Filter => draw_filter(c, t, f, self.size, &self.lib, &s.library),
             Sheet::UsbAsk => {
@@ -187,6 +193,15 @@ impl Ui {
             Sheet::Actions => return self.tap_actions(y),
             Sheet::Places => return self.tap_places(x, y),
             Sheet::Views => self.tap_views(x, y),
+            Sheet::Menu => {
+                let hit = sheet5::sort_hit(self.size, MENU.len(), false, x, y);
+                match hit {
+                    SheetHit::Item(0) => self.sheet = Some(Sheet::Filter),
+                    SheetHit::Item(_) => self.sheet = Some(Sheet::Layout),
+                    SheetHit::Close => self.sheet = None,
+                    SheetHit::Panel => {}
+                }
+            }
             Sheet::Preview => {
                 let hit = Self::preview_sheet_hit(self.size, x, y);
                 if let SheetHit::Item(i) = hit {
@@ -249,16 +264,18 @@ impl Ui {
     }
 
     fn tap_views(&mut self, x: i32, y: i32) {
-        let views = folders_ui::pickable();
-        let n = views.len() + usize::from(crate::books::on());
-        let hit = sheet5::sort_hit(self.size, n, false, x, y);
+        let views = Self::picker(&self.lib);
+        let hit = sheet5::sort_hit(self.size, views.len(), false, x, y);
         if let SheetHit::Item(i) = hit {
+            let page = self.lib.choice.now().arrange() != lib5::arrange::Arrange::Name;
             match views.get(i) {
-                Some(v) => self.set_view(*v),
-                None => {
+                // `name` has no Books list of its own: its page is another screen.
+                Some(View::Books) if !page => {
                     self.sheet = None;
                     self.open_books();
                 }
+                Some(v) => self.set_view(*v),
+                None => {}
             }
         }
         self.close_after(Sheet::Views, hit);
@@ -281,7 +298,7 @@ impl Ui {
     }
 
     fn tap_filter(&mut self, y: i32) {
-        let rows = filters(self.lib.view);
+        let rows = filters(&self.lib);
         match sheet5::filter_hit(rows.len(), y) {
             SheetHit::Item(i) => {
                 let flag = match rows[i] {
@@ -336,14 +353,13 @@ impl Ui {
     }
 }
 
-fn draw_views(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, view: View) {
-    let views = folders_ui::pickable();
-    let mut names: Vec<&str> = views.iter().map(|v| v.name()).collect();
-    // Not a view of the Library: its own screen, listed here for who looks here (#76).
-    if crate::books::on() {
-        names.push(cinder_ui::i18n::text("Audiobooks"));
-    }
-    let sel = views.iter().position(|v| *v == view).unwrap_or(0);
+/// The Slim page's three dots.
+const MENU: [&str; 2] = ["Filter", "Show as"];
+
+fn draw_views(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, st: &lib5::State) {
+    let views = Ui::picker(st);
+    let names: Vec<&str> = views.iter().map(|v| v.name()).collect();
+    let sel = views.iter().position(|v| *v == st.view).unwrap_or(0);
     let head = ("", cinder_ui::i18n::text("Show"));
     sheet5::sort(c, t, f, size, head, &names, sel, false, None);
 }
@@ -398,7 +414,7 @@ fn draw_filter(
         };
         sheet5::Switch { label, sub, on }
     };
-    let rows: Vec<sheet5::Switch> = filters(st.view).iter().map(row).collect();
+    let rows: Vec<sheet5::Switch> = filters(st).iter().map(row).collect();
     sheet5::filter(c, t, f, size, head, &rows);
 }
 

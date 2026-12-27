@@ -234,6 +234,13 @@ fn the_folder_reader_refuses_the_theme_whole_and_names_why() {
     );
     assert_eq!(bad.len(), 1);
     assert!(bad[0].problems[0].contains("`picture.frame`: nope.png"));
+    assert!(good[0].files.bytes() > 0);
+
+    // The list of themes says the same of each and holds none of their pictures.
+    let (listed, refused) = crate::look::list_folder(&d, &[], stub);
+    assert_eq!((listed.len(), refused.len()), (1, 1));
+    assert_eq!(listed[0], good[0].clone().undressed());
+    assert_eq!(listed[0].files.bytes(), 0);
 }
 
 #[test]
@@ -278,6 +285,41 @@ fn a_frame_is_drawn_over_the_cover_box_and_the_font_replaces_sans() {
         )
         .fam == Family::Sans
     );
+}
+
+/// Each theme's own font draws its own letters, and goes with its theme.
+#[test]
+fn a_theme_s_font_is_let_go_and_the_next_one_s_letters_are_its_own() {
+    use crate::text::{measure, Family, FontSet, Weight};
+    let _turn = crate::look::tests::TURN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _scale = crate::text::scale_guard();
+    let d = folder("fonts");
+    let theme = |bytes: &[u8]| {
+        std::fs::write(d.join("My.ttf"), bytes).unwrap();
+        load(&d, "type.font.file = My.ttf").unwrap()
+    };
+    let serif = include_bytes!("../../../assets/fonts/CinderSerif-Regular.ttf");
+    let f = FontSet::load();
+    let wide = |f: &FontSet| {
+        let ink = embedded_graphics::pixelcolor::Rgb888::new(1, 2, 3);
+        let st = crate::widgets::sty(Family::Sans, Weight::Bold, 20.0, ink, 0.0);
+        measure(f, "Wavelength", &st)
+    };
+    crate::look::with_active(&DataLook::default(), || {
+        let one = theme(&font_bytes());
+        let gone = std::sync::Arc::downgrade(&one.files.font.as_ref().unwrap().0);
+        crate::look::set_active(one);
+        let first = wide(&f);
+        crate::look::set_active(theme(serif));
+        assert!(gone.upgrade().is_none(), "the font of a theme taken off");
+        let second = wide(&f);
+        assert_eq!(second, wide(&FontSet::load()), "drawn from its own font");
+        assert_ne!(first, second);
+        crate::look::set_active(DataLook::default());
+        assert_eq!(wide(&f), wide(&FontSet::load()));
+    });
 }
 
 #[test]

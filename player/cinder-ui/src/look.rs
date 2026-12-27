@@ -61,6 +61,7 @@ use crate::text::{self, Family, FontSet, Weight};
 use crate::theme::{Theme, Tokens};
 use crate::widgets::{fill_rect, fit, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
+use std::sync::Arc;
 
 pub mod bundle;
 pub mod files;
@@ -98,6 +99,8 @@ macro_rules! variants {
         }
     };
 }
+
+pub(crate) use variants;
 
 variants!(
     /// How much room the UI takes. Big is v0.5's default; Compact is v0.4's normal size.
@@ -222,6 +225,8 @@ pub struct DataLook {
     /// Title, artist, rail, transport, toolbar, times (`parts::PARTS`).
     pub parts: [PartLook; 6],
     pub density: Density,
+    /// `library.*`: how the Library page is arranged (`lib5::arrange`).
+    pub library: crate::lib5::arrange::Choice,
     pub row: RowV,
     pub sel: SelV,
     pub chip: ChipV,
@@ -275,6 +280,7 @@ impl Default for DataLook {
             bg_split: [None; 2],
             parts: [PartLook::default(); 6],
             density: Density::Big,
+            library: Default::default(),
             row: RowV::Rule,
             sel: SelV::Wash,
             chip: ChipV::Outline,
@@ -503,6 +509,16 @@ impl DataLook {
                     _ => errs.push(bad("a whole number from 0 to 24")),
                 },
                 "density" => pick!(d.density, Density),
+                "library.row" => {
+                    if let Err(e) = crate::rows5::parts(&mut d.sizes.rows, v) {
+                        errs.push(bad(&e));
+                    }
+                }
+                _ if k.starts_with("library.") => {
+                    if let Err(e) = d.library.set(&k["library.".len()..], v) {
+                        errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
+                    }
+                }
                 "row" => pick!(d.row, RowV),
                 "row.sel" => pick!(d.sel, SelV),
                 "chip" => pick!(d.chip, ChipV),
@@ -682,41 +698,79 @@ impl DataLook {
 
 // ── The active theme ────────────────────────────────────────────────────────────────────────
 
-#[cfg(not(test))]
-static ACTIVE: std::sync::atomic::AtomicPtr<DataLook> =
-    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+/// The active look in two halves. `text` is all of it but its pictures and font: a few KB, kept for
+/// good, so what draws can borrow from it without a lock. `worn` is the whole of it, and the next look
+/// takes its place: the pictures go with the last frame that uses them.
+#[derive(Clone, Default)]
+struct Active {
+    text: Option<&'static DataLook>,
+    worn: Option<Arc<DataLook>>,
+}
 
-/// Each test has its own (they run a thread each): one that puts a theme on moved the buttons under
-/// the test beside it (CI, 12-24).
+#[cfg(not(test))]
+static TEXT: std::sync::atomic::AtomicPtr<DataLook> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+#[cfg(not(test))]
+static WORN: std::sync::Mutex<Option<Arc<DataLook>>> = std::sync::Mutex::new(None);
+
+// Each test has its own (they run a thread each): one that puts a theme on moved the buttons under
+// the test beside it (CI, 12-24).
 #[cfg(test)]
-struct PerTest;
-#[cfg(test)]
-static ACTIVE: PerTest = PerTest;
-#[cfg(test)]
-thread_local!(static MINE: std::cell::Cell<*mut DataLook> = const { std::cell::Cell::new(std::ptr::null_mut()) });
-#[cfg(test)]
-impl PerTest {
-    fn load(&self, _: std::sync::atomic::Ordering) -> *mut DataLook {
-        MINE.get()
+thread_local!(static MINE: std::cell::RefCell<Active> = const { std::cell::RefCell::new(Active { text: None, worn: None }) });
+
+#[cfg(not(test))]
+impl Active {
+    fn text() -> Option<&'static DataLook> {
+        // SAFETY: only `put` stores: null, or a leaked Box that is never freed.
+        unsafe { TEXT.load(std::sync::atomic::Ordering::Acquire).as_ref() }
     }
-    fn store(&self, p: *mut DataLook, _: std::sync::atomic::Ordering) {
-        MINE.set(p);
+    fn worn() -> Option<Arc<DataLook>> {
+        WORN.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    fn put(self) {
+        let text = self
+            .text
+            .map_or(std::ptr::null_mut(), |t| std::ptr::from_ref(t).cast_mut());
+        let was = std::mem::replace(
+            &mut *WORN.lock().unwrap_or_else(|e| e.into_inner()),
+            self.worn,
+        );
+        TEXT.store(text, std::sync::atomic::Ordering::Release);
+        drop(was);
+    }
+}
+
+#[cfg(test)]
+impl Active {
+    fn text() -> Option<&'static DataLook> {
+        MINE.with_borrow(|a| a.text)
+    }
+    fn worn() -> Option<Arc<DataLook>> {
+        MINE.with_borrow(|a| a.worn.clone())
+    }
+    fn put(self) {
+        MINE.set(self);
     }
 }
 
 /// Make `d` the look `Style::Data` draws with.
-// ponytail: each switch leaks one DataLook (~200 bytes) so the fn-pointer dress can read it without
-// a lock; fine for a theme picked by hand, an arena if themes ever change per frame.
+// ponytail: each switch leaks one look less its pictures (a few KB) so the fn-pointer dress can read
+// it without a lock; fine for a theme picked by hand, an arena if themes ever change per frame.
 pub fn set_active(d: DataLook) {
-    let p = Box::into_raw(Box::new(d));
-    ACTIVE.store(p, std::sync::atomic::Ordering::Release);
+    let mut text = d.clone().undressed();
+    text.files.own_font = d.files.font.is_some();
+    Active {
+        text: Some(Box::leak(Box::new(text))),
+        worn: Some(Arc::new(d)),
+    }
+    .put();
     crate::np5::paint::forget();
 }
 
 /// [`set_active`] unless `d` already is: a caller that draws again and again (the editor) does not
 /// leak a look each time.
 pub fn set_active_if_new(d: &DataLook) {
-    if active() != d {
+    if *worn() != *d {
         set_active(d.clone());
     }
 }
@@ -724,23 +778,31 @@ pub fn set_active_if_new(d: &DataLook) {
 /// Run `f` with `d` active, and the look that was there before back after. Nothing is leaked when
 /// `d` already is the active one.
 pub fn with_active<R>(d: &DataLook, f: impl FnOnce() -> R) -> R {
-    let before = ACTIVE.load(std::sync::atomic::Ordering::Acquire);
+    let before = Active {
+        text: Active::text(),
+        worn: Active::worn(),
+    };
     set_active_if_new(d);
     let r = f();
-    ACTIVE.store(before, std::sync::atomic::Ordering::Release);
+    before.put();
     r
 }
 
-/// The active theme, Cinder's when none was set.
+/// Cinder's look: the one in force when none was set.
+fn cinder() -> &'static Arc<DataLook> {
+    static CINDER: std::sync::OnceLock<Arc<DataLook>> = std::sync::OnceLock::new();
+    CINDER.get_or_init(Arc::default)
+}
+
+/// The active theme, Cinder's when none was set. It has the names of its pictures and font, not the
+/// pictures and font: those are [`worn`]'s.
 pub fn active() -> &'static DataLook {
-    static CINDER: std::sync::OnceLock<DataLook> = std::sync::OnceLock::new();
-    let p = ACTIVE.load(std::sync::atomic::Ordering::Acquire);
-    if p.is_null() {
-        CINDER.get_or_init(DataLook::default)
-    } else {
-        // SAFETY: only `set_active` stores, from a leaked Box that is never freed.
-        unsafe { &*p }
-    }
+    Active::text().unwrap_or_else(|| cinder())
+}
+
+/// The active theme with its pictures and its font. Held for a frame, not kept.
+pub fn worn() -> Arc<DataLook> {
+    Active::worn().unwrap_or_else(|| cinder().clone())
 }
 
 // ── Shapes ──────────────────────────────────────────────────────────────────────────────────
@@ -1215,6 +1277,25 @@ pub fn read_folder(
     palettes: &[Palette],
     decode: Decode,
 ) -> (Vec<DataLook>, Vec<Refused>) {
+    read_each(dir, palettes, decode, |d| d)
+}
+
+/// [`read_folder`], with each theme's pictures and font let go as soon as they have been checked, so
+/// a drive full of picture themes costs one theme's room at a time.
+pub fn list_folder(
+    dir: &std::path::Path,
+    palettes: &[Palette],
+    decode: Decode,
+) -> (Vec<DataLook>, Vec<Refused>) {
+    read_each(dir, palettes, decode, DataLook::undressed)
+}
+
+fn read_each(
+    dir: &std::path::Path,
+    palettes: &[Palette],
+    decode: Decode,
+    keep: fn(DataLook) -> DataLook,
+) -> (Vec<DataLook>, Vec<Refused>) {
     let dirs = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -1240,7 +1321,7 @@ pub fn read_folder(
             let at = dir.join(&d.id);
             let problems = files::attach(&mut d, &at, decode, palettes);
             if problems.is_empty() {
-                return Some(d);
+                return Some(keep(d));
             }
             bad.push(Refused {
                 id: d.id,

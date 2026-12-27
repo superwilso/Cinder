@@ -20,6 +20,13 @@ const CHIP_H: i32 = 56;
 /// A step or a swatch.
 const STEP_H: i32 = 56;
 const PAD: i32 = 16;
+/// The room at a [`Kind::Order`] row's right end that takes hold of it.
+const GRIP_W: i32 = 48;
+
+/// Is `x` on a [`Kind::Order`] row's grip?
+pub fn on_grip(x: i32) -> bool {
+    x >= W as i32 - SIDE - GRIP_W
+}
 /// The same over a page's songs ([`lay_above`]).
 const TIGHT_PAD: i32 = 8;
 /// Where a [`Kind::Door`]'s rule is: the switch's side is the switch and 24 px before it.
@@ -120,6 +127,9 @@ pub enum Kind {
     Total,
     /// Up to three buttons in a row, the first the main one: play, mix again and save.
     Actions(Vec<String>),
+    /// A list of the Library's: its icon, name, switch and the grip a drag moves it by. Off: dim,
+    /// with a plus for the icon.
+    Order(lib5::View, bool),
 }
 
 /// A tile of [`Kind::Tiles`]: its icon, its name, the line under it.
@@ -425,7 +435,7 @@ fn bar_h(shares: &[u8]) -> i32 {
 /// How far right of the margin a row's words start: past its icon.
 fn lead(k: &Kind) -> i32 {
     match k {
-        Kind::Entry(..) | Kind::Choice(_) => ICON_W,
+        Kind::Entry(..) | Kind::Choice(_) | Kind::Order(..) => ICON_W,
         Kind::Card(..) => CARD_LEAD,
         _ => 0,
     }
@@ -435,6 +445,7 @@ fn lead(k: &Kind) -> i32 {
 fn trail_w(f: &FontSet, t: &Theme, s: &Style, k: &Kind) -> f32 {
     match k {
         Kind::Toggle(_) => crate::parts5::SWITCH_W as f32 + 20.0,
+        Kind::Order(..) => (crate::parts5::SWITCH_W + GRIP_W) as f32 + 20.0,
         Kind::Door(_) => (W as i32 - SIDE - DOOR_X) as f32 + 34.0,
         Kind::Heard(_) => 36.0,
         Kind::Nav(v) if v.is_empty() => 36.0,
@@ -1159,7 +1170,12 @@ pub fn draw_rows(
             crate::parts5::row_back(c, t, y, at.h, false);
         }
         let asks = matches!(r.kind, Kind::Act(true) | Kind::Card(_, _, true));
-        let st = label_st(t, &s, if asks { t.acc } else { t.ink });
+        let ink = match r.kind {
+            Kind::Order(_, false) => t.dim,
+            _ if asks => t.acc,
+            _ => t.ink,
+        };
+        let st = label_st(t, &s, ink);
         let text_h = at.label.len() as i32 * lh + at.sub.len() as i32 * sh;
         // Rows without options centre their words; the rest start at the top.
         let foot = if matches!(r.kind, Kind::Heard(_)) {
@@ -1197,6 +1213,18 @@ pub fn draw_rows(
                     mid - crate::kit::SWITCH_H / 2,
                     *on,
                 )
+            }
+            Kind::Order(v, on) => {
+                let ix = SIDE + ICON_W / 2 - 8;
+                if *on {
+                    lib5::list_icon(c, *v, ix as f32, mid as f32, 26.0, t.acc);
+                } else {
+                    icons::plus(c, ix as f32, mid as f32, 22.0, t.dim);
+                }
+                let x = rx - GRIP_W - crate::kit::SWITCH_W;
+                crate::parts5::switch(c, t, x, mid - crate::kit::SWITCH_H / 2, *on);
+                let col = if *on { t.dim } else { t.line };
+                icons::grip(c, (rx - GRIP_W / 3) as f32, mid as f32, 24.0, col);
             }
             Kind::Heard(p) => {
                 let (w, by) = (W as i32 - 2 * SIDE, y + at.h - HEARD_H - 2);

@@ -99,7 +99,8 @@ impl Ui {
     /// The songs a swipe on Library row `k` queues; none for a subfolder.
     pub(super) fn lib_swipe_ids(&self, k: usize) -> Vec<i64> {
         match self.lib.view {
-            View::Songs | View::Folders => self.lib_song(k).into_iter().collect(),
+            View::Folders => self.lib_song(k).into_iter().collect(),
+            _ if self.lib.song_rows() => self.lib_song(k).into_iter().collect(),
             _ => self.row_songs(k).0,
         }
     }
@@ -231,7 +232,7 @@ impl Ui {
                 let hit = lib5::hit(&self.fonts, &self.theme, size, &self.lib, n, at, y);
                 match hit {
                     Some(LibHit::Row(k) | LibHit::More(k)) if !self.lib_swipe_ids(k).is_empty() => {
-                        swipe5::lib_band(size, &self.lib, y)
+                        swipe5::lib_band(size, &self.lib, &self.lists.order, y)
                             .map(|b| (b, swipe5::lib_clip(size, &self.lib), kind))
                     }
                     _ => None,

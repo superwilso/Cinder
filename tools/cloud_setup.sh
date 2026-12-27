@@ -20,9 +20,17 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TC="$HOME/toolchains"
 UPG_SHA=01df80bd560854cf6156dde5457bd385b7d0b40033790286546924abda7b8af7   # NW-A50 1.02
+# fetch FILE URL SHA256: over HTTPS, and nothing is unpacked or run that is not the file we know.
+fetch() {
+    curl -fsSL --proto '=https' -o "$1" "$2"
+    echo "$3  $1" | sha256sum -c --quiet
+}
 log() { printf '[cloud_setup] %s\n' "$*"; }
 mkdir -p "$TC"
+DL="$(mktemp -d)"
+trap 'rm -rf "$DL"' EXIT
 
+RB_REV=9936d93fea727642692957ff4d1eb5cde6fa1e50
 log "apt packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -31,23 +39,28 @@ apt-get install -y -qq gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf \
 
 if [ ! -f "$TC/libcxx-3.9.0.src/include/functional" ]; then
     log "libc++ 3.9.0 headers"
-    curl -fsSL https://releases.llvm.org/3.9.0/libcxx-3.9.0.src.tar.xz | tar xJ -C "$TC"
+    fetch "$DL/libcxx.tar.xz" https://releases.llvm.org/3.9.0/libcxx-3.9.0.src.tar.xz \
+        d0b38d51365c6322f5666a2a8105785f2e114430858de4c25a86b49f227f5b06
+    tar xJf "$DL/libcxx.tar.xz" -C "$TC"
 fi
 
 SYSROOT="$TC/xenial-armhf-sysroot"
 if [ ! -d "$SYSROOT/sysroot/usr/lib/arm-linux-gnueabihf" ]; then
     log "glibc 2.23 sysroot"
     mkdir -p "$SYSROOT"
-    B=http://ports.ubuntu.com/ubuntu-ports/pool/main/g/glibc
-    for d in libc6-dev_2.23-0ubuntu11.3_armhf.deb libc6_2.23-0ubuntu11.3_armhf.deb; do
-        curl -fsSL -o "$SYSROOT/$d" "$B/$d"
-        dpkg-deb -x "$SYSROOT/$d" "$SYSROOT/sysroot"
-    done
+    B=https://ports.ubuntu.com/ubuntu-ports/pool/main/g/glibc
+    fetch "$DL/libc6-dev.deb" "$B/libc6-dev_2.23-0ubuntu11.3_armhf.deb" \
+        ac50323a473234365ccec0713594936d93158f85ef80cef530e1bcebd3e8c870
+    fetch "$DL/libc6.deb" "$B/libc6_2.23-0ubuntu11.3_armhf.deb" \
+        eaa2753c2ad57c293f2c74e5edcd8363f17ad5d6daa06017f0d7711f973dcaec
+    for d in libc6-dev libc6; do dpkg-deb -x "$DL/$d.deb" "$SYSROOT/sysroot"; done
 fi
 
 if [ ! -x "$TC/arm-linux-musleabihf-cross/bin/arm-linux-musleabihf-gcc" ]; then
     log "musl cross compiler"
-    curl -fsSL https://musl.cc/arm-linux-musleabihf-cross.tgz | tar xz -C "$TC"
+    fetch "$DL/musl.tgz" https://musl.cc/arm-linux-musleabihf-cross.tgz \
+        11e155a090789c854afb5d91e57c81f441ccdb92f7f277789c3a6d5884a68e58
+    tar xzf "$DL/musl.tgz" -C "$TC"
 fi
 # Every later shell (the Bash tool reads the profile) finds it.
 grep -qs musleabihf-cross /etc/profile.d/cinder-toolchain.sh \
@@ -55,7 +68,13 @@ grep -qs musleabihf-cross /etc/profile.d/cinder-toolchain.sh \
 grep -qs cinder-toolchain "$HOME/.bashrc" || echo ". /etc/profile.d/cinder-toolchain.sh" >> "$HOME/.bashrc"
 
 log "rust 1.95.0 (+ rust-src, ARM target)"
-command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal
+if ! command -v rustup >/dev/null; then
+    fetch "$DL/rustup-init" \
+        https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init \
+        20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c
+    chmod +x "$DL/rustup-init"
+    "$DL/rustup-init" -y -q --profile minimal
+fi
 . "$HOME/.cargo/env"
 rustup -q toolchain install 1.95.0 --profile minimal --component rust-src \
     --target arm-unknown-linux-gnueabihf
@@ -76,8 +95,10 @@ if [ ! -f "$REPO/artifacts/rootfs_mnt/vendor/sony/lib/libeaselcore.so" ] \
     if [ ! -x "$REPO/artifacts/upgtool" ]; then
         log "upgtool (Rockbox nwztools)"
         RB="$REPO/artifacts/repos/rockbox"
-        [ -d "$RB/.git" ] || { git clone -q --depth=1 --filter=blob:none --sparse \
-            https://github.com/Rockbox/rockbox "$RB" && git -C "$RB" sparse-checkout set utils/nwztools; }
+        # One known commit: this is compiled and run.
+        [ -d "$RB/.git" ] || { git init -q "$RB" && git -C "$RB" sparse-checkout set utils/nwztools; }
+        git -C "$RB" fetch -q --depth=1 --filter=blob:none https://github.com/Rockbox/rockbox "$RB_REV"
+        git -C "$RB" checkout -q "$RB_REV"
         make -s -C "$RB/utils/nwztools/upgtools" >/dev/null
         cp "$RB/utils/nwztools/upgtools/upgtool" "$REPO/artifacts/upgtool"
     fi

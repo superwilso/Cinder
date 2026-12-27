@@ -21,8 +21,10 @@ pub(super) fn at(v: View) -> usize {
 /// What the Library keeps beside the view on show (`Ui::lib`).
 pub(crate) struct LibraryUi {
     /// Each view's own sort and filter, kept while another view shows (`View::ALL`'s order).
-    pub(super) views: [lib5::State; 5],
+    pub(super) views: [lib5::State; 8],
     pub(super) order: lib5::Order,
+    /// What the arranged page reads besides (`lib_page_ui`).
+    pub(super) data: lib_page_ui::PageData,
     /// How far the genre picker is scrolled, px.
     pub(super) genre_scroll: i32,
     /// Where a drag on the A–Z rail or scroll bar began (y), while it lasts.
@@ -48,6 +50,7 @@ impl Default for LibraryUi {
                 st
             }),
             order: lib5::Order::default(),
+            data: Default::default(),
             genre_scroll: 0,
             sbar: None,
             rail_letter: None,
@@ -56,6 +59,23 @@ impl Default for LibraryUi {
             shown: false,
             left: None,
         }
+    }
+}
+
+/// What the Library's rows are read from, for the frame, a finger and the saved place alike: a row
+/// is then the same one to all three.
+pub(super) fn src<'a>(s: &'a Snapshot, data: &'a lib_page_ui::PageData) -> lib5::Src<'a> {
+    lib5::Src {
+        lib: &s.library,
+        thumbs: &s.thumbs,
+        liked: &s.liked,
+        playlists: &s.playlists,
+        grid: &s.grid,
+        joined: &[],
+        picked: &[],
+        heads: &[],
+        books: &data.books,
+        recent: &data.recent,
     }
 }
 
@@ -72,29 +92,26 @@ pub(super) fn draw_library(
     hide: &mut cinder_ui::hide5::Hide,
     joins: &glue_ui::Joins,
     cmds: &mut Vec<Cmd>,
-    search_on: bool,
+    data: &lib_page_ui::PageData,
     now: &lib5::Playing,
     picked: &[usize],
 ) {
-    lib.search = search_on;
     lib.empty = empty_words(s.lib);
     let mut src = lib5::Src {
-        lib: &s.library,
-        thumbs: &s.thumbs,
-        liked: &s.liked,
-        playlists: &s.playlists,
-        grid: &s.grid,
-        joined: &[],
         picked,
+        ..src(s, data)
     };
-    let rows = order.update(&src, lib);
+    order.update(&src, lib);
+    let (rows, order) = (&order.rows, &*order);
+    src.heads = &order.heads;
     let joined = match lib.view {
-        lib5::View::Songs => joins.songs(rows.iter().map(|&i| s.library.songs[i].object_id)),
+        _ if lib.song_rows() => joins.songs(rows.iter().map(|&i| s.library.songs[i].object_id)),
         _ => Vec::new(),
     };
     src.joined = &joined;
-    let max = lib5::max_scroll(size, lib, rows.len());
+    let max = lib5::max_scroll(size, lib, order);
     lib.scroll_px = lib.scroll_px.clamp(0, max);
+    hide.slide = Some(lib5::slide_h(size, lib));
     hide.fit(lib.scroll_px, max, size);
     (lib.up, lib.rail) = (hide.chips(), hide.shade());
     // The buttons that end picking do not scroll away.
@@ -112,15 +129,28 @@ impl Ui {
     pub(super) fn tap_library(&mut self, x: i32, y: i32) -> i32 {
         // Touched before the saved place came back: they are left where they are.
         self.lists.place = None;
+        self.sync_lib();
         if self.hide.rail() && self.rail_to(Some(x), y, true) {
             return ACT_NONE;
         }
         if !self.folder_sel.is_empty() {
             return self.tap_picking(x, y);
         }
-        let n = self.lists.order.rows.len();
-        match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
+        let n = lib5::Count::from(&self.lists.order);
+        let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
+        if let Some(act) = hit.and_then(|h| self.tap_arranged(h)) {
+            return act;
+        }
+        match hit {
             Some(LibHit::View) if self.lib.view == View::Folders && self.folder_up_at(x) => {
+                ACT_NONE
+            }
+            // A list opened from the front page or a genre: the arrow goes back. (An open folder's
+            // went up, above.)
+            Some(LibHit::View) if lib5::has_back(&self.lib) && self.lib.folder.is_none() => {
+                if x < 2 * lib5::BACK_W {
+                    self.lib_back();
+                }
                 ACT_NONE
             }
             Some(LibHit::View) => {
@@ -141,7 +171,11 @@ impl Ui {
             }
             Some(LibHit::PlayPause) => self.play_pause(),
             Some(LibHit::Row(k)) => match self.lib.view {
-                View::Songs => {
+                View::Genres if !self.lib.song_rows() => {
+                    self.open_genre(k);
+                    ACT_NONE
+                }
+                View::Songs | View::Recent | View::Genres => {
                     let (ids, start) = self.row_songs(k);
                     self.play_row(&ids, start)
                 }
@@ -166,6 +200,11 @@ impl Ui {
                     ACT_NONE
                 }
                 View::Folders => self.tap_folder_row(k),
+                View::Books => {
+                    let i = self.lists.order.rows[k];
+                    self.go(Screen::Page(Kind::Book(i)));
+                    ACT_NONE
+                }
             },
             Some(LibHit::More(k)) if self.lib.view == View::Folders => {
                 // A subfolder has no •••: its row opens it.
@@ -180,10 +219,7 @@ impl Ui {
                 self.open_actions(id);
                 ACT_NONE
             }
-            Some(LibHit::Shuffle) => {
-                let ids = self.shuffled();
-                self.play(&ids, 0)
-            }
+            Some(LibHit::Shuffle) => self.shuffle_page(),
             Some(LibHit::New) => {
                 self.name(Naming::New(Vec::new()), "");
                 ACT_NONE
@@ -203,7 +239,7 @@ impl Ui {
     /// The list follows the finger.
     pub(super) fn drag_library(&mut self, dy: i32) {
         self.lists.place = None;
-        let max = lib5::max_scroll(self.size, &self.lib, self.lists.order.rows.len());
+        let max = lib5::max_scroll(self.size, &self.lib, &self.lists.order);
         self.lib.scroll_px = (self.lib.scroll_px + dy).clamp(0, max);
         self.dirty = true;
     }
@@ -217,9 +253,9 @@ impl Ui {
         y: i32,
     ) {
         let Some(kind) = swipe else { return };
-        let n = self.lists.order.rows.len();
+        let n = lib5::Count::from(&self.lists.order);
         let hit = lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y);
-        if let Some(LibHit::Row(k) | LibHit::More(k)) = hit {
+        if let Some(LibHit::Row(k) | LibHit::More(k) | LibHit::Artist(k)) = hit {
             // A subfolder row does not swipe: it has no songs.
             let ids = self.lib_swipe_ids(k);
             self.queued(&ids, kind.plays_next(dir > 0), None);
@@ -245,28 +281,22 @@ impl Ui {
             return true;
         }
         let s = self.snap.clone();
-        self.lib.search = self.search_on;
-        let src = lib5::Src {
-            lib: &s.library,
-            thumbs: &s.thumbs,
-            liked: &s.liked,
-            playlists: &s.playlists,
-            grid: &s.grid,
-            joined: &[],
-            picked: &[],
-        };
-        let rows = self.lists.order.update(&src, &self.lib);
+        self.sync_lib();
+        let src = src(&s, &self.lists.data);
+        self.lists.order.update(&src, &self.lib);
+        let (order, rows) = (&self.lists.order, &self.lists.order.rows[..]);
         let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
         if x.is_some_and(|x| {
-            !cinder_ui::rail5::in_rail(&rail, x, y, cinder_ui::rail5::area(self.size))
+            let area = cinder_ui::rail5::area(self.size, &self.lib);
+            !cinder_ui::rail5::in_rail(&rail, x, y, area)
         }) {
             return false;
         }
         if tap && matches!(rail, cinder_ui::rail5::Rail::Bar { .. }) {
             return false;
         }
-        let letter = cinder_ui::rail5::letter_at(&rail, self.size, y);
-        let to = cinder_ui::rail5::scroll_for(&rail, &self.lib, rows.len(), self.size, y);
+        let letter = cinder_ui::rail5::letter_at(&rail, self.size, &self.lib, y);
+        let to = cinder_ui::rail5::scroll_for(&rail, &self.lib, order, self.size, y);
         // A new touch on the rail says its letter even if it is the last one said.
         if x.is_some() {
             self.lists.rail_letter = None;
@@ -303,6 +333,16 @@ impl Ui {
         self.lists.sbar = None;
     }
 
+    /// The Library on list `v`, past the front page where the layout has one: a shortcut to a list
+    /// opens the list, as its card does.
+    pub(super) fn open_list(&mut self, v: View) {
+        self.go(Screen::Library);
+        if self.lib.view != v {
+            self.set_view(v);
+        }
+        self.lib.opened = lib_page_ui::has_front();
+    }
+
     /// Show another view, with the sort and filter it had last.
     pub(super) fn set_view(&mut self, v: View) {
         self.end_picking();
@@ -310,9 +350,18 @@ impl Ui {
         // Leaving a folder view puts it back at the top.
         self.file_view();
         self.lists.views[at(self.lib.view)].folder = None;
+        if self.lib.view == View::Genres {
+            self.lists.views[at(View::Genres)].close_genre();
+        }
+        let opened = self.lib.opened;
         self.lib = self.lists.views[at(v)];
         self.lib.scroll_px = 0;
+        self.lib.opened = opened;
         self.hide = Default::default();
+        if !matches!(v, View::Books | View::Folders) {
+            self.lists.data.music = v;
+        }
+        self.sync_lib();
     }
 
     /// The view on show, as `lists` keeps it.
@@ -326,7 +375,18 @@ impl Ui {
         let rows = &self.lists.order.rows;
         match self.lib.view {
             View::Folders => self.folder_songs(k),
-            View::Songs => (rows.iter().map(|&i| lib.songs[i].object_id).collect(), k),
+            View::Genres if !self.lib.song_rows() => {
+                let id = lib.genres[rows[k]].id;
+                let of = lib.songs.iter().filter(|s| s.genre_id == id);
+                (of.map(|s| s.object_id).collect(), 0)
+            }
+            View::Books => {
+                let b = &lib.books[rows[k]];
+                (b.chapters.iter().map(|c| c.object_id).collect(), 0)
+            }
+            View::Songs | View::Recent | View::Genres => {
+                (rows.iter().map(|&i| lib.songs[i].object_id).collect(), k)
+            }
             View::Albums => {
                 let a = lib.albums_flat()[rows[k]];
                 (a.track_list.iter().map(|t| t.object_id).collect(), 0)
@@ -354,7 +414,16 @@ impl Ui {
         let lib = &self.snap.library;
         let rows = &self.lists.order.rows;
         match self.lib.view {
-            View::Songs => rows.iter().map(|&i| lib.songs[i].object_id).collect(),
+            View::Genres if !self.lib.song_rows() => lib
+                .songs
+                .iter()
+                .filter(|s| lib.genres.iter().any(|g| g.id == s.genre_id))
+                .map(|s| s.object_id)
+                .collect(),
+            View::Books => Vec::new(),
+            View::Songs | View::Recent | View::Genres => {
+                rows.iter().map(|&i| lib.songs[i].object_id).collect()
+            }
             View::Albums => {
                 let flat = lib.albums_flat();
                 rows.iter()

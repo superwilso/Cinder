@@ -268,17 +268,13 @@ impl Ui {
             Place::Artist(name) => self.go_none(Screen::Page(Kind::Artist(name))),
             Place::Playlist(id, _) => self.go_none(Screen::Page(Kind::Playlist(id))),
             Place::View(v) => {
-                if self.lib.view != v {
-                    self.set_view(v);
-                }
-                self.go_none(Screen::Library)
+                self.open_list(v);
+                ACT_NONE
             }
             Place::Liked => {
-                if self.lib.view != View::Songs {
-                    self.set_view(View::Songs);
-                }
+                self.open_list(View::Songs);
                 (self.lib.liked, self.lib.scroll_px) = (true, 0);
-                self.go_none(Screen::Library)
+                ACT_NONE
             }
             Place::Search => {
                 self.open_search();

@@ -6,6 +6,7 @@ use cinder_ui::i18n::text;
 use cinder_ui::model::{AlbumRow, SongRow};
 use cinder_ui::page5::{Chip, Item, Spot};
 use cinder_ui::set5::Glyph;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -127,6 +128,8 @@ pub struct Built {
     pub taps: Vec<Tap>,
     /// The page's songs, in play order.
     pub songs: Vec<i64>,
+    /// The song whose picture stands for the page, where that is not the first one's.
+    pub face: Option<i64>,
     /// A smart playlist's page: its cover is the smart tile.
     pub smart: bool,
 }
@@ -319,6 +322,7 @@ impl Built {
         }
         Some(self.album)
             .filter(|&k| k < 0)
+            .or(self.face)
             .or(self.songs.first().copied())
     }
 
@@ -705,16 +709,32 @@ fn artist(s: &Snapshot, name: &str) -> Built {
             b.album = cinder_ui::lib5::artist_photo_key(name);
         }
     }
-    let albums: Vec<&AlbumRow> = lib
+    let mut albums: Vec<&AlbumRow> = lib
         .albums_flat()
         .into_iter()
         .filter(|a| a.artist == name)
         .collect();
-    b.songs = cinder_ui::song_lists::song_order(lib, 5)
+    // A to Z, or by year while the Library's Albums are (#61).
+    let year = |a: &AlbumRow| a.year.trim().parse::<i32>().unwrap_or(0);
+    let sorts = crate::settings::get("v5_sort").unwrap_or_default();
+    match sorts.split(',').nth(1) {
+        Some("Release date") => albums.sort_by_key(|a| std::cmp::Reverse(year(a))),
+        Some("-Release date") => albums.sort_by_key(|a| year(a)),
+        _ => {}
+    }
+    let mut songs: Vec<(i64, i64)> = cinder_ui::song_lists::song_order(lib, 5)
         .into_iter()
         .filter(|&i| lib.songs[i].group_artist() == name)
-        .map(|i| lib.songs[i].object_id)
+        .map(|i| (lib.songs[i].album_id, lib.songs[i].object_id))
         .collect();
+    // Played as the albums are listed; a song on nobody's album comes last.
+    let at: HashMap<i64, usize> = (albums.iter().enumerate())
+        .map(|(i, a)| (a.album_id, i))
+        .collect();
+    // The picture stays the one the Artists list shows, whatever the order.
+    b.face = songs.iter().find(|s| s.0 == b.album).map(|s| s.1);
+    songs.sort_by_key(|(album, _)| at.get(album).copied().unwrap_or(usize::MAX));
+    b.songs = songs.into_iter().map(|(_, id)| id).collect();
     // "Folk · 2011–2015", then "2 albums · 14 songs", as the live player's header.
     let years = years_of(&albums);
     let genres = genres_of(s, &albums);
@@ -1226,6 +1246,61 @@ mod tests {
         b.update(&Kind::Playlist(-77), &s);
         assert_eq!(b.facts[0], n_songs(0));
         assert_eq!(b.cover_want(), None);
+    }
+
+    /// #61: an artist's albums are A to Z, or by year while the Library's Albums are, and playing
+    /// the artist follows the list.
+    #[test]
+    fn an_artists_albums_follow_the_librarys_order() {
+        let _turn = crate::settings::fresh();
+        let mut s = snap();
+        let mut lib = (*s.library).clone();
+        let base = lib.album_groups[0].albums[0].clone();
+        let name = base.artist.clone();
+        // The ids run against both orders, as a rebuilt library's do.
+        let made = [
+            ("Ants", "1999", 30),
+            ("Bees", "2010", 20),
+            ("Cats", "1980", 10),
+        ];
+        lib.album_groups.truncate(1);
+        lib.album_groups[0].albums = (made.iter())
+            .map(|&(n, y, id)| AlbumRow {
+                name: n.into(),
+                year: y.into(),
+                album_id: id,
+                ..base.clone()
+            })
+            .collect();
+        lib.songs = (made.iter())
+            .map(|&(n, _, id)| SongRow {
+                title: n.into(),
+                artist: name.clone(),
+                album_id: id,
+                object_id: id + 1,
+                ..Default::default()
+            })
+            .collect();
+        lib.artists.truncate(1);
+        (lib.artists[0].name, lib.artists[0].album_ids) = (name.clone(), vec![10, 20]);
+        lib.prepare_order();
+        s.library = Arc::new(lib);
+        for (sort, want) in [
+            ("Title,Artist", [31, 21, 11]),
+            ("Title,Release date", [21, 31, 11]),
+            ("Title,-Release date", [11, 31, 21]),
+        ] {
+            let _ = crate::settings::set("v5_sort", sort);
+            let b = artist(&s, &name);
+            let shown: Vec<i64> = (b.items.iter())
+                .filter_map(|i| match i {
+                    Item::Album(id, ..) => Some(id + 1),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!((&shown[..], &b.songs[..]), (&want[..], &want[..]), "{sort}");
+            assert_eq!(b.cover_want(), Some(11), "the picture stays: {sort}");
+        }
     }
 
     /// A song's page names it and has its facts; its album and artist pages hold it.

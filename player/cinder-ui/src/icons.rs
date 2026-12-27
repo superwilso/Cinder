@@ -449,6 +449,83 @@ pub fn lock(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     );
 }
 
+/// Lines getting shorter beside a down arrow — "sort", in the arranged Library's headers.
+pub fn sort(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    polyline(c, cx, cy, s, col, w, &[(7.0, 5.0), (7.0, 19.0)]);
+    polyline(
+        c,
+        cx,
+        cy,
+        s,
+        col,
+        w,
+        &[(3.5, 15.5), (7.0, 19.0), (10.5, 15.5)],
+    );
+    for (y, x) in [(7.0, 21.0), (12.0, 18.5), (17.0, 16.0)] {
+        polyline(c, cx, cy, s, col, w, &[(13.0, y), (x, y)]);
+    }
+}
+
+/// A funnel — "filter".
+pub fn filter(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    let pts = [
+        (4.0, 5.0),
+        (20.0, 5.0),
+        (14.0, 12.5),
+        (14.0, 19.0),
+        (10.0, 17.0),
+        (10.0, 12.5),
+        (4.0, 5.0),
+    ];
+    polyline(c, cx, cy, s, col, w, &pts);
+}
+
+/// A label with its hole — the Genres list's icon.
+pub fn tag(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let pts = [
+        (4.0, 4.0),
+        (12.0, 4.0),
+        (20.5, 12.5),
+        (12.5, 20.5),
+        (4.0, 12.0),
+        (4.0, 4.0),
+    ];
+    polyline(c, cx, cy, s, col, stroke_w(s), &pts);
+    let (x, y) = (cx - s * 0.16, cy - s * 0.16);
+    disc(
+        c,
+        x.round() as i32,
+        y.round() as i32,
+        (s / 14.0).round() as i32,
+        col,
+    );
+}
+
+/// A record — the Albums list's icon.
+pub fn album(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    let ring: Vec<(f32, f32)> = (0..=24)
+        .map(|i| {
+            let a = i as f32 * std::f32::consts::TAU / 24.0;
+            (12.0 + 8.5 * a.cos(), 12.0 + 8.5 * a.sin())
+        })
+        .collect();
+    polyline(c, cx, cy, s, col, w, &ring);
+    disc(
+        c,
+        cx.round() as i32,
+        cy.round() as i32,
+        (s / 5.0).round() as i32,
+        col,
+    );
+}
+
 /// An X — "remove this". Used by the queue's swipe-to-delete reveal, where a trash can would be
 /// unreadable at 18 px on this panel.
 pub fn close(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {

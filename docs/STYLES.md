@@ -117,6 +117,35 @@ returning them from `np_layout`, which the tap test reads too.
 | Clock | A large clock where the cover was | Nocturne's |
 | Winamp | A `.wsz` skin from the drive | Terminal's |
 
+## The Library's page in a theme (v0.5)
+
+A v0.5 theme says how the Library starts. On the player, Settings ▸ Look ▸ Library changes two of these,
+the layout and the lists, and that choice wins until **As the theme has it** is tapped. The rest is the
+theme's alone.
+
+| Key | Words | Unset |
+|---|---|---|
+| `library.layout` | `name` (the header's name picks the list), `tabs`, `tabs-below`, `front` (a page of cards), `slim` | `name` |
+| `library.shuffle` | `bar`, `button`, `off` | a button on `front` and `slim`, else a bar |
+| `library.rows` | `roomy`, `normal`, `close` | `normal` |
+| `library.covers` | `square`, `round`, `none` | `square` |
+| `library.headings` | `on`, `off`: artist headings on Albums, sorted by artist | `off` |
+| `library.lists` | in order, by commas or spaces: `songs albums artists playlists audiobooks folders genres recent` | the first six |
+| `library.row` | any of `cover time dots`, or `none` | all three |
+
+Folders is listed while the player's Folders setting is on, and Audiobooks while it is installed; at least
+one list always shows. `library.row` is every song row's, in the Library and elsewhere.
+
+Band heights, for `library.<big|huge>.…` under `size.`:
+
+| Key | Big / Huge | |
+|---|---|---|
+| `switch_h` | 58 / 68 | the Music, Books and Folders words; 44 or more |
+| `tabs_h` | 54 / 64 | the tabs; 44 or more, as some lists have no other way in |
+| `shuffle_h` | 76 / 88 | the Shuffle bar with its 12 px of air; `0` takes it away |
+| `tools_h` | 56 / 64 | Sort and Filter; `0` takes the line away |
+| `row_h` | | a row; `tabs` and `tabs-below` draw it 8 px lower, `slim` 22 px lower |
+
 ## Cassette tapes and Winamp skins
 
 Cassette and Winamp draw pictures from the drive, so new looks need no Rust. Nothing of any tape,

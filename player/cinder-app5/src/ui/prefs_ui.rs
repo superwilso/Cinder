@@ -76,6 +76,10 @@ impl Ui {
             match settings::get("home_screen").as_deref() {
                 Some("library") => self.go(Screen::Library),
                 Some("menu") => self.sheet = Some(Sheet::Places),
+                // The Library opens on its own list and place (`place_ui`).
+                Some("last") if settings::get("v5_last").as_deref() == Some("library") => {
+                    self.go(Screen::Library)
+                }
                 _ => {}
             }
         }

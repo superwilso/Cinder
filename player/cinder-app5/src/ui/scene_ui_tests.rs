@@ -290,7 +290,7 @@ fn scene_ui_worker() {
     u.draw(&Arc::new(s));
     assert!(!u.cmds.iter().any(|c| matches!(c, Cmd::Dress)));
     assert_eq!(look::active().id, "pixel");
-    assert!(look::active().files.bytes() > 0);
+    assert!(look::worn().files.bytes() > 0);
     std::fs::remove_dir_all(&dir).ok();
 }
 

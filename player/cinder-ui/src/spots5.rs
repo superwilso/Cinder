@@ -10,7 +10,8 @@
 //! Boxes are for the first sample song (a long title wraps and moves an album's buttons).
 
 use crate::canvas::W;
-use crate::lib5::{self, Geo, SIDE};
+use crate::lib5::arrange::Arrange;
+use crate::lib5::{self, Geo, LibHit, SIDE};
 use crate::look::{self, DataLook};
 use crate::model::Library;
 use crate::np5::Size;
@@ -53,9 +54,11 @@ fn on_screen(f: &FontSet, screen: usize, size: Size) -> Vec<Spot> {
     let mut out = vec![header(g)];
     match screen {
         1 => {
-            let (lt, rt) = (g.list_top(), g.foot_now());
             let mut st = lib5::State::default();
             st.set_view(lib5::View::Songs);
+            // As the preview draws it: Search there, and both words beside Music.
+            (st.search, st.folders_on, st.books_on) = (true, true, true);
+            let (lt, rt) = (lib5::list_top(size, &st), lib5::foot_now(size, &st));
             let h = lib5::line(size, &st).h;
             let n = Library::sample().songs.len();
             let rows: Vec<RowAt> = (0..n as i32)
@@ -66,15 +69,26 @@ fn on_screen(f: &FontSet, screen: usize, size: Size) -> Vec<Spot> {
                 })
                 .take_while(|r| r.y < rt)
                 .collect();
-            let cells = lib5::top_cells(true)
-                .into_iter()
-                .map(|(x, w, _)| (x, g.chips_top(), w, g.chip_h));
-            let shuffle = (SIDE, lib5::shuffle_y(g), W as i32 - 2 * SIDE, g.chip_h);
-            out.push(style(
-                "chip",
-                look::active().chip.token(),
-                cells.chain([shuffle]).collect(),
-            ));
+            let how = lib5::drawn_as(&st);
+            if how == Arrange::Name {
+                let cells = lib5::top_cells(true)
+                    .into_iter()
+                    .map(|(x, w, _)| (x, g.chips_top(), w, g.chip_h));
+                let shuffle = (SIDE, lib5::shuffle_y(g), W as i32 - 2 * SIDE, g.chip_h);
+                out.push(style(
+                    "chip",
+                    look::active().chip.token(),
+                    cells.chain([shuffle]).collect(),
+                ));
+            } else {
+                let lists = |h| matches!(h, LibHit::Word(_) | LibHit::Tab(_));
+                let boxes = lib5::chrome_boxes(f, size, &st, lists);
+                out.push(style("library.layout", how.token(), boxes));
+                let sh = st.choice.now().shuffle_at(how);
+                let shuffle = |h| h == LibHit::Shuffle;
+                let boxes = lib5::chrome_boxes(f, size, &st, shuffle);
+                out.push(style("library.shuffle", sh.token(), boxes));
+            }
             out.extend(row_spots(size, &rows, (lt, rt), false));
             out.extend(return_spots(size, lt));
         }
@@ -568,6 +582,9 @@ mod tests {
             "layout.big.places.tiles = 9 cols 3 h104 icon left sub none\nlayout.big.places.list = cols 1 h64\n\
              layout.huge.places.tiles = 0\nlayout.huge.row.playing = colour",
             "return = slim\nlayout.big.return.cover = right",
+            "library.layout = tabs",
+            "library.layout = tabs-below\nlibrary.covers = round",
+            "library.layout = slim",
         ]
         .into_iter()
         .enumerate()
@@ -615,6 +632,17 @@ mod tests {
         let mut d = d.clone();
         let rest = key.strip_prefix("layout.").unwrap();
         d.sizes.set_layout(rest, line).map(|_| d)
+    }
+
+    #[test]
+    fn an_arranged_librarys_parts_are_marked() {
+        let d = DataLook::parse("t", "format = 2\nlibrary.layout = tabs\n").unwrap();
+        let spots = parts(&d, 1, false);
+        for key in ["library.layout", "library.shuffle"] {
+            let s = spots.iter().find(|s| s.0 == key).expect(key);
+            assert!(s.1.rect.2 > 0 && s.1.rect.3 > 0, "{key}");
+        }
+        assert!(!spots.iter().any(|s| s.0 == "chip"));
     }
 
     fn words_parts(d: &DataLook) -> Vec<(usize, bool, String, Spot)> {

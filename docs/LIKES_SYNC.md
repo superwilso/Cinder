@@ -23,21 +23,34 @@ the two TSVs. For the same reason a like is found again by its `#` line's path, 
 A like whose song is away stays in the list and in `cinder_loved.tsv`. `/contents` is the volume Windows mounts, so all three are readable and editable by
 hand over USB-MSC, which matters for a list the owner curated by hand and cannot otherwise back up.
 
+In both TSVs a line with a tab is a song unless its first field is `# artist`, the header. A `#` line
+without a tab is a note. So an artist whose name starts with `#` (*#1 Dads*) needs no escaping. Names
+hold no tabs or line breaks: the writer puts a space there, and leaves out a song without an artist or
+a title.
+
 ## What Cinder does with the import
 
 `player/cinder-core/src/likes.rs`, called from `cinder_db_open` right after the library is built:
 
 1. read `/contents/cinder_liked_import.tsv`; absent → nothing happens (the normal boot);
 2. **no `# artist` header → ignore and leave it in place** (it is not ours);
-3. resolve each row against the library just built — artist+title normalised the same way the PC
+3. **a row that is not an artist and a title → ignore the whole file and leave it in place**: the list
+   replaces the one here, so a damaged one would unlike what it lost;
+4. resolve each row against the library just built — artist+title normalised the same way the PC
    normalises (case, curly punctuation, `feat.` credits, re-issue suffixes such as
    `- Remastered 2009` / `(2021 Mix)`), then by primary artist, then by **album artist** (a
    featured-artist track is tagged to the guest: `Cleo Sol — Woman` on a Little Simz album);
-4. **rows present but nothing resolved → ignore and leave it in place**, so the next boot retries
+5. **rows present but nothing resolved → ignore and leave it in place**, so the next boot retries
    (that shape means the library had not loaded, not that the list is empty);
-5. otherwise **replace** the liked set with the resolved ids, rewrite `cinder_liked.conf` and the
-   `cinder_loved.tsv` export, and rename the import to `…​.tsv.done` once they are saved. A like
+6. otherwise **replace** the liked set with the resolved ids, rewrite `cinder_liked.conf` and the
+   `cinder_loved.tsv` export, and rename the import to `…​.tsv.done` once both are saved. A like
    whose song is away is judged by the name it keeps, so taking the card out loses nothing.
+
+`cinder_liked.conf` notes which import it holds (`#import`, then the file's path, time and size) in the
+same write as the likes. An import that could not be renamed is therefore not applied again, which
+would undo every like made since; only the rename is tried again. Likewise if the list was saved and
+the export was not: the import waits, and the PC stays additive-only until both are written. With an
+import on each drive, only the one that was applied is renamed.
 
 **Replace, not merge**, because the import is the merged whole list, not a delta — a track missing
 from it was deliberately unliked somewhere, and merging would make an unlike impossible to express.
@@ -60,6 +73,6 @@ the PC, and `likesync` says so.
 
 ## Tests
 
-`cargo test -p cinder-ffi likes::` — 11 cases: the re-issue folding, live/remix staying distinct,
-the featured-artist and primary-artist fallbacks, junk lines, the missing header, the unresolved
-refusal, the empty-clear, and the rename.
+`cargo test -p cinder-core --lib lik` (the format, the matching, the list and its notes) and
+`cargo test -p cinder-app5 --lib likes_import` (whole imports: a damaged one, one that keeps its name,
+one whose export fails, one on each drive).

@@ -110,8 +110,13 @@ impl Ui {
     /// The songs a collection row, grid cover or album line under (x, y) stands for, and its name.
     pub(super) fn collection_at(&self, x: i32, y: i32) -> Option<(Vec<i64>, String, Place)> {
         match self.screen {
-            Screen::Library if !matches!(self.lib.view, View::Songs | View::Folders) => {
-                let n = self.lists.order.rows.len();
+            Screen::Library
+                if matches!(
+                    self.lib.view,
+                    View::Albums | View::Artists | View::Playlists
+                ) =>
+            {
+                let n = lib5::Count::from(&self.lists.order);
                 let (LibHit::Row(k) | LibHit::More(k)) =
                     lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y)?
                 else {

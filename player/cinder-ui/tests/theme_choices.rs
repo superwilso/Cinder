@@ -18,10 +18,11 @@ const VIEWS: [(bool, bool, bool); 6] = [
 ];
 
 /// Drawn on the player but not in a preview: how it starts, and what needs another state.
-const ELSEWHERE: [&str; 5] = [
-    "art.from", // which of the drive's files the app offers: `cinder-app5/src/art_choice.rs`
-    "density",  // which size the player starts at
-    "np.cover", // which cover it starts with: the preview shows both
+const ELSEWHERE: [&str; 6] = [
+    "density",          // which size the player starts at
+    "np.cover",         // which cover it starts with: the preview shows both
+    "art.from",         // where a skin or a tape comes from: none is loaded here
+    "library.headings", // on Albums: the preview's list is Songs
     // How far a short page's rows grow to fill it: `page5_tests` holds it.
     "size.library.big.row_max",
     "size.library.huge.row_max",
@@ -31,6 +32,15 @@ const ELSEWHERE: [&str; 5] = [
 fn beside(key: &str) -> &'static str {
     match key {
         k if k.starts_with("type.toolbar") => "toolbar = labels\n",
+        // Parts only the arranged Library has.
+        "library.lists" => "library.layout = tabs\n",
+        k if k.starts_with("size.library.")
+            && ["switch_h", "tabs_h", "shuffle_h", "tools_h"]
+                .iter()
+                .any(|f| k.ends_with(f)) =>
+        {
+            "library.layout = tabs\n"
+        }
         _ => "",
     }
 }
@@ -89,7 +99,8 @@ fn tries(k: &Key) -> Vec<String> {
 fn every_choice_shows_somewhere() {
     let f = FontSet::load();
     let draw = |d: &DataLook, s| preview::draw(&f, d, &CINDER, s).buf;
-    let plains = ["", beside("type.toolbar")].map(|b| {
+    let besides = ["", beside("type.toolbar"), beside("library.lists")];
+    let plains = besides.map(|b| {
         let d = DataLook::parse("test", &format!("format = 2\n{b}")).unwrap();
         shots().map(|s| draw(&d, s)).collect::<Vec<_>>()
     });
@@ -105,7 +116,8 @@ fn every_choice_shows_somewhere() {
                     DataLook::parse("test", &format!("format = 2\n{}{l}\n", beside(&k.key))).ok()
                 })
                 .collect();
-            let plain = &plains[usize::from(!beside(&k.key).is_empty())];
+            let at = besides.iter().position(|b| *b == beside(&k.key));
+            let plain = &plains[at.unwrap()];
             let shows = |d: &DataLook| shots().zip(plain).any(|(s, b)| draw(d, s) != *b);
             if !looks.iter().any(shows) {
                 dead.push(line);

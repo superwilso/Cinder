@@ -92,14 +92,15 @@ static void dev_compose_adb() {
 // one old log, and the kernel's tail (/proc/last_kmsg) only survives a warm restart, until the
 // next one. A freeze-and-restart at the start of playback (owner, 2026-11-16) left nothing to read.
 // So at each start, when something went wrong, copy what a report needs into
-// /contents/cinder_reports/<time>-<why>/, where it can be attached from a PC. Two triggers:
+// /contents/cinder_reports/<time>-<why>/, where it can be attached from a PC, so names are cleaned
+// out of it as Save a bug report does. Two triggers:
 //   * the previous boot's log does not end in Cinder's own power off / reboot / update (a
 //     restart, a freeze, a flat battery, a held Power key; an `adb reboot` counts too, by design)
 //   * this boot's log shows the launcher restarting a crashed cinder-home
 // Keeps the newest ten.
 static void dev_report(const char* why, const char* log) {
     std::string d;
-    if (report_gather(why, {{log, "cinderhome.log", false}}, "", nullptr, 0, d) == CINDER_REPORT_SAVED)
+    if (report_gather(why, {{log, "cinderhome.log", false}}, "", cinder_report_clean, 0, d) == CINDER_REPORT_SAVED)
         clog_(("report: saved " + d).c_str());
 }
 

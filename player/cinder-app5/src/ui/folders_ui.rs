@@ -4,15 +4,6 @@ use super::*;
 use cinder_ui::folders5::{self, Row};
 use std::sync::Arc;
 
-/// The views the header offers: Folders only while Settings ▸ Library ▸ Folders is on.
-pub(super) fn pickable() -> Vec<View> {
-    let on = crate::settings::flag("v5_folders", true);
-    View::ALL
-        .into_iter()
-        .filter(|v| on || *v != View::Folders)
-        .collect()
-}
-
 impl Ui {
     /// A new library numbers its folders and books afresh: the open folder, and every book page
     /// here or behind, follow theirs. A folder that is gone gives way to the nearest one above it.
@@ -54,8 +45,8 @@ impl Ui {
 
     /// Places ▸ Folders: the Library on its Folders view, at the top.
     pub(super) fn open_folders(&mut self) -> i32 {
-        self.go(Screen::Library);
-        self.set_view(View::Folders);
+        self.open_list(View::Folders);
+        self.set_view(View::Folders); // at the top, also when it was there
         ACT_NONE
     }
 
@@ -68,7 +59,7 @@ impl Ui {
     pub(super) fn lib_song(&self, k: usize) -> Option<i64> {
         let (lib, i) = (&self.snap.library, self.lists.order.rows[k]);
         match self.lib.view {
-            View::Songs => Some(lib.songs[i].object_id),
+            _ if self.lib.song_rows() => Some(lib.songs[i].object_id),
             View::Folders => folders5::song(lib, &self.lib, i).map(|s| s.object_id),
             _ => None,
         }
@@ -243,9 +234,14 @@ pub(super) mod tests {
     #[test]
     fn the_picker_hides_folders_when_the_setting_is_off() {
         let _turn = crate::settings::fresh();
-        assert!(pickable().contains(&View::Folders));
+        let mut u = open(&snap(false));
+        let listed = |u: &mut Ui| {
+            u.sync_lib();
+            lib5::lists(&u.lib).contains(&View::Folders)
+        };
+        assert!(listed(&mut u));
         let _ = crate::settings::set("v5_folders", "0");
-        assert!(!pickable().contains(&View::Folders));
+        assert!(!listed(&mut u));
     }
 
     /// Found on the player 12-09: Folders off, and the Library still opened inside a folder.

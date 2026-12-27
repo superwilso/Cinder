@@ -649,6 +649,7 @@ pub fn fresh() -> std::sync::MutexGuard<'static, ()> {
     SHOWN.store(SAVED, Ordering::SeqCst);
     NEWS.store(false, Ordering::SeqCst);
     drop(late);
+    crate::books::ON.store(true, Ordering::SeqCst); // as installed; a test without says so after this
     crate::usb::hold(false); // a test can end on the storage screen
     crate::unsaved::reset();
     crate::alarm::reset();
