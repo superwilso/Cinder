@@ -111,8 +111,7 @@ impl Ui {
                         self.queued(&songs, row == Do::Next, label);
                     }
                     Some(Do::AddTo) => {
-                        (self.typing.adding, self.pick_scroll) = (songs, 0);
-                        self.sheet = Some(Sheet::Pick);
+                        self.add_to_list(songs, String::new());
                     }
                     Some(Do::Like) => self.cmds.extend(songs.first().map(|id| Cmd::Like(*id))),
                     Some(Do::Resume) => return self.resume_book(&kind),

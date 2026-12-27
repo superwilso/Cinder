@@ -32,6 +32,16 @@ impl Ui {
             was = row.parent.and_then(|p| old.folders.get(p));
         }
         self.lib.folder = now;
+        // What is picked is held by number: a rescan that changed the folders ends it.
+        let shape = |f: &cinder_ui::model::FolderRow| (f.path.clone(), f.total);
+        let changed = !old
+            .folders
+            .iter()
+            .map(shape)
+            .eq(new.library.folders.iter().map(shape));
+        if changed {
+            self.end_picking();
+        }
         let behind = self.trail.iter_mut().map(|t| &mut t.0);
         for screen in behind.chain([&mut self.screen]) {
             if let Screen::Page(Kind::Book(i)) = screen {
@@ -124,7 +134,7 @@ impl Ui {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     fn snap(two_roots: bool) -> Arc<Snapshot> {
@@ -155,7 +165,7 @@ mod tests {
         })
     }
 
-    fn open(s: &Arc<Snapshot>) -> Ui {
+    pub(in crate::ui) fn open(s: &Arc<Snapshot>) -> Ui {
         let mut u = Ui::new(None, Default::default());
         u.size = Size::Big;
         u.prefs_rev = None;
@@ -165,7 +175,7 @@ mod tests {
     }
 
     /// The tap point of row `k`.
-    fn row_y(u: &Ui, k: usize) -> i32 {
+    pub(in crate::ui) fn row_y(u: &Ui, k: usize) -> i32 {
         (0..800)
             .find(|&y| {
                 lib5::hit(

@@ -21,6 +21,9 @@ impl Ui {
         if self.viz_hold(x, y) {
             return Some(ACT_NONE);
         }
+        if let Some(answer) = self.hold_folder(x, y) {
+            return answer;
+        }
         let Some(id) = self.song_at(x, y) else {
             if !self.hold_item(x, y) {
                 return None;

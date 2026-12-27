@@ -118,6 +118,7 @@ fn audit_with(f: &FontSet, tokens: &crate::theme::Tokens) -> Vec<String> {
                 playlists: &lib.playlists,
                 grid: &Default::default(),
                 joined: &[],
+                picked: &[],
             };
             let rows = Order::default().update(&src, &st).to_vec();
             let first = &lib.songs[rows[0]];

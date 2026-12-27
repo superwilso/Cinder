@@ -303,6 +303,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                         playlists: &lib.playlists,
                         grid: &Default::default(),
                         joined: &[],
+                        picked: &[],
                     };
                     let mut rows = Order::default().update(&src, &st).to_vec();
                     // Half way: the bars leaving, the A–Z rail there. Then both gone, the rail fading
@@ -2744,6 +2745,7 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         playlists: &lib.playlists,
         grid: &Default::default(),
         joined: &[],
+        picked: &[],
     };
     let rows = Order::default().update(&src, &st).to_vec();
     let first = &lib.songs[rows[0]];

@@ -316,6 +316,7 @@ fn the_dot_of_a_compact_row_follows_the_name() {
             playlists: &lib.playlists,
             grid: &Default::default(),
             joined: &[],
+            picked: &[],
         };
         let rows = Order::default().update(&src, &st).to_vec();
         let now = lib5::Playing {

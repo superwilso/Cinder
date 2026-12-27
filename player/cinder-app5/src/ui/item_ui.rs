@@ -222,9 +222,7 @@ impl Ui {
                 self.open_play_for(Some(from));
                 self.sheet = None;
             }
-            Does::AddTo => {
-                (self.typing.adding, self.pick_scroll, self.sheet) = (ids, 0, Some(Sheet::Pick))
-            }
+            Does::AddTo => self.add_to_list(ids, String::new()),
             Does::Photo => {
                 let name = std::mem::take(&mut self.item.name);
                 let hide = !crate::artist_photo::hidden(&name);

@@ -47,6 +47,7 @@ mod cover_ui;
 mod cue_ui;
 mod delete_ui;
 mod fm_ui;
+mod folder_pick;
 mod folders_ui;
 mod glue_ui;
 mod hold;
@@ -288,6 +289,8 @@ pub struct Ui {
     lists: LibraryUi,
     /// How far the Places sheet is scrolled, px; opening it resets this.
     places_scroll: i32,
+    /// The folders picked for a playlist (`folder_pick`).
+    folder_sel: Vec<usize>,
     /// The bars and the A–Z rail that go and come with a scroll.
     hide: cinder_ui::hide5::Hide,
     /// The snapshot last drawn: what a tap acts on.
@@ -373,6 +376,7 @@ impl Ui {
             },
             lists: Default::default(),
             places_scroll: 0,
+            folder_sel: Vec::new(),
             hide: Default::default(),
             snap: Default::default(),
             locked: false,
@@ -522,6 +526,7 @@ impl Ui {
                 &mut self.cmds,
                 self.search_on,
                 &now,
+                &self.folder_sel,
             );
         } else if self.screen == Screen::UpNext {
             let sure = self.sure.is_some();
@@ -798,6 +803,7 @@ impl Ui {
         }
         self.typing.scroll = 0;
         let from = std::mem::replace(&mut self.screen, to);
+        self.end_picking();
         match self.screen {
             Screen::NowPlaying => self.trail.clear(),
             // Back reopens the sheet this was opened from (owner 12-01: Places ▸ Settings ▸ Back
@@ -839,6 +845,7 @@ impl Ui {
 
     /// One screen back; Now Playing is the root.
     fn back(&mut self) {
+        self.end_picking();
         let sheet;
         (self.screen, self.page_scroll, sheet) =
             self.trail.pop().unwrap_or((Screen::NowPlaying, 0, None));
@@ -1169,6 +1176,7 @@ impl Ui {
                 self.dirty = true;
                 ACT_NONE
             }
+            BTN_BACK if self.end_picking() => ACT_NONE,
             BTN_BACK if self.screen == Screen::Library && self.folder_up() => ACT_NONE,
             BTN_BACK if self.screen != Screen::NowPlaying => {
                 self.back();

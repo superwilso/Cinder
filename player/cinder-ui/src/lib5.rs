@@ -88,6 +88,8 @@ pub struct Src<'a> {
     pub grid: &'a Thumbs,
     /// `joined[k]`: list row `k` is kept with row `k + 1` (`glue5`). Short or empty: none.
     pub joined: &'a [bool],
+    /// Folders only: the folders picked for a playlist. Any: the picking header and buttons.
+    pub picked: &'a [usize],
 }
 
 impl View {
@@ -1228,7 +1230,10 @@ pub fn render(
                 rs.as_ref()
                     .map_or(crate::rows5::Mark::Bars, |r| r.0.playing)
             });
-            crate::parts5::row_back(c, t, y, l.h, mark == Some(crate::rows5::Mark::Bars));
+            // A track row carries a bit no folder index has.
+            let picked = src.picked.contains(&i);
+            let lit = picked || mark == Some(crate::rows5::Mark::Bars);
+            crate::parts5::row_back(c, t, y, l.h, lit);
             if mark == Some(crate::rows5::Mark::Bar) {
                 fill_rect(c, 0, y, 4, l.h, t.acc);
             }
@@ -1236,7 +1241,8 @@ pub fn render(
                 let cy = y + (l.h - g.cover) / 2;
                 if it.dir {
                     let (mx, my) = (SIDE + g.cover / 2, cy + g.cover / 2);
-                    icons::folder(c, mx as f32, my as f32, g.cover as f32 * 0.6, t.acc);
+                    let icon = if picked { icons::check } else { icons::folder };
+                    icon(c, mx as f32, my as f32, g.cover as f32 * 0.6, t.acc);
                 } else {
                     cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
                 }
@@ -1261,6 +1267,11 @@ pub fn render(
                 crate::page5::dots(c, bx + crate::page5::MORE_W / 2, cy, t.dim);
             }
             let mut w = (bx - tx) as f32;
+            // Compact has no icon to turn into a tick.
+            if picked && compact {
+                icons::check(c, (bx - 14) as f32, cy as f32, 28.0, t.acc);
+                w -= 28.0 + 14.0;
+            }
             if mark == Some(crate::rows5::Mark::Bars) {
                 playing_bars(c, t, bx - 9, cy);
                 w -= 18.0 + 14.0;
@@ -1387,6 +1398,11 @@ pub fn render(
         text::draw(c, f, nx, base, &n, &small);
     }
 
+    let picking = !src.picked.is_empty();
+    if picking {
+        crate::select5::buttons(c, t, f, size);
+    }
+
     if st.rail > 0 {
         let rail = crate::rail5::for_list(src, rows, st, size);
         crate::rail5::draw_faded(
@@ -1404,7 +1420,11 @@ pub fn render(
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
     crate::look::clear_page(c, t, g.top, g.head_h);
-    if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders) {
+    if picking {
+        let words = crate::ui_format!("{n} selected", n = src.picked.len());
+        header(c, t, f, size, &words);
+    } else if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders)
+    {
         // Inside a folder the header names it and Back goes up.
         header(c, t, f, size, name);
     } else {
@@ -1439,6 +1459,12 @@ fn layout_icon(c: &mut Canvas, t: &Theme, l: Layout, cx: i32, cy: i32) {
             }
         }
     }
+}
+
+/// The middle of the header, where its back arrow is.
+pub fn header_mid(size: Size) -> i32 {
+    let g = geo(size);
+    g.top + g.head_h / 2
 }
 
 /// Where a list ends: the foot of the screen, or the return bar's top when the bar is at the foot.
@@ -1481,6 +1507,7 @@ mod tests {
             playlists: &lib.playlists,
             grid: BARE.get_or_init(Default::default),
             joined: &[],
+            picked: &[],
         }
     }
 

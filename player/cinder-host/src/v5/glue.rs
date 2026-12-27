@@ -84,6 +84,7 @@ pub(super) fn previews(
         playlists: &lib.playlists,
         grid: &Default::default(),
         joined: &[],
+        picked: &[],
     };
     let rows = lib5::Order::default().update(&src, &st).to_vec();
     src.joined = &[false, true, true, false];

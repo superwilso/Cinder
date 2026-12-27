@@ -26,6 +26,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   DAC and Volume curve pins were dropped on the way to v0.5. *Device-unverified.*
 - **Swiping up or down on Now Playing can open more.** Sound, Equalizer, Bluetooth and Folders are back, and up
   and down offer the same places. *Bluetooth and Folders device-verified.*
+- **Whole folders go into a playlist again.** In Library ▸ Folders, hold a folder to pick it, tap any
+  others, then **Add to playlist**: every song in them goes in, subfolders too, as v0.4 did
+  ([#56](https://github.com/superwilso/Cinder/issues/56)).
 
 ## [0.5.0] — 2026-12-25
 

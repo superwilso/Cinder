@@ -22,6 +22,8 @@ pub(super) struct TypingUi {
     pub(super) scroll: i32,
     /// The songs the playlist sheet adds.
     pub(super) adding: Vec<i64>,
+    /// What a new playlist made from them is called to start with.
+    pub(super) adding_name: String,
     /// Playlists made when the one being made was named (`Snapshot::made`).
     pub(super) making: Option<u64>,
 }

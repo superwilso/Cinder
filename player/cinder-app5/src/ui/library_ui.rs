@@ -57,6 +57,7 @@ pub(super) fn draw_library(
     cmds: &mut Vec<Cmd>,
     search_on: bool,
     now: &lib5::Playing,
+    picked: &[usize],
 ) {
     lib.search = search_on;
     lib.empty = empty_words(s.lib);
@@ -67,6 +68,7 @@ pub(super) fn draw_library(
         playlists: &s.playlists,
         grid: &s.grid,
         joined: &[],
+        picked,
     };
     let rows = order.update(&src, lib);
     let joined = match lib.view {
@@ -78,6 +80,10 @@ pub(super) fn draw_library(
     lib.scroll_px = lib.scroll_px.clamp(0, max);
     hide.fit(lib.scroll_px, max, size);
     (lib.up, lib.rail) = (hide.chips(), hide.shade());
+    // The buttons that end picking do not scroll away.
+    if !picked.is_empty() {
+        lib.up = 0;
+    }
     if let Some((albums, edge)) = lib5::grid_wants(&src, rows, lib, size) {
         cmds.push(Cmd::GridWant(albums, edge));
     }
@@ -89,6 +95,9 @@ impl Ui {
     pub(super) fn tap_library(&mut self, x: i32, y: i32) -> i32 {
         if self.hide.rail() && self.rail_to(Some(x), y, true) {
             return ACT_NONE;
+        }
+        if !self.folder_sel.is_empty() {
+            return self.tap_picking(x, y);
         }
         let n = self.lists.order.rows.len();
         match lib5::hit(&self.fonts, &self.theme, self.size, &self.lib, n, x, y) {
@@ -224,6 +233,7 @@ impl Ui {
             playlists: &s.playlists,
             grid: &s.grid,
             joined: &[],
+            picked: &[],
         };
         let rows = self.lists.order.update(&src, &self.lib);
         let rail = cinder_ui::rail5::for_list(&src, rows, &self.lib, self.size);
@@ -275,6 +285,7 @@ impl Ui {
 
     /// Show another view, with the sort and filter it had last.
     pub(super) fn set_view(&mut self, v: View) {
+        self.end_picking();
         let at = |v: View| View::ALL.iter().position(|w| *w == v).unwrap_or(0);
         // Leaving a folder view puts it back at the top.
         self.lists.views[at(self.lib.view)] = lib5::State {

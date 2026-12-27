@@ -57,6 +57,12 @@ pub(super) fn draw_pick(
 }
 
 impl Ui {
+    /// Open "Add to playlist" for these songs. `name` starts a new one off.
+    pub(super) fn add_to_list(&mut self, ids: Vec<i64>, name: String) {
+        (self.typing.adding, self.typing.adding_name) = (ids, name);
+        (self.pick_scroll, self.sheet, self.dirty) = (0, Some(Sheet::Pick), true);
+    }
+
     /// "Add to playlist": a new one, or one of the player's own.
     pub(super) fn tap_pick(&mut self, y: i32) {
         let items = pick_items(&self.snap);
@@ -67,7 +73,10 @@ impl Ui {
                 let ids = std::mem::take(&mut self.typing.adding);
                 match to {
                     Some(id) => self.edit(Edit::Add(id, ids)),
-                    None => self.name(Naming::New(ids), ""),
+                    None => {
+                        let start = std::mem::take(&mut self.typing.adding_name);
+                        self.name(Naming::New(ids), &start);
+                    }
                 }
             }
             SheetHit::Close => self.sheet = None,

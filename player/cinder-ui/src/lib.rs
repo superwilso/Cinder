@@ -88,6 +88,7 @@ pub mod retro_preview;
 pub mod rows5;
 pub mod scale;
 pub mod search;
+pub mod select5;
 pub mod sensme;
 pub mod set5;
 pub mod settings;
