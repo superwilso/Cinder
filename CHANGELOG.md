@@ -19,6 +19,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **The player sleeps again after USB-DAC** ([#82](https://github.com/superwilso/Cinder/issues/82)). Once a computer
   had played through it, Cinder went on counting that as sound until a restart: no codec standby, no early suspend
   and no switching off when idle. *Covered by a test; device-verified on an NW-ZX300, not run on an A50.*
+- **USB-DAC ends ten seconds after its cable is pulled** ([#82](https://github.com/superwilso/Cinder/issues/82)).
+  Without Stop it stayed on with no computer, and the player never slept. After a longer break, press Start again.
+  *Covered by tests; device-verified on an NW-ZX300, not run on an A50.*
 
 ## [0.5.0] — 2026-12-25
 

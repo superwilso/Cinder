@@ -1278,10 +1278,11 @@ static void s_dark_playing(void) {
     cinder_harness_set_budget_ms(180000);
     cinder_harness_run();
 
-    // Frame-loop rate: cinder_get_usb_dac is read once per iteration, so it counts iterations.
+    // Frame-loop rate: cinder_get_usb_dac is read three times an iteration, and once more a second by
+    // housekeeping (the cable check), so at 1 Hz it is read about 240 times a minute.
     int frames = cinder_harness_count_between("cinder_get_usb_dac", 120000, 180000);
-    std::printf("  .... frame loop: %d iterations in the last 60s (awake would be ~3750)\n", frames);
-    check_range(frames, 30, 200, "the loop drops to ~1 Hz once the panel is dark");
+    std::printf("  .... frame loop: %d reads in the last 60s (awake would be over 11000)\n", frames);
+    check_range(frames, 30, 300, "the loop drops to ~1 Hz once the panel is dark");
 
     check_eq(cinder_harness_count_between("cinder_render_tick", 120000, 180000), 0,
              "nothing is painted while the panel is dark");
@@ -2576,6 +2577,17 @@ static void s_usb_dac_stopped_sleeps(void) {
     cinder_harness_run();
     check(cinder_harness_count("Uac::Start") >= 1, "USB-DAC was entered");
     check(cinder_harness_count(kDacOff) >= 1, "and left with the switch");
+    check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
+}
+
+// The cable comes out while the computer streams, and nobody presses Stop.
+static void s_usb_dac_unplugged_sleeps(void) {
+    usb_dac_fixture();
+    cinder_harness_fs_write_at(40000, "/sys/class/power_supply/usb/online", "0\n");
+    cinder_harness_run();
+    check(cinder_harness_count("Uac::Start") >= 1, "USB-DAC was entered");
+    check_eq(cinder_harness_count(kDacOff), 1, "the pulled cable ends the session, once");
+    check_range(cinder_harness_first_ms(kDacOff), 49000, 53000, "ten seconds after it came out");
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
 }
 
@@ -4129,6 +4141,7 @@ static const Scenario kScenarios[] = {
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
     {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
+    {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
     {"ipc-player-held", s_ipc_player_still_held, "a player left behind restarts the player"},
     {"ipc-player-free", s_ipc_player_let_go, "a clean soft restart is the end of it"},
