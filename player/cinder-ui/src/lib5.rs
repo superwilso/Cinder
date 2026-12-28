@@ -1218,6 +1218,40 @@ pub(crate) fn round_corners(
     }
 }
 
+/// A cover drawn round. Over a picture (`skin.page`, `skin.row`) its corners are what lay under
+/// them, not one colour.
+pub(crate) fn round_cover(
+    c: &mut Canvas,
+    under: embedded_graphics::pixelcolor::Rgb888,
+    (x, y, size): (i32, i32, i32),
+    draw: impl FnOnce(&mut Canvas),
+) {
+    if crate::look::skin::textured() {
+        return crate::art::rounded_by(c, (x, y, size, size), size / 2, draw);
+    }
+    draw(c);
+    round_corners(c, under, x, y, size);
+}
+
+/// `draw`s a square that steps back: `veil` of it in 255 shows what was under it.
+pub(crate) fn stepped_back(
+    c: &mut Canvas,
+    under: embedded_graphics::pixelcolor::Rgb888,
+    (x, y, size): (i32, i32, i32),
+    veil: u8,
+    draw: impl FnOnce(&mut Canvas),
+) {
+    if crate::look::skin::textured() {
+        return c.faded(x, y, size, size, 255 - veil, draw);
+    }
+    draw(c);
+    for py in 0..size {
+        for px in 0..size {
+            c.blend(x + px, y + py, under, veil);
+        }
+    }
+}
+
 /// What the return bar shows: the song playing now.
 pub struct Playing<'a> {
     /// The playing song's object id, when the library has it: its row is marked.
@@ -1374,10 +1408,11 @@ fn grid<'a>(
         }
         let x = k.x0 + (n % l.per) as i32 * (k.cell + k.gap);
         let it = item(i);
-        grid_cover(c, t, src, &it, x, y, k.cell);
         let round = st.choice.now().covers == Some(arrange::Covers::Round);
-        if st.view == View::Artists || round {
-            round_corners(c, t.bg, x, y, k.cell);
+        let art = |c: &mut Canvas| grid_cover(c, t, src, &it, x, y, k.cell);
+        match st.view == View::Artists || round {
+            true => round_cover(c, t.bg, (x, y, k.cell), art),
+            false => art(c),
         }
         let ink = if it.on { t.acc } else { t.ink };
         let tst = sty(
@@ -1583,7 +1618,6 @@ pub fn render(
             }
             if let (Some(s), false) = (song(i), compact) {
                 let sec = crate::rows5::second(size, &s.artist, &s.art, s.year);
-                let cy = y + (l.h - g.cover) / 2;
                 let r = crate::rows5::Row {
                     y,
                     h: l.h,
@@ -1599,15 +1633,10 @@ pub fn render(
                     past: false,
                     bars: true,
                     gap: 14,
+                    round: covers == arrange::Covers::Round,
                 };
                 let liked = src.liked.contains(&s.object_id);
                 crate::rows5::song_row_in(c, t, f, src.thumbs, (g, &slots), &r, liked);
-                if covers == arrange::Covers::Round {
-                    let at = crate::rows5::lay(g, &slots, r.x, true, false).cover;
-                    if let Some(x) = at {
-                        round_corners(c, crate::parts5::row_ground(t), x, cy, g.cover);
-                    }
-                }
                 join_mark(c, t, src.joined, k, y, l.h);
                 continue;
             }
@@ -1622,7 +1651,10 @@ pub fn render(
             // A track row carries a bit no folder index has.
             let picked = src.picked.contains(&i);
             let lit = picked || mark == Some(crate::rows5::Mark::Bars);
-            crate::parts5::row_back(c, t, y, l.h, lit);
+            let plain = t;
+            let t = &crate::parts5::row_back(c, t, y, l.h, lit);
+            let (mut sub_st, mut dur_st) = (sub_st, dur_st);
+            (sub_st.color, dur_st.color) = (t.dim, t.faint);
             if mark == Some(crate::rows5::Mark::Bar) {
                 fill_rect(c, 0, y, 4, l.h, t.acc);
             }
@@ -1646,16 +1678,16 @@ pub fn render(
                         let edge = g.cover * 46 / 56;
                         let (x, y) = (SIDE + g.cover / 2, cy + (g.cover - edge) / 2);
                         let art = lib.artists[i].arts.get(1).map_or(it.art, |a| a);
-                        cover(c, t, src.thumbs, id, art, x, y, edge);
-                        for py in 0..edge {
-                            for px in 0..edge {
-                                c.blend(x + px, y + py, ground, 115);
-                            }
-                        }
+                        stepped_back(c, ground, (x, y, edge), 115, |c| {
+                            cover(c, plain, src.thumbs, id, art, x, y, edge)
+                        });
                     }
-                    cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
-                    if round {
-                        round_corners(c, ground, SIDE, cy, g.cover);
+                    let art = |c: &mut Canvas| {
+                        cover(c, plain, src.thumbs, it.album, it.art, SIDE, cy, g.cover)
+                    };
+                    match round {
+                        true => round_cover(c, ground, (SIDE, cy, g.cover), art),
+                        false => art(c),
                     }
                 }
             }
@@ -1784,7 +1816,12 @@ pub fn render(
     // The chips: Sort, Filter, layout and Search outlined, Shuffle filled under them.
     let band = top - g.chips_top();
     crate::look::clear_page(c, t, g.chips_top(), if books { 0 } else { band });
-    let (word, cap) = chip_styles(t, g);
+    let (word, mut cap) = chip_styles(t, g);
+    // What stands on a dressed chip in Cinder's own colours takes its ink.
+    let on_chip = &crate::look::skin::words(t, crate::look::skin::Part::Chip);
+    if crate::look::skin::dressed(crate::look::skin::Part::Chip) {
+        cap.color = on_chip.dim;
+    }
     let cy = g.chips_top() - st.up;
     let words = chip_words(st);
     // The top row: Sort and Filter as a word over its caption, then the layout and Search squares.
@@ -1797,7 +1834,7 @@ pub fn render(
                 let (wd, cp) = words[1 + (what == LibHit::Filter) as usize];
                 let on = what == LibHit::Filter && st.filters() > 0;
                 let word = text::TextStyle {
-                    color: if on { t.acc } else { ink },
+                    color: if on { on_chip.acc } else { ink },
                     ..word
                 };
                 let base = my as f32 + g.chip_px * 0.2;
@@ -1806,10 +1843,10 @@ pub fn render(
                 let cx = mx as f32 - text::measure(f, cp, &cap) / 2.0;
                 text::draw(c, f, cx, base + g.chip_px * 0.75, cp, &cap);
             }
-            LibHit::Layout => layout_icon(c, t, st.layout, mx, my),
-            LibHit::Shuffle => icons::shuffle(c, mx as f32, my as f32, g.search, t.acc),
-            LibHit::New => icons::plus(c, mx as f32, my as f32, g.search, t.acc),
-            _ => icons::search(c, mx as f32, my as f32, g.search, t.dim),
+            LibHit::Layout => layout_icon(c, on_chip, st.layout, mx, my),
+            LibHit::Shuffle => icons::shuffle(c, mx as f32, my as f32, g.search, on_chip.acc),
+            LibHit::New => icons::plus(c, mx as f32, my as f32, g.search, on_chip.acc),
+            _ => icons::search(c, mx as f32, my as f32, g.search, on_chip.dim),
         }
     }
     // Under it, Shuffle, with how much it plays from, and Playlists' +.
@@ -1820,9 +1857,9 @@ pub fn render(
     if let Some(&(sx, sw, _)) = low.first() {
         if let Some(&(x, w, _)) = low.get(1) {
             crate::parts5::chip(c, t, x, sy, w, g.chip_h, crate::parts5::Chip::Off);
-            icons::plus(c, (x + w / 2) as f32, my, g.search, t.acc);
+            icons::plus(c, (x + w / 2) as f32, my, g.search, on_chip.acc);
         }
-        let ink = crate::parts5::chip(c, t, sx, sy, sw, g.chip_h, crate::parts5::Chip::On);
+        let ink = crate::parts5::shuffle(c, t, sx, sy, sw, g.chip_h);
         icons::shuffle(
             c,
             (SIDE + 20) as f32 + g.chip_icon / 2.0,
@@ -1860,7 +1897,6 @@ pub fn render(
     crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
-    crate::look::clear_page(c, t, g.top, g.head_h);
     if picking {
         let words = crate::ui_format!("{n} selected", n = src.picked.len());
         header(c, t, f, size, &words);
@@ -1873,6 +1909,7 @@ pub fn render(
         let name = genre.filter(|_| st.view == View::Genres);
         header(c, t, f, size, name.map_or(st.view.name(), |g| &g.name));
     } else {
+        let t = &header::band(c, t, g.top, g.head_h);
         let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
         let mid = (g.top + g.head_h / 2) as f32;
         icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
@@ -2236,6 +2273,7 @@ mod tests {
     /// layout square beside Search answer too.
     #[test]
     fn grid_taps_land_on_cells() {
+        let _turn = crate::text::scale_guard();
         let (f, t) = (FontSet::load(), Theme::day());
         for size in [Size::Big, Size::Huge] {
             let g = geo(size);

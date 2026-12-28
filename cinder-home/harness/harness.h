@@ -120,6 +120,8 @@ int  cinder_harness_fs_read(const char* path, char* buf, int cap);
 // The fake DisplayService's current backlight level (see harness.cpp). 0 = the service was told to
 // turn the panel fully off; the sysfs node alone does NOT do that on this hardware.
 int  cinder_harness_display_backlight(void);
+/// The level the service still holds from the last run (2 unless a scenario says otherwise).
+void cinder_harness_display_backlight_start(int level);
 // What cinder_audio_position() reports: the play position and the track duration, in ms. Negative
 // cur = "no position" (the app's `have_pos` goes false). Hand-written rather than generated
 // because the answer is in the OUT-PARAMETERS — see harness.cpp. Parking a scenario at

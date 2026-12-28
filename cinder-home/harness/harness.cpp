@@ -934,6 +934,7 @@ static int g_display_handle_cookie = 0;
 
 /// Current fake backlight level, for scenarios to assert on.
 int cinder_harness_display_backlight(void) { return (int)g_fake_bl_level; }
+void cinder_harness_display_backlight_start(int level) { g_fake_bl_level = (unsigned)level; }
 
 // ── the play position, hand-written because its answer is in its out-parameters ──────────────
 // The generated stubs return a scripted int and nothing else, which is exactly wrong here:

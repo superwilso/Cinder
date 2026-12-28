@@ -432,6 +432,12 @@ thing from redistributing it.
 > analogue amplifier exactly like the others but lower two digital stages, which is why they measure
 > quieter at the jack. Smooth (`wm1a`) is also louder than Sony standard around 60–80 on every player, so start low.
 
+### Wampy stopped working in Sony's player
+
+Wampy switches itself off after three starts without Sony's player, and a start into Cinder counts as one.
+Set `badBoots` to 0 under `[wampy]` in `wampy/config.ini` on the player's drive, then restart into Sony's
+player. You don't need to install Wampy again.
+
 ### Audiobooks
 
 Tick **Audiobooks** and put each book in its own folder inside a `LEARNING` folder at the top of the

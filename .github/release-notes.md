@@ -4,6 +4,10 @@
   the version's own page above this (.github/release-notes/vX.Y.Z.md) or a pointer to the
   CHANGELOG, and GitHub's commit list below.
 -->
+> [!WARNING]
+> **Before you install: back up your player with [wbrt](https://github.com/unknown321/wbrt)** (Windows only), and
+> keep the file. If a player won't start any more, that backup is what brings it back.
+
 ## Downloads
 
 | File | What it is |

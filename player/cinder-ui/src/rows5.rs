@@ -274,6 +274,8 @@ pub(crate) struct Row<'a> {
     pub bars: bool,
     /// Room between the time (or bars) and the words.
     pub gap: i32,
+    /// A round cover (an artist, or `covers = round`).
+    pub round: bool,
 }
 
 pub(crate) fn song_row(
@@ -320,7 +322,8 @@ pub(crate) fn song_row_in(
     let l = lay(g, s, r.x, r.end != End::None, r.num.is_some());
     let (y, mid) = (r.y, r.y + r.h / 2);
     let mark = r.on.then_some(s.playing);
-    crate::parts5::row_back(c, t, y, r.h, mark == Some(Mark::Bars));
+    let plain = t;
+    let t = &crate::parts5::row_back(c, t, y, r.h, mark == Some(Mark::Bars));
     if mark == Some(Mark::Bar) {
         fill_rect(c, 0, y, 4, r.h, t.acc);
     }
@@ -355,14 +358,19 @@ pub(crate) fn song_row_in(
             text::draw(c, f, x as f32, (mid + 6) as f32, &n.to_string(), &st);
         }
         (Some(x), None) => {
-            lib5::cover(c, t, thumbs, r.album, r.art, x, ccy, g.cover);
-            if r.past {
-                // What has played stays readable but steps back.
-                for py in 0..g.cover {
-                    for px in 0..g.cover {
-                        c.blend(x + px, ccy + py, t.bg, 110);
-                    }
+            let at = (x, ccy, g.cover);
+            let art = |c: &mut Canvas| {
+                let art =
+                    |c: &mut Canvas| lib5::cover(c, plain, thumbs, r.album, r.art, x, ccy, g.cover);
+                match r.round {
+                    true => lib5::round_cover(c, crate::parts5::row_ground(t), at, art),
+                    false => art(c),
                 }
+            };
+            // What has played stays readable but steps back.
+            match r.past {
+                true => lib5::stepped_back(c, t.bg, at, 110, art),
+                false => art(c),
             }
         }
         _ => {}

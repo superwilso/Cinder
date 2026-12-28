@@ -76,6 +76,11 @@ pub struct Frame {
 }
 
 impl Frame {
+    #[cfg(test)]
+    pub(crate) fn plain(w: usize, h: usize, argb: u32) -> Frame {
+        Frame::new(w, h, vec![argb; w * h])
+    }
+
     fn new(w: usize, h: usize, px: Vec<u32>) -> Frame {
         let runs = px
             .chunks(w)
@@ -200,25 +205,64 @@ fn read(dir: &Path, key: &str, name: &str, max: u64) -> Result<Vec<u8>, String> 
     std::fs::read(&path).map_err(|e| format!("`{key}`: {name}: {e}"))
 }
 
-/// Read and check the files `d` names, which sit in `dir`; holds them in `d.files`. Every problem
-/// comes back; with any, `d` is not to be used. `palettes` resolve the colours the text is held to.
+/// Where a variation's files are when its own folder lacks them: its base's folder, or the
+/// bundle's copy of it. Nothing for any other theme.
+enum Under {
+    Folder(std::path::PathBuf),
+    Held(BTreeMap<String, Vec<u8>>),
+}
+
+fn under(d: &DataLook, dir: &Path) -> Under {
+    let Some(of) = d.of.as_deref().filter(|_| !d.whole) else {
+        return Under::Held(BTreeMap::new());
+    };
+    // A built-in has no files, and no folder of its name is a theme.
+    let folder = (dir.parent().unwrap_or(Path::new(""))).join(of);
+    match folder.is_dir() && !super::BUILTIN.iter().any(|b| b.0 == of) {
+        true => Under::Folder(folder),
+        false => Under::Held(super::bundle::files_of(of)),
+    }
+}
+
+/// Each file of `dir` and its size.
+fn sizes(dir: &Path) -> impl Iterator<Item = (std::ffi::OsString, u64)> {
+    (std::fs::read_dir(dir).into_iter().flatten().flatten())
+        .filter_map(|e| Some((e.file_name(), e.metadata().ok()?.len())))
+}
+
+/// Read and check the files `d` names, which sit in `dir` (or, for a variation, in its base's); holds
+/// them in `d.files`. Every problem comes back; with any, `d` is not to be used. `palettes` resolve
+/// the colours the text is held to.
 pub fn attach(d: &mut DataLook, dir: &Path, decode: Decode, palettes: &[Palette]) -> Vec<String> {
     if d.files.names.iter().all(Option::is_none) && d.sheets.is_empty() {
         return Vec::new();
     }
-    let folder: u64 = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.metadata().ok())
-        .map(|m| m.len())
-        .sum();
-    let mut errs = load(
-        d,
-        folder,
-        &|key, name, max| read(dir, key, name, max),
-        decode,
-    );
+    let under = under(d, dir);
+    // By name, its own over the base's: the limit is on what the theme is drawn from.
+    let mut held: BTreeMap<_, _> = match &under {
+        Under::Folder(b) => sizes(b).collect(),
+        Under::Held(h) => (h.iter())
+            .map(|(n, b)| (n.into(), b.len() as u64))
+            .collect(),
+    };
+    held.extend(sizes(dir));
+    let there = |dir: &Path, name: &str| std::fs::symlink_metadata(dir.join(name)).is_ok();
+    let take = |key: &str, name: &str, max: u64| {
+        match &under {
+            _ if there(dir, name) => {}
+            Under::Folder(b) if there(b, name) => return read(b, key, name, max),
+            Under::Folder(_) => {}
+            Under::Held(h) => {
+                if let Some(b) = h.get(name) {
+                    super::size_ok(b.len() as u64, max)
+                        .map_err(|e| format!("`{key}`: {name}: {e}"))?;
+                    return Ok(b.clone());
+                }
+            }
+        }
+        read(dir, key, name, max)
+    };
+    let mut errs = load(d, held.values().sum(), &take, decode);
     errs.extend(settle(d, palettes));
     errs
 }
@@ -398,12 +442,20 @@ pub fn settle(d: &mut DataLook, palettes: &[Palette]) -> Vec<String> {
     errs.extend(sheets::check(&d.sheets, &d.sizes.scene));
     let tokens = d.own_tokens(palettes).0;
     errs.extend(d.files.unreadable(&tokens).into_iter().flatten());
+    let skins = super::skin::check(&d.skins, &d.sheets);
+    errs.extend(match skins.is_empty() {
+        true => super::skin::unreadable(d, &tokens)
+            .into_iter()
+            .map(|e| e.1)
+            .collect(),
+        false => skins,
+    });
     errs
 }
 
 /// The luminance 2 % of the picture is darker than, and 2 % lighter than, as the panel shows it
 /// at night's dim `dim` per cent. Over the whole picture, a stray pixel apart.
-fn spread(p: &[u16], dim: u32) -> (f32, f32) {
+pub(super) fn spread(p: &[u16], dim: u32) -> (f32, f32) {
     let lin = |v: u32| {
         let s = (v * dim.min(100) / 100) as f32 / 255.0;
         if s <= 0.040_45 {
@@ -434,6 +486,16 @@ fn spread(p: &[u16], dim: u32) -> (f32, f32) {
     (at(p.len() / 50), at(p.len() - p.len() / 50 - 1))
 }
 
+/// The contrast `c` keeps against a ground between the two luminances of [`spread`].
+pub(super) fn against(c: embedded_graphics::pixelcolor::Rgb888, (lo, hi): (f32, f32)) -> f32 {
+    let l = palette::luminance(c);
+    if (lo..=hi).contains(&l) {
+        1.0
+    } else {
+        palette::contrast_l(l, lo).min(palette::contrast_l(l, hi))
+    }
+}
+
 impl Files {
     /// Why each of the day and the night picture cannot sit behind `tokens`' text: its ink and dim
     /// colours must keep the contrast palettes are held to against the picture's lightest and its
@@ -450,12 +512,7 @@ impl Files {
             let th = tokens.theme(night, Accent::Amber);
             let (lo, hi) = spread(p, th.dim_pct);
             for (what, c, need) in [("ink", th.ink, f.ink), ("dim", th.dim, f.dim)] {
-                let l = palette::luminance(c);
-                let got = if (lo..=hi).contains(&l) {
-                    1.0
-                } else {
-                    palette::contrast_l(l, lo).min(palette::contrast_l(l, hi))
-                };
+                let got = against(c, (lo, hi));
                 if got < need {
                     out.push(format!(
                         "`{key}`: the {mode} text colour {mode}.{what} reaches contrast {got:.2} on the picture's lightest or darkest part, needs {need:.2}: make the picture plainer or change {mode}.{what}"
@@ -485,9 +542,17 @@ impl Files {
     }
 }
 
-/// Clear rows `y..y + h` across the panel to the page: the theme's picture for this mode, or the
-/// plain background colour. The one place a v0.5 screen is cleared.
+/// Clear rows `y..y + h` across the panel to the page: the theme's `skin.page`, else
+/// [`clear_np`]'s. The one place a v0.5 screen is cleared.
 pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
+    if !super::skin::page(c, t, (0, y, W as i32, h)) {
+        clear_np(c, t, y, h);
+    }
+}
+
+/// [`clear`] for Now Playing, whose pictures are its own: the background picture or colour, and
+/// the pattern on it.
+pub fn clear_np(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
     ground(c, t, y, h);
     super::pattern::draw(c, t, super::active().pattern, y, h);
 }

@@ -136,7 +136,7 @@ void set_backlight(int night) {
         // before we first wrote it, and this used to mean "do nothing" — which is only harmless if
         // nothing ever lowered the service. The idle blank does exactly that, so the panel came
         // back over a service level of 0 and stayed dim until the next reboot.
-        display_backlight(g_disp_bl_saved ? g_disp_bl_saved : DISPLAY_BL_DAY);
+        display_backlight_lit();
     }
     // THE NODE IS WRITTEN LAST, AND THAT ORDER IS THE WHOLE POINT.
     //
@@ -332,6 +332,7 @@ static bool sony_cfg_flush();
 static void stock_handback_fn() {
     cinder_effects_set_tone_system(CINDER_TONE_SYS_EQ6);
     cinder_effects_set_source_direct(0);
+    display_backlight_lit();
     const bool kept = sony_cfg_flush();
     clog_(kept ? "boot-to-stock: handed the EQ selector back to the six-band, Source Direct off, flushed"
                : "boot-to-stock: handed the EQ selector back, but the flush FAILED; the launcher will redo it");

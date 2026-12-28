@@ -135,6 +135,64 @@ layout.all.list = 14,237 446x540 row 34 size 18 colour #00ff00 now #ffffff on #0
 The parts are dimmed as covers are. A theme with parts of its own keeps them at night: Cinder's small night
 cover stays away.
 
+## Every other screen: `skin.`
+
+The parts above are Now Playing's. `skin.` lines put a theme's pictures on every other screen: a wooden page,
+piano keys for buttons. A theme without them looks exactly as before.
+
+```text
+sheet.keys  = keys.png
+skin.page   = keys at 0,0 480x160
+skin.header = keys at 0,160 480x88 edge 8 ink #2a1608
+skin.button = keys at 0,248 120x56 edge 12 on 0,304 ink #2a1608 on-ink #fff4d0
+```
+
+`skin.<part> = SHEET [at x,y WxH] [edge N | edge L,T,R,B] [tile] [sharp] [on x,y] [ink COLOUR] [on-ink COLOUR]`
+
+- `at`: the piece cut from the sheet; left out, the whole sheet.
+- `edge`: that many px at each side keep their size and the middle stretches to fit. With `tile` the middle
+  and sides repeat instead. `sharp` scales without smoothing.
+- `on x,y`: a second piece of the same size for the chosen, playing or main one. Left out, the plain piece
+  stays and the chosen one is marked as it is today.
+- `ink`, `on-ink`: the colour of words and icons on the piece, as `colour.` lines take it (or `dim`). Left
+  out, what Cinder writes there.
+- `skin.<part> = none` takes a base theme's line away in a variation.
+
+| Part | What it dresses | `on` | Words |
+|---|---|---|---|
+| `page` | behind every page but Now Playing, the lock screen too; tiled from the top left, at most 480 × 160 and opaque | — | the palette's (no `ink`, no `edge`) |
+| `header` | the strip behind a screen's name, with the clock and battery | — | `ink` |
+| `button` | buttons, keyboard keys, boxed tiles and cards | the main or chosen one | `ink`, `on-ink` |
+| `chip` | Sort, Filter and the other small choices | the chosen one | `ink`, `on-ink` |
+| `shuffle` | the Library's Shuffle and an album page's Play; else `button`'s `on` | — | `ink` |
+| `row` | the ground of a list row | the chosen or playing one | `ink`, `on-ink` |
+| `switch` | a whole 52 × 30 switch, off; needs `on` | on | none |
+| `sheet` | the panel of a sheet that slides up, and its foot | — | `ink` |
+| `return` | the bar at the foot that opens Now Playing | — | `ink` |
+
+Icons and other marks in the accent colour on a `button`, `chip`, `header` or `return` (the Places icons, the
+chosen tab, the bar's chevron, "Clear" asking a second time) are drawn in the part's `ink` when the line names
+one. With no `ink` they stay in the accent, which then has to be readable on the piece. On `page` and `row`
+the accent stays (the playing song, an "On") and is always checked.
+
+Every part is scaled once and then copied, so a frame costs little more. A half see-through pixel is the
+exception: it is mixed again in every frame. Keep a `row` clear (fully see-through) or solid, with soft
+pixels only at its edges; on a `skin.page`, a row more than a quarter half see-through is refused. A pixel of 250
+to 254 (what programs that shrink a PNG often leave) counts as solid. Under a `sheet` lies the panel colour,
+so that is what its see-through pixels show.
+
+Where a solid piece names an `ink`, the boxes Cinder still draws itself on it (a sheet's small tiles, say)
+take the piece's colour, so the ink reads there too. A `sheet` whose ink is named writes its chosen line in
+that ink where the accent cannot be read.
+
+A theme is refused, with the line's number, when a piece lies outside its sheet, its edges leave no middle,
+the page is see-through, or **the words cannot be read on the piece**, by day or night, by the same contrast
+floors palettes are held to. When a listener picks another palette and a part can no longer be read in it,
+that part is left out.
+
+An `ink` on a `header`, `row` or `sheet` also colours words in boxes Cinder still draws itself there, so
+dress `button` and `chip` too when the piece is light and the palette dark.
+
 ## A skin or a tape from the drive
 
 With `art.from`, a row under the theme in **Look** lists what is on the drive. The one picked is turned into

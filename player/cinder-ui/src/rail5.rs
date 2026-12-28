@@ -296,7 +296,9 @@ pub fn draw(
         Rail::None => {}
         Rail::Letters { first } => {
             let step = ah as f32 / 27.0;
-            fill_rect(c, W as i32 - HIT_W, ay, HIT_W, ah, t.bg);
+            if !crate::look::skin::page(c, t, (W as i32 - HIT_W, ay, HIT_W, ah)) {
+                fill_rect(c, W as i32 - HIT_W, ay, HIT_W, ah, t.bg);
+            }
             fill_rect(c, W as i32 - HIT_W, ay, 1, ah, t.line);
             let px = (step * 0.78).min(16.0);
             for (i, &ch) in AZ_LETTERS.iter().enumerate() {

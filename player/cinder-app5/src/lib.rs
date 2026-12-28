@@ -417,11 +417,15 @@ pub extern "C" fn cinder_set_battery(pct: libc::c_int) {
 /// `path` is NULL or a NUL-terminated string.
 #[no_mangle]
 pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
-    *DB_PATH.lock().unwrap() = Some(words(path));
+    let reopened = DB_PATH.lock().unwrap().replace(words(path)).is_some();
     backend().send(Cmd::LibLoading);
-    // A reopen follows USB storage, where themes and palettes may have been copied.
+    // A reopen follows USB storage, where themes and palettes may have been copied: Flint reads the
+    // verdicts next time.
     if let Some(dir) = settings::dir() {
-        backend().send(Cmd::Looks(dir));
+        backend().send(Cmd::Looks(dir.clone()));
+        if reopened {
+            std::thread::spawn(move || looks::write_verdicts(&dir, &looks::read(&dir)));
+        }
     }
     let rc = match cinder_db::Db::open(&words(path)) {
         Err(e) => {

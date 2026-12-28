@@ -245,7 +245,8 @@ pub(crate) fn parse_colour(v: &str) -> Option<u32> {
     u32::from_str_radix(hex, 16).ok()
 }
 
-pub(crate) fn valid_id(id: &str) -> bool {
+/// A palette's or theme's id, which is also its name on the drive.
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID
         && id

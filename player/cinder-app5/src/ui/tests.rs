@@ -3203,3 +3203,32 @@ fn an_empty_library_says_how_to_fill_it() {
     assert_eq!(u.lib.view, cinder_ui::lib5::View::Genres);
     assert!(!said.contains("Copy music"), "there is music: {said}");
 }
+
+#[test]
+fn a_piece_the_listeners_accent_cannot_be_read_on_is_left_out() {
+    use cinder_ui::look::{import::Sheet, skin::Part, DataLook};
+    let _turn = crate::settings::fresh();
+    let body = "format = 2\npalette = paper\nsheet.art = art.png\nskin.row = art ink #000000";
+    let mut d = DataLook::parse("mine", body).unwrap();
+    // Light grey: the palette's accent reads on it, the listener's pale grey does not.
+    let px = vec![0xffd0_d0d0; 1600];
+    d.sheets[0].px = Some(Arc::new(Sheet { w: 40, h: 40, px }));
+    let mut looks = crate::looks::Looks::builtin();
+    looks.themes.push(d.clone());
+    looks.dressed = Some(d);
+    let s = Snapshot {
+        looks: Arc::new(looks),
+        ..Snapshot::default()
+    };
+    crate::settings::remember("v5_theme", "mine");
+    let row = || crate::prefs::chosen(&s).look.skins[Part::Row as usize].is_some();
+    assert!(row());
+    let paper = cinder_ui::palette::builtins()
+        .into_iter()
+        .find(|p| p.id == "paper")
+        .unwrap();
+    let pale = cinder_ui::accent5::grid(&paper.tokens)[6 * 8 + 7];
+    crate::settings::remember("v5_accent", &format!("#{pale:06x}"));
+    crate::settings::remember("v5_accent_over", "1");
+    assert!(!row());
+}

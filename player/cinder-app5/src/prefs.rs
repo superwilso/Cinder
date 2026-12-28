@@ -722,6 +722,8 @@ pub fn chosen(s: &Snapshot) -> crate::looks::Chosen {
         None if own => c.tokens = accent5::wear(&c.tokens, accent().tokens(false).acc),
         None => {}
     }
+    // After the accent: a theme's pieces must be readable in the listener's too.
+    cinder_ui::look::skin::readable_for(&mut c.look, &c.tokens);
     c
 }
 
@@ -823,33 +825,105 @@ fn art_rows(s: &Snapshot, id: &str) -> Vec<(Row, What)> {
     out
 }
 
+/// A tile's colours from the theme's or palette's `tokens`: by day, or in Night's own on the night
+/// page (`nights`).
+fn tile_look(tokens: cinder_ui::theme::Tokens, nights: bool) -> cinder_ui::theme::Theme {
+    let t = tokens.theme(nights, accent());
+    let quiet = settings::night() && !nights;
+    let t = if quiet {
+        cinder_ui::theme5::at_night(t)
+    } else {
+        t
+    };
+    let lit = settings::night_dim(t);
+    cinder_ui::theme::Theme {
+        // A day tile's background is a colour like any other here: it can be white.
+        bg: if quiet {
+            lit.scale_color(lit.bg)
+        } else {
+            lit.bg
+        },
+        // Not `dim_pct`: the tile's cover block would take the step twice.
+        dim_pct: 100,
+        ..lit
+    }
+}
+
+/// Theme `t`'s tile, under its own name.
+fn theme_mini(
+    l: &crate::looks::Looks,
+    t: &cinder_ui::look::DataLook,
+    nights: bool,
+) -> cinder_ui::theme5::Mini {
+    cinder_ui::theme5::Mini {
+        name: t.name.clone(),
+        look: tile_look(crate::looks::own_tokens(l, t).0, nights),
+        play: t.play,
+        sizes: t.sizes.clone(),
+        crop: t.np[0],
+        refused: false,
+        count: 1,
+    }
+}
+
+/// The themes in use: the day's, Night's and the one on trial.
+pub fn themes_used() -> Vec<String> {
+    [Some(theme_id()), kept_theme(false), kept_theme(true)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The theme that is kept for the day's page, or for Night's; none while Night has the day's.
+pub fn kept_theme(nights: bool) -> Option<String> {
+    if nights {
+        night_theme_id()
+    } else {
+        Some(day_theme_id())
+    }
+}
+
+/// The sheet of variations over a theme page (`nights`: Night's), for tile `k`: the family's name,
+/// its rows, and each of its tiles' theme by its place in the list.
+pub fn family_rows(s: &Snapshot, nights: bool, k: usize) -> Option<(String, Vec<Row>, Vec<usize>)> {
+    use cinder_ui::look;
+    let l = &s.looks;
+    let members = look::families(&l.themes).into_iter().nth(k)?;
+    let base = &l.themes[members[0]];
+    let kept = kept_theme(nights);
+    let tiles = members.iter().map(|&i| {
+        let t = &l.themes[i];
+        cinder_ui::theme5::Mini {
+            name: look::short_name(t, base).to_string(),
+            ..theme_mini(l, t, nights)
+        }
+    });
+    let sel = (members.iter())
+        .position(|&i| Some(&l.themes[i].id) == kept.as_ref())
+        .unwrap_or(usize::MAX);
+    let row = |label: &str, kind| Row {
+        label: label.to_string(),
+        sub: String::new(),
+        kind,
+    };
+    let rows = vec![
+        row(text("Tap one to try it for 15 seconds."), Kind::Note),
+        row("", Kind::Themes(tiles.collect(), sel)),
+    ];
+    Some((
+        look::group_name(&l.themes, &members).to_string(),
+        rows,
+        members,
+    ))
+}
+
 /// Look ▸ Theme, Theme at night and Colours: the tiles, what did not load, and where more come from.
 fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     use cinder_ui::theme5::{Mini, Swatch};
     let l = &s.looks;
     // The night page's tiles are in night's colours, every other in the day's.
     let nights = g == Group::ThemesNight;
-    let day = |tokens: cinder_ui::theme::Tokens| {
-        let t = tokens.theme(nights, accent());
-        let quiet = settings::night() && !nights;
-        let t = if quiet {
-            cinder_ui::theme5::at_night(t)
-        } else {
-            t
-        };
-        let lit = settings::night_dim(t);
-        cinder_ui::theme::Theme {
-            // A day tile's background is a colour like any other here: it can be white.
-            bg: if quiet {
-                lit.scale_color(lit.bg)
-            } else {
-                lit.bg
-            },
-            // Not `dim_pct`: the tile's cover block would take the step twice.
-            dim_pct: 100,
-            ..lit
-        }
-    };
+    let day = |tokens| tile_look(tokens, nights);
     let row = |label: &str, sub: String, kind| Row {
         label: text(label).to_string(),
         sub,
@@ -857,25 +931,36 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     };
     let mut out = Vec::new();
     let mut acts = Vec::new();
-    if g != Group::Colours {
-        let mini = |t: &cinder_ui::look::DataLook| Mini {
-            name: t.name.clone(),
-            look: day(crate::looks::own_tokens(l, t).0),
-            play: t.play,
-            sizes: t.sizes.clone(),
-            crop: t.np[0],
-            refused: false,
-        };
-        let mut minis: Vec<Mini> = l.themes.iter().map(mini).collect();
+    if g != Group::Colours && l.more {
+        // They come a moment after the page (`Ui::ask_themes`): no tile to tap that then moves.
+        out.push(row("Loading…", String::new(), Kind::Note));
+        acts.push(Sec);
+    } else if g != Group::Colours {
+        // One tile a family (`look::families`): the variation in use, else the theme itself.
+        let families = cinder_ui::look::families(&l.themes);
         let at = |id: &str| l.themes.iter().position(|t| t.id == id);
+        let family = |i: usize| families.iter().position(|f| f.contains(&i));
+        let kept = kept_theme(nights);
+        let tile = |f: &Vec<usize>| {
+            let used = f.iter().find(|&&i| Some(&l.themes[i].id) == kept.as_ref());
+            Mini {
+                name: cinder_ui::look::group_name(&l.themes, f).to_string(),
+                count: f.len(),
+                ..theme_mini(l, &l.themes[*used.unwrap_or(&f[0])], nights)
+            }
+        };
+        let mut minis: Vec<Mini> = families.iter().map(tile).collect();
         let today = at(&day_theme_id()).unwrap_or(0);
         let sel = if nights {
-            let mut same = minis[today].clone();
-            same.name = text("Same").to_string();
+            let same = Mini {
+                name: text("Same").to_string(),
+                ..theme_mini(l, &l.themes[today], nights)
+            };
             minis.insert(0, same);
-            night_theme_id().map_or(0, |id| at(&id).map_or(0, |i| i + 1))
+            let night = night_theme_id().and_then(|id| family(at(&id)?));
+            night.map_or(0, |f| f + 1)
         } else {
-            today
+            family(today).unwrap_or(0)
         };
         minis.extend(l.refused.iter().map(|r| Mini {
             name: r.name.clone(),
@@ -884,6 +969,7 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             sizes: Default::default(),
             crop: false,
             refused: true,
+            count: 1,
         }));
         out.push(row("", String::new(), Kind::Themes(minis, sel)));
         acts.push(if nights { NightTile } else { ThemeTile });

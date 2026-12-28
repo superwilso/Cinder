@@ -153,6 +153,8 @@ pub enum Sheet {
     Shelf,
     /// Why refused theme `i` did not load.
     Refused(u8),
+    /// The variations of the theme page's tile `i`.
+    Family(u8),
     /// The Library's List / Compact / Grid choice.
     Layout,
     /// A held album, artist or playlist: what to do with its songs.
@@ -516,7 +518,12 @@ impl Ui {
         );
         // A theme's picture over the whole page needs no page under it.
         if !(np_page && cinder_ui::scene::covers_page(t, v)) {
-            cinder_ui::look::clear_page(c, t, 0, cinder_ui::canvas::H as i32);
+            // `skin.page` is for every page but Now Playing.
+            let clear = match np_page {
+                true => cinder_ui::look::clear_np,
+                false => cinder_ui::look::clear_page,
+            };
+            clear(c, t, 0, cinder_ui::canvas::H as i32);
         }
         // The return bar is in its place, but for the lists that `fit` it below.
         cinder_ui::hide5::set_bar(0);
@@ -599,7 +606,10 @@ impl Ui {
         // Look ▸ Top bar, the status bar above it.
         let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
         if lib5::top_bar() && self.screen != Screen::NowPlaying {
-            cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
+            let strip = (0, 0, cinder_ui::canvas::W as i32, STATUS_H);
+            if !cinder_ui::look::skin::page(c, t, strip) {
+                cinder_ui::widgets::fill_rect(c, 0, 0, strip.2, STATUS_H, t.bg);
+            }
             bar(c);
         } else if !self.locked && !typing && self.screen != Screen::NowPlaying && !icons_there {
             let st = lib5::Status {
@@ -611,7 +621,8 @@ impl Ui {
         }
         // The tinted theme's own copy: the sheets take the whole of `self`.
         let theme = *t;
-        self.draw_sheet(s, &theme, here);
+        let sheet = cinder_ui::look::skin::words(&theme, cinder_ui::look::skin::Part::Sheet);
+        self.draw_sheet(s, &sheet, here);
         self.draw_over(&theme, v);
         self.draw_trial();
     }
@@ -1313,6 +1324,8 @@ fn set_link() {
 mod accent_tests;
 #[cfg(test)]
 mod carry_tests;
+#[cfg(test)]
+mod family_tests;
 #[cfg(test)]
 mod glue_tests;
 #[cfg(test)]

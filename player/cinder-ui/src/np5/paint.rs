@@ -210,7 +210,10 @@ pub(crate) fn fingerprint(c: Option<Cover>) -> u64 {
     let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x100_0000_01b3);
     match c {
         None => eat(0),
-        Some(Cover::Name(n)) => n.bytes().for_each(|b| eat(b as u64 + 1)),
+        Some(Cover::Name(n)) => {
+            eat(crate::samples::rev());
+            n.bytes().for_each(|b| eat(b as u64 + 1));
+        }
         Some(Cover::Image(img, e)) => {
             eat(img.rgb.as_ptr() as u64);
             eat(img.rgb.len() as u64 ^ (e as u64) << 32 ^ (img.w as u64) << 48);
@@ -253,6 +256,16 @@ fn blend(v: u32, d: u32) -> u32 {
     rb | (((g + 1 + (g >> 8)) >> 8) << 8)
 }
 
+/// How much a cover under the status bar is darkened: the clock is read on a white one too.
+pub(crate) const BAR_VEIL: u8 = 185;
+
+/// How dark row `i` of a veil `h` high is: most of it comes early, so a title at its top can be read
+/// on a white cover too.
+pub(crate) fn veil_at(i: i32, h: i32) -> u8 {
+    let (h, up) = (h.max(1), h - i);
+    (220 - 220 * up * up / (h * h)) as u8
+}
+
 fn bake(t: &Theme, s: &Spec) -> Layer {
     let look = worn();
     let (cx, cy, cw, ch) = s.rect;
@@ -282,7 +295,7 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
         rows: Vec::new(),
     };
     let mut px = vec![0u32; w * h];
-    let dim = t.dim_pct.min(100);
+    let dim = crate::scene::dim(t);
     if let (Some(src), true) = (s.cover, cw > 0 && ch > 0) {
         // The cover as `render` always drew it, on a canvas of its own, then masked.
         let mut sc = Canvas::new();
@@ -305,12 +318,11 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
         // Big Art's veils, in the cover's own coordinates.
         if let Some((vx, vy, vw, vh)) = s.veil {
             for i in 0..vh {
-                let a = (i * 220 / vh.max(1)) as u8;
-                sc.veil_rect(vx - cx, vy - cy + i, vw, 1, t.bg, a);
+                sc.veil_rect(vx - cx, vy - cy + i, vw, 1, t.bg, veil_at(i, vh));
             }
         }
         if s.bar > cy {
-            sc.veil_rect(0, 0, cw, s.bar - cy, Rgb888::new(0, 0, 0), 120);
+            sc.veil_rect(0, 0, cw, s.bar - cy, Rgb888::new(0, 0, 0), BAR_VEIL);
         }
         super::filter::apply(&mut sc, t, look.filter, (0, 0, cw, ch));
         for dy in 0..ch.min(H as i32) {
@@ -414,6 +426,11 @@ impl Layer {
         self.px = px.iter().map(|&v| solid(v)).collect();
     }
 
+    /// Row `dy`, `0x00RRGGBB` where it is opaque.
+    pub(crate) fn row(&self, dy: usize) -> &[u32] {
+        &self.px[dy * self.w..(dy + 1) * self.w]
+    }
+
     /// The row of the panel from which this covers everything to the foot; 800 when it does not.
     pub(crate) fn solid_from(&self) -> i32 {
         let foot = self.y + self.rows.len() as i32;
@@ -465,6 +482,7 @@ const KEPT: usize = 2;
 pub(crate) fn forget() {
     CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
     crate::scene::forget();
+    crate::look::skin::forget();
 }
 
 /// Draw the layer for `s`: from the cache when the cover and the look are the ones it was
@@ -520,5 +538,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A white sticker and a white frame by the bed: as dark as Night makes a cover.
+    #[test]
+    fn a_themes_pictures_are_dimmed_at_night() {
+        let _turn = crate::text::scale_guard();
+        let white = crate::look::files::Frame::plain(8, 8, 0xffff_ffff);
+        let mut d = crate::look::builtins().remove(0);
+        d.files.stickers[0] = Some(std::sync::Arc::new(white));
+        d.files.sticker_at[0] = (100, 100);
+        let spec = || Spec {
+            rect: (0, 0, 0, 0),
+            cover: None,
+            frame: false,
+            op: 1.0,
+            veil: None,
+            bar: 0,
+        };
+        let at = |t: &Theme| crate::look::with_active(&d, || bake(t, &spec()).px[0] & 255);
+        assert_eq!(at(&Theme::day()), 255);
+        assert_eq!(at(&Theme::night()), 255 * Theme::NIGHT_DIM_PCT / 100);
+    }
+
+    /// Big Art's shade: a white title a third of the way down it reads on a white cover (3:1, large
+    /// letters), and the smaller artist line below at 4.5:1.
+    #[test]
+    fn a_title_on_a_white_cover_can_be_read() {
+        let lum = |v: f32| match v / 255.0 {
+            v if v <= 0.040_45 => v / 12.92,
+            v => ((v + 0.055) / 1.055).powf(2.4),
+        };
+        let ratio = |row: i32| {
+            let under = 255.0 * (1.0 - veil_at(row, 116) as f32 / 255.0);
+            1.05 / (lum(under) + 0.05)
+        };
+        assert!(ratio(116 / 3) >= 3.0, "{}", ratio(116 / 3));
+        assert!(ratio(66) >= 4.5, "{}", ratio(66));
+        assert_eq!((veil_at(0, 116), veil_at(116, 116)), (0, 220));
     }
 }

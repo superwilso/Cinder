@@ -534,6 +534,7 @@ void brightness_wake_on_input(); // end a level-0 backlight blank — Hold switc
 // shares its client. set_backlight (above them) needs all three.
 static bool display_backlight(unsigned level);
 static void display_backlight_remember();
+static void display_backlight_lit();
 extern unsigned g_disp_bl_saved;
 
 // DisplayService backlight level for the night theme. The service reported 2 as its normal level,
@@ -2005,6 +2006,7 @@ void exit_usb_msc() {
     }
     redirect_fds("/contents/cinderhome.log", O_WRONLY | O_CREAT | O_APPEND);
     g_msc_active = false;
+    g_last_input_ms = now_ms();   // the time away was not idle time: the screen went dark at once (#83)
     // splice the away-session log back in (cat writes to fd 1 = cinderhome.log again)
     std::system("cat /tmp/cinder_msc.log 2>/dev/null; rm -f /tmp/cinder_msc.log 2>/dev/null");
     // The PC may have rewritten anything under /contents while it held the volume, so any config
@@ -4660,6 +4662,7 @@ static int stock_eq_main(int sel) {
     if (cinder_audio_framework_start() != 0) { clog_("stock-eq: the Framework did not start"); return 2; }
     if (cinder_audio_pump_start(20) != 0) { clog_("stock-eq: no pump"); return 3; }
     for (int i = 0; i < 100 && cinder_audio_pump_ticks() == 0; ++i) ::usleep(10000);
+    display_backlight_lit();
     const int before = cinder_effects_get_select_using_eq();
     if (before == -1) { clog_("stock-eq: no effects client — is the sound service up?"); ::_exit(4); }
     cinder_effects_set_tone_system(sel);

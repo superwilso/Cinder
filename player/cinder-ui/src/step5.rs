@@ -71,7 +71,8 @@ pub fn draw(
         let mid = y + ends[0].1 + h / 2;
         for (&(x, oy, w), sign, on) in [(&ends[0], "−", s.less), (&ends[1], "+", s.more)] {
             parts5::chip(c, t, x, y + oy, w, h, Chip::Off);
-            let ink = if on { t.ink } else { t.faint };
+            let words = crate::look::skin::words(t, crate::look::skin::Part::Chip);
+            let ink = if on { words.ink } else { words.faint };
             let st = sty(Family::Sans, Weight::SemiBold, 32.0, ink, 0.0);
             center(c, f, (x + w / 2) as f32, mid as f32 + 11.0, sign, &st);
         }

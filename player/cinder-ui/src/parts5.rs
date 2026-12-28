@@ -12,6 +12,7 @@
 use crate::canvas::{Canvas, H, W};
 use crate::icons;
 use crate::lib5::{geo, Playing, Thumbs};
+use crate::look::skin::{self, Part};
 use crate::look::{
     active, fill_round, fill_round_top, stroke_round, ChipV, PlayV, RailV, RowV, SelV, SwitchV,
     ToolbarV,
@@ -41,6 +42,15 @@ pub enum Chip {
 
 /// A chip's box; the answer is the ink its words go in.
 pub fn chip(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, s: Chip) -> Rgb888 {
+    let on = s == Chip::On;
+    if let Some(d) = skin::draw(c, t, Part::Chip, (x, y, w, h), on) {
+        return match s {
+            // Nothing to do now: half way into its piece.
+            Chip::Idle => skin::mix(d.ink.unwrap_or(t.ink), d.mid.0, 8),
+            Chip::Asking => d.ink.unwrap_or(t.acc),
+            _ => skin::button_words(&d, t, on),
+        };
+    }
     let look = active();
     let r = look.radius.min(h / 2);
     match look.chip {
@@ -130,6 +140,9 @@ pub fn tile_edge(c: &mut Canvas, (x, y, w, h): (i32, i32, i32, i32), col: Rgb888
 
 /// A button (Keep, Go back, Edit): `primary` is the one to press; the answer is its words' ink.
 pub fn button(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, primary: bool) -> Rgb888 {
+    if let Some(d) = skin::draw(c, t, Part::Button, (x, y, w, h), primary) {
+        return skin::button_words(&d, t, primary);
+    }
     if primary {
         tile(c, (x, y, w, h), t.acc);
         t.acc_ink
@@ -139,29 +152,78 @@ pub fn button(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32, primary
     }
 }
 
+/// `skin.button` over a box of another shape (a tile, a card), when the theme has it: the theme its
+/// words are written in.
+pub(crate) fn dressed_button(
+    c: &mut Canvas,
+    t: &Theme,
+    rect: (i32, i32, i32, i32),
+    on: bool,
+) -> Option<Theme> {
+    let d = skin::draw(c, t, Part::Button, rect, on)?;
+    let ink = skin::button_words(&d, t, on);
+    Some(Theme {
+        // Its icons: in the line's ink where it names one, else the accent.
+        acc: if on || d.ink.is_some() { ink } else { t.acc },
+        ..d.words_in(t, ink)
+    })
+}
+
+/// The Library's Shuffle bar and an album page's Play bar: `skin.shuffle`, else the theme's
+/// pressed-on button, else a chosen chip. The answer is its words' ink.
+pub fn shuffle(c: &mut Canvas, t: &Theme, x: i32, y: i32, w: i32, h: i32) -> Rgb888 {
+    if let Some(d) = skin::draw(c, t, Part::Shuffle, (x, y, w, h), false) {
+        return d.ink.unwrap_or(t.acc_ink);
+    }
+    match skin::dressed(Part::Button) {
+        true => button(c, t, x, y, w, h, true),
+        false => chip(c, t, x, y, w, h, Chip::On),
+    }
+}
+
 /// The air round a card, and round the ring of a chosen row.
 const CARD_IN: (i32, i32) = (6, 3);
 
-/// What a list row stands on, before its words: a card where the theme's rows are cards, and the
-/// mark of the chosen one (the song playing, the choice made) as `row.sel` says.
-pub fn row_back(c: &mut Canvas, t: &Theme, y: i32, h: i32, chosen: bool) {
+/// What a list row stands on, before its words: `skin.row` or a card where the theme's rows are
+/// cards, and the mark of the chosen one (the song playing, the choice made) as `row.sel` says.
+/// The answer is the theme the row's words are written in: `t`, but for a `skin.row` with an ink.
+pub fn row_back(c: &mut Canvas, t: &Theme, y: i32, h: i32, chosen: bool) -> Theme {
     let (look, (ix, iy)) = (active(), CARD_IN);
     let card = look.row == RowV::Card;
     let (x, w) = (ix, W as i32 - 2 * ix);
     let r = look.radius.min(h / 2 - iy).max(0);
-    if card {
+    let rect = match card {
+        true => (x, y + iy, w, h - 2 * iy),
+        false => (0, y, W as i32, h),
+    };
+    let drawn = skin::draw(c, t, Part::Row, rect, chosen);
+    if drawn.is_none() && card {
         fill_round(c, x, y + iy, w, h - 2 * iy, r, t.panel);
     }
+    let words = drawn.as_ref().map(|d| d.words(t));
+    // A chosen row with a piece of its own needs no mark, and its title is its ink.
+    if let Some(d) = drawn.as_ref().filter(|d| d.on_piece) {
+        let mut words = d.words(t);
+        if d.ink.is_some() {
+            words.acc = words.ink;
+        }
+        return words;
+    }
     if !chosen {
-        return;
+        return words.unwrap_or(*t);
     }
     let mid = y + h / 2;
     match look.sel {
+        // The wash covers the piece: the words are Cinder's on it.
         SelV::Wash if card => fill_round(c, x, y + iy, w, h - 2 * iy, r, t.row_sel),
         SelV::Wash => fill_rect(c, 0, y, W as i32, h, t.row_sel),
         SelV::Bar => fill_rect(c, 0, y + iy, 5, h - 2 * iy, t.acc),
         SelV::Caret => crate::icons::play(c, 10.0, mid as f32, 26.0, t.acc),
         SelV::Ring => stroke_round(c, x, y + iy, w, h - 2 * iy, r, t.acc, 2),
+    }
+    match look.sel {
+        SelV::Wash => *t,
+        _ => words.unwrap_or(*t),
     }
 }
 
@@ -194,6 +256,9 @@ pub fn switch(c: &mut Canvas, t: &Theme, x: i32, y: i32, on: bool) {
         x + crate::kit::SWITCH_W - w,
         y + (crate::kit::SWITCH_H - h) / 2,
     );
+    if skin::draw(c, t, Part::Switch, (x, y, w, h), on).is_some() {
+        return;
+    }
     let edge = if on { t.acc } else { t.ctrl() };
     let look = active();
     match look.switch {
@@ -275,19 +340,50 @@ pub fn icon_word(
 /// `close` ("Close", or "Done" on sheets that change a setting). Returns the y under the handle.
 pub fn sheet(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) -> i32 {
     // The veil: the screen behind at a fifth of its light, so the sheet is plainly in front.
-    c.veil(0, top, t.bg, 200);
+    // Under a dressed sheet `t` may be the words' theme, its ground the piece's colour.
+    let veil = match skin::dressed(Part::Sheet) {
+        true => Rgb888::new(0, 0, 0),
+        false => t.bg,
+    };
+    c.veil(0, top, veil, 200);
     let r = active().sheet_radius;
+    let panel = (0, top, W as i32, H as i32 - top);
+    // The panel lies under a piece too: its see-through pixels must not show the screen behind.
     fill_round_top(c, 0, top, W as i32, H as i32 - top, r, t.panel);
-    rule(c, r, top, W as i32 - 2 * r, t.ctrl());
+    let dressed = skin::draw(c, t, Part::Sheet, panel, false).is_some();
+    if !dressed {
+        rule(c, r, top, W as i32 - 2 * r, t.ctrl());
+    }
     fill_rect(c, W as i32 / 2 - 24, top + 8, 48, 4, t.ctrl());
-    sheet_foot(c, t, f, close);
+    if dressed {
+        close_word(c, &skin::words(t, Part::Sheet), f, close);
+    } else {
+        sheet_foot(c, t, f, top, close);
+    }
     top + 20
 }
 
-/// A sheet's bottom bar with its word, drawn again over a list scrolled under it.
-pub fn sheet_foot(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
-    fill_rect(c, 0, CLOSE_TOP, W as i32, H as i32 - CLOSE_TOP, t.panel);
-    hline(c, CLOSE_TOP, t.line);
+/// Rows `y..y + h` of the sheet from `top`, drawn again: what a list scrolled under them.
+pub fn sheet_rows(c: &mut Canvas, t: &Theme, top: i32, y: i32, h: i32) {
+    fill_rect(c, 0, y, W as i32, h, t.panel);
+    if skin::dressed(Part::Sheet) {
+        c.set_clip_y(y, y + h);
+        skin::draw(c, t, Part::Sheet, (0, top, W as i32, H as i32 - top), false);
+        c.clear_clip();
+    }
+}
+
+/// The bottom bar of the sheet from `top`, with its word: drawn again over a list scrolled
+/// under it.
+pub fn sheet_foot(c: &mut Canvas, t: &Theme, f: &FontSet, top: i32, close: &str) {
+    sheet_rows(c, t, top, CLOSE_TOP, H as i32 - CLOSE_TOP);
+    if !skin::dressed(Part::Sheet) {
+        hline(c, CLOSE_TOP, t.line);
+    }
+    close_word(c, &skin::words(t, Part::Sheet), f, close);
+}
+
+fn close_word(c: &mut Canvas, t: &Theme, f: &FontSet, close: &str) {
     center(
         c,
         f,

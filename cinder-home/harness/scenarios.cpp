@@ -1694,6 +1694,27 @@ static void s_boot_to_stock_hands_the_eq_back(void) {
           "the hand-back lands before the restart");
 }
 
+// …AND THE SCREEN'S BRIGHTNESS. The display service keeps its level over a restart, and Night's is 1:
+// stock then came up on a panel too dark to read (#83).
+static void s_boot_to_stock_lights_the_panel(void) {
+    healthy_device();
+    backlight_node_reachable();
+    cinder_harness_display_backlight_start(1);   // left by a restart in Night: not the level to go back to
+    cinder_harness_script("cinder_get_night", 1);
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 22 /* CINDER_ACT_BOOT_TO_STOCK */);
+    cinder_harness_tap_at(18000, 240, 400);
+    cinder_harness_set_budget_ms(25000);
+    cinder_harness_run();
+
+    const char* bl = "display:SetLCDBacklightBrightness";
+    const char* restart = "system:/system/vendor/cinder/bin/cinder-power restart";
+    check(cinder_harness_count_between(bl, 0, 18000) >= 1, "Night dimmed the panel");
+    check(cinder_harness_count(restart) >= 1, "the restart helper ran");
+    check_eq(cinder_harness_display_backlight(), 2, "stock starts at the day level");
+    check(cinder_harness_last_ms(bl) <= cinder_harness_first_ms(restart), "…set before the restart");
+}
+
 // ── the DSP reconcile must not depend on having found a settings file ────────────────────────
 // The DSP is not ours and does not boot empty: it holds whatever the stock player last left in it.
 // This used to run only `if (g_settings_loaded)`, so on a boot with no readable
@@ -1798,6 +1819,27 @@ static void s_msc_cycle(void) {
         "system:echo /emmc@contents > /sys/class/android_usb/android0/f_mass_storage/lun/file 2>/dev/null");
     std::printf("  .... %d LUN bind attempts over a 60s wedged session\n", lun_writes);
     check_range(lun_writes, 1, 80, "a LUN that will not bind is retried on a timer, not continuously");
+}
+
+// The time the computer had the player is not idle time. The idle clock kept running through the
+// session, so the panel went dark within a second of the cable coming out (#83).
+static void s_msc_screen_stays_on(void) {
+    healthy_device();
+    cinder_harness_script("cinder_get_screen_off_s", 30);
+    cinder_harness_script("cinder_input", 19 /* CINDER_ACT_EXIT_USB_MSC */);
+    plug_into_pc_at(20000);
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/online", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/present", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/android_usb/android0/state", "DISCONNECTED\n");
+    cinder_harness_set_budget_ms(180000);
+    cinder_harness_run();
+
+    const long long off = cinder_harness_first_ms("system:/system/vendor/cinder/bin/cinder-msc off");
+    const long long dark = cinder_harness_last_ms("display:SetLCDBacklightBrightness");
+    std::printf("  .... released at %lldms, screen off at %lldms\n", off, dark);
+    check_range(off, 120000, 126000, "took the volume back when the cable came out");
+    check_eq(cinder_harness_display_backlight(), 0, "ending dark, after the idle blank");
+    check_range(dark - off, 25000, 40000, "the screen goes dark a full timeout later, not at once");
 }
 
 // Something holds /contents (an FM recording), so the hand-over is refused. The cable stays in:
@@ -4095,6 +4137,7 @@ static const Scenario kScenarios[] = {
     {"real-usb-ask",      s_real_usb_ask,            "Ask waits for a choice, then restores playback after storage"},
     {"real-usb-charge",   s_real_usb_charge,         "Charge only leaves playback available on a PC cable"},
 #endif
+    {"msc-screen",        s_msc_screen_stays_on,     "the screen stays lit after a USB session"},
     {"msc-busy",          s_msc_busy,                "a refused USB hand-over is not retried until the cable comes out"},
     {"msc-scan",          s_msc_scan,                "the automatic hand-over waits for the index scan"},
     {"library-touched",   s_library_touched_not_changed, "a scan that changes no row does not rebuild the library"},
@@ -4159,6 +4202,7 @@ static const Scenario kScenarios[] = {
     {"dsp-reconcile",     s_dsp_reconcile_no_settings, "the DSP is reconciled even with no settings file"},
     {"direct-by-hand",    s_direct_without_source_direct, "Direct switches every effect off where Sony has no Source Direct"},
     {"direct-sony",       s_direct_with_source_direct, "…and uses Sony's bypass where there is one"},
+    {"stock-backlight",   s_boot_to_stock_lights_the_panel, "Boot to stock gives Sony a lit panel back, also from Night"},
     {"stock-handback",    s_boot_to_stock_hands_the_eq_back, "Boot to stock gives Sony's EQ selector back to the six-band"},
     {"wake-on-touch",     s_wake_on_touch,           "a dark panel wakes on touch, without pressing anything"},
     {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},

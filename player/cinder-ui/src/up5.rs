@@ -377,6 +377,7 @@ fn song(
         past,
         bars: false,
         gap: 18,
+        round: false,
     };
     crate::rows5::song_row(c, t, f, thumbs, u.size, &r);
     crate::glue5::bracket(c, t, x0 - 12, y, u.row_h(), join.0, join.1);
@@ -557,7 +558,6 @@ fn next_row(
 ) {
     let h = u.row_h();
     let mid = (y + h / 2) as f32;
-    icons::grip(c, (GRIP_W / 2) as f32, mid, 24.0, t.faint);
     let above = if k == 0 {
         u.now_joined
     } else {
@@ -575,8 +575,11 @@ fn next_row(
         (false, false),
         join,
     );
+    // Over the row's ground: a card or a theme's piece would cover it. In the ink that reads there.
+    let on = crate::look::skin::words(t, crate::look::skin::Part::Row);
+    icons::grip(c, (GRIP_W / 2) as f32, mid, 24.0, on.faint);
     let cx = (W as i32 - CROSS_W / 2) as f32;
-    icons::close(c, cx, mid, 20.0, t.dim);
+    icons::close(c, cx, mid, 20.0, on.dim);
 }
 
 #[cfg(test)]

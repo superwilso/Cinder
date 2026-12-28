@@ -69,8 +69,11 @@ pub enum Cmd {
     Flush(Sender<()>),
     /// Read the playlist files again: the card's were not there when the library opened.
     Playlists,
-    /// Read the theme and palette folders in this folder (`/contents`).
+    /// Read the palettes in this folder (`/contents`), and of its themes those in use.
     Looks(std::path::PathBuf),
+    /// Read every theme there, for the page that shows them; then that list.
+    Themes(std::path::PathBuf),
+    Listed(Box<crate::looks::Looks>),
     /// Another theme is in force: read its pictures (`Own::dress`, after every command).
     Dress,
     /// A big cover is wanted, or has been made.
@@ -546,6 +549,10 @@ impl Own {
         let art = crate::art_choice::chosen();
         let was = crate::art_choice::bad();
         let dir = crate::settings::dir().unwrap_or_default();
+        // One chosen since (settings put back, say) that was not in use at the start.
+        if s.looks.more && s.looks.theme(&now.0).is_none() {
+            crate::looks::add_used(Arc::make_mut(&mut s.looks), &dir, &now.0);
+        }
         let look = crate::looks::dress(&s.looks, &now.0, art.as_deref(), &dir);
         self.dressed = Some(now);
         if s.looks.dressed.as_ref() == Some(&look) {
@@ -789,10 +796,28 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.say = (s.say.0 + 1, words);
             }
         }
+        Cmd::Themes(dir) => {
+            let tx = own.tx.clone();
+            // A drive full of themes takes seconds to judge; playing and tapping do not wait.
+            std::thread::spawn(move || {
+                let l = crate::looks::read(&dir);
+                crate::looks::write_verdicts(&dir, &l);
+                let _ = tx.send(Cmd::Listed(Box::new(l)));
+            });
+            return false;
+        }
+        Cmd::Listed(mut l) => {
+            l.user_font = s.looks.user_font.clone();
+            l.dressed = s.looks.dressed.clone();
+            if *l == *s.looks {
+                return false;
+            }
+            own.dressed = None;
+            s.looks = Arc::new(*l);
+        }
         Cmd::Looks(dir) => {
-            let mut l = crate::looks::read(&dir);
+            let mut l = crate::looks::read_used(&dir, &crate::prefs::themes_used());
             l.user_font = crate::looks::user_font(&dir, s.looks.user_font.as_ref());
-            crate::looks::write_verdicts(&dir, &l);
             // Its files may have changed under the same names.
             own.dressed = None;
             l.dressed = s.looks.dressed.clone();

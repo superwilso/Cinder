@@ -43,6 +43,10 @@
 //! picture.icon.play = play.png       # v2: PNG at most 96 px: play pause next prev shuffle repeat
 //! layout.big.transport = column 400,420  # v2: the five controls stacked, top at y, centred on x
 //! np.cover    = crop         # whole | crop: the theme's own; a listener may change these (`NP_KEYS`)
+//! variation.of = big-art     # v2: a variation: that theme's lines with this file's over them (`vary`)
+//! variation.name = Tidy      # its short name among the theme's variations
+//! variation.group = Winamp   # in the base: the tile's name when it has variations
+//! variation.whole = yes      # a complete theme that only shares the base's tile
 //! ```
 //!
 //! Every key is optional and falls back to Cinder, so `themes/cinder/theme.conf` (all of Cinder's
@@ -51,7 +55,9 @@
 //! Places, the return bar, list rows) and assets come later; their keys are refused until then
 //! rather than silently ignored.
 
-pub use files::{attach as attach_files, clear as clear_page, Decode, Files, BACKGROUNDS};
+pub use files::{
+    attach as attach_files, clear as clear_page, clear_np, Decode, Files, BACKGROUNDS,
+};
 pub use parts::{Ink, PartLook};
 
 use crate::canvas::{Canvas, W};
@@ -69,7 +75,10 @@ pub mod import;
 pub(crate) mod parts;
 mod pattern;
 pub(crate) mod shape;
+pub mod skin;
+mod vary;
 mod wear;
+pub use vary::{families, group_name, lay_in, parse_in, short_name, Laid};
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";
@@ -245,6 +254,12 @@ pub struct DataLook {
     pub author: Option<String>,
     pub about: Option<String>,
     pub version: Option<String>,
+    /// The folder of the theme this is a variation of, and whether it takes nothing from it.
+    pub of: Option<String>,
+    pub whole: bool,
+    /// Its `variation.name`, and a base's `variation.group`.
+    pub variation: Option<String>,
+    pub group: Option<String>,
     /// v0.5's size tables with this theme's numbers in them.
     pub sizes: crate::sizes::Sizes,
     /// Its own value of each of `NP_KEYS`, in that order: true is the second word.
@@ -255,6 +270,8 @@ pub struct DataLook {
     /// from (`art.from`).
     pub sheets: Vec<crate::scene::sheets::SheetDef>,
     pub art_from: crate::scene::sheets::ArtFrom,
+    /// `skin.<part>`: its pictures on every page but Now Playing.
+    pub skins: skin::Skins,
     /// What the contract found unusual (it loads anyway), one line each.
     pub warnings: Vec<String>,
     /// Every finding that belongs to one part, refused or warned, for an editor's outline.
@@ -298,11 +315,16 @@ impl Default for DataLook {
             author: None,
             about: None,
             version: None,
+            of: None,
+            whole: false,
+            variation: None,
+            group: None,
             sizes: Default::default(),
             np: NP_KEYS.map(|k| k.2),
             files: Files::default(),
             sheets: Vec::new(),
             art_from: Default::default(),
+            skins: Default::default(),
             warnings: Vec::new(),
             marks: Vec::new(),
         }
@@ -373,13 +395,17 @@ impl DataLook {
                 "`{id}` cannot be a theme folder name: use lowercase letters, digits, - and _"
             ));
         }
-        let mut colours = String::new();
+        // One line per line of `body`, so the palette's checks count the file's own.
+        let mut colours = vec![""; body.lines().count()];
+        d.whole = vary::value(body, "variation.whole") == Some("yes");
         let mut seen: Vec<&str> = Vec::new();
         let mut format = None;
         // Layout lines go in after every size line, whatever their order in the file.
         let mut layout: Vec<(usize, &str, &str)> = Vec::new();
         // `type.<part>.size` lines go in after the layout lines: the part's own size wins.
         let mut sizes_set = false;
+        // A variation read without its base: that, and nothing about the half that is missing.
+        let mut alone = None;
         for (i, raw) in body.lines().enumerate() {
             if let Some((k, v)) = raw.split_once('=').filter(|l| l.0.trim() == "size.text") {
                 if let Err(e) = d.sizes.shrink(uncomment(v).trim()) {
@@ -409,6 +435,12 @@ impl DataLook {
                 continue;
             }
             seen.push(k);
+            if d.whole && v == "default" {
+                errs.push(format!(
+                    "line {n}: `{k} = default` takes a base's line away, and `variation.whole` takes none"
+                ));
+                continue;
+            }
             let bad = |want: &str| format!("line {n}: `{k}` wants {want}, got `{v}`");
             macro_rules! pick {
                 ($field:expr, $ty:ty) => {
@@ -419,7 +451,7 @@ impl DataLook {
                 };
             }
             match k {
-                "name" => {
+                "name" | "variation.name" | "variation.group" => {
                     let len = v.chars().count();
                     if len == 0 || len > crate::palette::MAX_NAME || v.chars().any(char::is_control)
                     {
@@ -427,10 +459,27 @@ impl DataLook {
                             "1 to {} characters",
                             crate::palette::MAX_NAME
                         )));
-                    } else {
+                    } else if k == "name" {
                         d.name = v.to_string();
+                    } else if k == "variation.name" {
+                        d.variation = Some(v.to_string());
+                    } else {
+                        d.group = Some(v.to_string());
                     }
                 }
+                // `vary` takes this line out once it has laid the base under the rest.
+                "variation.of" if !d.whole => {
+                    alone = Some(format!(
+                        "line {n}: this is a variation of `{v}`: it is read with that theme, not alone"
+                    ))
+                }
+                "variation.of" if crate::palette::valid_id(v) => d.of = Some(v.to_string()),
+                "variation.of" => errs.push(bad("a theme's folder name")),
+                "variation.whole" if v != "yes" => errs.push(bad("yes")),
+                "variation.whole" if vary::value(body, "variation.of").is_none() => {
+                    errs.push(format!("line {n}: `{k}` needs `variation.of`"))
+                }
+                "variation.whole" => {}
                 "format" => format = Some(v.to_string()),
                 "author" | "about" => {
                     let most = if k == "author" {
@@ -579,10 +628,12 @@ impl DataLook {
                         errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
                     }
                 }
-                _ if k.starts_with("day.") || k.starts_with("night.") => {
-                    colours.push_str(line);
-                    colours.push('\n');
+                _ if k.starts_with("skin.") => {
+                    if let Err(e) = skin::set(&mut d.skins, &k["skin.".len()..], v, n) {
+                        errs.push(format!("line {n}: `{k}` {e}, got `{v}`"));
+                    }
                 }
+                _ if k.starts_with("day.") || k.starts_with("night.") => colours[i] = line,
                 _ if k.starts_with("layout.") => layout.push((n, k, v)),
                 _ if !files::BACKGROUNDS && k.starts_with("picture.background") => errs.push(format!(
                     "line {n}: `{k}` is not supported by this version of Cinder yet: a full-screen picture draws too slowly"
@@ -625,23 +676,28 @@ impl DataLook {
             Some(f) => errs.push(format!("`format = {f}`: this Cinder reads format {FORMAT}")),
             None => errs.push(format!("`format = {FORMAT}` is missing")),
         }
-        if !colours.is_empty() {
+        if colours.iter().any(|l| !l.is_empty()) {
             if d.palette.is_some() {
                 errs.push("set `palette` or inline colours, not both".into());
             }
             // The palette parser and its readability rules, unchanged. Its id is never shown.
-            let (p, e) = Palette::parse_lenient("theme", &colours);
+            let (p, e) = Palette::parse_lenient("theme", &colours.join("\n"));
             d.colours = Some(p.tokens);
             errs.extend(e.into_iter().map(|e| format!("colours: {e}")));
         }
         errs.extend(d.fade_problems());
         errs.extend(crate::scene::sheets::undefined(&d.sheets, &d.sizes.scene));
         errs.extend(crate::scene::sheets::check(&d.sheets, &d.sizes.scene));
+        errs.extend(skin::undefined(&d.skins, &d.sheets));
+        errs.extend(skin::check(&d.skins, &d.sheets));
         // The contract (T4): the numbers must still make a usable player.
         let found = crate::contract::report(&d.sizes);
         errs.extend(found.problems());
         d.warnings = found.warnings();
         d.marks = found.marks;
+        if let Some(why) = alone {
+            (errs, d.warnings) = (vec![why], Vec::new());
+        }
         (d, errs)
     }
 
@@ -1177,8 +1233,14 @@ pub const BUILTIN: [(&str, &str); 7] = [
     ("clock", include_str!("../themes/clock/theme.conf")),
 ];
 
-/// How many themes from the folder load: each is a tile on one page.
-pub const MAX_THEMES: usize = 32;
+/// How many themes are listed: the drive's folders first, then the bundle's. A variation counts as
+/// one. Cinder's own are not counted.
+pub const MAX_THEMES: usize = 128;
+
+/// What a theme past [`MAX_THEMES`] is told.
+pub fn one_too_many() -> String {
+    format!("only the first {MAX_THEMES} themes are loaded")
+}
 
 pub fn builtins() -> Vec<DataLook> {
     BUILTIN
@@ -1214,25 +1276,22 @@ pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook
     let mut dirs = dirs;
     dirs.sort_by(|a, b| a.0.cmp(&b.0));
     let (mut ok, mut bad) = (Vec::new(), Vec::new());
-    for (id, body) in dirs {
+    for (id, body) in &dirs {
+        let id = id.clone();
         let name = body
             .as_ref()
             .ok()
-            .and_then(|b| {
-                b.lines()
-                    .filter_map(|l| l.split_once('='))
-                    .find(|(k, _)| k.trim() == "name")
-                    .map(|(_, v)| uncomment(v).trim().to_string())
-            })
+            .and_then(|b| vary::value(b, "name"))
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| id.clone());
+            .map_or_else(|| id.clone(), str::to_string);
         let problems = if BUILTIN.iter().any(|(b, _)| *b == id) {
             vec![format!("`{id}` is a built-in theme: rename the folder")]
         } else if ok.len() == MAX_THEMES {
-            vec![format!("only the first {MAX_THEMES} themes are loaded")]
+            vec![one_too_many()]
         } else {
-            match body.map_err(|e| vec![format!("{FILE_NAME} could not be read ({e})")]) {
-                Ok(body) => match DataLook::parse(&id, &body) {
+            match (body.as_ref()).map_err(|e| vec![format!("{FILE_NAME} could not be read ({e})")])
+            {
+                Ok(body) => match vary::parse_among(&id, body, &dirs) {
                     Ok(d) => {
                         ok.push(d);
                         continue;
@@ -1244,6 +1303,8 @@ pub fn load_folder(dirs: Vec<(String, Result<String, String>)>) -> (Vec<DataLook
         };
         bad.push(Refused { id, name, problems });
     }
+    let of = vary::bases(&ok);
+    vary::orphans(&mut ok, &mut bad, &of);
     (ok, bad)
 }
 
@@ -1290,6 +1351,21 @@ pub fn list_folder(
     read_each(dir, palettes, decode, DataLook::undressed)
 }
 
+/// Theme folder `id` of `dir` alone, as [`list_folder`] lists it. None: there is no such folder.
+pub fn list_one(
+    dir: &std::path::Path,
+    id: &str,
+    palettes: &[Palette],
+    decode: Decode,
+) -> Option<Result<DataLook, Vec<String>>> {
+    let body = vary::on_drive(dir, id)?;
+    Some(body.map_err(|e| vec![e]).and_then(|body| {
+        let mut d = vary::parse_in(id, &body, Some(dir))?;
+        let problems = files::attach(&mut d, &dir.join(id), decode, palettes);
+        problems.is_empty().then(|| d.undressed()).ok_or(problems)
+    }))
+}
+
 fn read_each(
     dir: &std::path::Path,
     palettes: &[Palette],
@@ -1315,7 +1391,8 @@ fn read_each(
         })
         .collect();
     let (ok, mut bad) = load_folder(dirs);
-    let ok = ok
+    let of = vary::bases(&ok);
+    let mut ok: Vec<DataLook> = ok
         .into_iter()
         .filter_map(|mut d| {
             let at = dir.join(&d.id);
@@ -1331,6 +1408,7 @@ fn read_each(
             None
         })
         .collect();
+    vary::orphans(&mut ok, &mut bad, &of);
     (ok, bad)
 }
 

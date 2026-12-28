@@ -174,6 +174,7 @@ pub unsafe extern "C" fn draw(
             night: night != 0,
             sample: sample as usize,
         };
+        cinder_ui::samples::play(sample as usize);
         let c = preview::draw(f, &d, &tokens, shot);
         s.pixels.clear();
         for px in &c.buf {
@@ -282,6 +283,25 @@ pub unsafe extern "C" fn unfile(name: *const u8, n: usize) {
         }
         files_changed(s);
     })
+}
+
+/// One more cover for the sample songs, as a square of RGB bytes. Returns 1 if it is one.
+///
+/// # Safety
+/// `rgb` and `n` are from `alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn cover(rgb: *const u8, n: usize) -> u32 {
+    let rgb = std::slice::from_raw_parts(rgb, n).to_vec();
+    let side = (n / 3).isqrt();
+    if side == 0 || side * side * 3 != n {
+        return 0;
+    }
+    cinder_ui::samples::add(cinder_ui::art::Image {
+        w: side,
+        h: side,
+        rgb,
+    });
+    1
 }
 
 /// `keys.json`.
@@ -459,5 +479,26 @@ mod tests {
         assert!(ask(verdict, body).contains("not a font Cinder can read"));
         unsafe { unfile(std::ptr::NonNull::dangling().as_ptr(), 0) };
         assert!(shot(body) == plain);
+    }
+
+    #[test]
+    fn a_cover_handed_over_is_drawn_and_a_wrong_one_is_not_taken() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let body = "format = 2\n";
+        let shot = |sample| unsafe {
+            let p = draw(body.as_ptr(), body.len(), 0, 0, 0, sample);
+            std::slice::from_raw_parts(p, 480 * 800 * 4).to_vec()
+        };
+        let blue = [0, 0, 255].repeat(64 * 64);
+        let give = |b: &[u8]| unsafe { cover(b.as_ptr(), b.len()) };
+        let (plain, none) = (shot(0), shot(3));
+        assert_eq!([give(&blue[3..]), give(&[])], [0, 0]);
+        assert_eq!(shot(0), plain);
+        assert_eq!(give(&blue), 1);
+        let at = (200 * 480 + 240) * 4;
+        assert_eq!(shot(0)[at..at + 3], [0, 0, 255]);
+        assert_eq!(shot(3), none, "a song without a cover still has none");
+        cinder_ui::samples::set(vec![]);
+        assert_eq!(shot(0), plain);
     }
 }

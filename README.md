@@ -79,6 +79,11 @@ You don't need to be able to code: installing a build, describing what happens, 
 `cinderhome.log` is the whole job. Back up with [wbrt](https://github.com/unknown321/wbrt) first.
 
 ## Installing
+
+> [!WARNING]
+> **First, back up your player with [wbrt](https://github.com/unknown321/wbrt)** (Windows only), and keep the
+> file. If a player won't start any more, that backup is what brings it back.
+
 [`install.md`](install.md) or  [`UNINSTALL.md`](UNINSTALL.md).
 
 ### With Wampy installed

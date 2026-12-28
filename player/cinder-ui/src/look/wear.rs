@@ -34,33 +34,34 @@ impl DataLook {
     }
 }
 
+/// A line's key; none for a comment or a line without `=`.
+pub(super) fn key(l: &str) -> Option<&str> {
+    let l = l.trim();
+    (!l.starts_with('#'))
+        .then(|| l.split_once('='))
+        .flatten()
+        .map(|(k, _)| k.trim())
+}
+
+/// Whether a line of key `k` gives way to lines of the keys `theirs`, laid over it: the same key,
+/// or an `all` line of theirs for a part `k` places at one size.
+pub(super) fn replaced(k: &str, theirs: &[&str]) -> bool {
+    let one = (k.strip_prefix("layout."))
+        .and_then(|rest| rest.split_once('.'))
+        .filter(|(size, _)| *size != "all");
+    theirs.contains(&k)
+        || one.is_some_and(|(_, slot)| {
+            theirs
+                .iter()
+                .any(|t| t.strip_prefix("layout.all.") == Some(slot))
+        })
+}
+
 /// The theme's text with the lines `import` replaces emptied (so line numbers hold) and the
 /// import's after it.
 fn lay(theme: &str, import: &Import) -> String {
-    fn key(l: &str) -> Option<&str> {
-        let l = l.trim();
-        (!l.starts_with('#'))
-            .then(|| l.split_once('='))
-            .flatten()
-            .map(|(k, _)| k.trim())
-    }
     let theirs: Vec<&str> = import.lines.lines().filter_map(key).collect();
-    let dropped = |k: &str| {
-        if theirs.contains(&k) {
-            return true;
-        }
-        let Some(rest) = k.strip_prefix("layout.") else {
-            return false;
-        };
-        // An import's `all` line takes the theme's line for one size too.
-        let one = rest.split_once('.').filter(|(size, _)| *size != "all");
-        import.whole
-            || one.is_some_and(|(_, slot)| {
-                theirs
-                    .iter()
-                    .any(|t| t.strip_prefix("layout.all.") == Some(slot))
-            })
-    };
+    let dropped = |k: &str| replaced(k, &theirs) || (import.whole && k.starts_with("layout."));
     let mut out = String::new();
     for l in theme.lines() {
         if !key(l).is_some_and(dropped) {

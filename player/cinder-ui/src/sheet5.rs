@@ -108,11 +108,25 @@ pub fn rows_hit(
     x: i32,
     y: i32,
 ) -> Option<Option<crate::set5::SetHit>> {
+    rows_hit_at(rows, l, x, y, 0)
+}
+
+/// [`rows_hit`] on a sheet drawn with [`rows_at`].
+pub fn rows_hit_at(
+    rows: &[crate::set5::Row],
+    l: &crate::set5::Laid,
+    x: i32,
+    y: i32,
+    scroll: i32,
+) -> Option<Option<crate::set5::SetHit>> {
     let top = rows_top(l);
-    match common_hit(top, y) {
-        Some(_) => None,
-        None => Some(crate::set5::rows_hit(rows, l, x, y - top - 20 - HEAD)),
+    if common_hit(top, y).is_some() {
+        return None;
     }
+    // What has scrolled under the head is not there to tap.
+    let cy = y - top - 20 - HEAD;
+    let cy = (cy >= 0).then(|| cy + scroll.clamp(0, rows_max_scroll(l)));
+    Some(cy.and_then(|cy| crate::set5::rows_hit(rows, l, x, cy)))
 }
 
 /// 24 px of type plus 14 px above and below, 12 px clear of the bar.
@@ -201,12 +215,12 @@ pub fn song_actions(
     kicker_head(c, t, f, size, y, kicker, title);
     let (lp, sp, _) = px(size);
     let (lst, sst) = (
-        |on| {
+        |w: &Theme, on| {
             sty(
                 Family::Sans,
                 Weight::SemiBold,
                 lp,
-                if on { t.acc } else { t.ink },
+                if on { w.acc } else { w.ink },
                 0.0,
             )
         },
@@ -216,13 +230,16 @@ pub fn song_actions(
     let mut ry = y + HEAD;
     let room = (W as i32 - SIDE - TEXT_X) as f32;
     for r in rows {
-        if r.sel {
-            crate::parts5::row_back(c, t, ry, h, true);
-        }
+        let words = match r.sel {
+            true => crate::parts5::row_back(c, t, ry, h, true),
+            false => *t,
+        };
         if let Some(icon) = r.icon {
-            icon(c, (SIDE + 12) as f32, (ry + h / 2) as f32, 24.0, t.dim);
+            icon(c, (SIDE + 12) as f32, (ry + h / 2) as f32, 24.0, words.dim);
         }
-        let (ts, ss) = (lst(r.sel), fit(f, r.sub, &sst, room));
+        let mut sst = sst;
+        sst.color = words.dim;
+        let (ts, ss) = (lst(&words, r.sel), fit(f, r.sub, &sst, room));
         // A row of one line sits level with its icon, not where a second line would push it.
         let two = lp * 1.2 + sp * 1.3;
         // Many rows at Huge are too short for two lines: the second goes to the right.
@@ -379,12 +396,22 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
     for (i, (&Tile { name, icon, .. }, sub)) in tiles.iter().zip(&subs).enumerate() {
         let (x, ty) = tile_at(&l, i);
         let ty = ty - scroll;
-        if g.under != grid::TileBox::Bare {
+        // A boxed tile is a button where the theme dresses those.
+        let dressed = match g.under != grid::TileBox::Bare {
+            true => crate::parts5::dressed_button(c, t, (x, ty, w, h), false),
+            false => None,
+        };
+        if dressed.is_none() && g.under != grid::TileBox::Bare {
             crate::parts5::tile(c, (x, ty, w, h), t.bg);
         }
-        if g.under == grid::TileBox::Outline {
+        if dressed.is_none() && g.under == grid::TileBox::Outline {
             crate::parts5::tile_edge(c, (x, ty, w, h), t.line, 1);
         }
+        let words = dressed.unwrap_or(*t);
+        let mut nst = nst;
+        nst.color = words.ink;
+        let mut sst = sst;
+        sst.color = words.dim;
         let center = g.center && !left;
         if let (Some(icon), true) = (icon, g.icon != IconAt::Hidden) {
             let half = g.icon_px / 2;
@@ -394,7 +421,7 @@ pub fn places(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, tiles: &[Tile]
                 _ => (pad - 1 + half, 15 + half),
             };
             let at = ((x + ix) as f32, (ty + iy) as f32);
-            icon(c, at.0, at.1, g.icon_px as f32, t.acc);
+            icon(c, at.0, at.1, g.icon_px as f32, words.acc);
         }
         let sub_px = g.sub_px as f32;
         let (ny, sy) = match (left, g.sub) {
@@ -740,13 +767,20 @@ pub(crate) fn switch_row(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: 
     let s = fit(f, words, &sub, room);
     text::draw(c, f, SIDE as f32, (y + 62) as f32, &s, &sub);
     match r.on {
-        Some(on) => kit::switch(
-            c,
-            t,
-            W as i32 - SIDE - kit::SWITCH_W,
-            y + (FILT_H - kit::SWITCH_H) / 2,
-            on,
-        ),
+        Some(on) => {
+            // A theme's own switch is the size Settings draws.
+            let switch = match crate::look::skin::dressed(crate::look::skin::Part::Switch) {
+                true => crate::parts5::switch,
+                false => kit::switch,
+            };
+            switch(
+                c,
+                t,
+                W as i32 - SIDE - kit::SWITCH_W,
+                y + (FILT_H - kit::SWITCH_H) / 2,
+                on,
+            );
+        }
         None => crate::icons::chevron(
             c,
             (W as i32 - SIDE - 8) as f32,
@@ -806,14 +840,16 @@ pub fn genres(
         if y >= CLOSE_TOP {
             break;
         }
-        if i == sel {
-            crate::parts5::row_back(c, t, y, OPT_H, true);
-        }
-        let st = if i == sel {
-            sty(Family::Sans, Weight::SemiBold, px(size).0, t.acc, 0.0)
-        } else {
-            sty(Family::Sans, Weight::SemiBold, px(size).0, t.ink, 0.0)
+        let words = match i == sel {
+            true => crate::parts5::row_back(c, t, y, OPT_H, true),
+            false => *t,
         };
+        let col = if i == sel { words.acc } else { words.ink };
+        let st = sty(Family::Sans, Weight::SemiBold, px(size).0, col, 0.0);
+        let mut num = num;
+        if i == sel {
+            num.color = words.faint;
+        }
         let s = fit(f, name, &st, (W as i32 - 2 * SIDE - 80) as f32);
         text::draw(c, f, SIDE as f32, (y + OPT_H / 2 + 8) as f32, &s, &st);
         if *n > 0 {
@@ -829,9 +865,9 @@ pub fn genres(
         crate::parts5::row_rule(c, t, 0, y + OPT_H - 1, W as i32);
     }
     // The header and the Done bar sit over rows that scrolled under them.
-    fill_rect(c, 0, top + 20, W as i32, HEAD, t.panel);
+    crate::parts5::sheet_rows(c, t, top, top + 20, HEAD);
     kicker_head(c, t, f, size, y0, kicker, title);
-    crate::parts5::sheet_foot(c, t, f, "Done");
+    crate::parts5::sheet_foot(c, t, f, top, "Done");
 }
 
 pub fn genre_hit(n: usize, scroll: i32, y: i32) -> SheetHit {

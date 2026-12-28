@@ -861,7 +861,7 @@ pub(crate) fn render_of(
         g.top
     };
     if crate::scene::covers_from(t, col(v)) > top {
-        crate::look::clear_page(c, t, top, crate::canvas::H as i32 - top);
+        crate::look::clear_np(c, t, top, crate::canvas::H as i32 - top);
     }
     crate::scene::render(c, t, np, col(v));
     if sizes.turned {
@@ -940,13 +940,12 @@ pub(crate) fn render_of(
         // Big Art: the cover darkens toward the page under the title, and under the status bar.
         if let Some((x, y, w, h)) = sl.veil {
             for i in 0..h {
-                let a = (i * 220 / h.max(1)) as u8;
-                c.veil_rect(x, y + i, w, 1, t.bg, a);
+                c.veil_rect(x, y + i, w, 1, t.bg, paint::veil_at(i, h));
             }
         }
         if cy < g.top && page {
             let black = embedded_graphics::pixelcolor::Rgb888::new(0, 0, 0);
-            c.veil_rect(0, 0, W as i32, g.top, black, 120);
+            c.veil_rect(0, 0, W as i32, g.top, black, paint::BAR_VEIL);
         }
     }
     if veiled && !folded && paint::wants_layer() && !hides {

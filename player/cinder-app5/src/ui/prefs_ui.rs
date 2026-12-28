@@ -8,23 +8,36 @@ use cinder_ui::shuffle::ShuffleBy;
 
 impl Ui {
     pub(super) fn open_settings(&mut self, to: Group) {
-        // The folders may have changed over USB since: read them again on the way in.
-        if matches!(
-            to,
-            Group::Look
-                | Group::Themes
-                | Group::ThemesNight
-                | Group::Colours
-                | Group::Adjust
-                | Group::AdjustNight
-        ) {
-            self.cmds.extend(settings::dir().map(Cmd::Looks));
-        }
+        // The folders may have changed since: read them again on the way in. Every theme only for
+        // the page that shows them all.
+        let read = match to {
+            Group::Look | Group::Colours => Some(Cmd::Looks as fn(_) -> _),
+            Group::Themes | Group::ThemesNight => Some(Cmd::Themes as fn(_) -> _),
+            _ => None,
+        };
+        self.cmds
+            .extend(read.zip(settings::dir()).map(|(c, d)| c(d)));
+        self.trial.asked = matches!(to, Group::Themes | Group::ThemesNight);
         self.go(Screen::Settings(to))
+    }
+
+    /// Back on a theme page after the list was let go (the library was opened again): ask, once.
+    fn ask_themes(&mut self) {
+        let page = matches!(
+            self.screen,
+            Screen::Settings(Group::Themes | Group::ThemesNight)
+        );
+        if !self.snap.looks.more {
+            self.trial.asked = false;
+        } else if page && !self.trial.asked {
+            self.trial.asked = true;
+            self.cmds.extend(settings::dir().map(Cmd::Themes));
+        }
     }
 
     /// Put the settings to use when one changed: size, toolbar, theme, sorting.
     pub(super) fn apply_prefs(&mut self) {
+        self.ask_themes();
         let rev = settings::rev();
         let same = Arc::ptr_eq(&self.trial.looks_seen, &self.snap.looks);
         if self.prefs_rev.is_none_or(|was| was == rev && same) {
@@ -166,21 +179,16 @@ impl Ui {
             What::ThemeTile | What::NightTile => {
                 let night = acts[i] == What::NightTile;
                 let k = k - usize::from(night);
-                let n = self.snap.looks.themes.len();
-                let kept = match night {
-                    true => prefs::night_theme_id(),
-                    false => Some(prefs::day_theme_id()),
-                };
-                let id = self.snap.looks.themes.get(k).map(|t| t.id.as_str());
-                match k.checked_sub(n) {
-                    // The chosen one, tapped again: its Adjust page.
-                    None if id.is_some() && id == kept.as_deref() => self.go(Screen::Settings(
-                        [Group::Adjust, Group::AdjustNight][usize::from(night)],
-                    )),
-                    None => self.try_theme(k, night),
-                    Some(i) => {
+                let families = cinder_ui::look::families(&self.snap.looks.themes);
+                match families.get(k) {
+                    Some(f) if f.len() > 1 => {
+                        (self.sheet, self.pick_scroll) = (Some(Sheet::Family(k.min(255) as u8)), 0);
+                    }
+                    Some(f) => self.tap_theme(f[0], night),
+                    None => {
+                        let i = (k - families.len()).min(255) as u8;
                         self.pick_scroll = 0;
-                        self.sheet = Some(Sheet::Refused(i.min(255) as u8));
+                        self.sheet = Some(Sheet::Refused(i));
                     }
                 }
             }

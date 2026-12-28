@@ -16,6 +16,21 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-25
+
+- **A theme's own pictures can be on every screen, not only Now Playing.** New `skin.` lines dress the page, the
+  header, buttons, chips, Shuffle, list rows, switches, sheets and the return bar
+  ([`docs/THEME_PICTURES.md`](docs/THEME_PICTURES.md)). Themes without them look as before. *Covered by tests;
+  device-unverified.*
+- **Sony's player no longer starts on a black screen after Cinder crashed or was restarted with the screen dark or
+  in Night** ([#83](https://github.com/superwilso/Cinder/issues/83)). The player keeps the last brightness over a
+  restart, and nothing put it back. Day also returns to full after a restart in Night. *Covered by tests;
+  device-unverified.*
+- **The screen stays on when a USB storage session ends**
+  ([#83](https://github.com/superwilso/Cinder/issues/83)). The time the computer had the player counted as idle, so
+  the screen went dark a second later. *Covered by a test; device-unverified.*
+- **Themes with card rows show the Clock page's time again,** and the grips in Up Next: the card was drawn
+  over them. *Covered by a test.*
 - **Tapping a song that cannot be played starts the next one,** not the first of the list. With Cinder's own index
   on, a song Sony's scanner passed over is listed but cannot be played yet. *Covered by a test.*
 - **A Cassette or Winamp theme takes less of the processor while it plays.** A turning reel or the visualiser no
@@ -148,13 +163,34 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **Themes can put their own pictures on Now Playing.** Pictures, turning reels, buttons, sliders, letters cut
   from a sheet, a visualiser and a list of what is next, on a page that can lie on its side
   ([how](docs/THEME_PICTURES.md)). *Device-unverified.*
-- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 28 to Look ▸ Theme. It is on
+- **Variations of a theme share one tile.** A small change to a theme is a variation of it: Look ▸ Theme shows
+  one tile with their number on it, a tap slides them up, and a tap on one tries it. A theme file says
+  `variation.of = <folder>` and only what differs ([how](docs/STYLES.md#variations-of-a-theme-v05)). The
+  bundle's small changes (Big, Small, Tidy, the other Winamps and cassettes) are variations now; each draws as
+  it did. *Device-unverified.*
+- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 49 themes to Look ▸ Theme. It is on
   unless you untick it, and unticked they take no room. Paper Shelves, Card Index,
   Front Room and Daybook show the new Library layouts. *Device-unverified.*
-- **A theme can set how large text is.** `size.text = 75` draws every screen at 75 % of the size picked on the
-  player (70 to 100), and rows get lower with it, down to what a finger can hit. Cinder Small and Cinder Medium in the bundle do just that; with
-  Big and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)).
-  *Device-verified.*
+- **Small text for Nocturne, Terminal and Big Art.** The bundle has a Small variation of each, behind the theme's
+  own tile: the same screens with smaller letters and more rows. *Device-unverified.*
+- **More new looks in the bundle.** Small text: Card Index Small and Shelves Small. Bigger or quieter Now
+  Playing screens: Nocturne Margins, Poster Masthead, Vinyl Single, Neon Wave, Dusk Moon and Terminal Panes.
+  Words first: Bare Title, Ledger Counter, Magazine Index and Paper Soft Book. Also Clock Bedside for the night
+  and Sidebar Left for a left thumb. With a cover nearly as wide as the screen, also at night: Stickers Big,
+  Receipt Photo and Big Buttons Art. *Device-unverified.*
+- **Up to 128 themes, and only the ones in use are read.** However many are installed, a start and a return from
+  USB read the day theme and the night theme only; the rest are read when Look ▸ Theme is opened. Themes on the
+  drive come first, then the bundle's, and a variation counts as one. One too many is listed with the reason.
+  *Device-unverified.*
+- **Fixed: a theme's stickers and cover frame stayed bright at night.** They dim with the cover now.
+  *Device-unverified.*
+- **Fixed: Big Art's clock and artist line could not be read on a pale cover.** The shade under them is darker
+  and the artist is as white as the title.
+  *Device-unverified.*
+- **A theme can set how large text is.** `size.text = 80` draws every screen at 80 % of the size picked on the
+  player (70 to 100), and rows get lower with it, down to what a finger can hit. *Device-verified.*
+- **Five text sizes again.** The themes Cinder Tiny, Cinder Small and Cinder Medium come with the installer; with Big
+  and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
 - **The big cover is back, as themes.** Nocturne Big and Terminal Big, both in the bundle, draw the cover from
   edge to edge ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
 - **Big Art with fewer buttons in the bottom bar.** The theme Big Art Tidy, in the bundle, has Shuffle and Repeat
@@ -205,8 +241,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **Whole folders go into a playlist again.** In Library ▸ Folders, hold a folder to pick it, tap any
   others, then **Add to playlist**: every song in them goes in, subfolders too, as v0.4 did
   ([#56](https://github.com/superwilso/Cinder/issues/56)).
-
-## [0.5.0] — 2026-12-25
 
 - **The screen gets much darker at night.** Night's backlight went no lower than about 10 %, which is
   Sony's own limit. It now goes down to 0.4 %, and the five Brightness steps move the backlight itself, so
