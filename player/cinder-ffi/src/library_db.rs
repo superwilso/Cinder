@@ -174,10 +174,14 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
             })
             .collect()
     };
-    let (outcome, imported) =
-        likes::apply_import_all(songs.iter().map(|(id, artist, title, filed)| {
-            (*id, artist.as_str(), title.as_str(), filed.as_str())
-        }));
+    let names = songs
+        .iter()
+        .map(|(id, artist, title, filed)| (*id, artist.as_str(), title.as_str(), filed.as_str()));
+    let likes::Applied {
+        outcome,
+        named: imported,
+        from,
+    } = likes::apply_import_in(cinder_core::liked::PATHS, names);
     let ms_import = t_phase.elapsed().as_millis();
     match outcome {
         likes::Outcome::None => {}
@@ -191,9 +195,7 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
             );
         }
         likes::Outcome::Applied(liked_n, missing) => {
-            cinder_core::liked::PATHS
-                .iter()
-                .for_each(|p| likes::consume(p));
+            from.iter().for_each(|p| likes::consume(p));
             eprintln!(
                 "cinder-ffi: liked import applied — {liked_n} liked, {missing} not on this device"
             );

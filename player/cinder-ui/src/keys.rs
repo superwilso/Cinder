@@ -427,6 +427,55 @@ pub fn all() -> Vec<Key> {
         look::ReturnV::token,
         d.ret,
     ));
+    {
+        use crate::lib5::arrange::*;
+        out.extend([
+            choice(
+                "library.layout",
+                "parts",
+                Arrange::ALL,
+                Arrange::token,
+                Arrange::Name,
+            ),
+            choice(
+                "library.shuffle",
+                "parts",
+                ShuffleAt::ALL,
+                ShuffleAt::token,
+                ShuffleAt::Bar,
+            ),
+            choice(
+                "library.rows",
+                "parts",
+                Spacing::ALL,
+                Spacing::token,
+                Spacing::Normal,
+            ),
+            choice(
+                "library.covers",
+                "parts",
+                Covers::ALL,
+                Covers::token,
+                Covers::Square,
+            ),
+            choice(
+                "library.headings",
+                "parts",
+                Headings::ALL,
+                Headings::token,
+                Headings::Off,
+            ),
+        ]);
+    }
+    for (k, help) in [
+        ("library.lists", "songs, albums, audiobooks, genres"),
+        ("library.row", "cover dots"),
+    ] {
+        out.push(Key {
+            help: Some(help),
+            ..key(k, "parts", "text", Def::None)
+        });
+    }
     for (k, words, on) in NP_KEYS {
         out.push(Key {
             options: words.to_vec(),

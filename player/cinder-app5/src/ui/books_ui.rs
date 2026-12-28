@@ -64,6 +64,9 @@ impl Ui {
             return ACT_NONE;
         }
         self.play_through();
+        // Books shows it on top.
+        let last = crate::settings::set(lib_page_ui::BOOK_LAST, &b.dir);
+        self.cmds.extend(last.map(Cmd::Save));
         let act = self.play(&ids, at);
         // The seek lands once the list is playing: a started list (not a kept song) takes it.
         if act == ACT_PLAY_INDEX {

@@ -157,20 +157,57 @@ fn away(files: &[&str]) -> HashMap<i64, Kept> {
         .collect()
 }
 
-/// Write the list to every one of `files` whose drive is there, and the PC's copy beside it.
+/// The word that starts the line of an import the list holds, before its `likes::stamp`.
+const TAKEN: &str = "#import\t";
+
+/// The imports the lists in `files` already hold.
+pub fn taken(files: &[&str]) -> BTreeSet<String> {
+    files
+        .iter()
+        .filter_map(|f| std::fs::read(f).ok())
+        .flat_map(|b| {
+            let body = String::from_utf8_lossy(&b).into_owned();
+            let lines = body.lines().filter_map(|l| l.strip_prefix(TAKEN));
+            lines.map(String::from).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// [`save_import`] with no new import.
+pub fn save<'a>(
+    files: &[&str],
+    liked: &BTreeSet<i64>,
+    song: impl Fn(i64) -> Option<Song<'a>>,
+) -> std::io::Result<()> {
+    save_import(files, liked, song, &[])
+}
+
+/// Write the list to every one of `files` whose drive is there, and the PC's copy beside it once the
+/// list is written.
+///
+/// `new`: the stamps of the imports this list holds for the first time. They are in the same write
+/// as the likes, and stay for as long as their files do.
 ///
 /// The copy is `artist \t title`, one like a line: what Last.fm's `track.love` takes. It names the
 /// songs that are away too, since the PC reads a missing one as unliked.
 ///
 /// The error is the first file's that was not written, by name; the others are. The caller logs it:
 /// one that tries again every few seconds says it once.
-pub fn save<'a>(
+pub fn save_import<'a>(
     files: &[&str],
     liked: &BTreeSet<i64>,
     song: impl Fn(i64) -> Option<Song<'a>>,
+    new: &[String],
 ) -> std::io::Result<()> {
     let away = away(files);
-    let mut list = String::new();
+    let there: Vec<String> = files
+        .iter()
+        .filter_map(|f| crate::likes::stamp(f))
+        .collect();
+    let mut marks = taken(files);
+    marks.retain(|m| there.contains(m));
+    marks.extend(new.iter().cloned());
+    let mut list: String = marks.iter().map(|m| format!("{TAKEN}{m}\n")).collect();
     let mut names = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");
     for &id in liked {
         list.push_str(&format!("{id}\n"));
@@ -205,6 +242,8 @@ pub fn save<'a>(
             for (to, body) in [(*file, &list), (tsv.as_str(), &names)] {
                 if let Err(e) = crate::write_atomic(to, body) {
                     done = done.and(Err(std::io::Error::new(e.kind(), format!("{to}: {e}"))));
+                    // The PC's copy names what the list holds, never more.
+                    break;
                 }
             }
         }

@@ -147,13 +147,13 @@ pub fn read(contents: &Path) -> Looks {
     }
     l.palettes.sort_by(|a, b| a.name.cmp(&b.name));
     l.skipped = skipped;
-    let (ok, refused) = look::read_folder(
+    let (ok, refused) = look::list_folder(
         &contents.join(look::DIR_NAME),
         &l.palettes,
         cinder_core::png_rgba::decode_png_rgba,
     );
     // They have been read once, to say what is wrong with them. `dress` reads them again.
-    l.themes.extend(ok.into_iter().map(DataLook::undressed));
+    l.themes.extend(ok);
     l.refused = refused;
     let there = |id: &str| l.refused.iter().any(|r| r.id == id) || l.theme(id).is_some();
     let more: Vec<_> = (look::bundle::themes().into_iter())

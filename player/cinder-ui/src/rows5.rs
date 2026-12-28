@@ -76,6 +76,27 @@ impl Default for RowSlots {
     }
 }
 
+/// `library.row = cover time dots`: the parts every row has, any of them or `none`. A
+/// `layout.<size>.row.*` line says more and wins.
+pub(crate) fn parts(rows: &mut [RowSlots], v: &str) -> Result<(), String> {
+    let words: Vec<&str> = v.split_whitespace().collect();
+    let known = |w: &&str| matches!(*w, "cover" | "time" | "dots");
+    if words != ["none"] && (words.is_empty() || !words.iter().all(known)) {
+        return Err("wants any of cover time dots, or none".into());
+    }
+    for s in rows {
+        let has = |w| words.contains(&w);
+        if !has("cover") {
+            s.cover = Side::Hidden;
+        }
+        s.time = has("time");
+        if !has("dots") {
+            s.more = Side::Hidden;
+        }
+    }
+    Ok(())
+}
+
 /// Set row part `part` from its line `v`. Nothing is set from a bad line.
 pub(crate) fn set(g: &mut Geo, s: &mut RowSlots, part: &str, v: &str) -> Result<(), String> {
     let (mut g2, mut s2) = (*g, s.clone());
@@ -283,7 +304,19 @@ pub(crate) fn song_row_liked(
     r: &Row,
     liked: bool,
 ) {
-    let (g, s) = (lib5::geo(size), slots(size));
+    song_row_in(c, t, f, thumbs, (lib5::geo(size), slots(size)), r, liked)
+}
+
+/// [`song_row_liked`] with the caller's numbers and parts (the Library's arranged pages).
+pub(crate) fn song_row_in(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    thumbs: &Thumbs,
+    (g, s): (&Geo, &RowSlots),
+    r: &Row,
+    liked: bool,
+) {
     let l = lay(g, s, r.x, r.end != End::None, r.num.is_some());
     let (y, mid) = (r.y, r.y + r.h / 2);
     let mark = r.on.then_some(s.playing);

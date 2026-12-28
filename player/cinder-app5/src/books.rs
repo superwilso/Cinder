@@ -229,7 +229,7 @@ pub fn facts(b: &BookRow) -> Vec<String> {
 }
 
 /// How much of the book is heard, 0 to 100: by time, or by chapter when a length is not known.
-fn heard(b: &BookRow) -> u8 {
+pub(crate) fn heard(b: &BookRow) -> u8 {
     let (ch, pos, done) = place(b);
     if done || !started(b) {
         return if done { 100 } else { 0 };

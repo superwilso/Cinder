@@ -4,8 +4,8 @@
 //!
 //! A look is leaked each time the theme's meaning changes (`look::set_active`), a few KB each: the
 //! editor's own keystrokes that change nothing (comments, spaces) and every redraw of the same
-//! theme cost nothing, but a long session of real edits grows by that much per edit. A theme's
-//! pictures and font are shared by those looks: they cost again only when a file or its name changes.
+//! theme cost nothing, but a long session of real edits grows by that much per edit. Pictures and a
+//! font are not in it: the ones before go when a file or its name changes.
 
 // The player's own PNG reader, as a file: cinder-core itself (SQLite, libc) does not build for wasm.
 #[path = "../../cinder-core/src/png_rgba.rs"]
@@ -31,7 +31,7 @@ struct State {
     /// The files handed over with `file`, by name.
     files: BTreeMap<String, Vec<u8>>,
     /// What they were read as, for the names the theme had then: reading a font on every keystroke
-    /// would be slow, and each reading is kept for good by the looks that use it.
+    /// would be slow.
     loaded: Option<Loaded>,
     pixels: Vec<u8>,
     json: String,

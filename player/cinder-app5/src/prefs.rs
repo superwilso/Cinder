@@ -22,6 +22,9 @@ pub enum Group {
     Look,
     Playback,
     Library,
+    /// Look ▸ Library and its Lists (`lib_prefs.rs`).
+    LibLayout,
+    LibLists,
     Moods,
     Controls,
     Power,
@@ -132,6 +135,10 @@ pub enum What {
     SizePick,
     /// The welcome page's Start: Now Playing.
     Start,
+    /// Look ▸ Library: the layouts, a list to show or hide, and the theme's own again.
+    LibLayout,
+    LibList(cinder_ui::lib5::View),
+    LibReset,
 }
 
 use What::*;
@@ -191,6 +198,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("Brightness", "", Steps("brightness", 5, 3, ACT_BRIGHTNESS)),
             ("Theme", "Layout, type and shapes", Open(Group::Themes)),
             ("Colours", "Palette and accent", Open(Group::Colours)),
+            ("Library", "Layout and lists", Open(Group::LibLayout)),
             ("Day or night", "Auto turns Night on by the clock", Theme),
             (
                 "Night starts",
@@ -283,6 +291,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                         ("now_playing", "Now Playing"),
                         ("library", "Library"),
                         ("menu", "Places"),
+                        ("last", "Last screen"),
                     ],
                     0,
                     0,
@@ -599,6 +608,8 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         | Group::Adjust
         | Group::AdjustNight
         | Group::Updates
+        | Group::LibLayout
+        | Group::LibLists
         | Group::Database => &[],
     }
 }
@@ -608,7 +619,8 @@ pub fn title(g: Group) -> &'static str {
         Group::All => "Settings",
         Group::Look => "Look",
         Group::Playback => "Playback",
-        Group::Library => "Library",
+        Group::Library | Group::LibLayout => "Library",
+        Group::LibLists => "Lists",
         Group::Moods => "Mood settings",
         Group::Controls => "Controls",
         Group::Power => "Power",
@@ -1125,6 +1137,9 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
     if g == Group::Database {
         return crate::database::rows(s, asking);
     }
+    if matches!(g, Group::LibLayout | Group::LibLists) {
+        return crate::lib_prefs::rows(g);
+    }
     if g == Group::Storage {
         let mut r = crate::device::storage_rows(s);
         let mut acts = vec![Sec; r.len()];
@@ -1225,6 +1240,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             | AccentTile
             | What::Accent
             | What::Adjust(..) => continue,
+            // Their pages make their own rows (`lib_prefs.rs`).
+            LibLayout | LibList(_) | LibReset => continue,
             Tools => {
                 let n = tools().len();
                 Kind::Step(vec![Step {
@@ -1442,6 +1459,7 @@ pub fn choose(what: What, k: usize, s: &Snapshot) -> (Vec<settings::Save>, i32) 
             None => (vec![], 0),
         },
         Steps(key, n, _, act) => (save(key, &(k + 1).min(n).to_string()), act),
+        LibLayout | LibList(_) | LibReset => (crate::lib_prefs::choose(what, k), 0),
         Theme => {
             settings::remember("night_now", if k == 1 { "1" } else { "0" });
             let auto = if k == 2 { "1" } else { "0" };

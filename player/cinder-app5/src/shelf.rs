@@ -414,6 +414,9 @@ fn all_of(v: View) -> String {
         View::Artists => "All artists",
         View::Playlists => "All playlists",
         View::Folders => "Folders",
+        View::Books => "Audiobooks",
+        View::Genres => "Genres",
+        View::Recent => "Recently added",
     })
     .to_string()
 }

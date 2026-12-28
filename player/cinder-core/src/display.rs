@@ -230,7 +230,8 @@ impl Framebuffer {
     /// mmap → SIGSEGV/corruption. So each row is bounded against `map_len`; an out-of-range row is
     /// skipped rather than written. Worst case is a cosmetically clipped frame, never a crash.
     ///
-    /// Of a frame that drew only some `rows`, only those are looked at: the shadow has the rest.
+    /// Of a frame that drew only some `rows`, only those are looked at: the shadow has the rest,
+    /// and a full write takes them from there.
     pub fn blit(&mut self, buf: &[u32], rows: std::ops::Range<usize>) {
         let base = self.base as *mut u8;
         let whole = rows == (0..H);
@@ -269,7 +270,9 @@ impl Framebuffer {
         // paint over it, because the shadow says those rows are already correct. Hence the opening
         // window below, during which the shadow is distrusted entirely.
         // `/contents/cinder_fb_allpages` remains the escape hatch: it forces every row, every time.
-        let force_full = whole
+        // Due on a frame that drew only some rows too: a turning reel can be all that is drawn for
+        // an hour. Not before the shadow holds a whole screen to take the others from.
+        let force_full = (whole || self.shadow_valid)
             && (self.all_pages
                 || !self.shadow_valid
                 || self.opened.elapsed().as_secs() < UNCONTESTED_AFTER_S
@@ -293,7 +296,7 @@ impl Framebuffer {
         #[cfg(feature = "dev")]
         let t_copy = std::time::Instant::now();
 
-        for y in rows {
+        for y in if force_full { 0..H } else { rows.clone() } {
             if (y + 1) * W > buf.len() {
                 break;
             }
@@ -306,7 +309,9 @@ impl Framebuffer {
                     compare = false;
                 }
             }
-            self.shadow[row.clone()].copy_from_slice(&buf[row.clone()]);
+            if rows.contains(&y) {
+                self.shadow[row.clone()].copy_from_slice(&buf[row.clone()]);
+            }
             // Bullet-proofing: we NEVER write past the mapped region. On the confirmed panel every
             // row fits exactly, but if a unit ever reports a geometry where `pages*H` overruns
             // `yres_virtual`, an unchecked offset would write off the end of the mmap. An
@@ -318,7 +323,7 @@ impl Framebuffer {
                 }
                 unsafe {
                     std::ptr::copy_nonoverlapping(
-                        buf.as_ptr().add(y * W) as *const u8,
+                        self.shadow.as_ptr().add(y * W) as *const u8,
                         base.add(dst_row),
                         copy_bytes,
                     );
@@ -531,5 +536,73 @@ impl Sink {
         if let Sink::Threaded(t) = self {
             t.wait_presented(target);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// A framebuffer in plain memory, past its opening window; the flip's ioctl fails and is ignored.
+    fn fake() -> Framebuffer {
+        let file = File::open("/dev/null").unwrap();
+        let map_len = W * 4 * H * 3;
+        let base = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                map_len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        assert_ne!(base, libc::MAP_FAILED);
+        Framebuffer {
+            fd: file.as_raw_fd(),
+            _file: file,
+            var: VarInfo::default(),
+            base: base as usize,
+            stride: W * 4,
+            pages: 3,
+            map_len,
+            all_pages: false,
+            shadow: vec![0; W * H],
+            last_full: Instant::now(),
+            opened: Instant::now() - Duration::from_secs(UNCONTESTED_AFTER_S + 1),
+            shadow_valid: false,
+            moving: false,
+            others_stale: false,
+            stat_frames: 0,
+            stat_rows: 0,
+            stat_done: true,
+            queued: None,
+        }
+    }
+
+    /// While only a strip is drawn the whole screen is still written once a minute, its other rows
+    /// from what was last shown and never from a canvas that did not draw them.
+    #[test]
+    fn a_strip_gets_the_full_write_when_one_is_due() {
+        let mut fb = fake();
+        let at = |fb: &Framebuffer, page: usize, y: usize| unsafe {
+            *((fb.base as *const u32).add((page * H + y) * W))
+        };
+        fb.blit(&vec![1; W * H], 0..H);
+        // Someone else wrote over a row, and the canvas holds rubbish outside the strip.
+        unsafe { *((fb.base as *mut u32).add(700 * W)) = 9 };
+        fb.blit(&vec![2; W * H], 100..200);
+        assert_eq!((at(&fb, 0, 150), at(&fb, 0, 700)), (2, 9), "not due yet");
+        fb.last_full = Instant::now() - Duration::from_secs(FULL_BLIT_EVERY_S);
+        fb.blit(&vec![3; W * H], 100..200);
+        for page in 0..3 {
+            assert_eq!(
+                (at(&fb, page, 150), at(&fb, page, 700)),
+                (3, 1),
+                "page {page}"
+            );
+        }
+        assert!(fb.last_full.elapsed().as_secs() < 5);
     }
 }

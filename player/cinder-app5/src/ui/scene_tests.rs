@@ -440,6 +440,10 @@ fn screens(t: &mut Shots) {
         View::Artists => [View::Artists],
         View::Playlists => [View::Playlists],
         View::Folders => [View::Folders],
+        // Not listed unless chosen: the arranged scenes show these.
+        View::Books => [],
+        View::Genres => [],
+        View::Recent => [],
     );
     for v in views {
         t.scrolled(&format!("library-{v:?}"), |u, s| {
@@ -494,6 +498,7 @@ fn screens(t: &mut Shots) {
         Group::AdjustNight => [Group::AdjustNight], Group::Database => [Group::Database],
         Group::Viz => [Group::Viz], Group::Updates => [Group::Updates],
         Group::Welcome => [Group::Welcome], Group::Help => [Group::Help],
+        Group::LibLayout => [Group::LibLayout], Group::LibLists => [Group::LibLists],
     );
     for g in groups {
         t.scrolled(&format!("settings-{g:?}"), |u, _| {
@@ -573,6 +578,7 @@ fn sheets(t: &mut Shots) {
         Sheet::Actions => [Sheet::Actions],
         Sheet::Places => [Sheet::Places],
         Sheet::Views => [Sheet::Views],
+        Sheet::Menu => [Sheet::Menu],
         Sheet::Sort => [Sheet::Sort],
         Sheet::Filter => [Sheet::Filter],
         Sheet::Genre => [Sheet::Genre],
@@ -602,9 +608,12 @@ fn sheets(t: &mut Shots) {
         // Over the screen it is opened from.
         let set = |u: &mut Ui, s: &mut Arc<Snapshot>| {
             match sheet {
-                Sheet::Views | Sheet::Sort | Sheet::Filter | Sheet::Genre | Sheet::ShuffleBy => {
-                    u.screen = Screen::Library
-                }
+                Sheet::Views
+                | Sheet::Menu
+                | Sheet::Sort
+                | Sheet::Filter
+                | Sheet::Genre
+                | Sheet::ShuffleBy => u.screen = Screen::Library,
                 Sheet::Moods | Sheet::Layout | Sheet::Item => {
                     u.set_view(View::Albums);
                     u.screen = Screen::Library;

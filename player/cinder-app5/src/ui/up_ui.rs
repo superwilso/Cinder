@@ -137,6 +137,9 @@ impl Ui {
         if hold && self.step_hold(x, y) {
             return true;
         }
+        if self.screen == Screen::Settings(crate::prefs::Group::LibLists) {
+            return self.list_pick(x, y, hold);
+        }
         if !self.on_list() || self.sheet.is_some() || self.locked {
             return false;
         }
@@ -154,6 +157,7 @@ impl Ui {
 
     /// `dy`: the finger's whole travel since the row was picked up.
     pub fn reorder_track(&mut self, dy: i32) {
+        self.list_track(dy);
         self.keep_hold();
         if let Some(d) = self.up.drag {
             let y = self.up.reorder_y + dy;
@@ -178,6 +182,7 @@ impl Ui {
     }
 
     pub fn reorder_release(&mut self) {
+        self.list_drag = None;
         self.step_end();
         self.keep_hold();
         if let Some(d) = self.up.drag.take() {

@@ -125,6 +125,8 @@ pub struct Files {
     pub bg_night: Option<Arc<[u16]>>,
     pub frame: Option<Arc<Frame>>,
     pub font: Option<FontRef>,
+    /// Set in `look::active`, which does not hold `font`: the theme has one, and `look::worn` it.
+    pub own_font: bool,
 }
 
 impl std::fmt::Debug for Files {
@@ -491,7 +493,8 @@ pub fn clear(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
 }
 
 fn ground(c: &mut Canvas, t: &Theme, y: i32, h: i32) {
-    let f = &super::active().files;
+    let look = super::worn();
+    let f = &look.files;
     let pic = if t.night { &f.bg_night } else { &f.bg };
     let Some(p) = pic else {
         return match super::parts::fade(super::active(), t.night) {
