@@ -222,6 +222,17 @@ fn scene_ui_worker() {
         assert!(few != before, "{id}: and something moved");
     }
 
+    // A tape or a skin has no cover, so no lyric line is laid over the page: cassette-clear's went
+    // across the seek bar and Shuffle.
+    for id in cassettes.iter().chain(&["winamp-ember"]) {
+        look::set_active(crate::looks::dress(&looks, id, None, &dir));
+        let v = cinder_ui::np5::shown(Size::Big, cinder_ui::np5::Cover::BySize);
+        let mut c = cinder_ui::canvas::Canvas::new();
+        let f = cinder_ui::text::FontSet::load();
+        cinder_ui::np5::render_line(&mut c, &cinder_ui::theme::Theme::day(), &f, v, "Words");
+        assert!(c.buf == cinder_ui::canvas::Canvas::new().buf, "{id}");
+    }
+
     // A theme's own place for the visualiser is in use until it is tapped, whatever the cover's
     // setting says; only its rows are drawn as it moves.
     look::set_active(crate::looks::dress(&looks, "winamp-ember", None, &dir));

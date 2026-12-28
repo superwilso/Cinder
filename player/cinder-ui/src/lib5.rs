@@ -466,7 +466,9 @@ impl Order {
             ..
         } = *src;
         let mut k = *st;
-        k.scroll_px = 0;
+        // Where the list is and what shows around it: none of it is in the order. The chips' slide
+        // and the rail's fade move these every frame, and each sorted the whole library again.
+        (k.scroll_px, k.up, k.rail) = (0, 0, 0);
         // A like changes the list only while the filter is on.
         let likes = if st.liked {
             liked as *const BTreeSet<i64> as usize
@@ -1754,6 +1756,14 @@ pub fn render(
                 crate::i18n::text("Your audiobooks are in Places"),
                 &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.ink, 0.0),
             );
+        } else if st.filters() == 0 && st.empty == "No music yet" && src.lib.songs.is_empty() {
+            let s = sty(Family::Sans, Weight::Regular, g.sub_px, t.ink, 0.0);
+            let words = crate::i18n::text("Copy music to the player or the SD card over USB");
+            let lines = crate::widgets::wrap(f, words, &s, (W as i32 - 2 * SIDE) as f32);
+            for (k, line) in lines.iter().enumerate() {
+                let y = (lt + 80) as f32 + (g.sub_px + 2.0) * 1.6 + k as f32 * s.size * 1.4;
+                crate::widgets::center(c, f, 240.0, y, line.trim_end(), &s);
+            }
         }
     }
 
@@ -1977,6 +1987,92 @@ mod tests {
         let mut l = Library::sample();
         l.prepare_order();
         l
+    }
+
+    /// `cargo test --release -p cinder-ui order_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn order_bench() {
+        for n in [5_000usize, 30_000] {
+            let mut l = Library::sample();
+            let one = l.songs[0].clone();
+            l.songs = (0..n)
+                .map(|i| {
+                    let mut s = one.clone();
+                    let k = (i * 7919) % n;
+                    s.object_id = i as i64 + 1;
+                    s.title = format!("Song {k:05} of the set");
+                    s.artist = format!("Artist {:04}", k % (n / 20));
+                    s.album_id = (k / 12) as i64;
+                    s
+                })
+                .collect();
+            let mut by: std::collections::BTreeMap<i64, Vec<crate::model::SongRow>> =
+                Default::default();
+            for s in &l.songs {
+                by.entry(s.album_id).or_default().push(s.clone());
+            }
+            let group = l.album_groups[0].clone();
+            l.album_groups = by
+                .into_iter()
+                .map(|(id, tracks)| {
+                    let mut g = group.clone();
+                    g.artist = tracks[0].artist.clone();
+                    g.albums.truncate(1);
+                    let a = &mut g.albums[0];
+                    (a.album_id, a.name) = (id, format!("Album {:05}", (id * 7919) % 2500));
+                    a.artist = g.artist.clone();
+                    a.track_list = tracks;
+                    g
+                })
+                .collect();
+            let row = l.artists[0].clone();
+            l.artists = (0..n / 20)
+                .map(|i| {
+                    let mut a = row.clone();
+                    a.name = format!("Artist {i:04}");
+                    a
+                })
+                .collect();
+            l.prepare_order();
+            for view in [View::Songs, View::Albums, View::Artists] {
+                let mut st = State::default();
+                st.set_view(view);
+                let src = src(&l);
+                let mut o = Order::default();
+                o.update(&src, &st);
+                let t0 = std::time::Instant::now();
+                for i in 0..100u8 {
+                    st.rail = 100 + i;
+                    let rows = o.update(&src, &st);
+                    std::hint::black_box(crate::rail5::for_list(&src, rows, &st, Size::Big));
+                }
+                let us = t0.elapsed().as_micros() as f64 / 100.0;
+                println!("{n:>6} songs {view:?}: a frame of the rail's fade, {us:.1} us");
+            }
+        }
+    }
+
+    #[test]
+    fn scrolling_and_the_bars_do_not_order_the_list_again() {
+        let l = lib();
+        let src = src(&l);
+        let mut st = State::default();
+        st.set_view(View::Songs);
+        let mut o = Order::default();
+        let first = o.update(&src, &st).as_ptr();
+        for (scroll, up, rail) in [(40, 40, 0), (80, 60, 90), (80, 60, 255)] {
+            (st.scroll_px, st.up, st.rail) = (scroll, up, rail);
+            assert_eq!(o.update(&src, &st).as_ptr(), first);
+        }
+        st.desc = true;
+        let turned = o.update(&src, &st).to_vec();
+        assert_eq!(turned.len(), l.songs.len());
+        assert_eq!(
+            turned,
+            build(&src, &st),
+            "a change that is in the order still orders"
+        );
     }
 
     #[test]

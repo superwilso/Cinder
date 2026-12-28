@@ -56,7 +56,8 @@ pub struct Scrobbler {
     path: PathBuf,
     client: String,
     cur: Option<Pending>,
-    header_done: bool,
+    /// Lines still to be written, oldest first.
+    unwritten: Vec<String>,
 }
 
 /// A track is a "listen" once it's played for half its length or 240 s (whichever first),
@@ -171,8 +172,16 @@ impl Scrobbler {
             path: path.into(),
             client: client.into(),
             cur: None,
-            header_done: false,
+            unwritten: Vec::new(),
         }
+    }
+
+    /// Open the log in `slot`. The shell opens it again after USB storage, which is how room is
+    /// made on a full drive, so what waits to be written comes across.
+    pub fn reopen(slot: &mut Option<Self>, path: impl Into<PathBuf>, client: impl Into<String>) {
+        let mut new = Self::new(path, client);
+        new.unwritten = slot.take().map_or_else(Vec::new, |old| old.unwritten);
+        *slot = Some(new);
     }
 
     /// Advance the play clock by one second (call once a second from the pump). Only counts
@@ -245,8 +254,12 @@ impl Scrobbler {
     }
 
     /// Append a line to the log, writing the AS/1.1 header on first write. Best-effort: a log
-    /// write must never disrupt playback, so I/O errors are swallowed (returned for tests).
+    /// write must never disrupt playback, so I/O errors are swallowed (returned for tests). A play
+    /// the drive would not take (full, or read-only) is kept and goes in before the next one.
+    // ponytail: kept in memory and tried at the next play only, so it is lost if the player is
+    // switched off first; a retry on `unsaved.rs`'s clock would need the file to be named there.
     fn append(&mut self, line: &str) -> std::io::Result<()> {
+        self.unwritten.push(line.to_string());
         let mut f = OpenOptions::new()
             .create(true)
             .append(true)
@@ -261,15 +274,22 @@ impl Scrobbler {
         if last != *b"\n" {
             writeln!(f)?;
         }
-        if !self.header_done {
-            // Only write the header if the file is empty (don't duplicate on an existing log).
-            let empty = f.metadata().map(|m| m.len() == 0).unwrap_or(true);
-            if empty {
-                writeln!(f, "{HEADER}#CLIENT/{}", self.client)?;
+        while let Some(line) = self.unwritten.first() {
+            // The header goes in only on an empty file: an existing log keeps its own.
+            let end = f.metadata()?.len();
+            let head = if end == 0 {
+                format!("{HEADER}#CLIENT/{}\n", self.client)
+            } else {
+                String::new()
+            };
+            // What a full drive took of it is taken back, or the next try writes the play twice,
+            // or leaves half of one that reads as a play from 1970.
+            if let Err(e) = f.write_all(format!("{head}{line}\n").as_bytes()) {
+                let _ = f.set_len(end);
+                return Err(e);
             }
-            self.header_done = true;
+            self.unwritten.remove(0);
         }
-        writeln!(f, "{line}")?;
         Ok(())
     }
 }
@@ -433,6 +453,99 @@ mod tests {
             "#AUDIOSCROBBLER/1.1\nArtist\tAlbum\tTi\nthe next play\n"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_play_the_drive_would_not_take_goes_in_before_the_next() {
+        let dir = std::env::temp_dir().join(format!("cinder-scrobble-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(".scrobbler.log");
+        let mut s = Scrobbler::new(&path, "test");
+        assert!(s.append("first").is_err()); // the folder is not there: nothing can be written
+        std::fs::create_dir_all(&dir).unwrap();
+        s.append("second").unwrap();
+        s.append("third").unwrap();
+        let body = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            body.ends_with("#CLIENT/test\nfirst\nsecond\nthird\n"),
+            "{body}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A drive with room for only part of a line: what it took comes back off, so the play is
+    /// written once and whole when there is room. A file size limit stands in for the full drive
+    /// (the write is cut the same way), in a process of its own: the limit holds for all of one.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_play_half_taken_by_a_full_drive_is_written_once_and_whole() {
+        const LOG: &str = "CINDER_TEST_FULL_DRIVE";
+        let Some(path) = std::env::var_os(LOG) else {
+            let path =
+                std::env::temp_dir().join(format!("cinder-scrob-full-{}", std::process::id()));
+            let _ = std::fs::remove_file(&path);
+            let name =
+                "scrobble::tests::a_play_half_taken_by_a_full_drive_is_written_once_and_whole";
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name, "--nocapture"])
+                .env(LOG, &path)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success() && path.exists(), "{said}");
+            let _ = std::fs::remove_file(&path);
+            return;
+        };
+        let room = |bytes: Option<u64>| unsafe {
+            let mut l: libc::rlimit = std::mem::zeroed();
+            assert_eq!(libc::getrlimit(libc::RLIMIT_FSIZE, &mut l), 0);
+            l.rlim_cur = bytes.map_or(l.rlim_max, |b| b as libc::rlim_t);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &l), 0);
+        };
+        unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) };
+        let read = || std::fs::read_to_string(&path).unwrap();
+        let mut s = Scrobbler::new(&path, "test");
+
+        // Room for half the header, on a new log.
+        room(Some(10));
+        assert!(s.append("first").is_err());
+        room(None);
+        s.append("second").unwrap();
+        let mut want = format!("{HEADER}#CLIENT/test\nfirst\nsecond\n");
+        assert_eq!(read(), want);
+
+        // Room for a line but not its line break, then for half a line.
+        for (lost, spare, next) in [("third", 5, "fourth"), ("fifth", 2, "sixth")] {
+            room(Some(want.len() as u64 + spare));
+            assert!(s.append(lost).is_err());
+            assert_eq!(
+                read(),
+                want,
+                "what the drive took of the line is taken back"
+            );
+            room(None);
+            s.append(next).unwrap();
+            want += &format!("{lost}\n{next}\n");
+            assert_eq!(read(), want);
+        }
+    }
+
+    /// Room is made on a full drive by plugging it into a computer, and the shell opens the log
+    /// again when the drive comes back.
+    #[test]
+    fn a_log_opened_again_keeps_what_waits() {
+        let dir = std::env::temp_dir().join(format!("cinder-scrob-reopen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(".scrobbler.log");
+        let mut slot = None;
+        Scrobbler::reopen(&mut slot, &path, "test");
+        assert!(slot.as_mut().unwrap().append("first").is_err());
+        std::fs::create_dir_all(&dir).unwrap();
+        Scrobbler::reopen(&mut slot, &path, "test");
+        slot.as_mut().unwrap().append("second").unwrap();
+        let body = std::fs::read_to_string(&path).unwrap();
+        assert!(body.ends_with("#CLIENT/test\nfirst\nsecond\n"), "{body}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -426,6 +426,8 @@ int  cinder_art_cache_start(void);
  * Sony's scanner touches /db/MTPDB.dat on every Scan(), even one that finds nothing, so the file's
  * stat moving is not evidence the library changed; this is. Read-only; safe from any thread. */
 unsigned long long cinder_db_content_signature(const char *path);
+/* Songs in the store at `path`, or -1 when it cannot be read whole. 0 = a store with no music. */
+long long cinder_db_songs(const char *path);
 /* Set now-playing from the track URI PlayerService reports (PlayStatus.uri): resolves
  * title/artist/codec/duration from the DB and derives elapsed/remaining from progress (0..1).
  * 0 = resolved, -1 = not found (falls back to filename), -2 = renderer not initialised. */

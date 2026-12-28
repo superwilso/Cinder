@@ -1002,24 +1002,13 @@ static bool db_mtime(const char* p, time_t* out, off_t* size) {
 // Keep a copy of a store that has just proved it works. Only when it actually changed, because
 // this is eMMC and the common case is a boot where nothing about the library moved at all.
 static void db_snapshot_keep() {
-    time_t live_t = 0, good_t = 0; off_t live_sz = 0, good_sz = 0;
-    if (!db_mtime(DB_LIVE, &live_t, &live_sz) || live_sz <= 0) return;
-    // EQUAL, not `>=`. The snapshot is stamped with the live store's own mtime below, so "same
-    // mtime, same size" means "the same store". `>=` compared a copy time against a write time, and
-    // a clock that steps backwards (a date set by hand, the 2038 wrap) makes a new store look OLDER
-    // than a stale snapshot — which then never refreshes.
-    if (db_mtime(DB_GOOD, &good_t, &good_sz) && good_t == live_t && good_sz == live_sz) return;
-    if (!db_copy(DB_LIVE, DB_GOOD_TMP, false)) {
-        clog_("db-guard: could not write the snapshot (is /db full?) — no copy kept this boot");
-        return;
+    switch (db_keep(DB_LIVE, DB_GOOD, DB_GOOD_TMP, [](const char* p) -> long long { return cinder_db_songs(p); })) {
+    case DbKeep::Same: break;
+    case DbKeep::Kept: clog_("db-guard: snapshot kept"); break;
+    case DbKeep::NotWritten: clog_("db-guard: could not write the snapshot (is /db full?) — no copy kept this boot"); break;
+    case DbKeep::Damaged: clog_("db-guard: the copy of the store did not read whole — the snapshot before it stays"); break;
+    case DbKeep::Empty: clog_("db-guard: the library store holds no songs — the snapshot with music in it stays"); break;
     }
-    // Rename LAST, so the visible snapshot is never a half-written one.
-    if (::rename(DB_GOOD_TMP, DB_GOOD) != 0) { ::unlink(DB_GOOD_TMP); return; }
-    { struct utimbuf ut; ut.actime = live_t; ut.modtime = live_t; ::utime(DB_GOOD, &ut); }
-    ::sync();
-    char m[128];
-    std::snprintf(m, sizeof m, "db-guard: snapshot kept (%ld KB)", (long)(live_sz / 1024));
-    clog_(m);
 }
 
 // Put the last known-good store back. ONCE per boot: if the snapshot itself cannot produce a
@@ -3005,7 +2994,8 @@ void* render_driver(void*) {
             static long long prev = 0;
             static bool prev_on = false;
             LOOP_MARK();   // the sleep
-            if (prev && prev_on && g_screen_on && frame_start - prev > 50) g_loop_timer.say(frame_start - prev);
+            if (prev && prev_on && g_screen_on && g_loop_timer.busy(frame_start - prev) > 50)
+                g_loop_timer.say(g_loop_timer.busy(frame_start - prev));
             g_loop_timer.start(frame_start);
             prev = frame_start;
             prev_on = g_screen_on;
@@ -4575,7 +4565,20 @@ void* render_driver(void*) {
         // awake budget stays 16 ms — a drag has to follow the finger, and there poll() only helps.
         long left;
         if (g_screen_on) {
-            left = (long)(16 - (now_ms() - frame_start));
+            // What the loop counts (the first 1800 passes) and the FM sweep's one channel a pass
+            // stay at 16 ms; after that the rest is frame_budget.h's.
+            static unsigned long long frames_seen = 0;
+            static long long frame_at = 0;
+            const unsigned long long frames = cinder_frames_presented();
+            if (frames != frames_seen) { frames_seen = frames; frame_at = now_ms(); }
+            const long pace = n < 1800 || g_fm_job ? CINDER_LIT_MS
+                                                   : cinder_lit_budget(now_ms(), g_last_input_ms, frame_at);
+            left = cinder_clamp_budget(
+                pace - (long)(now_ms() - frame_start),
+                cinder_vol_deadline(g_vol_btn, g_vol_down_ms, g_vol_last_ms,
+                                    g_vol_pending, g_vol_write_ms,
+                                    VOL_REPEAT_DELAY_MS, VOL_REPEAT_EVERY_MS, VOL_WRITE_EVERY_MS),
+                now_ms());
         } else {
             // Sleep to the NEXT housekeeping deadline, not a flat second — a flat 1000 ms would
             // drift past the 1 Hz check and silently halve the housekeeping rate (the sleep timer
@@ -4606,6 +4609,9 @@ void* render_driver(void*) {
                 && left > 100) left = 100;
         }
         if (left < 1) left = 1;
+#ifdef CINDER_DEV
+        const long long slept_from = now_ms();
+#endif
         if (g_evn > 0 && g_bringup_settled) {
             struct pollfd pfd[16];
             for (int i = 0; i < g_evn; ++i) { pfd[i].fd = g_evfds[i]; pfd[i].events = POLLIN; pfd[i].revents = 0; }
@@ -4613,6 +4619,9 @@ void* render_driver(void*) {
         } else {
             usleep(left * 1000);           // pre-init, or no input nodes at all: nothing to wait on
         }
+#ifdef CINDER_DEV
+        g_loop_timer.rest(now_ms() - slept_from, left);
+#endif
     }
     return nullptr;
 }

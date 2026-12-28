@@ -16,6 +16,52 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **Tapping a song that cannot be played starts the next one,** not the first of the list. With Cinder's own index
+  on, a song Sony's scanner passed over is listed but cannot be played yet. *Covered by a test.*
+- **A Cassette or Winamp theme takes less of the processor while it plays.** A turning reel or the visualiser no
+  longer lays out the parts of the page it cannot change: Cassette Deck went from 44 % of a core to 33 %.
+  *Device-verified.*
+- **A lit screen with nothing moving wakes the player less,** 20 times a second instead of 60. The gain is small:
+  paused and lit, about 2.1 % of a core before and 1.9 % after. *Device-verified.*
+- **Scrolling the Library does less work in a big one.** The list was sorted again on every frame while the chips
+  slid away or the A–Z rail faded. *Timed on a PC; scrolling looks right on the player.*
+- **Typing in Search does less work.** It built new text for every song on every letter. *Timed on a PC only.*
+- **The library loads a little faster.** One step read every song's tags a second time; with 30,000 songs on a PC
+  it went from 80 ms to 36. *Timed on a PC only.*
+- **Help and Welcome say where the Shelf really is, in v0.5.** Help named v0.4's swipe from the bottom edge; it is
+  a swipe up on Now Playing, and if you gave that swipe to something else both say how to get it back.
+  *Device-unverified.*
+- **Empty pages say what to do, in v0.5.** An empty Library says to copy music over USB, and "Loading…" until it
+  has been read; an empty Up Next no longer says to swipe a row with Swipe a row off. *Covered by tests.*
+- **A theme's Adjust page lists its Winamp skins or cassettes,** and no longer offers a lyrics line or cover tint
+  that the theme cannot show. *Covered by a test.*
+- **Two small wordings, in v0.5:** Welcome calls the Day or night choice by that name, not "Theme", and saving
+  Up Next offers its name in your language. *Device-unverified.*
+- **With Cinder's own index on, Albums lists the songs the Library has.** A song the index had and Sony's library
+  did not was listed under Songs and on no album, and a deleted song stayed on its album. *Covered by a test.*
+- **A playlist change that could not be saved is not shown as made.** With the drive full it stayed on screen,
+  and adding the song again answered "Already in" without ever writing it. *Covered by a test.*
+- **A library store left with no songs no longer replaces the safety copy of your library.** A rebuild cut off
+  half-way can leave one. (One cut off with only some of your songs back still replaces it.) Removing all your
+  music still gives an empty library. *Covered by a test.*
+- **A play made while the drive is full or read-only is kept for the scrobble log** and written with the next
+  one, also after you have plugged into a computer to make room, unless the player is switched off first.
+  It was dropped. One the drive took only part of is not written twice. *Covered by a test.*
+- **A radio station whose .pls or .m3u list arrives in pieces plays.** Only the first piece was read, which
+  could leave half an address. *Covered by a test.*
+- **A very long Bluetooth name no longer pushes Pair and Cancel off the screen.** The pairing question cuts
+  the name short. *Device-unverified.*
+- **The toolbar keeps a way to Settings.** Pressing − once in Settings ▸ Controls took Places off, and then
+  nothing opened it or Settings again. The bar now keeps Places or Settings unless the top bar or a swipe opens
+  Places, and a player that lost both has Places back. *Device-unverified.*
+- **A very long Bluetooth name no longer pushes Pair and Cancel, or Forget's question, off the screen.** The
+  pairing question and the Forget list cut the name short. *Device-unverified.*
+- **The theme Bare has a way out.** It has no toolbar and had nothing else that led to the Library or Settings,
+  so once kept it could not be changed. Where it shows no toolbar (the cover whole), the strip along the foot
+  of Now Playing now opens Places. *Device-unverified.*
+- **A question is always on the screen.** Reset settings, or another row that asks for a second tap, could be
+  half below the screen: the first tap asked where it could not be read, and a second tap did it. The page now
+  moves to show the question. *Device-unverified.*
 - **Plays made after the player's clock was set back are sent, and none twice.** They stayed unsent until
   the clock passed the old time (an hour in autumn, a year after a wrong year). *Covered by a test.*
 - **The installer offers Update, not Install, when the install log was deleted from the drive.** It said the

@@ -471,6 +471,21 @@ pub fn shows_date() -> bool {
     z.np_slots.iter().any(|s| s.clock.is_some()) || z.words_name("date")
 }
 
+/// Now Playing has no cover at any Size (turned, or `page = none`), so nothing that lies over one
+/// is drawn or offered.
+pub fn no_page(s: &crate::sizes::Sizes) -> bool {
+    s.turned || s.np_slots.iter().all(|s| s.gone(none::PAGE))
+}
+
+/// The theme's pictures hide all of Now Playing's page (a Winamp skin, or a picture the size of
+/// the panel, on a page without a cover), so Cover tint has nothing to colour.
+pub fn no_tint(d: &crate::look::DataLook) -> bool {
+    let whole = |p: &crate::scene::Pic| p.rect == (0, 0, W as i32, crate::canvas::H as i32);
+    no_page(&d.sizes)
+        && (d.art_from == crate::scene::sheets::ArtFrom::Wsz
+            || (d.sizes.scene.iter()).all(|s| s.pics.iter().flatten().any(whole)))
+}
+
 /// A theme whose cover is already small (Ledger, Clock) keeps its own layout at night, and has
 /// no Cover or night choices to adjust (owner 12-03).
 pub fn small_cover(s: &crate::sizes::Sizes) -> bool {

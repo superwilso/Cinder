@@ -7,9 +7,10 @@ use crate::backend::LoadState;
 /// What a view with no rows says: whether there is no music, or none has been read.
 fn empty_words(state: LoadState) -> &'static str {
     match state {
-        LoadState::Loading => "Loading…",
+        // Not asked for yet: the player draws before it opens the library.
+        LoadState::None | LoadState::Loading => "Loading…",
         LoadState::Failed(_) => "The library did not load",
-        _ => "No music yet",
+        LoadState::Ready => "No music yet",
     }
 }
 
@@ -463,10 +464,15 @@ mod tests {
     /// A library still being read, or one that would not open, was said to hold no music (12-25).
     #[test]
     fn only_a_library_that_was_read_is_said_to_be_empty() {
-        let words = [LoadState::Loading, LoadState::Failed(-3), LoadState::Ready].map(empty_words);
+        use LoadState::*;
         assert_eq!(
-            words,
-            ["Loading…", "The library did not load", "No music yet"]
+            [None, Loading, Failed(-3), Ready].map(empty_words),
+            [
+                "Loading…",
+                "Loading…",
+                "The library did not load",
+                "No music yet"
+            ]
         );
     }
 

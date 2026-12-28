@@ -56,6 +56,8 @@ pub struct Up<'a> {
     pub now_joined: bool,
     /// The playing song is a played one put back by a tap on its history row.
     pub again: bool,
+    /// Settings let a swipe across a Library row add it: the empty queue says so.
+    pub swipe: bool,
 }
 
 /// A row in the finger's hand: where it came from, where it would land, the finger's y and where
@@ -456,15 +458,15 @@ pub fn render<'a>(
     if u.next.is_empty() {
         let st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
         for (i, l) in [
-            crate::i18n::text(if u.list.is_some() {
-                "No songs yet."
-            } else {
-                "Nothing after this song."
+            crate::i18n::text(match (u.list, u.now) {
+                (Some(_), _) => "No songs yet.",
+                (None, Some(_)) => "Nothing after this song.",
+                (None, None) => "Up Next is empty.",
             }),
-            crate::i18n::text(if u.list.is_some() {
-                "Add them from a song's … menu."
-            } else {
+            crate::i18n::text(if u.list.is_none() && u.swipe {
                 "Swipe a Library row to add it."
+            } else {
+                "Add them from a song's … menu."
             }),
         ]
         .iter()
@@ -595,6 +597,7 @@ mod tests {
             joined: &[],
             now_joined: false,
             again: false,
+            swipe: true,
         }
     }
 

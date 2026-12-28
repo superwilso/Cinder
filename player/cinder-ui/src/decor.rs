@@ -310,6 +310,12 @@ impl Words {
     }
 
     fn draw(&self, c: &mut Canvas, t: &Theme, f: &FontSet, v: &Values, slide: bool, turned: bool) {
+        // Filling and measuring the line is most of its cost: not for a frame of other rows. A
+        // size's room around the box, for letters that reach out of it.
+        let (_, y, _, h) = crate::scene::phys(turned, (self.x, self.y, self.w, self.height()));
+        if !c.sees(y - self.size, h + 2 * self.size) {
+            return;
+        }
         let Some(words) = filled(&self.words, v) else {
             return;
         };

@@ -18,7 +18,7 @@ pub extern "C" fn cinder_scrobble_open(path: *const c_char, client: *const c_cha
     } else {
         c
     };
-    r.scrob = Some(scrobble::Scrobbler::new(p, client));
+    scrobble::Scrobbler::reopen(&mut r.scrob, p, client);
     0
 }
 

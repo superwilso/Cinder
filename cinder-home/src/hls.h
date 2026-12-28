@@ -17,6 +17,21 @@
 
 namespace hls {
 
+// A station's list can arrive in pieces, and half of one gives half an address: read on until it ends.
+// `read(buf, n)` is radio_read's answer: bytes read, 0 = nothing yet, -1 = ended. `now` counts in
+// milliseconds. A list still not ended after 10 s (or past 64 KB) loses its unfinished last line.
+template <class Read, class Now>
+inline void whole_list(std::string& head, Read read, Now now) {
+    unsigned char b[4096];
+    const long long until = now() + 10000;
+    while (head.size() < 65536 && now() < until) {
+        const long n = (long)read(b, sizeof b);
+        if (n < 0) return;
+        head.append((const char*)b, (size_t)n);
+    }
+    head.resize(head.rfind('\n') + 1);   // npos + 1 = 0: not one whole line
+}
+
 // `ref` from the playlist at `base`: a full URL, a host-absolute "/path", or relative to the
 // playlist's directory (the playlist's own query string is not carried over).
 inline std::string resolve(const std::string& base, const std::string& ref) {

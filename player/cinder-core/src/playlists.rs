@@ -278,8 +278,9 @@ impl Store {
         let Some(index) = self.index_of(id) else {
             return Ok(());
         };
+        let was = self.lists[index].clone();
         self.lists[index].name = clean_name(name);
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         self.sort();
         Ok(())
     }
@@ -293,8 +294,21 @@ impl Store {
             Ok(()) => Ok(()),
             // Already gone is the outcome we wanted.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
+            Err(e) => {
+                self.lists.insert(index, list);
+                Err(e)
+            }
         }
+    }
+
+    /// Write list `index`. A write the drive refuses puts `was` back: what the screens show is what
+    /// is kept, and doing the same again works rather than answering "Already in".
+    fn save(&mut self, index: usize, was: Playlist) -> std::io::Result<()> {
+        let done = write_file(&mut self.lists[index]);
+        if done.is_err() {
+            self.lists[index] = was;
+        }
+        done
     }
 
     /// Append a track. A track already in the list is NOT added twice — a playlist is a set the
@@ -310,12 +324,13 @@ impl Store {
         if self.lists[index].entries.iter().any(|e| e.uri == uri) {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].entries.push(Entry {
             uri: uri.to_string(),
             label: label.to_string(),
             glued: false,
         });
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -327,6 +342,7 @@ impl Store {
         let Some(index) = self.index_of(id) else {
             return Ok(0);
         };
+        let was = self.lists[index].clone();
         let list = &mut self.lists[index];
         let mut added = 0;
         // A set, not a scan per item: a whole folder tree (#56) can be thousands of songs.
@@ -347,7 +363,7 @@ impl Store {
             added += 1;
         }
         if added > 0 {
-            write_file(list)?;
+            self.save(index, was)?;
         }
         Ok(added)
     }
@@ -436,8 +452,9 @@ impl Store {
         if new_entries == *entries {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].entries = new_entries;
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -457,8 +474,9 @@ impl Store {
         if self.lists[index].cover == next {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].cover = next;
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -942,6 +960,42 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_change_the_drive_refuses_is_not_kept_in_memory_either() {
+        let dir = Dir::new("refused");
+        let mut store = Store::open(&dir.0);
+        let id = store.create("Mine").unwrap();
+        store.add(id, "/x/a.flac", "a").unwrap();
+        let block = dir.0.join("Mine.m3u8.tmp");
+        fs::create_dir(&block).unwrap(); // the drive is full: a folder where the new file goes
+        let more = [("/x/b.flac".to_string(), "b".to_string())];
+        assert!(store.add(id, "/x/b.flac", "b").is_err());
+        assert!(store.add_many(id, &more).is_err());
+        assert!(store.rename(id, "Other").is_err());
+        assert!(store.set_cover(id, Some("/x/c.jpg")).is_err());
+        assert!(store.reorder(id, &[Some(1)], &[], &[]).is_err());
+        let list = store.get(id).unwrap();
+        assert_eq!((list.name.as_str(), &list.cover), ("Mine", &None));
+        assert_eq!(uris(list), ["/x/a.flac"]);
+        fs::remove_dir(&block).unwrap();
+        assert_eq!(
+            store.add_many(id, &more).unwrap(),
+            1,
+            "the same again works"
+        );
+        assert_eq!(
+            uris(&Store::open(&dir.0).lists[0]),
+            ["/x/a.flac", "/x/b.flac"]
+        );
+
+        // Nor a delete: a folder in the file's place is one the drive will not remove.
+        let file = dir.0.join("Mine.m3u8");
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert!(store.delete(id).is_err());
+        assert!(store.get(id).is_some(), "still listed");
     }
 
     /// The player's drives are FAT: `road.m3u8` is `Road.m3u8`, and writing it replaced that list.

@@ -327,11 +327,19 @@ pub fn rows(p: Page, asking: Option<usize>) -> (Vec<Row>, Vec<Do>) {
                 } else {
                     ""
                 };
-                put(&d.name, sub, Kind::Act(asks), Do::Forget(i));
+                put(&short(&d.name), sub, Kind::Act(asks), Do::Forget(i));
             }
         }
     }
     out.into_iter().unzip()
+}
+
+/// A name may be 248 bytes long: cut where something that must stay on the screen follows it.
+fn short(name: &str) -> String {
+    match name.char_indices().nth(60) {
+        Some((end, _)) => format!("{}\u{2026}", &name[..end]),
+        None => name.to_string(),
+    }
 }
 
 /// The pairing question's rows.
@@ -341,7 +349,7 @@ pub fn prompt_rows(p: &Prompt) -> (Vec<Row>, Vec<Do>) {
         sub: String::new(),
         kind,
     };
-    let mut rows = vec![(row(&p.name, Kind::Info(String::new())), Do::Nothing)];
+    let mut rows = vec![(row(&short(&p.name), Kind::Info(String::new())), Do::Nothing)];
     if p.kind != 3 {
         // Six figures, as the other device shows them.
         let code = format!("{:06}", p.code);

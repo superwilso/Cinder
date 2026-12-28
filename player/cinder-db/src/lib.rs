@@ -631,6 +631,17 @@ impl Db {
         Ok(tracks)
     }
 
+    /// How many songs the store holds, its tables proved readable first ([`Db::health`]).
+    /// 0 is a store with no music in it, as Sony leaves one when a rebuild is cut off.
+    pub fn songs(&self) -> Result<i64> {
+        self.health()?;
+        self.conn.query_row(
+            &format!("SELECT count(*) FROM object_body ob NOT INDEXED WHERE {TRACK_WHERE}"),
+            [],
+            |r| r.get(0),
+        )
+    }
+
     /// What the library is BUILT FROM, as one number. See [`content_signature`].
     pub fn content_signature(&self) -> Result<u64> {
         content_signature_of(&self.conn)
@@ -796,6 +807,26 @@ impl Db {
             Sort::Added => "ob.addedtime DESC, ob.title",
         };
         self.query_tracks(&format!("WHERE {TRACK_WHERE}"), order, [])
+    }
+
+    /// Every track's file, by `object_id`: [`Db::tracks`] without the tags, the joins and the
+    /// sort, for a caller that only maps ids to files.
+    pub fn paths(&self) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT ob.object_id, ob.filename, COALESCE(ob.parent_id,0) FROM object_body ob \
+             WHERE {TRACK_WHERE} ORDER BY ob.object_id"
+        ))?;
+        let mut rows = st.query([])?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next()? {
+            // As in `query_tracks`: a row that will not read costs that row alone.
+            let (Ok(base), Ok(parent)) = (text_at(r, 1), int_at(r, 2)) else {
+                continue;
+            };
+            let path = self.track_path(parent, &base).unwrap_or(base);
+            out.push((r.get(0)?, path));
+        }
+        Ok(out)
     }
 
     /// Resolve the now-playing metadata for the file PlayerService reports (PlayStatus.uri)
@@ -1426,6 +1457,17 @@ mod tests {
         Db::wrap(conn)
     }
 
+    #[test]
+    fn paths_are_the_tracks_files() {
+        let d = db();
+        let mut want: Vec<(i64, String)> = (d.tracks(Sort::Artist).unwrap().into_iter())
+            .map(|t| (t.object_id, t.filename))
+            .collect();
+        want.sort();
+        assert!(!want.is_empty());
+        assert_eq!(d.paths().unwrap(), want);
+    }
+
     /// ONE ODD TAG MUST NOT EMPTY THE LIBRARY. Sony's scanner stores whatever the tags said, and
     /// SQLite types values, not columns: a legacy-encoded tag arrives as TEXT that is not valid
     /// UTF-8, and a track number written "03/12" stays TEXT inside an INTEGER column because it
@@ -1815,6 +1857,17 @@ mod tests {
         drop(writer);
         assert!(!busy(&rusqlite::Error::QueryReturnedNoRows));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn songs_counts_music_and_not_the_folders_of_an_empty_store() {
+        let db = db();
+        assert!(db.songs().unwrap() > 0);
+        db.conn
+            .execute("DELETE FROM object_body WHERE media_type = 1", [])
+            .unwrap();
+        assert!(db.health().unwrap() > 0, "the folder rows stay");
+        assert_eq!(db.songs().unwrap(), 0);
     }
 
     /// `health()` must name the table the library is actually built from.

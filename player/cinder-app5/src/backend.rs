@@ -155,16 +155,10 @@ pub struct Files {
 
 impl Files {
     pub fn read(db: &cinder_db::Db, lib: &cinder_ui::Library) -> Files {
-        let tracks = db.tracks(cinder_db::Sort::Artist).unwrap_or_default();
+        let paths = db.paths().unwrap_or_default();
         Files {
-            id: tracks
-                .iter()
-                .map(|t| (t.filename.clone(), t.object_id))
-                .collect(),
-            path: tracks
-                .into_iter()
-                .map(|t| (t.object_id, t.filename))
-                .collect(),
+            id: paths.iter().map(|(id, p)| (p.clone(), *id)).collect(),
+            path: paths.into_iter().collect(),
             song: rows_of(lib),
             undecodable: db.undecodable_paths().into_iter().collect(),
             file: db
@@ -887,7 +881,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             return say_kept(s, done, words);
         }
         Cmd::Scrobble(path, client) => {
-            own.scrob = Some(cinder_core::scrobble::Scrobbler::new(path, client));
+            cinder_core::scrobble::Scrobbler::reopen(&mut own.scrob, path, client);
             s.cue_at = None; // it has not heard of the CUE track that plays
             own.listen_to(s, false);
             return false;
@@ -1223,6 +1217,41 @@ fn a_restored_one_file_album_is_at_its_track() {
     own.scrob.as_mut().unwrap().tick_ms(true, 61_000);
     let log = std::fs::read_to_string(dir.join("log")).unwrap();
     assert!(log.contains("\tTwo\t"), "{log}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A play the full drive refused is still written after USB storage, which opens the log again.
+#[test]
+fn a_play_that_waits_outlives_the_log_being_opened_again() {
+    let _turn = crate::settings::fresh();
+    let dir = std::env::temp_dir().join(format!("app5-scrob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    let open = || Cmd::Scrobble(log.to_str().unwrap().to_string(), "t".into());
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot::default();
+    let play = |own: &mut Own, title: &str| {
+        let sc = own.scrob.as_mut().unwrap();
+        sc.restart_track(
+            cinder_core::scrobble::Track {
+                title: title.into(),
+                length_s: 100,
+                ..Default::default()
+            },
+            2_000_000_000,
+        );
+        sc.tick_ms(true, 60_000);
+    };
+    apply(&mut s, &mut own, open());
+    play(&mut own, "Refused"); // the folder is not there
+    std::fs::create_dir_all(&dir).unwrap();
+    apply(&mut s, &mut own, open());
+    play(&mut own, "Next");
+    let body = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        body.contains("\tRefused\t") && body.contains("\tNext\t"),
+        "{body}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

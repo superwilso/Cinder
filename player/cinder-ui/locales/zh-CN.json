@@ -2272,5 +2272,6 @@
   "Layout and lists": "布局与列表",
   "As the theme has it": "按主题默认",
   "Tap to show or hide. Drag to change the order.": "点按可开关列表，拖动调整顺序。",
-  "Chapter {at} of {all}, {clock} in": "第 {at} 章，共 {all} 章，已听 {clock}"
+  "Chapter {at} of {all}, {clock} in": "第 {at} 章，共 {all} 章，已听 {clock}",
+  "Set Swipe up on Now Playing to Shelf in Settings, Controls": "请在“设置”的控制页中将“正在播放界面上滑”设为“书签架”"
 }

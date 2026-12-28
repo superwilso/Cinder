@@ -128,3 +128,62 @@ fn over_cover_worker() {
 fn what_lies_on_the_cover_takes_its_own_tap() {
     in_child("ui::now_tests::over_cover_worker");
 }
+
+/// A theme without the toolbar needs a button of its own to Places, or the listener cannot get to
+/// the Library or Settings again (Bare had neither). And a theme's button lies over the page's own
+/// parts, so none may take a tap meant for the toolbar (Bare's strip did, with the cover cropped).
+#[test]
+#[ignore = "every_shipped_theme_leads_out_of_now_playing runs it in a process of its own"]
+fn way_out_worker() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("app5-wayout-{}", std::process::id()));
+    let s = Arc::new(snapshot());
+    cinder_ui::hide5::set_bar(0);
+    let mut bad = Vec::new();
+    for d in look::builtins().into_iter().chain(look::bundle::themes()) {
+        look::set_active(d.clone());
+        for (size, cover) in [
+            (Size::Big, np5::Cover::Whole),
+            (Size::Big, np5::Cover::Crop),
+            (Size::Huge, np5::Cover::Whole),
+        ] {
+            let _turn = reset(&dir);
+            let mut u = player(size, &s);
+            u.np_cover = cover;
+            let what = format!("{}, {size:?}, {cover:?}", d.id);
+            let points = || {
+                (0..800)
+                    .rev()
+                    .step_by(6)
+                    .flat_map(|y| (3..480).step_by(12).map(move |x| (x, y)))
+            };
+            let own = np5::layout(u.np(), false, u.tools.len());
+            let taken = points().find(|&(x, y)| {
+                matches!(own.hit(x, y), Some(Hit::Toolbar(_))) && u.scene_on(x, y).is_some()
+            });
+            if let Some(p) = taken {
+                bad.push(format!(
+                    "{what}: a theme's control takes the toolbar's tap at {p:?}"
+                ));
+            }
+            let out = points().any(|(x, y)| {
+                (u.screen, u.sheet) = (Screen::NowPlaying, None);
+                u.draw(&s);
+                u.tap(x, y);
+                u.sheet == Some(Sheet::Places) || matches!(u.screen, Screen::Settings(_))
+            });
+            if !out {
+                bad.push(format!("{what}: nothing opens Places or Settings"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_shipped_theme_leads_out_of_now_playing() {
+    in_child("ui::now_tests::way_out_worker");
+}

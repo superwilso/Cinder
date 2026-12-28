@@ -549,7 +549,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         // Shown once (`v5_intro`); Places ▸ Help ▸ First start opens it again.
         Group::Welcome => &[
             ("Size", "Change it any time in Settings", SizePick),
-            ("Theme", "", Theme),
+            ("Day or night", "", Theme),
             ("FOUR THINGS TO KNOW", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock", Tip),
@@ -580,7 +580,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("GETTING AROUND", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock, or the bar at the foot", Tip),
-            ("Shelf", "Swipe up from the bottom edge", Tip),
+            ("Shelf", "Swipe up on Now Playing", Tip),
             ("Quick panel", "Pull down from the top edge", Tip),
             (
                 "Queue a song",
@@ -1008,22 +1008,48 @@ pub fn colour_of(s: &Snapshot, k: usize) -> Option<String> {
 }
 
 /// The toolbar as chosen: 2 to 5 buttons. Where nothing (or junk) is kept, the theme's suggestion
-/// (`layout.<size>.toolbar = … places, library`), then Cinder's default.
+/// (`layout.<size>.toolbar = … places, library`), then Cinder's default. A bar with no button to
+/// Settings, where nothing else opens them either, has Places last: else Settings are out of reach.
 pub fn tools() -> Vec<Tool> {
     let kept: Vec<Tool> = settings::get("v5_toolbar")
         .unwrap_or_default()
         .split(',')
         .filter_map(Tool::from_token)
         .collect();
-    if (BUTTONS.0..=BUTTONS.1).contains(&kept.len()) {
+    with_way_out(if (BUTTONS.0..=BUTTONS.1).contains(&kept.len()) {
         kept
     } else {
         cinder_ui::np5::theme_tools().unwrap_or_else(|| Tool::DEFAULT.to_vec())
-    }
+    })
 }
 
+fn with_way_out(mut bar: Vec<Tool>) -> Vec<Tool> {
+    if !bar.iter().any(way_out) && !places_elsewhere() {
+        bar.pop();
+        bar.push(Tool::Places);
+    }
+    bar
+}
+
+/// A button that leads to Settings.
+fn way_out(t: &Tool) -> bool {
+    matches!(t, Tool::Places | Tool::Settings)
+}
+
+/// Places opens without the toolbar: the top bar's button, or a swipe on Now Playing.
+fn places_elsewhere() -> bool {
+    settings::flag("v5_top_bar", false)
+        || ["np_swipe_up", "np_swipe_down"]
+            .iter()
+            .any(|k| settings::get(k).as_deref() == Some("menu"))
+}
+
+/// Keeps what the bar will show: else turning the top bar on brought a taken-off button back.
 fn save_tools(tools: &[Tool]) -> Option<settings::Save> {
-    let words: Vec<&str> = tools.iter().map(|t| t.token()).collect();
+    let words: Vec<&str> = with_way_out(tools.to_vec())
+        .iter()
+        .map(|t| t.token())
+        .collect();
     settings::set("v5_toolbar", &words.join(","))
 }
 
@@ -1110,10 +1136,16 @@ fn theme() -> usize {
 /// What can be in slot `i` of the toolbar: the buttons there are, and which of them it holds now
 /// (one a theme put there that is not on the list stays until it is changed).
 pub fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
-    let now = *tools().get(i)?;
+    let bar = tools();
+    let now = *bar.get(i)?;
     let mut all = TOOLS.to_vec();
     if !all.contains(&now) {
         all.push(now);
+    }
+    // The only way out may move to another slot, not be replaced by something else.
+    let only = way_out(&now) && bar.iter().filter(|t| way_out(t)).count() == 1;
+    if only && !places_elsewhere() {
+        all.retain(|t| way_out(t) || bar.contains(t));
     }
     let sel = all.iter().position(|t| *t == now)?;
     Some((all, sel))
@@ -1156,7 +1188,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
     }
     if matches!(g, Group::Adjust | Group::AdjustNight) {
         let night = g == Group::AdjustNight;
-        return crate::adjust::rows(&adjusted(s, night))
+        let t = adjusted(s, night);
+        let mut out: Vec<(Row, What)> = crate::adjust::rows(&t)
             .into_iter()
             .map(|(r, k)| {
                 let what = match r.kind {
@@ -1165,7 +1198,10 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 };
                 (r, what)
             })
-            .unzip();
+            .collect();
+        // Under the note: a skin or a cassette is also picked where the worn theme is changed.
+        out.splice(1..1, art_rows(s, &t.id));
+        return out.into_iter().unzip();
     }
     let chosen = chosen(s);
     let mut out = Vec::new();
@@ -1349,6 +1385,26 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => sub = text("Hold a song and choose Add to Up Next or Play next").into(),
                 _ => {}
             },
+            // Help and Welcome, while Controls gives the swipe to something else. Not "add the
+            // button": the cassettes and the skins have no toolbar to hold it. The words are
+            // `np_swipe`'s: one it does not know is the Shelf.
+            (Tip, _)
+                if *label == "Shelf"
+                    && matches!(
+                        settings::get("np_swipe_up").as_deref(),
+                        Some(
+                            "upnext"
+                                | "library"
+                                | "menu"
+                                | "sound"
+                                | "eq"
+                                | "bluetooth"
+                                | "folders"
+                        )
+                    ) =>
+            {
+                sub = text("Set Swipe up on Now Playing to Shelf in Settings, Controls").into();
+            }
             (Tip, _) if *label == "Quick panel" && !settings::flag("v5_quick", true) => {
                 sub = text("Off. Turn it on in Settings, Controls").into();
             }
@@ -1396,7 +1452,9 @@ fn welcome_hero(s: &Snapshot) -> Row {
     let n = s.library.songs.len();
     use crate::backend::LoadState;
     let (label, sub) = match n {
-        0 if s.lib == LoadState::Loading => (text("Loading…").to_string(), ""),
+        0 if matches!(s.lib, LoadState::None | LoadState::Loading) => {
+            (text("Loading…").to_string(), "")
+        }
         0 if s.library.only_books() => (
             cinder_ui::audiobooks::n_books(s.library.books.len()),
             "Your audiobooks are in Places",
@@ -1602,6 +1660,13 @@ mod tests {
         let s = Snapshot::default();
         let (page, acts) = rows(Group::Welcome, &s, None);
         assert!(matches!(page[0].kind, Kind::Hero(_)));
+        // Nothing has asked for the library yet: it is not said to be empty.
+        assert_eq!(page[0].label, "Loading…");
+        // "Theme" is Look's word for something else; this choice is its "Day or night".
+        assert_eq!(
+            page[acts.iter().position(|a| *a == Theme).unwrap()].label,
+            "Day or night"
+        );
         assert_eq!(acts.last(), Some(&Start));
         choose(SizePick, 1, &s);
         assert_eq!(size(), cinder_ui::np5::Size::Huge);
@@ -1624,6 +1689,15 @@ mod tests {
         };
         let (page, _) = rows(Group::Help, &s, None);
         assert_eq!(page[0].label, "THE WAY BACK TO SONY");
+        // Only a swipe on Now Playing opens the Shelf, and Controls can give it to something else.
+        assert_eq!(sub("Shelf"), "Swipe up on Now Playing");
+        let _ = settings::set("np_swipe_up", "library");
+        let set_back = "Set Swipe up on Now Playing to Shelf in Settings, Controls";
+        assert_eq!(sub("Shelf"), set_back);
+        // The Welcome page, reopened from Help, says the same.
+        let (welcome, _) = rows(Group::Welcome, &s, None);
+        let shelf = welcome.iter().find(|r| r.label == "Shelf").unwrap();
+        assert_eq!(shelf.sub, set_back);
         assert_eq!(sub("Quick panel"), "Pull down from the top edge");
         let _ = settings::set("v5_quick", "0");
         assert_eq!(sub("Quick panel"), "Off. Turn it on in Settings, Controls");
@@ -1724,6 +1798,45 @@ mod tests {
         assert_eq!(all.len(), 5);
         let _ = settings::set("v5_toolbar", "junk,library");
         assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");
+    }
+
+    /// Without Places or Settings on the bar nothing opened Settings again, so neither − nor a
+    /// slot's list takes the last of them off.
+    #[test]
+    fn the_toolbar_keeps_a_way_to_settings() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        for _ in 0..3 {
+            choose(Tools, 0, &s);
+        }
+        assert!(tools().iter().any(way_out), "after −: {:?}", tools());
+        let before = tools();
+        let i = before.iter().position(way_out).unwrap();
+        for t in slot(i).unwrap().0 {
+            let _ = set_tool(i, t);
+            assert!(tools().iter().any(way_out), "{t:?}: {:?}", tools());
+            let _ = save_tools(&before);
+        }
+        assert!(slot(i).unwrap().0.contains(&Tool::Settings));
+
+        // What one − leaves on the bar is what is kept: the top bar coming on changes nothing.
+        let _ = settings::set("v5_toolbar", "library,upnext,bluetooth,places");
+        choose(Tools, 0, &s);
+        let shown = tools();
+        let _ = settings::set("v5_top_bar", "1");
+        assert_eq!(tools(), shown);
+        let _ = settings::set("v5_top_bar", "0");
+
+        // A bar kept without them, by an earlier version or by hand, is let out too.
+        let _ = settings::set("v5_toolbar", "library,upnext,bluetooth");
+        assert_eq!(tools(), [Tool::Library, Tool::UpNext, Tool::Places]);
+        // Where Places opens another way, the bar is the listener's.
+        for (key, v) in [("v5_top_bar", "1"), ("np_swipe_down", "menu")] {
+            let _ = settings::set(key, v);
+            assert_eq!(tools().last(), Some(&Tool::Bluetooth), "{key}");
+            assert!(slot(0).unwrap().0.contains(&Tool::Lyrics));
+            let _ = settings::set(key, "");
+        }
     }
 
     /// Every setting is reached from one page only (the Quick panel and Power's menu repeat

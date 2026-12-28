@@ -380,6 +380,9 @@ pub fn status_bar5(
     // sizes its own glyphs, so Bigger icons is held off here. With it off, `k` is 1 and every
     // number below is what it always was.
     let _own_sizes = crate::scale::IconsExempt::new(true);
+    if !c.sees(0, STATUS_H) {
+        return;
+    }
     // v0.5 (the bare bar) is bigger by its Size alone.
     let big = crate::scale::big_bar()
         || (BARE_BAR.load(std::sync::atomic::Ordering::Relaxed) && crate::scale::big_bar_set());

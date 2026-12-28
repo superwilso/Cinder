@@ -997,7 +997,11 @@ impl Ui {
             k.current = false;
         }
         self.scene.press = None;
+        let asked = (self.sure, self.del);
         let act = self.tapped(x, y);
+        if (self.sure, self.del) != asked {
+            self.show_question();
+        }
         self.leave_scan(act)
     }
 

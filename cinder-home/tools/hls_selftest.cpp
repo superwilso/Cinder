@@ -266,6 +266,24 @@ int main() {
         CHECK(none.empty(), "no codec, no output");
     }
 
+    {  // a station list that arrives in pieces
+        const char* parts[] = { "[playlist]\nFile1=http://ra", "", "dio.example/live\n", "Title1=x\n" };
+        size_t i = 0;
+        long long t = 0;
+        std::string head = parts[0];
+        i = 1;
+        hls::whole_list(head, [&](unsigned char* b, size_t) -> long {
+            if (i == 4) return -1;
+            const size_t n = std::strlen(parts[i]);
+            std::memcpy(b, parts[i++], n);
+            return (long)n;
+        }, [&] { return t += 1; });
+        CHECK(head.find("File1=http://radio.example/live\n") != std::string::npos, "a list in pieces is read whole");
+        std::string cut = "#EXTM3U\nhttp://a.example/1\nhttp://b.exam";
+        hls::whole_list(cut, [](unsigned char*, size_t) -> long { return 0; }, [&] { return t += 1000; });
+        CHECK(cut == "#EXTM3U\nhttp://a.example/1\n", "a list that never ends loses its unfinished line, in time");
+    }
+
     CHECK(!hls::gone_quiet(20, 6) && hls::gone_quiet(61, 6), "a list with nothing new for a minute is a dead station");
     CHECK(!hls::gone_quiet(100, 30) && hls::gone_quiet(1000, 1e30), "long segments are given longer, within reason");
     CHECK(hls::parse("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:6,\na.ts\n", "http://h/l.m3u8").target <= 60,

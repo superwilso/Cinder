@@ -1,5 +1,5 @@
 // db_copy_selftest: a library store that could not be copied whole is never called a copy, and the
-// one being restored over is never deleted (src/db_copy.h).
+// one being restored over is never deleted; an empty store never replaces a good one (src/db_copy.h).
 #include "../src/db_copy.h"
 #include <csignal>
 #include <cstdlib>
@@ -54,6 +54,26 @@ int main() {
     put(dst, 3 * block, 'z');
     check(db_copy(src.c_str(), dst.c_str(), true) && size(dst) == (long)block + 100,
           "a restore over a longer store cuts it to size");
+
+    // Which copy is kept. The store here is its own text: the first byte says how many songs ('x' = damaged).
+    const std::string good = std::string(dir) + "/good", tmp = std::string(dir) + "/tmp";
+    long long (*songs)(const char*) = [](const char* p) -> long long {
+        FILE* f = std::fopen(p, "rb");
+        const int c = f ? std::fgetc(f) : EOF;
+        if (f) std::fclose(f);
+        return c >= '0' && c <= '9' ? c - '0' : -1;
+    };
+    auto keep = [&](size_t n, char c) {
+        put(src, n, c);
+        return db_keep(src.c_str(), good.c_str(), tmp.c_str(), songs);
+    };
+    check(keep(10, '0') == DbKeep::Kept, "with nothing kept yet, even an empty store is");
+    check(keep(20, '9') == DbKeep::Kept && size(good) == 20, "a store with songs takes its place");
+    check(db_keep(src.c_str(), good.c_str(), tmp.c_str(), songs) == DbKeep::Same, "...and is not copied twice");
+    check(keep(30, '0') == DbKeep::Empty && size(good) == 20, "an empty store does not replace one with songs");
+    check(keep(40, 'x') == DbKeep::Damaged && size(good) == 20, "nor a copy that does not read whole");
+    check(size(tmp) == -1, "...and neither leaves a file behind");
+    check(keep(50, '1') == DbKeep::Kept && size(good) == 50, "fewer songs is still a library");
 
     std::string rm = std::string("rm -r ") + dir;
     if (std::system(rm.c_str()) != 0) return 2;

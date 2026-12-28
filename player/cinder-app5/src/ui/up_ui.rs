@@ -229,7 +229,7 @@ impl Ui {
                     let q = self.q();
                     q.list[q.idx..].to_vec()
                 };
-                self.name(Naming::New(ids), "Up Next");
+                self.name(Naming::New(ids), cinder_ui::i18n::text("Up Next"));
             }
             // It empties the list, so it asks: the second tap does it.
             Some(UpHit::Clear) if self.sure.take().is_none() => self.sure = Some(Instant::now()),
@@ -319,6 +319,7 @@ fn list_view<'a>(
         joined: &[],
         now_joined: false,
         again: false,
+        swipe: false,
     }
 }
 
@@ -343,6 +344,7 @@ pub(super) fn up_view<'a>(
         joined: &[],
         now_joined: false,
         again: q.again(),
+        swipe: crate::prefs::row_swipe().is_some(),
     }
 }
 

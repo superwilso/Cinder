@@ -89,6 +89,12 @@ int main() {
     check_eq(cinder_clamp_budget(16, dl(-1, 0, 0, 77, 12000), 12000), 16,
              "a 16ms awake budget is unaffected by a 150ms deadline");
 
+    std::printf("test 9: lit and still -> 20 wake-ups a second, not 60\n");
+    check_eq(cinder_lit_budget(100000, 40000, 40000), 50, "untouched and no new picture: 50 ms");
+    check_eq(cinder_lit_budget(100000, 99500, 40000), 16, "a finger within the last second: 16 ms");
+    check_eq(cinder_lit_budget(100000, 40000, 99900), 16, "a picture that just changed: 16 ms");
+    check_eq(cinder_lit_budget(100000, 40000, 99000), 50, "one frame a second (a song playing) still rests");
+
     std::printf(fails ? "FRAMEBUDGET SELFTEST FAILED\n"
                       : "PASS — the loop wakes for owed volume work and sleeps through nothing else\n");
     return fails;
