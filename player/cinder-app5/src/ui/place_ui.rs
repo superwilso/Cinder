@@ -15,7 +15,16 @@ pub(super) struct Place {
 }
 
 /// The views as the settings file names them (`View::ALL`'s order).
-const VIEWS: [&str; 5] = ["songs", "albums", "artists", "playlists", "folders"];
+const VIEWS: [&str; 8] = [
+    "songs",
+    "albums",
+    "artists",
+    "playlists",
+    "folders",
+    "audiobooks",
+    "genres",
+    "recent",
+];
 
 /// A name on one line, with no tab to split it.
 fn flat(s: &str) -> String {
@@ -74,12 +83,22 @@ impl Ui {
         self.lists.place = Some(p);
     }
 
-    /// The row's name: what [`Place`] finds it by.
-    fn row_name(&self, i: usize) -> String {
+    /// The name of row `rows[k]`: what [`Place`] finds it by. The albums are listed once for all.
+    fn row_names<'a>(&'a self, rows: &'a [usize]) -> impl Fn(usize) -> String + 'a {
+        let flat = match self.lib.view {
+            View::Albums => self.snap.library.albums_flat(),
+            _ => Vec::new(),
+        };
+        move |k| self.row_name(&flat, rows[k])
+    }
+
+    fn row_name(&self, albums: &[&cinder_ui::model::AlbumRow], i: usize) -> String {
         let (s, lib) = (&self.snap, &self.snap.library);
         flat(match self.lib.view {
-            View::Songs => &lib.songs[i].title,
-            View::Albums => &lib.albums_flat()[i].name,
+            View::Genres if !self.lib.song_rows() => &lib.genres[i].name,
+            View::Books => &lib.books[i].title,
+            View::Songs | View::Recent | View::Genres => &lib.songs[i].title,
+            View::Albums => &albums[i].name,
             View::Artists => &lib.artists[i].name,
             View::Playlists => &s.playlists[i].name,
             View::Folders => match folders5::row(i) {
@@ -94,15 +113,7 @@ impl Ui {
     /// The rows of the view on show, as the next frame will list them.
     fn place_rows(&mut self) -> Vec<usize> {
         let s = self.snap.clone();
-        let src = lib5::Src {
-            lib: &s.library,
-            thumbs: &s.thumbs,
-            liked: &s.liked,
-            playlists: &s.playlists,
-            grid: &s.grid,
-            joined: &[],
-            picked: &[],
-        };
+        let src = library_ui::src(&s, &self.lists.data);
         self.lists.order.update(&src, &self.lib).to_vec()
     }
 
@@ -113,7 +124,9 @@ impl Ui {
     /// Scroll the saved row back to the top, once there is a library to find it in. A listener
     /// who has moved meanwhile has already dropped it.
     pub(super) fn restore_place(&mut self) {
-        if self.screen != Screen::Library || self.snap.lib != LoadState::Ready {
+        // The front page has no place: it waits for the list.
+        let elsewhere = self.screen != Screen::Library || lib5::front_page(&self.lib);
+        if elsewhere || self.snap.lib != LoadState::Ready {
             return;
         }
         let Some(p) = self.lists.place.take() else {
@@ -133,15 +146,16 @@ impl Ui {
         let k = if path != p.folder {
             0
         } else {
+            let name = self.row_names(&rows);
             (0..rows.len())
-                .filter(|&k| self.row_name(rows[k]) == p.name)
+                .filter(|&k| name(k) == p.name)
                 .min_by_key(|&k| k.abs_diff(p.row))
                 .unwrap_or(p.row)
                 .min(rows.len().saturating_sub(1))
         };
-        let line = lib5::line(self.size, &self.lib);
-        let max = lib5::max_scroll(self.size, &self.lib, rows.len());
-        self.lib.scroll_px = ((k / line.per) as i32 * line.h).min(max);
+        let order = &self.lists.order;
+        let max = lib5::max_scroll(self.size, &self.lib, order);
+        self.lib.scroll_px = order.top_of(self.size, &self.lib, k).min(max);
         self.lists.left = Some(self.at_now());
     }
 
@@ -149,7 +163,14 @@ impl Ui {
     fn save_place(&mut self) {
         // Not over a place still to be put back, nor from a library that is not read or is empty.
         let unread = matches!(self.snap.lib, LoadState::Loading | LoadState::Failed(_));
-        if self.lists.place.is_some() || unread || self.snap.library.songs.is_empty() {
+        let kept = self.lists.place.is_some() || lib5::front_page(&self.lib);
+        let lib = &self.snap.library;
+        // A drive of books alone has a place among them.
+        let empty = match self.lib.view {
+            View::Books => lib.books.is_empty(),
+            _ => lib.songs.is_empty(),
+        };
+        if kept || unread || empty {
             return;
         }
         // Unmoved: a fallback row (card out) does not replace the saved one.
@@ -160,9 +181,13 @@ impl Ui {
         let rows = self.place_rows();
         let line = lib5::line(self.size, &self.lib);
         // The line nearest the top.
-        let top = ((self.lib.scroll_px + line.h / 2) / line.h) as usize * line.per;
+        let y = self.lib.scroll_px + line.h / 2;
+        let top = self.lists.order.row_at(self.size, &self.lib, y);
         let k = top.min(rows.len().saturating_sub(1));
-        let name = rows.get(k).map_or(String::new(), |&i| self.row_name(i));
+        let name = match rows.is_empty() {
+            true => String::new(),
+            false => self.row_names(&rows)(k),
+        };
         let folder = (self.lib.folder.filter(|_| self.lib.view == View::Folders))
             .and_then(|f| self.snap.library.folders.get(f))
             .map_or(String::new(), |f| flat(&f.path));
@@ -170,8 +195,17 @@ impl Ui {
         self.keep_if_new("v5_place", format!("{view}\t{k}\t{name}\t{folder}"));
     }
 
-    /// The Library is up and the screen may not be seen again: Power, a restart.
+    /// The screen may not be seen again (Power, a restart): note where the Library is if it is up,
+    /// and which screen that was, for Start on ▸ Last screen. A page opened from the Library
+    /// counts as the Library.
     pub(crate) fn keep_place(&mut self) {
+        if settings::get("home_screen").as_deref() == Some("last") {
+            let page = matches!(self.screen, Screen::Page(_));
+            let under = page && self.trail.iter().any(|t| t.0 == Screen::Library);
+            let library = self.screen == Screen::Library || under;
+            let last = if library { "library" } else { "now_playing" };
+            self.keep_if_new("v5_last", last.into());
+        }
         if self.screen == Screen::Library {
             self.save_place();
         }
@@ -319,12 +353,46 @@ mod tests {
         draw(u, s);
     }
 
+    /// Start on ▸ Last screen, and nothing written for anyone who has not picked it.
+    #[test]
+    fn last_screen_opens_the_library_only_where_it_was_left() {
+        let s = snap(&all());
+        for (pick, page, want) in [
+            ("last", Some(Screen::Library), Screen::Library),
+            (
+                "last",
+                Some(Screen::Page(Kind::Artist("Artist 001".into()))),
+                Screen::Library,
+            ),
+            ("last", None, Screen::NowPlaying),
+            ("now_playing", Some(Screen::Library), Screen::NowPlaying),
+        ] {
+            let disk = Disk::new("last", &format!("home_screen={pick}\n"));
+            let mut u = disk.start();
+            draw(&mut u, &s);
+            if let Some(to) = page.clone() {
+                u.go(Screen::Library);
+                u.go(to);
+            }
+            u.keep_place();
+            write(&mut u);
+            assert_eq!(disk.own().contains("v5_last"), pick == "last");
+            let mut u = disk.start();
+            draw(&mut u, &s);
+            assert_eq!(u.screen, want, "{pick} {page:?}");
+        }
+    }
+
     /// The name of the line nearest the top of the Library on show.
     fn top(u: &mut Ui) -> String {
         let rows = u.place_rows();
         let line = lib5::line(u.size, &u.lib);
         let k = ((u.lib.scroll_px + line.h / 2) / line.h) as usize * line.per;
-        rows.get(k).map_or(String::new(), |&i| u.row_name(i))
+        if k < rows.len() {
+            u.row_names(&rows)(k)
+        } else {
+            String::new()
+        }
     }
 
     fn scroll_lines(u: &mut Ui, n: i32) {
@@ -338,7 +406,8 @@ mod tests {
         let mut u = disk.start();
         open(&mut u, &s);
         let mut want = Vec::new();
-        for (n, v) in View::ALL.into_iter().enumerate() {
+        // The five `name` lists by itself.
+        for (n, v) in View::ALL.into_iter().take(5).enumerate() {
             u.set_view(v);
             // As the Sort sheet does it: the choice, then the way round.
             let sort = v.sorts().len() - 1;
@@ -397,7 +466,7 @@ mod tests {
 
     #[test]
     fn each_view_opens_where_it_was_left() {
-        for v in View::ALL {
+        for v in View::ALL.into_iter().take(5) {
             let disk = Disk::new("place", "");
             let s = snap(&all());
             let mut u = disk.start();
@@ -601,5 +670,34 @@ mod tests {
         let mut u = disk.start();
         open(&mut u, &snap(&all()));
         assert_eq!(u.lib.scroll_px, lib5::max_scroll(u.size, &u.lib, 60));
+    }
+
+    /// A drive of books alone has no songs, and its Audiobooks list still has a place.
+    #[test]
+    fn books_without_music_keep_their_place() {
+        let disk = Disk::new("books-alone", "v5_lib_layout=tabs\n");
+        let s = snap(&[]);
+        assert!(!s.library.books.is_empty());
+        let mut u = disk.start();
+        open(&mut u, &s);
+        u.set_view(View::Books);
+        draw(&mut u, &s);
+        u.keep_place();
+        write(&mut u);
+        assert!(
+            disk.own().contains("v5_place=audiobooks"),
+            "{:?}",
+            disk.own()
+        );
+        // Songs, on that drive, is a card that is out: what was saved stays.
+        u.set_view(View::Songs);
+        draw(&mut u, &s);
+        u.keep_place();
+        write(&mut u);
+        assert!(
+            disk.own().contains("v5_place=audiobooks"),
+            "{:?}",
+            disk.own()
+        );
     }
 }

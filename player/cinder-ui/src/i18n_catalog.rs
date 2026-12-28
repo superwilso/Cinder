@@ -160,6 +160,9 @@ macro_rules! ui_format {
     ("Chapter {at} of {all}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Chapter {at} of {all}", "{at}\u{1f}{all}\u{1f}" $(, $($args)*)?)
     };
+    ("Chapter {at} of {all}, {clock} in" $(, $($args:tt)*)?) => {
+        $crate::ui_filled!("Chapter {at} of {all}, {clock} in", "{at}\u{1f}{all}\u{1f}{clock}\u{1f}" $(, $($args)*)?)
+    };
     ("Chapter {at} of {all}, {left} left" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Chapter {at} of {all}, {left} left", "{at}\u{1f}{all}\u{1f}{left}\u{1f}" $(, $($args)*)?)
     };

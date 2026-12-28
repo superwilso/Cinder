@@ -238,6 +238,11 @@ fn smaller(g: lib5::Geo, pct: i32) -> lib5::Geo {
         chips_h: g.chips_h - 2 * (g.chip_h - shrunk(g.chip_h, pct)),
         chip_h: shrunk(g.chip_h, pct),
         row_h,
+        // The arranged Library's bands.
+        switch_h: shrunk(g.switch_h, pct),
+        tabs_h: shrunk(g.tabs_h, pct),
+        shuffle_h: shrunk(g.shuffle_h, pct),
+        tools_h: shrunk(g.tools_h, pct),
         cover: part(g.cover),
         title_base: part(g.title_base),
         sub_base: part(g.title_base) + line,

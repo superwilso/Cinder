@@ -186,6 +186,23 @@ fn fetch(
     Ok(files)
 }
 
+/// Move the checked files (name in `from`, name on `drive`) into place, the package last.
+fn place(from: &Path, drive: &Path, files: Vec<(String, String)>) -> Result<(), String> {
+    // An older package must not lie there while its files are replaced: it would install a mix.
+    match std::fs::remove_file(drive.join(PACKAGE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err("Cannot remove the old package".into());
+        }
+        _ => {}
+    }
+    for (name, dest) in files {
+        let to = drive.join(&dest);
+        let _ = std::fs::remove_file(&to);
+        std::fs::rename(from.join(&name), &to).map_err(|_| format!("Cannot place {dest}"))?;
+    }
+    Ok(())
+}
+
 /// Download release `tag`, check it, and stage it on the drive. `say` gets each step for the page.
 /// On Ok the drive holds NW_WM_FW.UPG and every file it installs; nothing has been flashed yet.
 pub fn update_stage(tag: &str, w1: bool, say: &mut dyn FnMut(&str)) -> Result<(), String> {
@@ -216,17 +233,7 @@ pub fn update_stage(tag: &str, w1: bool, say: &mut dyn FnMut(&str)) -> Result<()
         &|name, to| download(tag, name, to),
         say,
     )
-    .and_then(|files| {
-        // An older one, left from before, must not be there while its files are replaced either.
-        let _ = std::fs::remove_file(format!("/contents/{PACKAGE}"));
-        for (name, dest) in files {
-            let to = format!("/contents/{dest}");
-            let _ = std::fs::remove_file(&to);
-            std::fs::rename(dir.join(channel).join(&name), &to)
-                .map_err(|_| format!("Cannot place {dest}"))?;
-        }
-        Ok(())
-    });
+    .and_then(|files| place(&dir.join(channel), Path::new("/contents"), files));
     let _ = std::fs::remove_dir_all(UPDATE_DIR);
     done?;
     // The low-latency USB DAC module comes from its own project's release: the one installed now

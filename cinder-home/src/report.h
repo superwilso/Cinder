@@ -26,7 +26,7 @@ static const char* const REPORT_ROOT = "/contents/cinder_reports";
 // Room a report needs, with some over: two logs and the kernel's words are a few MB.
 static const unsigned long long REPORT_ROOM = 16ull << 20;
 
-// `cinder_report_clean`; nullptr copies as it is (the dev channel's own crash reports).
+// `cinder_report_clean`: nothing reaches the drive but through it.
 typedef int (*ReportClean)(const char* src, const char* dst, int kernel_lines);
 struct ReportFile { const char* src; const char* name; bool kernel_lines; };
 
@@ -43,24 +43,6 @@ static bool report_readable(const char* src) {
     const bool ok = std::fgetc(f) != EOF;
     std::fclose(f);
     return ok;
-}
-
-static bool report_copy(const char* src, const std::string& dst, bool kernel_lines_only) {
-    FILE* in = std::fopen(src, "r");
-    if (!in) return false;
-    FILE* out = std::fopen(dst.c_str(), "w");
-    if (!out) { std::fclose(in); return false; }
-    char line[1024];
-    bool ok = true;
-    while (std::fgets(line, sizeof line, in)) {
-        // last_kmsg is the kernel's RAM log behind a header and unwritten filler bytes: keep the
-        // timestamped lines ("[   54.830123] ...") and drop the rest.
-        if (kernel_lines_only && !(line[0] == '[' && (line[1] == ' ' || (line[1] >= '0' && line[1] <= '9'))))
-            continue;
-        ok = std::fputs(line, out) >= 0 && ok;
-    }
-    std::fclose(in);
-    return std::fclose(out) == 0 && ok;
 }
 
 // A report's folder name: YYYYMMDD-HHMMSS-why.
@@ -121,9 +103,7 @@ static int report_write(const std::string& root, const char* why, const std::vec
     for (const ReportFile& f : files) {
         if (!report_readable(f.src)) continue;
         const std::string dst = dir + "/" + f.name;
-        const bool ok = clean ? clean(f.src, dst.c_str(), f.kernel_lines) != 0
-                              : report_copy(f.src, dst, f.kernel_lines);
-        failed = failed || !ok;
+        failed = clean(f.src, dst.c_str(), f.kernel_lines) == 0 || failed;
     }
     if (!info.empty()) {
         FILE* o = std::fopen((dir + "/info.txt").c_str(), "w");

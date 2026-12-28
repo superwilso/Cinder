@@ -100,9 +100,9 @@ fn the_library_opens_scrolls_and_goes_back() {
     let _one = crate::tests::SERIAL
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    let _turn = crate::settings::fresh();
     // Off: the picker lists the views alone.
     crate::books::ON.store(false, std::sync::atomic::Ordering::SeqCst);
-    let _turn = crate::settings::fresh();
     let mut lib = cinder_ui::Library::sample();
     // Enough songs to scroll: the sample's, eight times over.
     lib.songs = (0..8).flat_map(|_| lib.songs.clone()).collect();
@@ -120,7 +120,9 @@ fn the_library_opens_scrolls_and_goes_back() {
     u.tap(60, 30);
     assert_eq!(u.sheet, Some(Sheet::Views));
     let item = (0..800)
-        .find(|&y| sheet5::sort_hit(u.size, View::ALL.len(), false, 240, y) == SheetHit::Item(1))
+        .find(|&y| {
+            sheet5::sort_hit(u.size, Ui::picker(&u.lib).len(), false, 240, y) == SheetHit::Item(1)
+        })
         .unwrap();
     u.tap(240, item);
     assert_eq!((u.sheet, u.lib.view), (None, View::Albums));
@@ -887,7 +889,7 @@ fn settings_change_the_player() {
     assert_eq!(u.tap(x, y), 20, "the shell sets the backlight");
     assert_eq!(crate::settings::cinder_get_brightness(), 5);
     let day = u.theme.bg;
-    let (x, y) = find(&u, Group::Look, SetHit::Opt(3, 1));
+    let (x, y) = find(&u, Group::Look, SetHit::Opt(4, 1));
     assert_eq!(u.tap(x, y), ACT_THEME);
     draw(&mut u, &s);
     assert_ne!(u.theme.bg, day, "Night");
@@ -1694,7 +1696,7 @@ fn the_rail_scrolls_the_library() {
     u.go(Screen::Library);
     u.set_view(View::Songs);
     draw(&mut u, &s);
-    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
+    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size, &u.lib);
     let max = lib5::max_scroll(u.size, &u.lib, u.lists.order.rows.len());
     u.tap(ax + 10, ay + ah / 2);
     assert_eq!((u.lib.scroll_px, u.sheet), (0, Some(Sheet::Actions)));
@@ -1752,7 +1754,7 @@ fn a_drag_at_the_edge_is_the_lists_without_a_rail() {
         ..Snapshot::default()
     });
     draw(&mut u, &short);
-    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size);
+    let (ax, ay, _, ah) = cinder_ui::rail5::area(u.size, &u.lib);
     assert!(!u.sbar_begin(ax + 10, ay + ah / 2), "nothing to scroll");
     draw(&mut u, &long_library());
     cinder_ui::rail5::set_edge(cinder_ui::rail5::Edge::Off);
@@ -2225,9 +2227,9 @@ fn the_librarys_picker_opens_audiobooks() {
     let mut u = test_ui();
     u.go(Screen::Library);
     u.sheet = Some(Sheet::Views);
-    let n = View::ALL.len();
+    let n = Ui::picker(&u.lib).len();
     let y = (0..800)
-        .find(|&y| sheet5::sort_hit(u.size, n + 1, false, 240, y) == SheetHit::Item(n))
+        .find(|&y| sheet5::sort_hit(u.size, n, false, 240, y) == SheetHit::Item(n - 1))
         .unwrap();
     u.tap(240, y);
     crate::books::ON.store(was, SeqCst);

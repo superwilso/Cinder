@@ -809,10 +809,10 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Cover tint (opt-in) | Look ▸ Theme ▸ Adjust; Now Playing only, status bar included, as v0.4 (12-03) | same | done | keep |
 | Lyrics on Now Playing (opt-in) | Look ▸ Theme ▸ Adjust ▸ Lyrics line: the line being sung across the cover's foot; at Night with the small cover, above the next songs (one fits at Huge) (12-03); also in the song sheet | same | done (12-03) | keep |
 | Big cover at night (#60), big cover in Nocturne (#63) | Look ▸ Theme ▸ Adjust: Cover Whole or Crop, Big cover at night, per theme (12-03) | same | done | keep (owner 12-01) |
-| Back arrow on Now Playing (opt-in) | Buttons and gestures | same | missing | after v0.5.0, as an extra option; perhaps set in the themes site's editor (owner 12-21) |
+| Back arrow on Now Playing (opt-in) | Buttons and gestures | same | done | a part a theme can place (`layout.<size>.back`), owner 12-26 |
 | Swipe up / swipe down destinations | Buttons and gestures | same | done (12-07) | keep |
 | Styles: Cinder, Nocturne, Terminal, Cassette, Clock, Winamp, Data | Look ▸ Theme | themes | done (themes) | merge: themes. Nocturne, Terminal and Clock become theme files; Cassette and Winamp are theme files with pictures of their own (owner 12-26) |
-| Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | missing | after v0.5.0, as extra options (requested on GitHub; owner 12-21) |
+| Winamp skins, cassette tapes | Look ▸ Theme, under the list while one is on | Skins and Tapes pages | done | as themes in the bundle, which can wear your own skin or tape (owner 12-26) |
 | Visualiser (13 styles, cover veil, analyser settings) | hold the cover to choose; the analyser under Look ▸ Visualiser | Visualiser page | built 12-08 (not yet on a player) | keep |
 | Title tap | Song sheet: lyrics, song info, go to album/artist, add to playlist, sleep, output. Live titles return to the source or server folder | same | built for local songs, FM, USB-DAC, internet radio, receiver, server songs and AirPlay. Player checks in 65.22 and 71.5 | keep (new) |
 

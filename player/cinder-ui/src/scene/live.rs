@@ -292,10 +292,11 @@ fn slider(
 }
 
 fn letters(c: &mut Canvas, t: &Theme, l: &Letters, v: &Values, turned: bool) {
-    let Some(def) = find(&active().sheets, &l.sheet) else {
+    let look = crate::look::worn();
+    let Some(def) = find(&look.sheets, &l.sheet) else {
         return;
     };
-    let (Some(cells), Some(sheet)) = (&def.cells, pixels(&active().sheets, &l.sheet)) else {
+    let (Some(cells), Some(sheet)) = (&def.cells, pixels(&look.sheets, &l.sheet)) else {
         return;
     };
     let Some(words) = crate::decor::filled(&l.words, v) else {

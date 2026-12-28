@@ -8,7 +8,7 @@
 //! It shows only around a scroll (`hide5`), over the rows' right end: they keep the whole width.
 
 use crate::canvas::{Canvas, W};
-use crate::lib5::{geo, Line, Src, State, View, SIDE};
+use crate::lib5::{Count, Line, Src, State, View, SIDE};
 use crate::np5::Size;
 use crate::song_lists::{az_letter, AzKey, AZ_LETTERS};
 use crate::text::{Family, FontSet, Weight};
@@ -62,10 +62,14 @@ pub enum Rail {
 }
 
 /// (x, y, w, h) of the hit column: right edge, list top to return bar, below the top band.
-pub fn area(size: Size) -> (i32, i32, i32, i32) {
-    let g = geo(size);
-    let top = (g.top + g.head_h + g.chips_h + g.gap()).max(TOP_MIN);
-    (W as i32 - HIT_W, top, HIT_W, g.foot() - top)
+pub fn area(size: Size, st: &State) -> (i32, i32, i32, i32) {
+    let top = crate::lib5::list_top(size, st).max(TOP_MIN);
+    (
+        W as i32 - HIT_W,
+        top,
+        HIT_W,
+        crate::lib5::foot(size, st) - top,
+    )
 }
 
 /// Detail rows have different heights. Use pixels for both the visible and full
@@ -159,6 +163,7 @@ fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
         (View::Songs, "Artist") | (View::Albums, "Artist") => Some(AzKey::Artist),
         (View::Albums, "Title") => Some(AzKey::AlbumName),
         (View::Artists, "Name") => Some(AzKey::Artist),
+        (View::Genres, _) => Some(AzKey::Title),
         _ => None,
     };
     let buckets = key.map(|k| {
@@ -172,8 +177,10 @@ fn build(src: &Src, rows: &[usize], st: &State, size: Size) -> Rail {
                     (View::Albums, _) => &flat.as_ref().unwrap()[i].name,
                     (View::Artists, _) => &lib.artists[i].name,
                     (View::Playlists, _) => &src.playlists[i].name,
-                    // Its rows mix folders and tracks: a bar, never letters.
-                    (View::Folders, _) => "",
+                    (View::Genres, _) if st.song_rows() => &lib.songs[i].title,
+                    (View::Genres, _) => &lib.genres[i].name,
+                    // No letters for these: folders mix rows, the rest are short or by date.
+                    (View::Folders | View::Books | View::Recent, _) => "",
                 };
                 az_letter(lib, k, s)
             })
@@ -216,18 +223,30 @@ pub fn hit(rail: &Rail, area: (i32, i32, i32, i32), _x: i32, y: i32) -> Option<u
 
 /// The letter under a touch at `y` on an A–Z rail, for the popup while the finger moves; None
 /// on the bar or no rail. The letter touched, even when the list jumps on to the next one with rows.
-pub fn letter_at(rail: &Rail, size: Size, y: i32) -> Option<u8> {
-    let (_, ay, _, ah) = area(size);
+pub fn letter_at(rail: &Rail, size: Size, st: &State, y: i32) -> Option<u8> {
+    let (_, ay, _, ah) = area(size, st);
     matches!(rail, Rail::Letters { .. })
         .then(|| AZ_LETTERS[((y - ay).clamp(0, ah - 1) * 27 / ah).clamp(0, 26) as usize])
 }
 
 /// Where the list scrolls to for a touch at `y` on the rail: px, within the list's reach. A letter
 /// gives an item, whose line goes to the top; the bar gives a line.
-pub fn scroll_for(rail: &Rail, st: &State, rows: usize, size: Size, y: i32) -> Option<i32> {
+pub fn scroll_for<'a>(
+    rail: &Rail,
+    st: &State,
+    rows: impl Into<Count<'a>>,
+    size: Size,
+    y: i32,
+) -> Option<i32> {
+    let rows: Count = rows.into();
     let l = crate::lib5::line(size, st);
-    let at = hit(rail, area(size), 0, y)?;
+    let at = hit(rail, area(size, st), 0, y)?;
     let px = match rail {
+        // Under headings the rows are not evenly spaced.
+        _ if !rows.heads.is_empty() => {
+            let head_h = crate::lib5::head_line(size);
+            crate::lib5::row_top(rows.heads, l.h, head_h, at) - head_h
+        }
         // The row goes under whatever of the chips shows.
         Rail::Letters { .. } if at / l.per > 0 => (at / l.per) as i32 * l.h + st.up,
         Rail::Letters { .. } => 0,
@@ -321,7 +340,7 @@ mod tests {
     fn non_alphabetical_sort_is_a_bar_with_ends() {
         let r = rail_from(None, 100, 6, 88);
         assert!(matches!(r, Rail::Bar { .. }));
-        let a = area(Size::Big);
+        let a = area(Size::Big, &Default::default());
         assert_eq!(hit(&r, a, 470, a.1), Some(0));
         assert_eq!(hit(&r, a, 470, a.1 + a.3 - 1), Some(94));
         assert_eq!(hit(&r, a, 470, 0), Some(0)); // drag above clamps
@@ -359,6 +378,9 @@ mod tests {
             grid: &thumbs,
             joined: &[],
             picked: &[],
+            heads: &[],
+            books: &crate::lib5::NO_BOOKS,
+            recent: &[],
         };
         let mut st = State::default();
         st.set_view(View::Songs);
@@ -393,6 +415,9 @@ mod tests {
             grid: &thumbs,
             joined: &[],
             picked: &[],
+            heads: &[],
+            books: &crate::lib5::NO_BOOKS,
+            recent: &[],
         };
         for v in View::ALL {
             for s in 0..v.sorts().len() {
@@ -418,14 +443,20 @@ mod tests {
 
     #[test]
     fn the_popup_names_the_letter_under_the_finger() {
-        let (_, ay, _, ah) = area(Size::Big);
+        let (_, ay, _, ah) = area(Size::Big, &Default::default());
         let rail = Rail::Letters {
             first: [Some(0); 27],
         };
-        assert_eq!(letter_at(&rail, Size::Big, ay), Some(b'#'));
-        assert_eq!(letter_at(&rail, Size::Big, ay + ah / 2), Some(b'M'));
         assert_eq!(
-            letter_at(&rail, Size::Big, ay + ah + 50),
+            letter_at(&rail, Size::Big, &Default::default(), ay),
+            Some(b'#')
+        );
+        assert_eq!(
+            letter_at(&rail, Size::Big, &Default::default(), ay + ah / 2),
+            Some(b'M')
+        );
+        assert_eq!(
+            letter_at(&rail, Size::Big, &Default::default(), ay + ah + 50),
             Some(b'Z'),
             "a drag past the foot"
         );
@@ -434,6 +465,6 @@ mod tests {
             page: 6,
             row_h: 88,
         };
-        assert_eq!(letter_at(&bar, Size::Big, ay), None);
+        assert_eq!(letter_at(&bar, Size::Big, &Default::default(), ay), None);
     }
 }

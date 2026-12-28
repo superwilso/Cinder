@@ -205,3 +205,34 @@ fn the_player_stages_what_the_installer_stages() {
     assert_eq!(component(conf, "CINDER_LLUSBDAC").as_deref(), Some("1"));
     assert_eq!(component(conf, "CINDER_WIFI"), None);
 }
+
+/// An old package that cannot be removed stops the update with every file as it was: beside new
+/// files it would install a mix. One that is not there is no reason to stop.
+#[test]
+fn an_old_package_that_stays_stops_the_update_before_any_file() {
+    let r = Release::new("place");
+    let (from, drive) = (r.root.join("new"), r.root.join("drive"));
+    fs::create_dir_all(&from).unwrap();
+    // A folder of that name with something in it is one no user, root included, can unlink.
+    fs::create_dir_all(drive.join(PACKAGE).join("x")).unwrap();
+    fs::write(drive.join("app"), "old").unwrap();
+    let files = || vec![("app".into(), "app".into()), ("pkg".into(), PACKAGE.into())];
+    let fill = || {
+        fs::write(from.join("app"), "new").unwrap();
+        fs::write(from.join("pkg"), "new").unwrap();
+    };
+    fill();
+    assert_eq!(
+        place(&from, &drive, files()),
+        Err("Cannot remove the old package".into())
+    );
+    assert_eq!(fs::read(drive.join("app")).unwrap(), b"old");
+
+    fs::remove_dir_all(drive.join(PACKAGE)).unwrap();
+    for _ in 0..2 {
+        fill();
+        assert_eq!(place(&from, &drive, files()), Ok(())); // none there, then an old one
+        assert_eq!(fs::read(drive.join("app")).unwrap(), b"new");
+        assert_eq!(fs::read(drive.join(PACKAGE)).unwrap(), b"new");
+    }
+}

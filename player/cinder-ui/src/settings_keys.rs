@@ -9,7 +9,8 @@
 //!
 //! Not here on purpose: what the player writes for itself (volume, shuffle, repeat, pins, saved
 //! sounds, the FM dial), what the file does not hold (battery care, line out, the paired devices and
-//! networks), the time zone (its value depends on the player's clock) and the Wi-Fi drive's code.
+//! networks), the time zone (its value depends on the player's clock), the Wi-Fi drive's code, and
+//! the Library's lists and their order, which are dragged on the player.
 
 use crate::json::json_str;
 use crate::lib5::View;
@@ -433,6 +434,20 @@ fn look_v5(l: &mut List) {
         words(&[("az", "A–Z"), ("bar", "Scroll bar"), ("off", "Off")]),
         "az",
     );
+    l.pick(
+        "v5_lib_layout",
+        "Library layout",
+        "How the Library page is set out",
+        words(&[
+            ("", "As the theme has it"),
+            ("tabs", "Tabs"),
+            ("tabs-below", "Tabs below"),
+            ("front", "Front page"),
+            ("slim", "Slim"),
+            ("name", "Name"),
+        ]),
+        "",
+    );
     l.at("Look", "Night");
     l.switch(
         "night_sched",
@@ -809,6 +824,7 @@ fn playback(l: &mut List, v: Ver) {
                 ("now_playing", "Now Playing"),
                 ("library", "Library"),
                 ("menu", "Places"),
+                ("last", "Last screen"),
             ]),
             "now_playing",
         ),
@@ -897,7 +913,7 @@ fn library_v5(l: &mut List) {
             names: View::ALL.map(|v| v.name().to_string()).into(),
             options: views,
         },
-        "list,grid3,list,list,list",
+        "list,grid3,list,list,list,list,list,list",
     )
     .also = "lib_views";
     l.pick(

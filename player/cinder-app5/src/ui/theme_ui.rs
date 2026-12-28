@@ -45,7 +45,7 @@ impl Ui {
             self.theme = theme;
             self.cover = None;
         }
-        if *cinder_ui::look::active() != chosen.look {
+        if *cinder_ui::look::worn() != chosen.look {
             cinder_ui::look::set_active(chosen.look);
             self.trial.trim_at = Some(Instant::now());
         }
@@ -211,5 +211,34 @@ impl Ui {
         rows.push(row(file, cinder_ui::i18n::text("Fix it on a computer")));
         let title = cinder_ui::ui_format!("{name} did not load", name = r.name);
         (title, rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pictures of a theme that was changed for another go, however often that is done.
+    #[test]
+    fn a_theme_taken_off_lets_its_pictures_go() {
+        let _turn = settings::fresh();
+        let mut u = crate::ui::tests::test_ui();
+        let none = std::env::temp_dir().join(format!("app5-switch-{}", std::process::id()));
+        Arc::make_mut(&mut u.snap).looks = Arc::new(crate::looks::read(&none));
+        let mut held = Vec::new();
+        for id in ["cassette-clear", "cinder", "winamp-ember", "cinder"] {
+            let _ = settings::set("v5_theme_trial", id);
+            let dressed = crate::looks::dress(&u.snap.looks, id, None, &none);
+            let sheets = dressed.sheets.iter().filter_map(|s| s.px.as_ref());
+            held.extend(sheets.map(Arc::downgrade));
+            Arc::make_mut(&mut Arc::make_mut(&mut u.snap).looks).dressed = Some(dressed);
+            u.restyle();
+            assert_eq!(cinder_ui::look::active().id, id);
+            // Every frame asks again whether the look changed: it did not.
+            let was = std::ptr::from_ref(cinder_ui::look::active());
+            u.restyle();
+            assert!(std::ptr::eq(was, cinder_ui::look::active()));
+        }
+        assert!(held.len() > 8 && held.iter().all(|s| s.strong_count() == 0));
     }
 }

@@ -85,6 +85,9 @@ pub(super) fn previews(
         grid: &Default::default(),
         joined: &[],
         picked: &[],
+        heads: &[],
+        books: &cinder_ui::lib5::NO_BOOKS,
+        recent: &[],
     };
     let rows = lib5::Order::default().update(&src, &st).to_vec();
     src.joined = &[false, true, true, false];

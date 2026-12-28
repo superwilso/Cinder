@@ -16,6 +16,16 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **The Library can be laid out five ways.** Settings ▸ Look ▸ Library: **Tabs**, **Tabs below**, **Front
+  page**, **Slim**, or **Name**, which is the page as it was. **As the theme has it** puts it back.
+  *Device-verified, except the front page's card for a book.*
+- **You choose the Library's lists and their order.** Settings ▸ Look ▸ Library ▸ Lists: tap to show or
+  hide, drag the grip to move. *Device-verified.*
+- **Two new lists: Genres and Recently added.** They start hidden; turn them on under Lists.
+  *Device-verified, except Recently added after new music was copied.*
+- **A theme can redesign the Library:** its layout, where Shuffle is, the rows' height, square, round or no
+  covers, artist headings on Albums, which lists it starts with and what a row shows
+  ([how](docs/STYLES.md#the-librarys-page-in-a-theme-v05)). *Device-verified.*
 - **Audiobooks play in order again.** With Shuffle on, a book's chapters were shuffled, and Repeat all or
   album started it over. Starting a book, or carrying on with it from the Shelf, now turns those off, as v0.4
   did. Repeat one stays as it was. *Device-unverified.*
@@ -26,6 +36,20 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   DAC and Volume curve pins were dropped on the way to v0.5. *Device-unverified.*
 - **Swiping up or down on Now Playing can open more.** Sound, Equalizer, Bluetooth and Folders are back, and up
   and down offer the same places. *Bluetooth and Folders device-verified.*
+- **An artist's albums can go by year again.** They follow the Library's album sort: Release date gives newest or
+  oldest first, any other sort A to Z. Playing the artist follows the same order
+  ([#61](https://github.com/superwilso/Cinder/issues/61)). *The page is device-verified; playing in that order is not.*
+- **A damaged likes file from the PC no longer clears your likes.** One bad row and the whole file is left where
+  it is, with nothing changed. A file is also never taken twice, so likes added since are kept, and a full drive
+  no longer leaves the player and its list saying different things. *A damaged and a good file are device-verified.*
+- **Likes by an artist whose name starts with `#`** cross to the PC and back like any other. They were read as
+  comments and dropped. *Device-unverified.*
+- **Changing themes gives the memory back.** The pictures and the font of a theme you switched away from stayed in
+  memory until the next restart. *Device-verified.*
+- **The update from the player stops if the old package cannot be removed**, before it replaces any file.
+  *Device-unverified.*
+- **Start on ▸ Last screen is back.** It opens the Library, at your place, if that is where you left the player, and
+  Now Playing otherwise. *Device-verified.*
 - **The Library remembers its sort and your place.** Each list keeps the order you sorted it in, and the
   Library opens on the same list, scrolled where you left it, after a restart. The place is noted when you
   leave the Library or the screen goes off. Filters and search words are not kept, so no song seems to be
@@ -43,8 +67,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **Themes can put their own pictures on Now Playing.** Pictures, turning reels, buttons, sliders, letters cut
   from a sheet, a visualiser and a list of what is next, on a page that can lie on its side
   ([how](docs/THEME_PICTURES.md)). *Device-unverified.*
-- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 23 to Look ▸ Theme. It is on
-  unless you untick it, and unticked they take no room. *Device-unverified.*
+- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 27 to Look ▸ Theme. It is on
+  unless you untick it, and unticked they take no room. Paper Shelves, Card Index,
+  Front Room and Daybook show the new Library layouts. *Device-unverified.*
 - **A theme can set how large text is.** `size.text = 75` draws every screen at 75 % of the size picked on the
   player (70 to 100), and lists fit more rows. Cinder Small and Cinder Medium in the bundle do just that; with
   Big and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)).

@@ -362,12 +362,29 @@ static BUNDLED: [LazyLock<Font>; 7] = bundled!(
     "JetBrainsMono-Bold"
 );
 
+/// A face as it is looked up: one that is there for good, or the one the theme in force brings.
+enum Face<'a> {
+    Kept(&'a Font),
+    Worn(crate::look::files::FontRef),
+}
+
+impl std::ops::Deref for Face<'_> {
+    type Target = Font;
+    fn deref(&self) -> &Font {
+        match self {
+            Face::Kept(f) => f,
+            Face::Worn(f) => f,
+        }
+    }
+}
+
 pub struct FontSet {
     fallbacks: RefCell<Vec<Slot>>,
     /// The user's own font (`set_user_font`), drawn for every Sans weight. None = the bundled one.
     user_sans: RefCell<Option<&'static Font>>,
-    /// The theme's own font the glyph cache was filled from (its address): a different one empties it.
-    file_font: std::cell::Cell<usize>,
+    /// The theme's own font the glyph cache was filled from: a different one empties it. Held weakly,
+    /// so the font goes with its theme and its address is not another's meanwhile.
+    file_font: RefCell<std::sync::Weak<Font>>,
     /// The `type.font` face (`Family::Theme`) the glyph cache was last filled from.
     theme_face: std::cell::Cell<u8>,
     /// Times a lookup has gone past both bundled families into the device chain, and which
@@ -406,7 +423,7 @@ impl FontSet {
         FontSet {
             fallbacks: RefCell::new((0..FALLBACK_FONTS.len()).map(|_| Slot::Untried).collect()),
             user_sans: RefCell::new(None),
-            file_font: std::cell::Cell::new(0),
+            file_font: RefCell::default(),
             theme_face: std::cell::Cell::new(u8::MAX),
             chain_walks: std::cell::Cell::new(0),
             chain_chars: RefCell::new(std::collections::BTreeSet::new()),
@@ -462,7 +479,7 @@ impl FontSet {
     ///
     /// The gate is deliberately strict: a symbol, arrow or dingbat NEVER loads a fallback. Those
     /// are chrome and belong in the bundled fonts.
-    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, &Font) {
+    fn resolve(&self, fam: Family, w: Weight, ch: char) -> (u8, Face<'_>) {
         // A theme face whose file is not there is Sans altogether: measured as it is drawn.
         #[cfg(feature = "theme-fonts")]
         let fam = match fam {
@@ -481,14 +498,14 @@ impl FontSet {
             return (id, primary);
         }
         if let Some((id, font)) = language_glyph(ch) {
-            return (id, font);
+            return (id, Face::Kept(font));
         }
         // A theme's face or the listener's font lacks the letter: Cinder's Sans at the same weight,
         // so a Vietnamese word is not partly in another weight or face.
         if fam != Family::Mono {
             let own = Self::font_index(Family::Sans, w);
             if BUNDLED[own as usize].has(ch) {
-                return (own, &BUNDLED[own as usize]);
+                return (own, Face::Kept(&BUNDLED[own as usize]));
             }
         }
         for i in 0..FALLBACK_FONTS.len() {
@@ -500,7 +517,7 @@ impl FontSet {
             if let Some(f) = self.fallback(i) {
                 if f.has(ch) {
                     // ids 16.. are the fallbacks, so they can't collide with `font_index`'s 0..6.
-                    return (16 + i as u8, f);
+                    return (16 + i as u8, Face::Kept(f));
                 }
             }
         }
@@ -580,7 +597,7 @@ impl FontSet {
                 let f = k.font as u32;
                 f < 24
                     || (first..first + 3).contains(&f)
-                    || (f >= 24 + 3 * FILE_FACE as u32 && l.files.font.is_some())
+                    || (f >= 24 + 3 * FILE_FACE as u32 && l.files.own_font)
             });
         }
     }
@@ -594,9 +611,10 @@ impl FontSet {
         ch: char,
         size: f32,
     ) -> (Metrics, std::sync::Arc<Vec<u8>>) {
-        if let (Family::Theme(FILE_FACE), Some(f)) = (fam, &crate::look::active().files.font) {
-            let at = std::sync::Arc::as_ptr(&f.0) as usize;
-            if self.file_font.replace(at) != at {
+        if let (Family::Theme(FILE_FACE), Some(f)) = (fam, &crate::look::worn().files.font) {
+            let mut from = self.file_font.borrow_mut();
+            if from.as_ptr() != std::sync::Arc::as_ptr(&f.0) {
+                *from = std::sync::Arc::downgrade(&f.0);
                 self.glyph_cache.borrow_mut().clear();
             }
         }
@@ -623,14 +641,16 @@ impl FontSet {
         (m, rc)
     }
 
-    fn pick(&self, fam: Family, w: Weight) -> &Font {
+    fn pick(&self, fam: Family, w: Weight) -> Face<'_> {
         if fam == Family::Theme(FILE_FACE) {
-            return crate::look::active()
-                .files
-                .font
-                .as_ref()
-                .map_or(&BUNDLED[0], |f| &f.0);
+            let own = crate::look::worn().files.font.clone();
+            return own.map_or(Face::Kept(&BUNDLED[0]), Face::Worn);
         }
+        Face::Kept(self.pick_kept(fam, w))
+    }
+
+    /// [`Self::pick`], for every face but the theme's own file.
+    fn pick_kept(&self, fam: Family, w: Weight) -> &Font {
         #[cfg(feature = "theme-fonts")]
         if let Family::Theme(i) = fam {
             if let Some(f) = theme_fonts::face(i, theme_fonts::slot(w)) {

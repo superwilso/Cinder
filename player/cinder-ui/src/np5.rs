@@ -1229,7 +1229,7 @@ fn control(
     // A theme brings pictures for Play and Pause, not for Stop.
     let own = paint::icon(hit, np.playing).filter(|_| hit != Hit::PlayPause || !ends);
     if let Some(fr) = own {
-        return paint::blit_centered(c, t, fr, cx, cy);
+        return paint::blit_centered(c, t, &fr, cx, cy);
     }
     let own = paint::tinted(t, look::T_TRANSPORT);
     let t = if matches!(hit, Hit::Prev | Hit::Next | Hit::PlayPause) {

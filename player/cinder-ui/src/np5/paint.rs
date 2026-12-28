@@ -10,7 +10,7 @@
 use crate::art::{self, Image};
 use crate::canvas::{Canvas, H, W};
 use crate::look::files::Frame;
-use crate::look::{active, parts as p, shape, FilterV, ShapeV};
+use crate::look::{active, parts as p, shape, worn, FilterV, ShapeV};
 use crate::now_playing::Hit;
 use crate::text::{Family, TextStyle, Weight};
 use crate::theme::Theme;
@@ -88,7 +88,7 @@ pub(crate) fn tinted(t: &Theme, part: usize) -> Theme {
 }
 
 /// The picture a button is drawn as, if the theme brings one.
-pub(crate) fn icon(hit: Hit, playing: bool) -> Option<&'static Frame> {
+pub(crate) fn icon(hit: Hit, playing: bool) -> Option<Arc<Frame>> {
     let i = match hit {
         Hit::PlayPause if playing => 1,
         Hit::PlayPause => 0,
@@ -98,7 +98,7 @@ pub(crate) fn icon(hit: Hit, playing: bool) -> Option<&'static Frame> {
         Hit::Repeat => 5,
         _ => return None,
     };
-    active().files.icons[i].as_deref()
+    worn().files.icons[i].clone()
 }
 
 /// `fr` as it is, centred on (`cx`, `cy`).
@@ -162,7 +162,7 @@ pub(crate) fn over(dst: &mut u32, src: u32, dim: u32) {
 
 /// Whether the active theme has anything to put in the layer.
 pub(crate) fn wants_layer() -> bool {
-    let l = active();
+    let l = worn();
     l.cover_shape != ShapeV::Corners
         || l.filter != FilterV::None
         || l.files.frame.is_some()
@@ -221,13 +221,13 @@ pub(crate) fn fingerprint(c: Option<Cover>) -> u64 {
     h
 }
 
-/// The composited picture: colours as `0x00RRGGBB` over `w` columns from panel (`x`, `y`), and for
-/// each row where it is solid (a copy) and where it is part see-through (a blend).
+/// The composited picture, `w` columns from panel (`x`, `y`): `0x00RRGGBB` where it is solid (a copy)
+/// and `0xAARRGGBB` where it is part see-through (a blend), and for each row the runs of both.
 pub(crate) struct Layer {
     x: i32,
     y: i32,
     w: usize,
-    rgb: Vec<u32>,
+    px: Vec<u32>,
     rows: Vec<RowRuns>,
 }
 
@@ -236,11 +236,25 @@ struct RowRuns {
     /// First and last-plus-one column that is not see-through.
     span: (usize, usize),
     opaque: Vec<(usize, usize)>,
-    soft: Vec<(usize, u32)>,
+    soft: Vec<(usize, usize)>,
+}
+
+/// `v` (`0xAARRGGBB`) over `d` (`0x00RRGGBB`): `(v * a + d * (255 - a) + 127) / 255` a channel, to the
+/// bit. Red and blue go together, and the division is `(t + 1 + (t >> 8)) >> 8`, exact below 65535.
+#[inline]
+fn blend(v: u32, d: u32) -> u32 {
+    const RB: u32 = 0x00ff_00ff;
+    let a = v >> 24;
+    let (rb, g) = (
+        (v & RB) * a + (d & RB) * (255 - a) + 0x007f_007f,
+        ((v >> 8) & 255) * a + ((d >> 8) & 255) * (255 - a) + 127,
+    );
+    let rb = ((rb + 0x0001_0001 + ((rb >> 8) & RB)) >> 8) & RB;
+    rb | (((g + 1 + (g >> 8)) >> 8) << 8)
 }
 
 fn bake(t: &Theme, s: &Spec) -> Layer {
-    let look = active();
+    let look = worn();
     let (cx, cy, cw, ch) = s.rect;
     let shown = s.cover.is_some() || s.frame;
     let mut b = if shown {
@@ -264,7 +278,7 @@ fn bake(t: &Theme, s: &Spec) -> Layer {
         x: b.0,
         y: b.1,
         w,
-        rgb: Vec::new(),
+        px: Vec::new(),
         rows: Vec::new(),
     };
     let mut px = vec![0u32; w * h];
@@ -369,7 +383,7 @@ impl Layer {
             x,
             y,
             w,
-            rgb: Vec::new(),
+            px: Vec::new(),
             rows: Vec::new(),
         };
         l.fill(px);
@@ -382,20 +396,22 @@ impl Layer {
             .map(|row| {
                 let mut r = RowRuns::default();
                 for (x, &v) in row.iter().enumerate() {
-                    match v >> 24 {
+                    let runs = match v >> 24 {
                         0 => continue,
-                        255 => match r.opaque.last_mut() {
-                            Some(o) if o.1 == x => o.1 = x + 1,
-                            _ => r.opaque.push((x, x + 1)),
-                        },
-                        _ => r.soft.push((x, v)),
+                        255 => &mut r.opaque,
+                        _ => &mut r.soft,
+                    };
+                    match runs.last_mut() {
+                        Some(o) if o.1 == x => o.1 = x + 1,
+                        _ => runs.push((x, x + 1)),
                     }
                     r.span = (if r.span.1 == 0 { x } else { r.span.0 }, x + 1);
                 }
                 r
             })
             .collect();
-        self.rgb = px.iter().map(|v| v & 0xff_ffff).collect();
+        let solid = |v: u32| if v >> 24 == 255 { v & 0xff_ffff } else { v };
+        self.px = px.iter().map(|&v| solid(v)).collect();
     }
 
     /// The row of the panel from which this covers everything to the foot; 800 when it does not.
@@ -422,18 +438,20 @@ impl Layer {
                 continue;
             };
             let (from, to) = (lo + skip, lo + skip + dst.len());
-            let src = &self.rgb[dy * self.w..(dy + 1) * self.w];
+            let src = &self.px[dy * self.w..(dy + 1) * self.w];
             for &(s, e) in &row.opaque {
                 let (s, e) = (s.max(from), e.min(to));
                 if s < e {
                     dst[s - from..e - from].copy_from_slice(&src[s..e]);
                 }
             }
-            for &(x, v) in row.soft.iter().filter(|(x, _)| (from..to).contains(x)) {
-                let (a, d) = (v >> 24, &mut dst[x - from]);
-                let m =
-                    |sh: u32| (((v >> sh) & 255) * a + ((*d >> sh) & 255) * (255 - a) + 127) / 255;
-                *d = (m(16) << 16) | (m(8) << 8) | m(0);
+            for &(s, e) in &row.soft {
+                let (s, e) = (s.max(from), e.min(to));
+                if s < e {
+                    for (d, &v) in dst[s - from..e - from].iter_mut().zip(&src[s..e]) {
+                        *d = blend(v, *d);
+                    }
+                }
             }
         }
     }
@@ -478,4 +496,29 @@ pub(crate) fn draw_layer(c: &mut Canvas, t: &Theme, s: &Spec) {
         l
     });
     layer.draw(c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every alpha and every pair of values, against the plain sum.
+    #[test]
+    fn a_blend_is_the_plain_sum_to_the_bit() {
+        for a in 1..255u32 {
+            for v in 0..=255u32 {
+                for d in 0..=255u32 {
+                    let m = (v * a + d * (255 - a) + 127) / 255;
+                    // Its neighbour the other way round, so one channel spilling into the next shows.
+                    let n = (d * a + v * (255 - a) + 127) / 255;
+                    let (src, dst) = (v << 16 | d << 8 | v, d << 16 | v << 8 | d);
+                    assert_eq!(
+                        blend(a << 24 | src, dst),
+                        m << 16 | n << 8 | m,
+                        "{a} {v} {d}"
+                    );
+                }
+            }
+        }
+    }
 }

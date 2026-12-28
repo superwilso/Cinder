@@ -79,6 +79,7 @@ A phone plays here	播放手机的声音
 A preset keeps your sound settings under one name	预设以一个名称保存你的声音设置
 A profile for your headphones, from cinder_eq	来自 cinder_eq 的耳机配置文件
 A profile is the EQ, every effect and the balance.	每个配置包含均衡器、全部音效和声道平衡。
+A random one, shuffled	随机选一个，乱序播放
 A replacement player for the Walkman.	为 Walkman 打造的新播放器。
 A song cannot follow itself	歌曲不能接在自己后面
 A song, by itself	歌曲
@@ -203,6 +204,7 @@ Artist	歌手
 Artist info	歌手信息
 Artists	歌手
 As it is now	当前声音
+As the theme has it	按主题默认
 Ask	每次询问
 At the end of this song	在这首歌曲结束时
 Audio device	音频设备
@@ -302,6 +304,7 @@ Button {n}	按钮 {n}
 Buttons	按钮数量
 Buttons & gestures	按键与手势
 Buttons, swipes, the way back	按键、手势与返回原厂的方法
+By drive	按存储位置
 By the clock in the top bar	按顶栏的时钟
 By title, artist or album	按标题、歌手或专辑
 CANCEL	取消
@@ -347,7 +350,9 @@ Changes not saved	更改未保存
 Changes with Night, and back	随夜间模式切换，结束后恢复
 Channel	通道
 Chapter {at} of {all}	第 {at} 章，共 {all} 章
+Chapter {at} of {all}, {clock} in	第 {at} 章，共 {all} 章，已听 {clock}
 Chapter {at} of {all}, {left} left	第 {at} 章，共 {all} 章，剩余 {left}
+Chapters	章节
 Character of the vinyl emulation	黑胶模拟的音色特征
 Charge first	请先充电
 Charge first: updating needs 30% or a cable	请先充电：更新需要 30% 电量或接通数据线
@@ -670,6 +675,7 @@ From the computer to the headphone jack	从电脑到耳机插孔
 From the internet; keeps your time zone	取自网上，保留时区
 From {peer}	来自 {peer}
 From {time}	从 {time} 开始
+Front page	首页
 Full	完整
 Full-bleed cover, big controls	铺满封面，大尺寸控件
 GETTING AROUND	界面导航
@@ -831,6 +837,7 @@ Last.fm gives each person their own key.	使用 Last.fm 需要你自己的 API �
 Last.fm sent no session	Last.fm 没有返回登录信息
 Last.fm sent no token	Last.fm 没有返回 token
 Layout	布局
+Layout and lists	布局与列表
 Layout, type and shapes	布局、字体和形状
 Least	最少
 Leave this page to stop it and resume music.	离开此页以关闭接收并恢复播放。
@@ -865,6 +872,7 @@ List	列表
 List view	列表视图
 ListenBrainz or Last.fm	ListenBrainz 或 Last.fm
 ListenBrainz token, or Last.fm from Flint	ListenBrainz 令牌，或通过 Flint 使用 Last.fm
+Lists	列表
 Lists show a Now Playing strip at the bottom:	列表底部会显示正在播放栏：
 Live now · effects on PC audio unverified	当前使用 · 电脑音频的音效尚未验证
 Live now · the 3.5 mm output	当前使用 · 3.5 mm 输出
@@ -1175,6 +1183,7 @@ On · your music is paused	已开启 · 本机音乐已暂停
 On — the EQ and Tone Control are out of the path	开启时不经过均衡器和音调控制
 Once or twice, no PC needed	按一至两次，无需电脑
 One Bluetooth step per press (~2 dB)	每次调整一级蓝牙音量（约 2 dB）
+One artist at a time	一次一位歌手
 One folder per book. The player keeps your place in each one.	每本书一个文件夹。播放器会记录每本书的收听位置。
 One list in play order — add, move, remove anything.	按播放顺序列出曲目，可添加、移动或移除。
 Only one album in this playlist	此播放列表仅有一张专辑
@@ -1659,6 +1668,7 @@ Shows up as Walkman (Cinder)	显示名称为 Walkman (Cinder)
 Shows up as {}	显示名称为 {}
 Shuffle	随机播放
 Shuffle a playlist	随机播放一个播放列表
+Shuffle all	全部随机播放
 Shuffle all analysed	随机播放全部已分析曲目
 Shuffle all songs	随机播放所有歌曲
 Shuffle artist	随机播放此歌手
@@ -1692,6 +1702,7 @@ Sleep timer	睡眠定时
 Sleep timer & battery care	睡眠定时与电池保养
 Sleep timer off	睡眠定时已关闭
 Sleeps after 10 min idle, wakes on use	闲置 10 分钟后关闭，使用时重新开启
+Slim	简洁
 Slot {} cleared	已清空位置 {}
 Slot {} replaced — {}	已替换位置 {}：{}
 Smart	智能
@@ -1841,6 +1852,8 @@ TOUCH AND BUTTONS	触摸与按键
 TRACK	曲目
 TREBLE	高音
 TURN OFF	退出 USB 存储
+Tabs	标签页
+Tabs below	底部标签页
 Tags	标签
 Tags: ReplayGain from the files. Normaliser: Sony’s own	标签：使用文件中的 ReplayGain。动态：Sony 自带功能
 Tap	点按
@@ -1871,6 +1884,7 @@ Tap the cover; swipe for the next style, hold to choose	点按封面；滑动切
 Tap the filter row above to change it.	点按上方筛选栏进行修改。
 Tap the title	点按标题
 Tap to change. All of these stay in Settings.	点按即可更改。这些选项都在“设置”中。
+Tap to show or hide. Drag to change the order.	点按可开关列表，拖动调整顺序。
 Tap to start listening.	点按开始聆听。
 Tap to stop · Keep plays the song	点按停止 · 保留可完整播放这首
 Tapes	卡带
@@ -2113,11 +2127,13 @@ What the shuffle button deals	随机播放按钮的分组方式
 What's inside	功能一览
 When a cable is in	插入数据线时
 Which of Sony's steps each volume number plays	每个音量值对应的 Sony 级数
+Which ones, and their order	要显示的列表及顺序
 While headphones are connected	连接耳机时
 While nothing plays	没有播放内容时
 White	白噪声
 White noise	白噪声
 Whole	完整
+Whole albums, in a random order	整张专辑，随机顺序
 Whole shows all of it. Crop fills the width and gives the controls more room	“完整”显示整张封面。“裁切”铺满宽度，控件空间更大
 Wi-Fi	Wi-Fi
 Wi-Fi is not installed	未安装 Wi-Fi

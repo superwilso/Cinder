@@ -190,7 +190,8 @@ fn paint_pic(buf: &mut Buf, t: &Theme, p: &Pic, frame: u32, from: (i32, i32)) {
     let dim = dim(t);
     match &p.src {
         Src::Sheet(c) => {
-            let Some(s) = pixels(&active().sheets, &c.sheet) else {
+            let look = crate::look::worn();
+            let Some(s) = pixels(&look.sheets, &c.sheet) else {
                 return;
             };
             let mut cut = c.at.unwrap_or((0, 0, s.w as i32, s.h as i32));
@@ -215,7 +216,7 @@ fn paint_pic(buf: &mut Buf, t: &Theme, p: &Pic, frame: u32, from: (i32, i32)) {
 }
 
 fn build(t: &Theme, col: usize) -> Built {
-    let look = active();
+    let look = crate::look::worn();
     let turned = look.sizes.turned;
     let scene = &look.sizes.scene[col];
     let dim = dim(t);

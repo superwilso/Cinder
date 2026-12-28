@@ -20,8 +20,17 @@ use crate::theme::Theme;
 use crate::widgets::{fill_rect, fit, right, sty};
 use std::collections::BTreeSet;
 
+pub mod arrange;
+#[cfg(test)]
+mod arranged_tests;
+mod chrome;
 mod header;
+mod page;
+pub use chrome::icon as list_icon;
 pub use header::*;
+use page::frame;
+pub(crate) use page::{chrome_boxes, foot, foot_now, head_line, list_top, row_top};
+pub use page::{drawn_as, front_page, has_back, lists, RECENT_EDGE};
 
 /// What the list shows. The header's name opens a picker of these.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -32,6 +41,11 @@ pub enum View {
     Artists,
     Playlists,
     Folders,
+    /// Audiobooks (`lib.books`).
+    Books,
+    Genres,
+    /// Recently added: every song, newest first.
+    Recent,
 }
 
 /// How a view lays out its rows (owner 12-01, after Spotify): a list with covers, a denser list of
@@ -90,16 +104,56 @@ pub struct Src<'a> {
     pub joined: &'a [bool],
     /// Folders only: the folders picked for a playlist. Any: the picking header and buttons.
     pub picked: &'a [usize],
+    /// [`Order::heads`]: the rows that start an artist, when the albums stand under headings.
+    pub heads: &'a [u32],
+    /// What the Books list and the card over it say.
+    pub books: &'a Books,
+    /// The albums added last (`Library::albums_flat` indices), for the front page.
+    pub recent: &'a [usize],
 }
 
+/// Audiobooks as the app knows them: the places are its own.
+#[derive(Debug, Default, PartialEq)]
+pub struct Books {
+    /// The book on top (`lib.books`), the one being listened to.
+    pub current: Option<usize>,
+    /// How much of it is heard, 0 to 100.
+    pub heard: u8,
+    /// Each book's second line, the current one's its place.
+    pub subs: Vec<String>,
+}
+
+pub static NO_BOOKS: Books = Books {
+    current: None,
+    heard: 0,
+    subs: Vec::new(),
+};
+
 impl View {
-    pub const ALL: [View; 5] = [
+    pub const ALL: [View; 8] = [
         View::Songs,
         View::Albums,
         View::Artists,
         View::Playlists,
         View::Folders,
+        View::Books,
+        View::Genres,
+        View::Recent,
     ];
+
+    /// The word the settings file and a theme use for it.
+    pub fn token(self) -> &'static str {
+        match self {
+            View::Songs => "songs",
+            View::Albums => "albums",
+            View::Artists => "artists",
+            View::Playlists => "playlists",
+            View::Folders => "folders",
+            View::Books => "audiobooks",
+            View::Genres => "genres",
+            View::Recent => "recent",
+        }
+    }
 
     pub fn name(self) -> &'static str {
         crate::i18n::text(match self {
@@ -108,6 +162,9 @@ impl View {
             View::Artists => "Artists",
             View::Playlists => "Playlists",
             View::Folders => "Folders",
+            View::Books => "Audiobooks",
+            View::Genres => "Genres",
+            View::Recent => "Recently added",
         })
     }
 
@@ -146,6 +203,8 @@ impl View {
                 ("Recently edited", Edited),
             ],
             View::Folders => &[("Name", V4(0))],
+            View::Books | View::Genres => &[("Name", V4(0))],
+            View::Recent => &[("Recently added", V4(4))],
         }
     }
 
@@ -239,9 +298,40 @@ pub struct State {
     /// What an empty library says: none yet, still loading, or not loaded. The app sets it before
     /// each draw.
     pub empty: &'static str,
+    /// The player's own choices for the page; the theme's apply where it has none. This and the
+    /// four below are the app's to set before each draw, so taps match.
+    pub choice: arrange::Choice,
+    /// Folders and Audiobooks can be listed.
+    pub folders_on: bool,
+    pub books_on: bool,
+    /// Folders are being picked (#56): the page stands as `name` has it.
+    pub picking: bool,
+    /// There is a book to show on top of Books.
+    pub book: bool,
+    /// Front page only: a list is open from it.
+    pub opened: bool,
 }
 
 impl State {
+    /// The rows are songs: Songs, Recently added and a genre's songs.
+    pub fn song_rows(&self) -> bool {
+        matches!(self.view, View::Songs | View::Recent)
+            || (self.view == View::Genres && self.genre.is_some())
+    }
+
+    /// Back to the genres, with nothing filtered.
+    pub fn close_genre(&mut self) {
+        (self.genre, self.liked, self.hires) = (None, false, false);
+    }
+
+    /// The layout the rows are drawn in: a grid has no room for artist headings.
+    pub fn shown_layout(&self) -> Layout {
+        match self.layout {
+            Layout::Grid if page::headed(self) => Layout::List,
+            l => l,
+        }
+    }
+
     pub fn set_sort(&mut self, i: usize) {
         self.sort = i.min(self.view.sorts().len() - 1);
         self.scroll_px = 0;
@@ -249,9 +339,11 @@ impl State {
 
     /// How many filters are on: the Filter chip's word.
     pub fn filters(&self) -> usize {
+        // On Genres an open genre is the page, not a filter.
+        let genre = self.genre.is_some() && self.view != View::Genres;
         self.liked as usize
             + self.hires as usize
-            + self.genre.is_some() as usize
+            + genre as usize
             + self.own as usize
             + self.smart as usize
     }
@@ -261,11 +353,15 @@ impl State {
         *self = State {
             view: v,
             layout: v.default_layout(),
-            across: if matches!(v, View::Songs | View::Playlists) {
+            across: if matches!(v, View::Songs | View::Playlists | View::Recent) {
                 2
             } else {
                 3
             },
+            choice: self.choice,
+            folders_on: self.folders_on,
+            books_on: self.books_on,
+            opened: self.opened,
             ..State::default()
         };
     }
@@ -298,7 +394,8 @@ impl State {
     /// Take a [`layout_word`](Self::layout_word), or v0.4's `grid` (keeps the across). Anything
     /// else leaves the layout as it is. Folders has no covers, so never a grid.
     pub fn set_layout_word(&mut self, w: &str) {
-        if self.view == View::Folders && w.trim().starts_with("grid") {
+        let bare = matches!(self.view, View::Folders | View::Books | View::Genres);
+        if bare && w.trim().starts_with("grid") {
             return;
         }
         match w.trim() {
@@ -319,11 +416,48 @@ impl State {
 /// orders sort the whole library (4,944 songs on the reference player).
 #[derive(Default)]
 pub struct Order {
-    key: Option<([usize; 3], [usize; 3], State)>,
+    key: Option<([usize; 4], [usize; 4], State)>,
     pub rows: Vec<usize>,
+    /// The rows that start an artist, while headings stand between them; else empty.
+    pub heads: Vec<u32>,
+}
+
+/// How many items a list holds, and where its headings stand: what taps and scrolling need.
+#[derive(Clone, Copy)]
+pub struct Count<'a> {
+    pub n: usize,
+    pub heads: &'a [u32],
+}
+
+impl From<usize> for Count<'static> {
+    fn from(n: usize) -> Self {
+        Count { n, heads: &[] }
+    }
+}
+
+impl<'a> From<&'a Order> for Count<'a> {
+    fn from(o: &'a Order) -> Self {
+        Count {
+            n: o.rows.len(),
+            heads: &o.heads,
+        }
+    }
 }
 
 impl Order {
+    /// Row `k`'s top, down the list from the first row's, past the headings.
+    pub fn top_of(&self, size: Size, st: &State, k: usize) -> i32 {
+        let l = line(size, st);
+        row_top(&self.heads, l.h, head_line(size), k / l.per)
+    }
+
+    /// The first row of the line at `y` down the list.
+    pub fn row_at(&self, size: Size, st: &State, y: i32) -> usize {
+        let l = line(size, st);
+        let n = self.rows.len();
+        page::row_before(&self.heads, l.h, head_line(size), n.div_ceil(l.per), y) * l.per
+    }
+
     pub fn update(&mut self, src: &Src, st: &State) -> &[usize] {
         let Src {
             lib,
@@ -340,16 +474,37 @@ impl Order {
             0
         };
         let lists = playlists.as_ptr() as usize;
-        let ptrs = [lib as *const Library as usize, lists, likes];
+        // The theme too: it can change the layout, and with it the rows.
+        let theme = crate::look::active() as *const _ as usize;
+        let ptrs = [lib as *const Library as usize, lists, likes, theme];
         // The counts too: a new library can land where the old one was.
-        let counts = [lib.songs.len(), lib.album_count(), lib.artists.len()];
+        let current = src.books.current.unwrap_or(usize::MAX);
+        let counts = [
+            lib.songs.len(),
+            lib.album_count(),
+            lib.artists.len(),
+            current,
+        ];
         let key = (ptrs, counts, k);
         if self.key != Some(key) {
             self.rows = build(src, st);
+            self.heads = heads(src.lib, &self.rows, st);
             self.key = Some(key);
         }
         &self.rows
     }
+}
+
+/// The rows that start an artist, while the albums stand under headings.
+fn heads(lib: &Library, rows: &[usize], st: &State) -> Vec<u32> {
+    if !page::headed(st) {
+        return Vec::new();
+    }
+    let flat = lib.albums_flat();
+    (0..rows.len())
+        .filter(|&k| k == 0 || flat[rows[k]].artist != flat[rows[k - 1]].artist)
+        .map(|k| k as u32)
+        .collect()
 }
 
 /// Sort `rows` by a key, largest first, keeping the order they came in for ties.
@@ -367,8 +522,17 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
             && st.genre.is_none_or(|g| s.genre_id == g)
     };
     let stat = |id: i64| lib.stat(id);
+    let songs = st.song_rows();
     let mut rows: Vec<usize> = match st.view {
-        View::Songs => {
+        View::Genres if !songs => {
+            let mut r: Vec<usize> = (0..lib.genres.len()).collect();
+            r.sort_by_cached_key(|&i| lib.genres[i].name.to_lowercase());
+            r
+        }
+        View::Books => (0..lib.books.len())
+            .filter(|&i| !st.book || src.books.current != Some(i))
+            .collect(),
+        View::Songs | View::Recent | View::Genres => {
             let mut r: Vec<usize> = crate::song_lists::song_order(lib, v4(by))
                 .into_iter()
                 .filter(|&i| keep(&lib.songs[i]))
@@ -450,9 +614,12 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
         View::Folders => crate::folders5::rows(lib, st),
         View::Playlists => {
             let pl = src.playlists;
-            // The "New smart playlist" row is always there.
-            let shown = |p: &crate::model::PlaylistRow| {
-                p.id == NEW_LIST || ((!st.own || p.user) && (!st.smart || p.smart))
+            // The "New smart playlist" row is there whatever the filter; arranged pages have a
+            // button for it instead.
+            let row = !page::extras(st);
+            let shown = |p: &crate::model::PlaylistRow| match p.id {
+                NEW_LIST => row,
+                _ => (!st.own || p.user) && (!st.smart || p.smart),
             };
             let mut r: Vec<usize> = (0..pl.len()).filter(|&i| shown(&pl[i])).collect();
             let last = |i: usize| {
@@ -473,10 +640,9 @@ fn build(src: &Src, st: &State) -> Vec<usize> {
         rows.reverse();
     }
     // "New smart playlist" stays first, whatever the order.
-    if let (View::Playlists, Some(n)) =
-        (st.view, src.playlists.iter().position(|p| p.id == NEW_LIST))
-    {
-        rows.retain(|&i| i != n);
+    let new = |&i: &usize| st.view == View::Playlists && src.playlists[i].id == NEW_LIST;
+    if let Some(k) = rows.iter().position(new) {
+        let n = rows.remove(k);
         rows.insert(0, n);
     }
     rows
@@ -509,6 +675,12 @@ crate::sizes::size_table! {
         ret_title_px: f32 = 12..=40,
         ret_sub_px: f32 = 12..=36,
         play: i32= 44..=140,
+        /// The Library's other layouts (LIBRARY.md): the Music / Books / Folders words, the
+        /// tabs, the Shuffle row and the Sort and Filter line. 0 takes the part away.
+        switch_h: i32 = 44..=120,
+        tabs_h: i32 = 44..=120,
+        shuffle_h: i32 = 0..=160,
+        tools_h: i32 = 0..=120,
         /// The most a page's row grows when the page is shorter than the screen (album, artist
         /// and playlist rows; Settings rows).
         row_max: i32 = 56..=240,
@@ -543,6 +715,10 @@ pub(crate) const BIG: Geo = Geo {
     ret_title_px: 25.0,
     ret_sub_px: 21.0,
     play: 56,
+    switch_h: 58,
+    tabs_h: 54,
+    shuffle_h: 76,
+    tools_h: 56,
     row_max: 120,
 };
 
@@ -570,6 +746,10 @@ pub(crate) const HUGE: Geo = Geo {
     ret_title_px: 29.0,
     ret_sub_px: 24.0,
     play: 64,
+    switch_h: 68,
+    tabs_h: 64,
+    shuffle_h: 88,
+    tools_h: 64,
     row_max: 136,
 };
 
@@ -658,6 +838,22 @@ pub enum LibHit {
     More(usize),
     Return,
     PlayPause,
+    /// Music, Books or Folders (`page::group`).
+    Word(u8),
+    Tab(View),
+    /// A front page card.
+    Card(View),
+    /// A Recently added cover (`Src::recent`).
+    Recent(u8),
+    /// Playlists' "By rules".
+    Rules,
+    /// The current book's two buttons.
+    Resume,
+    Chapters,
+    /// Shuffle this artist, by the row's button.
+    Artist(usize),
+    /// Slim's three dots.
+    Menu,
 }
 
 /// The chips' words: Shuffle, then (word, caption) for Sort and Filter.
@@ -693,13 +889,33 @@ fn chip_styles(t: &Theme, g: &Geo) -> (text::TextStyle, text::TextStyle) {
     )
 }
 
+/// `name`'s top row with what Shuffle's setting moves into it: the button when Shuffle is one, and
+/// Playlists' + when there is no row under it.
+fn name_cells(st: &State) -> Vec<(i32, i32, LibHit)> {
+    let mut more = Vec::new();
+    match st.choice.now().shuffle_at(arrange::Arrange::Name) {
+        arrange::ShuffleAt::Bar => return top_cells(st.search),
+        arrange::ShuffleAt::Button => more.push(LibHit::Shuffle),
+        arrange::ShuffleAt::Off => {}
+    }
+    if st.view == View::Playlists && !page::extras(st) {
+        more.push(LibHit::New);
+    }
+    cells_of(st.search, &more)
+}
+
 /// The top row of chips: Sort, Filter, the layout square and Search (when installed) share the
 /// width equally, each (x, w, what it is). Render and hit both read it.
 pub(crate) fn top_cells(search: bool) -> Vec<(i32, i32, LibHit)> {
+    cells_of(search, &[])
+}
+
+fn cells_of(search: bool, more: &[LibHit]) -> Vec<(i32, i32, LibHit)> {
     let mut hits = vec![LibHit::Sort, LibHit::Filter, LibHit::Layout];
     if search {
         hits.push(LibHit::Search);
     }
+    hits.extend_from_slice(more);
     let n = hits.len() as i32;
     let w = (W as i32 - 2 * SIDE - (n - 1) * CHIP_GAP) / n;
     hits.into_iter()
@@ -728,7 +944,10 @@ pub(crate) fn shuffle_y(g: &Geo) -> i32 {
 /// right end, right under the top row's last square. Render and hit both read it.
 pub(crate) fn low_cells(st: &State) -> Vec<(i32, i32, LibHit)> {
     let end = W as i32 - SIDE;
-    if st.view != View::Playlists {
+    if st.choice.now().shuffle_at(arrange::Arrange::Name) != arrange::ShuffleAt::Bar {
+        return Vec::new();
+    }
+    if st.view != View::Playlists || page::extras(st) {
         return vec![(SIDE, end - SIDE, LibHit::Shuffle)];
     }
     let (x, w, _) = top_cells(st.search).pop().unwrap();
@@ -748,7 +967,8 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
         View::Artists => crate::song_lists::n_artists(k),
         View::Playlists if k == 1 => crate::ui_format!("{} playlist", k),
         View::Playlists => crate::ui_format!("{} playlists", k),
-        View::Folders => return None,
+        View::Folders | View::Books | View::Genres => return None,
+        View::Recent => n_songs(n),
     })
 }
 
@@ -806,8 +1026,8 @@ pub(crate) fn cells(size: Size, across: u8) -> Cells {
 
 /// The geometry of one line in this layout. Draw, taps, scrolling and the rail all read it.
 pub fn line(size: Size, st: &State) -> Line {
-    let g = geo(size);
-    match st.layout {
+    let g = page::row_geo(size, st);
+    match st.shown_layout() {
         Layout::List => Line { per: 1, h: g.row_h },
         Layout::Compact => Line {
             per: 1,
@@ -824,6 +1044,17 @@ pub fn line(size: Size, st: &State) -> Line {
     }
 }
 
+/// Where the first row's top is with the list at its start: below the header and whatever a
+/// layout scrolls ahead of the rows.
+pub(crate) fn rows_top(size: Size, st: &State) -> i32 {
+    list_top(size, st) + frame(size, st).lead
+}
+
+/// The part of the screen rows show in.
+pub(crate) fn rows_room(size: Size, st: &State) -> (i32, i32) {
+    (list_top(size, st) - st.up, page::foot(size, st))
+}
+
 /// How many lines `rows` items take.
 pub fn lines(size: Size, st: &State, rows: usize) -> usize {
     rows.div_ceil(line(size, st).per)
@@ -831,15 +1062,32 @@ pub fn lines(size: Size, st: &State, rows: usize) -> usize {
 
 /// How many lines show between the chips and the return bar.
 pub fn page_lines(size: Size, st: &State) -> usize {
-    let g = geo(size);
-    ((g.foot() - g.list_top()) / line(size, st).h).max(1) as usize
+    ((page::foot(size, st) - list_top(size, st)) / line(size, st).h).max(1) as usize
 }
 
 /// How far the list can scroll.
-pub fn max_scroll(size: Size, st: &State, rows: usize) -> i32 {
-    let g = geo(size);
+pub fn max_scroll<'a>(size: Size, st: &State, rows: impl Into<Count<'a>>) -> i32 {
+    let rows: Count = rows.into();
     let l = line(size, st);
-    (lines(size, st, rows) as i32 * l.h - (g.foot() - g.list_top())).max(0)
+    let all = if page::front_page(st) {
+        page::front_h(size, st)
+    } else {
+        let heads = rows.heads.len() as i32 * page::head_line(size);
+        frame(size, st).lead + lines(size, st, rows.n) as i32 * l.h + heads
+    };
+    (all - (page::foot(size, st) - list_top(size, st))).max(0)
+}
+
+/// What a list's scroll takes away above its rows: the chips, or what stands in their place
+/// (`hide5`).
+pub fn slide_h(size: Size, st: &State) -> i32 {
+    frame(size, st).slide + geo(size).gap()
+}
+
+/// Whether the page has the clock at its top right: Tabs below and Slim put their icons there.
+pub fn has_clock(st: &State) -> bool {
+    use arrange::Arrange::*;
+    !matches!(drawn_as(st), TabsBelow | Slim)
 }
 
 /// How much of the chips (with the return bar, when a theme has it up there) and of the return bar
@@ -852,57 +1100,91 @@ pub fn hides(size: Size) -> [i32; 2] {
     ]
 }
 
-pub fn hit(
-    _f: &FontSet,
+pub fn hit<'a>(
+    f: &FontSet,
     _t: &Theme,
     size: Size,
     st: &State,
-    rows: usize,
+    rows: impl Into<Count<'a>>,
     x: i32,
     y: i32,
 ) -> Option<LibHit> {
+    let rows: Count = rows.into();
     let g = geo(size);
+    let how = drawn_as(st);
+    let fr = frame(size, st);
+    let name = how == arrange::Arrange::Name;
     // The header first: what slides up goes behind it.
-    if y < g.chips_top() {
+    if name && y < g.chips_top() {
         return Some(LibHit::View);
     }
-    let top = g.list_top() - st.up;
+    let lt = list_top(size, st);
+    let top = lt - st.up;
     if on_bar(size, top, y) {
         return Some(return_hit(size, x));
     }
-    if y >= top {
-        // The app asks `rail5` before this.
-        let l = line(size, st);
-        let li = (y - g.list_top() + st.scroll_px) / l.h;
-        let i = if st.layout == Layout::Grid {
-            let k = cells(size, st.across);
-            let col = (x - k.x0 + k.gap / 2).div_euclid(k.cell + k.gap);
-            if !(0..l.per as i32).contains(&col) {
-                return None;
-            }
-            li as usize * l.per + col as usize
-        } else {
-            li as usize
-        };
-        let more = match st.layout {
-            _ if !matches!(st.view, View::Songs | View::Folders) => false,
-            Layout::Grid => false,
-            _ => crate::rows5::more_hit(size, 0, x),
-        };
-        let at = if more { LibHit::More } else { LibHit::Row };
-        return (i < rows).then_some(at(i));
+    if let Some(p) = page::parts(f, size, st).iter().find(|p| p.has(x, y)) {
+        return Some(p.what);
     }
-    let y = y + st.up;
-    let (row, cells) = if y >= shuffle_y(g) {
-        (shuffle_y(g), low_cells(st))
+    if name && y < top {
+        if st.view == View::Books {
+            return None;
+        }
+        let y = y + st.up;
+        let (row, cells) = if y >= shuffle_y(g) {
+            (shuffle_y(g), low_cells(st))
+        } else {
+            (g.chips_top(), name_cells(st))
+        };
+        return cells
+            .into_iter()
+            .find(|&(cx, w, _)| (cx..cx + w).contains(&x) && y < row + g.chip_h)
+            .map(|c| c.2);
+    }
+    if page::front_page(st) || y < top.max(fr.head) {
+        return None;
+    }
+    // The app asks `rail5` before this.
+    let l = line(size, st);
+    let yy = y - lt - fr.lead + st.scroll_px;
+    if yy < 0 {
+        return None;
+    }
+    let layout = st.shown_layout();
+    let i = if layout == Layout::Grid {
+        let k = cells(size, st.across);
+        let col = (x - k.x0 + k.gap / 2).div_euclid(k.cell + k.gap);
+        if !(0..l.per as i32).contains(&col) {
+            return None;
+        }
+        (yy / l.h) as usize * l.per + col as usize
     } else {
-        (g.chips_top(), top_cells(st.search))
+        let head_h = page::head_line(size);
+        let i = page::row_before(rows.heads, l.h, head_h, rows.n, yy);
+        // On a heading, above the first row or between two: nothing's.
+        let at = page::row_top(rows.heads, l.h, head_h, i);
+        if !rows.heads.is_empty() && !(at..at + l.h).contains(&yy) {
+            return None;
+        }
+        i
     };
-    cells
-        .into_iter()
-        .find(|&(cx, w, _)| (cx..cx + w).contains(&x) && y < row + g.chip_h)
-        .map(|c| c.2)
+    let dots = (st.song_rows() || st.view == View::Folders)
+        && layout != Layout::Grid
+        && crate::rows5::more_hit(size, 0, x);
+    let mix = st.view == View::Artists
+        && layout == Layout::List
+        && page::extras(st)
+        && x >= W as i32 - SIDE - MIX_W - 8;
+    let at = match () {
+        _ if dots => LibHit::More,
+        _ if mix => LibHit::Artist,
+        _ => LibHit::Row,
+    };
+    (i < rows.n).then_some(at(i))
 }
+
+/// The edge of an artist row's Shuffle button.
+const MIX_W: i32 = 56;
 
 /// Makes the square cover just drawn at (x, y) round: the corners go back to the page colour.
 /// Artists are round everywhere.
@@ -994,7 +1276,7 @@ struct Item<'a> {
     on: bool,
     /// The "New smart playlist" row: no cover, the accent colour.
     new: bool,
-    /// A folder: its icon where the cover goes.
+    /// A folder or a genre: its icon where the cover goes.
     dir: bool,
 }
 
@@ -1016,7 +1298,13 @@ impl<'a> Item<'a> {
 /// The albums whose covers the grid shows now and one page further, and the cell's edge; None
 /// when the list is not a grid. The app asks for these at the cell's size.
 pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(Vec<i64>, i32)> {
-    if st.layout != Layout::Grid {
+    // The front page: the Recently added covers.
+    if page::front_page(st) {
+        let flat = src.lib.albums_flat();
+        let albums = src.recent.iter().filter_map(|&i| flat.get(i));
+        return Some((albums.map(|a| a.album_id).collect(), RECENT_EDGE));
+    }
+    if st.shown_layout() != Layout::Grid {
         return None;
     }
     let l = line(size, st);
@@ -1029,7 +1317,10 @@ pub fn grid_wants(src: &Src, rows: &[usize], st: &State, size: Size) -> Option<(
         .skip(first)
         .take(n)
         .map(|&i| match st.view {
-            View::Songs => lib.songs[i].album_id,
+            _ if st.song_rows() => lib.songs[i].album_id,
+            View::Songs | View::Recent => lib.songs[i].album_id,
+            View::Books => lib.books[i].chapters.first().map_or(0, |s| s.album_id),
+            View::Genres => 0,
             View::Albums => flat.as_ref().unwrap()[i].album_id,
             View::Artists => artist_cover_id(src.thumbs, &lib.artists[i]),
             View::Playlists => src.playlists[i].cover_album_id,
@@ -1070,8 +1361,8 @@ fn grid<'a>(
     first: usize,
     item: &dyn Fn(usize) -> Item<'a>,
 ) {
-    let g = geo(size);
-    let (lt, rt) = (g.list_top(), g.foot_now());
+    let lt = list_top(size, st) + frame(size, st).lead;
+    let rt = foot_now(size, st);
     let l = line(size, st);
     let k = cells(size, st.across);
     for (n, &i) in rows.iter().enumerate().skip(first) {
@@ -1082,7 +1373,8 @@ fn grid<'a>(
         let x = k.x0 + (n % l.per) as i32 * (k.cell + k.gap);
         let it = item(i);
         grid_cover(c, t, src, &it, x, y, k.cell);
-        if st.view == View::Artists {
+        let round = st.choice.now().covers == Some(arrange::Covers::Round);
+        if st.view == View::Artists || round {
             round_corners(c, t.bg, x, y, k.cell);
         }
         let ink = if it.on { t.acc } else { t.ink };
@@ -1121,25 +1413,58 @@ pub fn render(
     size: Size,
     now: &Playing,
 ) {
-    let g = geo(size);
+    let g = &page::row_geo(size, st);
     let lib = src.lib;
-    crate::look::clear_page(c, t, g.top, H as i32 - g.top);
+    let how = drawn_as(st);
+    let parts = page::parts(f, size, st);
+    crate::look::clear_page(c, t, geo(size).top, H as i32 - geo(size).top);
+    let top = list_top(size, st) - st.up;
+    if page::front_page(st) {
+        chrome::front(c, t, f, src, size, st, &parts);
+        crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
+        return;
+    }
+    let fr = frame(size, st);
+    let choice = st.choice.now();
+    let (arranged, layout) = (page::extras(st), st.shown_layout());
+    let covers = choice.covers.unwrap_or_default();
+    // Songs rows take the theme's parts, less the cover when covers are off.
+    let mut slots = crate::rows5::slots(size).clone();
+    if covers == arrange::Covers::None {
+        slots.cover = crate::parts5::ret::Side::Hidden;
+    }
 
     // The list first, so the header and the bars cover a row scrolled under them.
-    let (lt, rt) = (g.list_top(), g.foot_now());
+    let (lt, rt) = (list_top(size, st) + fr.lead, foot_now(size, st));
     let l = line(size, st);
-    let first = ((st.scroll_px - st.up) / l.h).max(0) as usize * l.per;
+    let heads: &[u32] = if page::headed(st) { src.heads } else { &[] };
+    let head_h = page::head_line(size);
+    let gone = st.scroll_px - st.up - fr.lead;
+    let first = page::row_before(heads, l.h, head_h, rows.len(), gone) * l.per;
     let flat = (st.view == View::Albums).then(|| lib.albums_flat());
-    // The song a row stands for: every Songs row, and a Folders row that is a track.
+    // The song a row stands for: every row of a song list, and a Folders row that is a track.
     let song = |i: usize| match st.view {
-        View::Songs => Some(&lib.songs[i]),
         View::Folders => crate::folders5::song(lib, st, i),
-        _ => None,
+        _ => st.song_rows().then(|| &lib.songs[i]),
     };
     let item = |i: usize| -> Item {
         match st.view {
+            View::Genres if !st.song_rows() => {
+                let g = &lib.genres[i];
+                Item {
+                    dir: true,
+                    ..Item::plain(&g.name, n_songs(g.tracks as usize), 0, "")
+                }
+            }
+            View::Books => {
+                let b = &lib.books[i];
+                let first = b.chapters.first();
+                let sub = src.books.subs.get(i).cloned().unwrap_or_default();
+                let (album, art) = first.map_or((0, ""), |s| (s.album_id, s.art.as_str()));
+                Item::plain(&b.title, sub, album, art)
+            }
             // A Folders row that is no track is a subfolder.
-            View::Songs | View::Folders => match song(i) {
+            View::Songs | View::Recent | View::Genres | View::Folders => match song(i) {
                 Some(s) => Item {
                     title: &s.title,
                     sub: s.artist.clone(),
@@ -1161,6 +1486,14 @@ pub fn render(
                 let a = flat.as_ref().unwrap()[i];
                 let artist = crate::song_lists::artist_shown(&a.artist);
                 let sub = match a.year.trim() {
+                    // Under its artist's heading: the year and how many songs.
+                    y if page::headed(st) => {
+                        let n = n_songs(a.track_list.len());
+                        match y {
+                            "" | "0" => n,
+                            y => format!("{y}, {n}"),
+                        }
+                    }
                     "" | "0" => artist.to_string(),
                     y => format!("{artist} · {y}"),
                 };
@@ -1176,7 +1509,11 @@ pub fn render(
                 let id = artist_cover_id(src.thumbs, a);
                 let art = a.arts.first().map_or("", |s| s);
                 let name = crate::song_lists::artist_shown(&a.name);
-                Item::plain(name, crate::song_lists::n_albums(a.albums), id, art)
+                let mut sub = crate::song_lists::n_albums(a.albums);
+                if arranged {
+                    sub = format!("{sub}, {}", n_songs(a.tracks as usize));
+                }
+                Item::plain(name, sub, id, art)
             }
             View::Playlists => {
                 let p = &src.playlists[i];
@@ -1196,20 +1533,39 @@ pub fn render(
             }
         }
     };
-    if st.layout == Layout::Grid {
+    if layout == Layout::Grid {
         grid(c, t, f, src, rows, st, size, first, &item);
     } else {
-        let compact = st.layout == Layout::Compact;
-        let tx = if compact { SIDE } else { g.text_x() };
+        let compact = layout == Layout::Compact;
+        // Arranged pages: an artist's second album peeks out behind the first, and a button
+        // shuffles them.
+        let mix = arranged && !compact && st.view == View::Artists;
+        let chevrons = arranged
+            && !compact
+            && (matches!(st.view, View::Albums | View::Playlists | View::Books)
+                || (st.view == View::Genres && !st.song_rows()));
+        let peek = if mix { g.cover / 3 } else { 0 };
+        let tx = if compact { SIDE } else { g.text_x() + peek };
         let sub_st = sty(Family::Sans, Weight::Regular, g.sub_px, t.dim, 0.0);
         let dur_st = sty(Family::Mono, Weight::Regular, 16.0, t.faint, 0.06);
         for (k, &i) in rows.iter().enumerate().skip(first) {
-            let y = lt + k as i32 * l.h - st.scroll_px;
-            if y >= rt {
+            let y = lt + page::row_top(heads, l.h, head_h, k) - st.scroll_px;
+            let headed = heads.binary_search(&(k as u32)).is_ok();
+            if y - if headed { head_h } else { 0 } >= rt {
                 break;
+            }
+            if headed {
+                let name = crate::song_lists::artist_shown(&flat.as_ref().unwrap()[i].artist);
+                let hy = y - head_h;
+                let bold = sty(Family::Sans, Weight::Bold, g.sub_px - 1.0, t.dim, 0.0);
+                let base = (hy + head_h - 12) as f32;
+                let room = (W as i32 - 2 * SIDE) as f32;
+                text::draw(c, f, SIDE as f32, base, &fit(f, name, &bold, room), &bold);
+                crate::parts5::row_rule(c, t, 0, y - 1, W as i32);
             }
             if let (Some(s), false) = (song(i), compact) {
                 let sec = crate::rows5::second(size, &s.artist, &s.art, s.year);
+                let cy = y + (l.h - g.cover) / 2;
                 let r = crate::rows5::Row {
                     y,
                     h: l.h,
@@ -1226,15 +1582,14 @@ pub fn render(
                     bars: true,
                     gap: 14,
                 };
-                crate::rows5::song_row_liked(
-                    c,
-                    t,
-                    f,
-                    src.thumbs,
-                    size,
-                    &r,
-                    src.liked.contains(&s.object_id),
-                );
+                let liked = src.liked.contains(&s.object_id);
+                crate::rows5::song_row_in(c, t, f, src.thumbs, (g, &slots), &r, liked);
+                if covers == arrange::Covers::Round {
+                    let at = crate::rows5::lay(g, &slots, r.x, true, false).cover;
+                    if let Some(x) = at {
+                        round_corners(c, crate::parts5::row_ground(t), x, cy, g.cover);
+                    }
+                }
                 join_mark(c, t, src.joined, k, y, l.h);
                 continue;
             }
@@ -1253,21 +1608,52 @@ pub fn render(
             if mark == Some(crate::rows5::Mark::Bar) {
                 fill_rect(c, 0, y, 4, l.h, t.acc);
             }
-            if !compact && !it.new {
+            if !compact && !it.new && g.cover > 0 {
                 let cy = y + (l.h - g.cover) / 2;
+                let ground = crate::parts5::row_ground(t);
+                // Artists are round as `name` has them; arranged pages follow Covers.
+                let round =
+                    covers == arrange::Covers::Round || (st.view == View::Artists && !arranged);
                 if it.dir {
                     let (mx, my) = (SIDE + g.cover / 2, cy + g.cover / 2);
-                    let icon = if picked { icons::check } else { icons::folder };
+                    let icon = match st.view {
+                        _ if picked => icons::check,
+                        View::Genres => icons::tag,
+                        _ => icons::folder,
+                    };
                     icon(c, mx as f32, my as f32, g.cover as f32 * 0.6, t.acc);
                 } else {
+                    let second = mix.then(|| lib.artists[i].album_ids.get(1)).flatten();
+                    if let Some(&id) = second {
+                        let edge = g.cover * 46 / 56;
+                        let (x, y) = (SIDE + g.cover / 2, cy + (g.cover - edge) / 2);
+                        let art = lib.artists[i].arts.get(1).map_or(it.art, |a| a);
+                        cover(c, t, src.thumbs, id, art, x, y, edge);
+                        for py in 0..edge {
+                            for px in 0..edge {
+                                c.blend(x + px, y + py, ground, 115);
+                            }
+                        }
+                    }
                     cover(c, t, src.thumbs, it.album, it.art, SIDE, cy, g.cover);
-                }
-                if st.view == View::Artists {
-                    round_corners(c, crate::parts5::row_ground(t), SIDE, cy, g.cover);
+                    if round {
+                        round_corners(c, ground, SIDE, cy, g.cover);
+                    }
                 }
             }
             let mut bx = W as i32 - SIDE;
             let (mut tx, cy) = (if it.new { SIDE } else { tx }, y + l.h / 2);
+            if mix {
+                bx = W as i32 - SIDE - MIX_W;
+                let (my, side) = (cy - MIX_W / 2, MIX_W.min(l.h - 8));
+                crate::widgets::stroke_rect(c, bx, my, MIX_W, side, t.line, 1);
+                icons::shuffle(c, (bx + MIX_W / 2) as f32, cy as f32, 24.0, t.dim);
+                bx -= 12;
+            }
+            if chevrons {
+                icons::chevron(c, (bx - 8) as f32, cy as f32, 18.0, t.dim);
+                bx -= 28;
+            }
             if let Some((s, ly)) = &rs {
                 (tx, bx) = (ly.text, ly.end);
                 if let Some(m) = ly.more {
@@ -1324,7 +1710,7 @@ pub fn render(
             }
         }
     }
-    if rows.is_empty() {
+    if rows.is_empty() && !(st.view == View::Books && st.book) {
         crate::widgets::center(
             c,
             f,
@@ -1332,6 +1718,8 @@ pub fn render(
             (lt + 80) as f32,
             crate::i18n::text(if st.filters() > 0 {
                 "Nothing matches the filter"
+            } else if st.view == View::Books {
+                "No audiobooks yet"
             } else if st.view == View::Playlists {
                 "No playlists yet"
             } else {
@@ -1339,7 +1727,17 @@ pub fn render(
             }),
             &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.dim, 0.0),
         );
-        if lib.only_books() {
+        if st.view == View::Books {
+            let s = sty(Family::Sans, Weight::Regular, g.sub_px, t.ink, 0.0);
+            crate::widgets::center_in(
+                c,
+                f,
+                (SIDE, W as i32 - 2 * SIDE),
+                (lt + 80) as f32 + (g.sub_px + 2.0) * 1.6,
+                crate::i18n::text("Put books in the LEARNING folder over USB"),
+                &s,
+            );
+        } else if lib.only_books() {
             crate::widgets::center(
                 c,
                 f,
@@ -1351,14 +1749,29 @@ pub fn render(
         }
     }
 
+    chrome::lead(c, t, f, src, size, st, rows.len(), &parts);
+    if how != arrange::Arrange::Name {
+        chrome::draw(c, t, f, size, st, rows.len(), &parts);
+        rail(c, t, f, src, rows, st, size);
+        crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
+        if how == arrange::Arrange::TabsBelow {
+            chrome::bottom(c, t, f, st, &parts);
+        }
+        return;
+    }
+    // `name`'s numbers are the theme's own.
+    let g = geo(size);
+    let books = st.view == View::Books;
+
     // The chips: Sort, Filter, layout and Search outlined, Shuffle filled under them.
-    let top = lt - st.up;
-    crate::look::clear_page(c, t, g.chips_top(), top - g.chips_top());
+    let band = top - g.chips_top();
+    crate::look::clear_page(c, t, g.chips_top(), if books { 0 } else { band });
     let (word, cap) = chip_styles(t, g);
     let cy = g.chips_top() - st.up;
     let words = chip_words(st);
     // The top row: Sort and Filter as a word over its caption, then the layout and Search squares.
-    for (x, w, what) in top_cells(st.search) {
+    let cells = if books { Vec::new() } else { name_cells(st) };
+    for (x, w, what) in cells {
         let ink = crate::parts5::chip(c, t, x, cy, w, g.chip_h, crate::parts5::Chip::Off);
         let (mx, my) = (x + w / 2, cy + g.chip_h / 2);
         match what {
@@ -1376,62 +1789,56 @@ pub fn render(
                 text::draw(c, f, cx, base + g.chip_px * 0.75, cp, &cap);
             }
             LibHit::Layout => layout_icon(c, t, st.layout, mx, my),
+            LibHit::Shuffle => icons::shuffle(c, mx as f32, my as f32, g.search, t.acc),
+            LibHit::New => icons::plus(c, mx as f32, my as f32, g.search, t.acc),
             _ => icons::search(c, mx as f32, my as f32, g.search, t.dim),
         }
     }
     // Under it, Shuffle, with how much it plays from, and Playlists' +.
     let sy = shuffle_y(g) - st.up;
     let my = (sy + g.chip_h / 2) as f32;
-    let low = low_cells(st);
-    let (sx, sw, _) = low[0];
-    if let Some(&(x, w, _)) = low.get(1) {
-        crate::parts5::chip(c, t, x, sy, w, g.chip_h, crate::parts5::Chip::Off);
-        icons::plus(c, (x + w / 2) as f32, my, g.search, t.acc);
-    }
-    let ink = crate::parts5::chip(c, t, sx, sy, sw, g.chip_h, crate::parts5::Chip::On);
-    icons::shuffle(
-        c,
-        (SIDE + 20) as f32 + g.chip_icon / 2.0,
-        my,
-        g.chip_icon,
-        ink,
-    );
-    let base = my + g.chip_px * 0.35;
-    let bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
-    let word_x = (SIDE + 20) as f32 + g.chip_icon + 10.0;
-    text::draw(c, f, word_x, base, words[0].0, &bold);
-    // "New smart playlist" is a row, not a playlist.
-    let new = st.view == View::Playlists && rows.iter().any(|&i| src.playlists[i].id == NEW_LIST);
-    let count = rows.len() - new as usize;
-    if let Some(mut n) = shuffle_count(st.view, count) {
-        let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
-        let at = |n: &str| (sx + sw - 20) as f32 - text::measure(f, n, &small);
-        // Beside the + the words can be too wide at Huge: the number alone, then.
-        if at(&n) < word_x + text::measure(f, words[0].0, &bold) + 10.0 {
-            n = crate::song_lists::group_thousands(count);
+    let low = if books { Vec::new() } else { low_cells(st) };
+    let picking = !src.picked.is_empty();
+    if let Some(&(sx, sw, _)) = low.first() {
+        if let Some(&(x, w, _)) = low.get(1) {
+            crate::parts5::chip(c, t, x, sy, w, g.chip_h, crate::parts5::Chip::Off);
+            icons::plus(c, (x + w / 2) as f32, my, g.search, t.acc);
         }
-        let nx = at(&n);
-        text::draw(c, f, nx, base, &n, &small);
+        let ink = crate::parts5::chip(c, t, sx, sy, sw, g.chip_h, crate::parts5::Chip::On);
+        icons::shuffle(
+            c,
+            (SIDE + 20) as f32 + g.chip_icon / 2.0,
+            my,
+            g.chip_icon,
+            ink,
+        );
+        let base = my + g.chip_px * 0.35;
+        let bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
+        let word_x = (SIDE + 20) as f32 + g.chip_icon + 10.0;
+        text::draw(c, f, word_x, base, words[0].0, &bold);
+        // "New smart playlist" is a row, not a playlist.
+        let new =
+            st.view == View::Playlists && rows.iter().any(|&i| src.playlists[i].id == NEW_LIST);
+        let count = rows.len() - new as usize;
+        // A genre's songs are counted as songs.
+        let of = if st.song_rows() { View::Songs } else { st.view };
+        if let Some(mut n) = shuffle_count(of, count) {
+            let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
+            let at = |n: &str| (sx + sw - 20) as f32 - text::measure(f, n, &small);
+            // Beside the + the words can be too wide at Huge: the number alone, then.
+            if at(&n) < word_x + text::measure(f, words[0].0, &bold) + 10.0 {
+                n = crate::song_lists::group_thousands(count);
+            }
+            let nx = at(&n);
+            text::draw(c, f, nx, base, &n, &small);
+        }
     }
 
-    let picking = !src.picked.is_empty();
     if picking {
         crate::select5::buttons(c, t, f, size);
     }
 
-    if st.rail > 0 {
-        let rail = crate::rail5::for_list(src, rows, st, size);
-        crate::rail5::draw_faded(
-            c,
-            t,
-            f,
-            &rail,
-            crate::rail5::area(size),
-            st.scroll_px,
-            st.rail,
-        );
-    }
-
+    rail(c, t, f, src, rows, st, size);
     crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
@@ -1443,6 +1850,10 @@ pub fn render(
     {
         // Inside a folder the header names it and Back goes up.
         header(c, t, f, size, name);
+    } else if has_back(st) {
+        let genre = lib.genres.iter().find(|g| Some(g.id) == st.genre);
+        let name = genre.filter(|_| st.view == View::Genres);
+        header(c, t, f, size, name.map_or(st.view.name(), |g| &g.name));
     } else {
         let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
         let mid = (g.top + g.head_h / 2) as f32;
@@ -1450,6 +1861,15 @@ pub fn render(
     }
     let rule = (top - g.gap()).max(g.chips_top()) - 1;
     fill_rect(c, 0, rule, W as i32, 1, t.line);
+}
+
+/// The A–Z rail or scroll bar, around a scroll.
+fn rail(c: &mut Canvas, t: &Theme, f: &FontSet, src: &Src, rows: &[usize], st: &State, size: Size) {
+    if st.rail > 0 {
+        let rail = crate::rail5::for_list(src, rows, st, size);
+        let area = crate::rail5::area(size, st);
+        crate::rail5::draw_faded(c, t, f, &rail, area, st.scroll_px, st.rail);
+    }
 }
 
 /// The layout square's picture: four squares for a grid, four lines for Compact, covers with lines
@@ -1524,6 +1944,9 @@ mod tests {
             grid: BARE.get_or_init(Default::default),
             joined: &[],
             picked: &[],
+            heads: &[],
+            books: &crate::lib5::NO_BOOKS,
+            recent: &[],
         }
     }
 
@@ -1568,7 +1991,10 @@ mod tests {
         let (f, t, l) = (FontSet::load(), Theme::day(), lib());
         for size in [Size::Big, Size::Huge] {
             let g = geo(size);
-            for v in View::ALL {
+            for v in View::ALL
+                .into_iter()
+                .filter(|v| !matches!(v, View::Books | View::Genres))
+            {
                 let mut st = State::default();
                 st.set_view(v);
                 st.layout = Layout::List; // the grid has its own test
@@ -1606,7 +2032,7 @@ mod tests {
                 assert_eq!(at(240, g.list_top() + 1), Some(LibHit::Row(0)));
                 assert_eq!(at(240, g.list_top() + g.row_h), Some(LibHit::Row(1)));
                 let more = [LibHit::Row(0), LibHit::More(0)]
-                    [matches!(v, View::Songs | View::Folders) as usize];
+                    [matches!(v, View::Songs | View::Folders | View::Recent) as usize];
                 assert_eq!(at(440, g.list_top() + 1), Some(more));
                 assert_eq!(at(100, H as i32 - 2), Some(LibHit::Return));
                 assert_eq!(at(470, H as i32 - 2), Some(LibHit::PlayPause));

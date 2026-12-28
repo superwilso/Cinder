@@ -547,6 +547,8 @@ fn songs(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, shot: Shot, si
     let mut st = State::default();
     st.set_view(View::Songs);
     st.search = true;
+    // Both words beside Music, for a theme with tabs.
+    (st.folders_on, st.books_on) = (true, true);
     let src = lib5::Src {
         lib: &lib,
         thumbs: &Default::default(),
@@ -555,11 +557,17 @@ fn songs(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, shot: Shot, si
         grid: &Default::default(),
         joined: &[],
         picked: &[],
+        heads: &[],
+        books: &crate::lib5::NO_BOOKS,
+        recent: &[],
     };
     let rows = Order::default().update(&src, &st).to_vec();
     let first = &lib.songs[rows[0].min(lib.songs.len() - 1)];
     let now = playing(Some(first.object_id), &first.title, np.artist);
     crate::scale::set_big_bar(false);
     lib5::render(c, t, f, &src, &rows, &st, size, &now);
-    stat(c, t, f, np, size);
+    // A header with icons at its end has no room for the clock (the bar above it has).
+    if lib5::top_bar() || lib5::has_clock(&st) {
+        stat(c, t, f, np, size);
+    }
 }

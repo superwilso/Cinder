@@ -3,6 +3,7 @@
 use super::*;
 
 mod glue;
+mod library;
 mod moods;
 mod play_for;
 use cinder_ui::now_playing::NowPlaying;
@@ -285,7 +286,7 @@ fn draw(want: impl Fn(&str) -> bool) {
                 ];
                 // Audiobooks and no music: once, in Cinder's own theme.
                 let only = (id == "cinder").then_some((View::Songs, "books"));
-                let views = View::ALL.map(|v| (v, "")).into_iter().chain(extra);
+                let views = View::ALL.into_iter().take(5).map(|v| (v, "")).chain(extra);
                 for (v, word) in views.chain(only) {
                     let lib = if word == "books" { &books } else { &lib };
                     let mut st = State::default();
@@ -304,6 +305,9 @@ fn draw(want: impl Fn(&str) -> bool) {
                         grid: &Default::default(),
                         joined: &[],
                         picked: &[],
+                        heads: &[],
+                        books: &cinder_ui::lib5::NO_BOOKS,
+                        recent: &[],
                     };
                     let mut rows = Order::default().update(&src, &st).to_vec();
                     // Half way: the bars leaving, the A–Z rail there. Then both gone, the rail fading
@@ -368,6 +372,9 @@ fn draw(want: impl Fn(&str) -> bool) {
                         ),
                     );
                 }
+            }
+            if id == "cinder" || id == "zz-topbar" {
+                library::arranged(&id, &t, &f, &np, size, bar);
             }
             up_next(&id, &t, &f, &np, size, bar);
             glue::previews(&id, &t, &f, &np, size, bar, &base);
@@ -2746,6 +2753,9 @@ pub fn frame_ms(d: cinder_ui::look::DataLook) -> f64 {
         grid: &Default::default(),
         joined: &[],
         picked: &[],
+        heads: &[],
+        books: &cinder_ui::lib5::NO_BOOKS,
+        recent: &[],
     };
     let rows = Order::default().update(&src, &st).to_vec();
     let first = &lib.songs[rows[0]];

@@ -54,17 +54,24 @@ fn word(kind: Kind, dx: i32) -> &'static str {
 }
 
 /// The row band (y, h) of Library row under `y`; None in a grid, whose cells do not slide.
-pub fn lib_band(size: crate::np5::Size, st: &lib5::State, y: i32) -> Option<(i32, i32)> {
-    if st.layout == lib5::Layout::Grid {
+pub fn lib_band(
+    size: crate::np5::Size,
+    st: &lib5::State,
+    rows: &lib5::Order,
+    y: i32,
+) -> Option<(i32, i32)> {
+    if st.shown_layout() == lib5::Layout::Grid || y < lib_clip(size, st).0 {
         return None;
     }
-    let (top, h) = (lib5::geo(size).list_top(), lib5::line(size, st).h);
-    (y >= top - st.up).then(|| (top + (y - top + st.scroll_px) / h * h - st.scroll_px, h))
+    // Where the first row stands, past what a layout puts above it and under its headings.
+    let top = lib5::rows_top(size, st) - st.scroll_px;
+    let k = rows.row_at(size, st, y - top);
+    Some((top + rows.top_of(size, st, k), lib5::line(size, st).h))
 }
 
-/// Where the rows show: between the chips and the return bar.
+/// Where the rows show: between what heads the list and what is under it.
 pub fn lib_clip(size: crate::np5::Size, st: &lib5::State) -> (i32, i32) {
-    (lib5::geo(size).list_top() - st.up, lib5::ret_top(size))
+    lib5::rows_room(size, st)
 }
 
 /// Lift the band, paint the layer, put the band back `dx` over. `clip` is where rows show.

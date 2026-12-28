@@ -44,6 +44,8 @@ pub struct Hide {
     rail: Option<Instant>,
     /// How much of the rail's fade is in, 0 to 1.
     shade: f32,
+    /// What slides away above the rows when it is not the chips (the arranged Library's).
+    pub slide: Option<i32>,
 }
 
 impl Hide {
@@ -71,8 +73,17 @@ impl Hide {
         set_bar(self.px[1]);
     }
 
+    /// How far each can hide: what is above the rows, then the return bar.
+    fn full(&self, size: Size) -> [i32; 2] {
+        let mut full = crate::lib5::hides(size);
+        if let Some(px) = self.slide {
+            full[0] = px;
+        }
+        full
+    }
+
     fn clamp(&mut self, size: Size) {
-        let full = crate::lib5::hides(size);
+        let full = self.full(size);
         for k in 0..2 {
             self.px[k] = self.px[k].clamp(0, full[k].min(self.room[k]).max(0));
         }
@@ -104,7 +115,7 @@ impl Hide {
             (was - dt_fade / FADE_OUT_MS).max(0.0)
         };
         let still = self.moved.is_none_or(|t| t.elapsed() > STILL);
-        let full = crate::lib5::hides(size);
+        let full = self.full(size);
         let mut half = false;
         for k in 0..2 {
             let (p, f) = (self.px[k], full[k]);
