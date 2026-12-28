@@ -324,6 +324,10 @@ void apply_usb_dac() {
     // which would turn one broken feature into two. Playback itself resumes on the next
     // play_tracks; this only re-establishes the controller + listener.
     if (!on) {
+        // The host's stream is over, however the switch back went. Left set, this counted as sound
+        // playing for the rest of the boot (audible_now): no codec standby, no early suspend, no
+        // idle power-off.
+        g_uac_playing = false;
         int ri = cinder_audio_init("cinder");
         cinder_resume_rearm();   // ▶ hands the Up Next list back to the re-opened player
         char rm[96];

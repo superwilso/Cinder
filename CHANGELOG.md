@@ -16,6 +16,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **The player sleeps again after USB-DAC** ([#82](https://github.com/superwilso/Cinder/issues/82)). Once a computer
+  had played through it, Cinder went on counting that as sound until a restart: no codec standby, no early suspend
+  and no switching off when idle. *Covered by a test; device-verified on an NW-ZX300, not run on an A50.*
+
 ## [0.5.0] — 2026-12-25
 
 - **A theme's own pictures can be on every screen, not only Now Playing.** New `skin.` lines dress the page, the
