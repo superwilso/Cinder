@@ -32,6 +32,8 @@ mod late;
 mod lib_prefs;
 mod licence_list;
 mod likes_import;
+#[cfg(test)]
+mod likes_model_test;
 mod lists;
 mod live;
 mod looks;
@@ -78,7 +80,7 @@ use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};
 use cinder_core::present;
 use persist::{Keep, KEEP};
 use std::ffi::{c_char, CStr};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use ui::Ui;
 
@@ -172,9 +174,31 @@ fn with_ui(f: impl FnOnce(&mut Ui) -> i32) -> i32 {
     act
 }
 
+static PANICKED: AtomicBool = AtomicBool::new(false);
+
+/// Note a Rust panic for the shell's fault handler. A panic aborts, and the handler takes an
+/// abort for a broken heap, which puts the player on Sony's player at once.
+fn note_panics() {
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            PANICKED.store(true, Ordering::SeqCst);
+            prev(info);
+        }));
+    });
+}
+
+/// 1 once Rust has panicked. Only reads a flag: the shell calls this from a signal handler.
+#[no_mangle]
+pub extern "C" fn cinder_panicked() -> libc::c_int {
+    PANICKED.load(Ordering::SeqCst) as libc::c_int
+}
+
 /// Open the panel and start the backend. 0 = ok, < 0 = error.
 #[no_mangle]
 pub extern "C" fn cinder_render_init() -> libc::c_int {
+    note_panics();
     backend();
     let sink = if std::env::var_os("CINDER_FFI_HEADLESS").is_some() {
         None
@@ -405,6 +429,12 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
             Err(-1)
         }
         Ok(db) => match db.health() {
+            // Held by Sony's writer: not damage, and the backup must not go over it. The store's
+            // change brings the next open.
+            Err(e) if cinder_db::busy(&e) => {
+                eprintln!("cinder-app5: library store is busy: {e}");
+                Err(-1)
+            }
             Err(e) => {
                 eprintln!("cinder-app5: library store is damaged: {e}");
                 Err(-3)
@@ -1065,6 +1095,14 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
+    /// A panic is told apart from a broken heap: the shell counts it as one crash.
+    #[test]
+    fn a_panic_is_noted_for_the_fault_handler() {
+        note_panics();
+        let _ = std::panic::catch_unwind(|| panic!("on purpose"));
+        assert_eq!(cinder_panicked(), 1);
+    }
+
     /// Power off: what the backend still had queued, and a volume step just made, are on the drive
     /// when the flush returns.
     #[test]

@@ -1,8 +1,9 @@
 # Pictures, moving parts and buttons in a theme
 
 What a `theme.conf` can put on Now Playing besides Cinder's own parts: pictures, reels, buttons, sliders,
-letters out of a picture, a visualiser and an Up Next list. The built-in Cassette and Winamp themes are
-made of nothing else, so a copy of either folder is a starting point for your own.
+letters out of a picture, a visualiser and an Up Next list. The Cassette and Winamp themes in the
+Themes bundle are made of nothing else, so a copy of one of their folders
+([`player/cinder-ui/themes-bundle/`](../player/cinder-ui/themes-bundle)) is a starting point for your own.
 
 Everything here works beside the keys a theme already has. A part of Cinder's you don't want is deleted
 as ever (`layout.all.page = none`). Pictures lie under your boxes and Cinder's parts, your buttons, sliders, letters,
@@ -31,7 +32,7 @@ pieces). A theme past one of them is refused, with the reason.
 | Key | Values | |
 |---|---|---|
 | `np.bar` | `show`, `hide` | The status bar over Now Playing |
-| `np.turn` | `none`, `left` | `left`: the page on its side, 800 × 480, its top at the player's left. Only the parts below and your own words and boxes are drawn on a turned page, and there is no status bar |
+| `np.turn` | `none`, `left` | `left`: the page on its side, 800 × 480, read with the player turned so that its top end is on the left. Only the parts below and your own words and boxes are drawn on a turned page, and there is no status bar |
 | `art.from` | `none`, `wsz`, `tape` | The listener may pick a Winamp skin or a cassette tape from the drive to take the theme's pictures' place |
 
 ## Parts
@@ -45,7 +46,7 @@ for the three at once; a line for one size wins over `all`, whichever comes firs
 ```text
 layout.all.pic.1 = 0,44 480x300 sheet tape                          # the whole sheet, fitted to the box
 layout.all.pic.2 = 90,150 110x110 sheet reel at 0,0 220x220 turn 33 # a piece of it, turning
-layout.all.pic.3 = 134,160 480x200 sheet film frames 12 across 4 every 55
+layout.all.pic.3 = 0,160 480x200 sheet film at 0,0 120x50 frames 12 across 4 every 55
 layout.all.pic.4 = 80,140 130x130 disc colour dim size 130 to 60    # a pack of tape, unwinding
 layout.all.pic.5 = 300,60 40x40 cover circle                        # the song's cover
 layout.all.pic.6 = 45,45 16x16 sheet marks at 0,0 9x9 sharp when playing

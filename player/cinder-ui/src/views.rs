@@ -410,7 +410,8 @@ pub fn unique_name(views: &[SavedView], name: &str, skip: Option<usize>) -> Stri
 /// empty name is dropped — a hand-edited file must never keep the Playlists tab from drawing.
 pub fn parse(body: &str) -> Vec<SavedView> {
     let mut out: Vec<SavedView> = Vec::new();
-    for line in body.lines() {
+    // An editor on Windows can put a mark before the first line.
+    for line in body.trim_start_matches('\u{feff}').lines() {
         let l = line.trim();
         if l.is_empty() || l.starts_with('#') {
             continue;
@@ -501,6 +502,13 @@ mod tests {
         let back = parse(&serialize(std::slice::from_ref(&v)));
         assert_eq!(back[0].added, Added::Year);
         assert_eq!(parse("[Old]\nrating=3\n")[0].added, Added::Any);
+    }
+
+    #[test]
+    fn a_mark_before_the_first_name_loses_no_view() {
+        let v = parse("\u{feff}[First]\nrating=3\n[Second]\n");
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].name.as_str(), v[0].min_rating), ("First", 3));
     }
 
     /// 2026-10-04: a view remembers what its Shuffle band deals. A file from before the key

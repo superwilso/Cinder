@@ -236,3 +236,18 @@ fn an_old_package_that_stays_stops_the_update_before_any_file() {
         assert_eq!(fs::read(drive.join(PACKAGE)).unwrap(), b"new");
     }
 }
+
+#[test]
+fn an_update_without_the_install_choices_is_refused() {
+    let r = Release::new("choices");
+    let conf = r.root.join("cinder_components.conf");
+    let path = conf.to_str().unwrap();
+    assert!(choices(path).is_err(), "no file");
+    fs::write(&conf, "# cut off before the first choice\n").unwrap();
+    assert!(choices(path).is_err(), "no choice in it");
+    fs::write(&conf, "# channel: stable\nCINDER_WIFI=1\n").unwrap();
+    assert_eq!(
+        component(&choices(path).unwrap(), "CINDER_WIFI").as_deref(),
+        Some("1")
+    );
+}

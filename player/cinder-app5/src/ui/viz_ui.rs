@@ -141,9 +141,11 @@ impl Ui {
         true
     }
 
-    /// A hold on the visualiser opens the chooser.
+    /// A hold on the visualiser opens the chooser; not one on a theme's control lying over it.
     pub(super) fn viz_hold(&mut self, x: i32, y: i32) -> bool {
-        let opens = self.viz_shown() && at::viz_hit(self.np(), x, y);
+        use cinder_ui::scene::Control;
+        let theirs = !matches!(self.scene_on(x, y), None | Some(Control::Viz));
+        let opens = !theirs && self.viz_shown() && at::viz_hit(self.np(), x, y);
         if opens {
             self.open_viz_sheet();
             self.dirty = true;

@@ -10,7 +10,7 @@
 |---|---|
 | `cinder-installer-windows-x64.exe` | Install, update or uninstall. Connect the Walkman in USB mass-storage mode and run it. |
 | `cinder-installer-linux-x64` | The same, run with `sudo`. |
-| `cinder-installer-macos` | The same, run with `sudo`. Experimental: not yet run on a real Mac. |
+| `cinder-installer-macos` | The same, run with `sudo`. Experimental; owners have installed with it. |
 | `cinder-rescue-*` | Experimental. Backs up the player's memory, and restores it after a boot loop. [RECOVERY.md](https://github.com/superwilso/Cinder/blob/{{TAG}}/RECOVERY.md), step 3. |
 | `cinder-extras.zip` | The `.UPG` packages for flashing by hand, and every third-party licence. |
 | `cinder-payload.tar.gz` | The player-side files every installer carries, built on GitHub from this tag. |

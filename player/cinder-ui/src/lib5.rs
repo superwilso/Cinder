@@ -1403,6 +1403,22 @@ fn join_mark(c: &mut Canvas, t: &Theme, joined: &[bool], k: usize, y: i32, h: i3
     crate::glue5::bracket(c, t, SIDE - 14, y, h, at(k.checked_sub(1)), at(Some(k)));
 }
 
+/// What a list with no rows says.
+fn empty_line(st: &State, lib: &Library) -> &'static str {
+    if st.filters() > 0 {
+        "Nothing matches the filter"
+    } else if st.view == View::Books {
+        "No audiobooks yet"
+    } else if st.view == View::Playlists {
+        "No playlists yet"
+    } else if st.view == View::Genres && st.empty == "No music yet" && !lib.songs.is_empty() {
+        // Songs without a genre tag are in no genre.
+        "No genres in your music"
+    } else {
+        st.empty
+    }
+}
+
 pub fn render(
     c: &mut Canvas,
     t: &Theme,
@@ -1716,15 +1732,7 @@ pub fn render(
             f,
             240.0,
             (lt + 80) as f32,
-            crate::i18n::text(if st.filters() > 0 {
-                "Nothing matches the filter"
-            } else if st.view == View::Books {
-                "No audiobooks yet"
-            } else if st.view == View::Playlists {
-                "No playlists yet"
-            } else {
-                st.empty
-            }),
+            crate::i18n::text(empty_line(st, lib)),
             &sty(Family::Sans, Weight::Regular, g.sub_px + 2.0, t.dim, 0.0),
         );
         if st.view == View::Books {
@@ -1932,6 +1940,21 @@ pub fn return_hit(size: Size, x: i32) -> LibHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_genres_list_with_music_and_no_genre_says_so() {
+        let mut lib = Library::sample();
+        lib.genres.clear();
+        let mut st = State {
+            view: View::Genres,
+            empty: "No music yet",
+            ..State::default()
+        };
+        assert_eq!(empty_line(&st, &lib), "No genres in your music");
+        assert_eq!(empty_line(&st, &Library::default()), "No music yet");
+        st.empty = "Loading…";
+        assert_eq!(empty_line(&st, &lib), "Loading…");
+    }
 
     fn src(lib: &Library) -> Src<'_> {
         static NONE: BTreeSet<i64> = BTreeSet::new();

@@ -241,4 +241,30 @@ mod tests {
         }
         assert!(held.len() > 8 && held.iter().all(|s| s.strong_count() == 0));
     }
+
+    /// Many reasons: the rows scroll, down to the file's name, and a tap still puts them away.
+    #[test]
+    fn a_long_list_of_reasons_scrolls() {
+        let _turn = settings::fresh();
+        let mut u = crate::ui::tests::test_ui();
+        let mut looks = crate::looks::Looks::builtin();
+        looks.refused.push(cinder_ui::look::Refused {
+            id: "rust".into(),
+            name: "Rust".into(),
+            problems: (1..40).map(|i| format!("Line {i}: not a colour")).collect(),
+        });
+        Arc::make_mut(&mut u.snap).looks = Arc::new(looks);
+        u.sheet = Some(Sheet::Refused(0));
+        let s = u.snap.clone();
+        u.draw(&s);
+        let top = u.canvas.buf.clone();
+        u.drag(100_000);
+        u.draw(&s);
+        let (_, rows) = Ui::refused_rows(&s, 0);
+        let l = cinder_ui::set5::lay_tight(&u.fonts, &u.theme, u.size, &rows);
+        assert_eq!(u.pick_scroll, cinder_ui::sheet5::rows_max_scroll(&l));
+        assert!(u.pick_scroll > 0 && u.canvas.buf != top);
+        u.tap(240, 400);
+        assert_eq!(u.sheet, None);
+    }
 }

@@ -78,14 +78,17 @@ pub extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
     // "corrupt" from "genuinely empty" is the whole point — restoring a backup over a library
     // that is merely empty would throw away a real scan.
     if let Err(e) = db.health() {
-        eprintln!("cinder-ffi: library store is CORRUPT — {e}");
+        let busy = cinder_db::busy(&e);
+        let what = if busy { "busy" } else { "CORRUPT" };
+        eprintln!("cinder-ffi: library store is {what} — {e}");
         let mut guard = cell().lock().unwrap();
         let Some(r) = guard.as_mut() else { return -2 };
         r.app.set_library(cinder_ui::Library::default());
         r.dirty = true;
         r.art_key = None;
         r.last_track = None;
-        return -3;
+        // Busy: Sony is writing it, and the backup must not go over it.
+        return if busy { -1 } else { -3 };
     }
 
     // Build the browsable library now so the Library screen shows real music.

@@ -783,6 +783,10 @@ int system(const char* cmd) {
     // table back. A fake that records the call but leaves the world unchanged makes the app's own
     // check of its work always fail, which is worse than not faking it at all: the usb-msc exit
     // path would report "did NOT remount" on every run. Outside the lock above — fs_write takes it.
+    // Scripted: a hand-over refused because something holds /contents. Nothing moves.
+    long long busy = 0;
+    if (cmd && std::strstr(cmd, "cinder-msc on") && cinder_harness_scripted("cinder-msc on", &busy) && busy)
+        return (int)busy;
     if (cmd && std::strstr(cmd, "cinder-msc")) {
         if (std::strstr(cmd, " off"))     cinder_harness_fs_write("/proc/mounts", kMountsWithContents);
         else if (std::strstr(cmd, " on")) cinder_harness_fs_write("/proc/mounts", kMountsNoContents);

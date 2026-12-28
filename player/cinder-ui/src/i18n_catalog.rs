@@ -187,9 +187,6 @@ macro_rules! ui_format {
     ("Connected{}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Connected{}", "{}\u{1f}" $(, $($args)*)?)
     };
-    ("Copy {live_letter} to {other_letter}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Copy {live_letter} to {other_letter}", "{live_letter}\u{1f}{other_letter}\u{1f}" $(, $($args)*)?)
-    };
     ("Copy {} to {other}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Copy {} to {other}", "{}\u{1f}{other}\u{1f}" $(, $($args)*)?)
     };
@@ -238,14 +235,8 @@ macro_rules! ui_format {
     ("Joined, {s}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Joined, {s}", "{s}\u{1f}" $(, $($args)*)?)
     };
-    ("Keeps what {} sounds like now, as Preset {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Keeps what {} sounds like now, as Preset {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
     ("Kept with next: {scope}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Kept with next: {scope}", "{scope}\u{1f}" $(, $($args)*)?)
-    };
-    ("LIVE: {} · PROFILE {live_letter}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("LIVE: {} · PROFILE {live_letter}", "{}\u{1f}{live_letter}\u{1f}" $(, $($args)*)?)
     };
     ("Like {name}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Like {name}", "{name}\u{1f}" $(, $($args)*)?)
@@ -367,23 +358,8 @@ macro_rules! ui_format {
     ("Preset {}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Preset {}", "{}\u{1f}" $(, $($args)*)?)
     };
-    ("Preset {} deleted" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Preset {} deleted", "{}\u{1f}" $(, $($args)*)?)
-    };
-    ("Preset {} on {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Preset {} on {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
     ("Preview {n} of {total}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Preview {n} of {total}", "{n}\u{1f}{total}\u{1f}" $(, $($args)*)?)
-    };
-    ("Profile {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Profile {}", "{}\u{1f}" $(, $($args)*)?)
-    };
-    ("Profile {} for {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Profile {} for {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
-    ("Profile {} · {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Profile {} · {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
     };
     ("Random album · {}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Random album · {}", "{}\u{1f}" $(, $($args)*)?)
@@ -439,9 +415,6 @@ macro_rules! ui_format {
     ("Save the sound on {} to come back to it" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Save the sound on {} to come back to it", "{}\u{1f}" $(, $($args)*)?)
     };
-    ("Saved as Preset {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Saved as Preset {}", "{}\u{1f}" $(, $($args)*)?)
-    };
     ("Saved as {name}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Saved as {name}", "{name}\u{1f}" $(, $($args)*)?)
     };
@@ -450,9 +423,6 @@ macro_rules! ui_format {
     };
     ("Saved to Playlists · {n} songs" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Saved to Playlists · {n} songs", "{n}\u{1f}" $(, $($args)*)?)
-    };
-    ("Saved to Playlists · {songs}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("Saved to Playlists · {songs}", "{songs}\u{1f}" $(, $($args)*)?)
     };
     ("Saves how {} sounds now, under a name" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("Saves how {} sounds now, under a name", "{}\u{1f}" $(, $($args)*)?)
@@ -598,12 +568,6 @@ macro_rules! ui_format {
     ("{name}’s own: {word}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{name}’s own: {word}", "{name}\u{1f}{word}\u{1f}" $(, $($args)*)?)
     };
-    ("{now} now · every output uses {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{now} now · every output uses {}", "{now}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
-    ("{now} now · {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{now} now · {}", "{now}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
     ("{n} BOOKS" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{n} BOOKS", "{n}\u{1f}" $(, $($args)*)?)
     };
@@ -679,12 +643,6 @@ macro_rules! ui_format {
     ("{n} yr" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{n} yr", "{n}\u{1f}" $(, $($args)*)?)
     };
-    ("{n}, finished" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{n}, finished", "{n}\u{1f}" $(, $($args)*)?)
-    };
-    ("{n}, {left} left" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{n}, {left} left", "{n}\u{1f}{left}\u{1f}" $(, $($args)*)?)
-    };
     ("{n}nd in Up Next" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{n}nd in Up Next", "{n}\u{1f}" $(, $($args)*)?)
     };
@@ -696,9 +654,6 @@ macro_rules! ui_format {
     };
     ("{n}th in Up Next" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{n}th in Up Next", "{n}\u{1f}" $(, $($args)*)?)
-    };
-    ("{other_letter} becomes the same as {live_letter}, to tune from there" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{other_letter} becomes the same as {live_letter}, to tune from there", "{other_letter}\u{1f}{live_letter}\u{1f}" $(, $($args)*)?)
     };
     ("{other} is now a copy of {live}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{other} is now a copy of {live}", "{other}\u{1f}{live}\u{1f}" $(, $($args)*)?)
@@ -774,9 +729,6 @@ macro_rules! ui_format {
     };
     ("{} ALBUMS" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} ALBUMS", "{}\u{1f}" $(, $($args)*)?)
-    };
-    ("{} ALBUMS · {} TRACKS" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{} ALBUMS · {} TRACKS", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
     };
     ("{} ARTISTS" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} ARTISTS", "{}\u{1f}" $(, $($args)*)?)
@@ -871,23 +823,11 @@ macro_rules! ui_format {
     ("{} tracks · random order" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} tracks · random order", "{}\u{1f}" $(, $($args)*)?)
     };
-    ("{} tracks · {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{} tracks · {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
-    ("{} uses {}" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{} uses {}", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
     ("{} · TAP TO CONNECT" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} · TAP TO CONNECT", "{}\u{1f}" $(, $($args)*)?)
     };
     ("{} · TAP TO PAIR" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} · TAP TO PAIR", "{}\u{1f}" $(, $($args)*)?)
-    };
-    ("{} · {} TRACKS" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{} · {} TRACKS", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
-    };
-    ("{} · {} tracks" $(, $($args:tt)*)?) => {
-        $crate::ui_filled!("{} · {} tracks", "{}\u{1f}{}\u{1f}" $(, $($args)*)?)
     };
     ("{} · {} · VOLUME {}" $(, $($args:tt)*)?) => {
         $crate::ui_filled!("{} · {} · VOLUME {}", "{}\u{1f}{}\u{1f}{}\u{1f}" $(, $($args)*)?)

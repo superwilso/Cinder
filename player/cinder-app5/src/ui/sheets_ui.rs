@@ -136,7 +136,8 @@ impl Ui {
                 let (title, rows) = Self::refused_rows(s, i as usize);
                 let l = cinder_ui::set5::lay_tight(f, t, self.size, &rows);
                 let head = ("", &*title, "Close");
-                sheet5::rows(c, t, f, self.size, head, &rows, &l);
+                let at = self.pick_scroll;
+                sheet5::rows_at(c, t, f, self.size, head, &rows, &l, at);
             }
             Sheet::Quick | Sheet::Power => {
                 let g = group_of(sheet);
@@ -249,6 +250,11 @@ impl Ui {
             Some(Sheet::Cover(id)) => sheet5::genre_max_scroll(self.cover_rows(id)),
             Some(Sheet::Pick) => sheet5::pick::max_scroll(self.size, pick_items(&self.snap).len()),
             Some(Sheet::Viz) => sheet5::viz::max_scroll(),
+            Some(Sheet::Refused(i)) => {
+                let (_, rows) = Self::refused_rows(&self.snap, i as usize);
+                let l = cinder_ui::set5::lay_tight(&self.fonts, &self.theme, self.size, &rows);
+                sheet5::rows_max_scroll(&l)
+            }
             _ => return false,
         };
         self.pick_scroll = (self.pick_scroll + dy).clamp(0, max);

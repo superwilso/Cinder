@@ -287,8 +287,9 @@ function connect() {
     el("ol", {class: "howto"},
       el("li", {}, el("b", {}, "Plug the Walkman into this computer"), " with its USB cable."),
       el("li", {}, el("b", {}, "Put it in USB storage mode. "),
-        "On Sony's own player this happens by itself when the cable goes in. On Cinder, open ",
-        el("b", {}, "Settings ▸ Device & storage ▸ USB mode"), "."),
+        "On Sony's own player this happens by itself when the cable goes in. Cinder asks: choose ",
+        el("b", {}, "Use as USB storage"), ", or open ", el("b", {}, "Settings ▸ System ▸ Storage ▸ Use as USB storage"),
+        " (Cinder 0.4: Settings ▸ Device & storage ▸ USB mode)."),
       el("li", {}, el("b", {}, "Wait for it to appear. "), usb)),
   ];
   if (S && S.players.length > 1) {
@@ -388,7 +389,9 @@ function optionsView() {
   const out = [el("button", {class: "back", type: "button", onclick: () => go("home")}, "← Back")];
   out.push(el("h1", {}, action === "update" ? "Your options" : "Pick your options"));
   out.push(el("p", {class: "lead"}, action === "update"
-    ? "These are the options already on the player. Change any of them, or go straight on."
+    ? (info() && info().choices
+      ? "These are the options already on the player. Change any of them, or go straight on."
+      : "Your saved choices were not found on the player (cinder_components.conf is not on its drive), so these are the usual ones. Tick what you had before, such as Wi-Fi or a language: what is left unticked is removed.")
     : "Each option says what it does. If you are not sure, leave it as it is: the starting set is what most people want, and you can change any of it later with Update."));
   if (action === "install") {
     const starts = [
@@ -410,7 +413,7 @@ function optionsView() {
   const langs = comps.filter(c => c.language);
   if (langs.length) {
     out.push(el("section", {class: "group"}, el("h2", {}, "Languages"),
-      el("p", {class: "dim"}, "Tick more than one to get Settings ▸ Language on the player, where you switch between them. With none ticked, the player uses English."),
+      el("p", {class: "dim"}, "Tick more than one to get Settings ▸ System ▸ Language on the player, where you switch between them. With none ticked, the player uses English."),
       el("div", {class: "langs", role: "group", "aria-label": "Languages"}, langs.map(c => el("label", {class: "lang"},
         el("input", {type: "checkbox", checked: c.value === "1", onchange: e => { c.value = e.target.checked ? "1" : "0"; }}),
         c.lang_native || c.lang_name, c.lang_native && c.lang_native !== c.lang_name ? el("span", {class: "dim"}, c.lang_name) : null)))));
@@ -527,7 +530,7 @@ function work() {
     out.push(el("h2", {}, "How to check it worked"),
       el("ol", {class: "howto"},
         el("li", {}, "Wait until the player shows ", job === "uninstall" ? "Sony's player." : "Cinder."),
-        job === "uninstall" ? null : el("li", {}, "On the player, open ", el("b", {}, "Settings ▸ Device & storage ▸ USB mode"), " to connect it again."),
+        job === "uninstall" ? null : el("li", {}, "On the player, open ", el("b", {}, "Settings ▸ System ▸ Storage ▸ Use as USB storage"), " to connect it again."),
         job === "uninstall" ? null : el("li", {}, "This page then says which Cinder the player runs.")));
     const i = info();
     if (job !== "uninstall" && sawGone && S.player && i) {

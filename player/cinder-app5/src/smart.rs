@@ -19,8 +19,8 @@ pub fn load(path: &Path) -> Vec<SavedView> {
 }
 
 fn read(path: &Path) -> std::io::Result<Vec<SavedView>> {
-    match std::fs::read(path) {
-        Ok(body) => Ok(views::parse(&String::from_utf8_lossy(&body))),
+    match cinder_core::settings::read_text(&path.to_string_lossy()) {
+        Ok(body) => Ok(views::parse(&body)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e),
     }
@@ -357,6 +357,9 @@ mod tests {
         // Bad values are Any, not an error.
         std::fs::write(&path, "[Odd]\nadded=soon\nrating=x\nsort=?\n").unwrap();
         assert_eq!(load(&path), [SavedView::new("Odd")]);
+        // A name typed on Windows, in its own letters, is not spoilt by the next save.
+        std::fs::write(&path, b"[Caf\xE9]\n").unwrap();
+        assert_eq!(save(&path, v, None).unwrap().0[0].name, "Caf\u{e9}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

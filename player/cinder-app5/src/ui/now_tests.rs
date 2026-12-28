@@ -77,3 +77,54 @@ fn now_worker() {
 fn now_playing_and_the_lock_show_the_date_and_the_album() {
     in_child("ui::now_tests::now_worker");
 }
+
+/// A tap on every part of Cinder's own, in every theme, goes to the part and not to a cover under it.
+#[test]
+#[ignore = "what_lies_on_the_cover_takes_its_own_tap runs it in a process of its own"]
+fn over_cover_worker() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("app5-over-{}", std::process::id()));
+    let s = Arc::new(snapshot());
+    cinder_ui::hide5::set_bar(0);
+    let mut hearts = 0;
+    for d in look::builtins().into_iter().chain(look::bundle::themes()) {
+        look::set_active(d.clone());
+        for size in [Size::Big, Size::Huge] {
+            let _turn = reset(&dir);
+            let mut u = player(size, &s);
+            u.screen = Screen::NowPlaying;
+            u.draw(&s);
+            let l = np5::layout(u.np(), false, u.tools.len());
+            for hit in [Hit::Like, Hit::Info, Hit::PlayPause, Hit::Shuffle] {
+                let Some((x, y)) = l.at(hit).map(|r| r.centre()) else {
+                    continue;
+                };
+                // A button of the theme's own over the part takes the tap.
+                if l.hit(x, y) != Some(hit) || u.scene_on(x, y).is_some() {
+                    continue;
+                }
+                let on_cover = np5::viz::cover_hit(u.np(), false, x, y);
+                hearts += (on_cover && hit == Hit::Like) as i32;
+                let was = crate::viz::on();
+                u.cmds.clear();
+                u.tap(x, y);
+                let what = format!("{}, {size:?}: {hit:?} at {x},{y}", d.id);
+                assert_eq!(crate::viz::on(), was, "{what} showed the visualiser");
+                if hit == Hit::Like {
+                    assert!(matches!(u.cmds.pop(), Some(Cmd::Like(_))), "{what}");
+                }
+                u.sheet = None;
+                u.screen = Screen::NowPlaying;
+            }
+        }
+    }
+    assert!(hearts > 1, "no theme has its heart on the cover any more");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn what_lies_on_the_cover_takes_its_own_tap() {
+    in_child("ui::now_tests::over_cover_worker");
+}

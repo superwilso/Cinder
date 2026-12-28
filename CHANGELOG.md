@@ -16,6 +16,39 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **Plays made after the player's clock was set back are sent, and none twice.** They stayed unsent until
+  the clock passed the old time (an hour in autumn, a year after a wrong year). *Covered by a test.*
+- **The installer offers Update, not Install, when the install log was deleted from the drive.** It said the
+  player ran Cinder and then offered a fresh install with the usual options, dropping your own. *Covered by a
+  test.*
+- **A player Cinder was removed from is no longer reported as running it.** The installer went on saying
+  "This player runs Cinder", and with the install log deleted it offered Update and Remove. *Covered by a
+  test.*
+- **The installer says when your saved choices are gone.** With `cinder_components.conf` deleted from the
+  player, Update showed the usual options as "the options already on the player", and installing them removed
+  Wi-Fi, languages and whatever else you had ticked. A file cut off before its first choice counts as gone, in
+  the text menus too. *Covered by a test.*
+- **cinder-rescue keeps a backup's manifest when the player will not restart after the copy.** Without it the
+  backup lost the eMMC ID a restore checks. The player is also restarted when the manifest cannot be written
+  (disk full). *Covered by a test.*
+- **The installer names v0.5's menus.** It sent you to Settings ▸ Device & storage ▸ USB mode, which is v0.4's:
+  it is Settings ▸ System ▸ Storage ▸ Use as USB storage. *Covered by a test.*
+- **With two players connected, the installer no longer moves a job to the other one.** If the one you chose
+  was unplugged, Install went ahead on the second without saying. It now stops and says so. *Covered by a test.*
+- **The sound signature can be set again after its first try was cut off** (player full or switched off while
+  the install was saving Sony's original). It was refused at every later install. *Covered by a test.*
+- **A refused USB hand-over is tried once, not over and over.** With something on the player still holding
+  the drive (an FM recording), and "When a cable is in" on storage, it was retried every second, stopping the
+  music each time. Play now works afterwards too. Replug, or choose USB storage, to try again. *Covered by a
+  test.*
+- **An update from the player no longer drops your options when `cinder_components.conf` is gone.** With the
+  file deleted from the drive, the update installed the defaults: Wi-Fi, its saved network and the languages
+  were removed. It now says so and asks for one update from a computer. *Covered by a test.*
+- **A `cinderhome_clear` file that cannot be removed is no longer obeyed at every start,** which would
+  have reset the crash count each time. *Covered by a test.*
+- **A fault in Cinder's screens no longer puts you on Sony's player at once.** A Rust panic was taken for a
+  broken memory heap. It is now counted like any other crash: the player restarts into Cinder, and only a
+  second one within ten minutes leads to Sony's player. *Device-unverified.*
 - **The Library can be laid out five ways.** Settings ▸ Look ▸ Library: **Tabs**, **Tabs below**, **Front
   page**, **Slim**, or **Name**, which is the page as it was. **As the theme has it** puts it back.
   *Device-verified, except the front page's card for a book.*
@@ -41,7 +74,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   ([#61](https://github.com/superwilso/Cinder/issues/61)). *The page is device-verified; playing in that order is not.*
 - **A damaged likes file from the PC no longer clears your likes.** One bad row and the whole file is left where
   it is, with nothing changed. A file is also never taken twice, so likes added since are kept, and a full drive
-  no longer leaves the player and its list saying different things. *A damaged and a good file are device-verified.*
+  no longer leaves the player and its list saying different things. A card that could not be written to as the file
+  was taken no longer brings the unliked songs back. A song liked on one album is no longer liked on another album
+  too at each sync. *Device-verified, except the card and the second album.*
 - **Likes by an artist whose name starts with `#`** cross to the PC and back like any other. They were read as
   comments and dropped. *Device-unverified.*
 - **Changing themes gives the memory back.** The pictures and the font of a theme you switched away from stayed in
@@ -53,7 +88,7 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **The Library remembers its sort and your place.** Each list keeps the order you sorted it in, and the
   Library opens on the same list, scrolled where you left it, after a restart. The place is noted when you
   leave the Library or the screen goes off. Filters and search words are not kept, so no song seems to be
-  missing. *Device-unverified.*
+  missing. *Device-verified.*
 - **Back on Now Playing goes back.** Opened from another screen (the clock, Return, a Shelf card), a swipe in
   from the left edge returns to that screen and list, scrolled where you were. It did nothing in 0.5.0.
   ([#51](https://github.com/superwilso/Cinder/issues/51)) *Device-unverified.*
@@ -67,15 +102,52 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **Themes can put their own pictures on Now Playing.** Pictures, turning reels, buttons, sliders, letters cut
   from a sheet, a visualiser and a list of what is next, on a page that can lie on its side
   ([how](docs/THEME_PICTURES.md)). *Device-unverified.*
-- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 27 to Look ▸ Theme. It is on
+- **A bundle of ready-made themes.** The installer's **Themes bundle** adds 28 to Look ▸ Theme. It is on
   unless you untick it, and unticked they take no room. Paper Shelves, Card Index,
   Front Room and Daybook show the new Library layouts. *Device-unverified.*
 - **A theme can set how large text is.** `size.text = 75` draws every screen at 75 % of the size picked on the
-  player (70 to 100), and lists fit more rows. Cinder Small and Cinder Medium in the bundle do just that; with
+  player (70 to 100), and rows get lower with it, down to what a finger can hit. Cinder Small and Cinder Medium in the bundle do just that; with
   Big and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)).
-  *Device-unverified.*
+  *Device-verified.*
 - **The big cover is back, as themes.** Nocturne Big and Terminal Big, both in the bundle, draw the cover from
   edge to edge ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
+- **Big Art with fewer buttons in the bottom bar.** The theme Big Art Tidy, in the bundle, has Shuffle and Repeat
+  beside the play buttons and the heart beside the title
+  ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-verified.*
+- **A second playlist with the same name shows up.** Naming a new playlist like one you had hid one of the two,
+  though its file was on the player. Both are listed now. *Device-verified.*
+- **A playlist reads back as it was written.** A line break in a song's title added a song that does not exist, and
+  a file with `%20` in its name was lost from the list. *Device-unverified.*
+- **Every track of a one-file album (CUE) is named and scrobbled.** A track with the same title as the file, or as
+  the track before it, was passed over. After a restart in the middle of such an album, Now Playing named the file and
+  ▷ left the album. *Device-unverified.*
+- **A settings or list file edited on Windows keeps working.** A comment or name in Windows' own letters stopped
+  every later setting from being saved, or turned the name into boxes. A first smart playlist behind an editor's
+  mark is no longer lost. *The settings file is device-verified.*
+- **The reasons a theme did not load can all be read.** The page did not scroll, and a theme with many mistakes showed
+  the first few. *Device-verified.*
+- **Toolbar words at the two sides are no longer cut early.** Vinyl at Huge said "Libra…". *Device-verified.*
+- **An empty Genres list says so.** It said "No music yet" when no song had a genre. *Covered by a test.*
+- **A damaged library index is built again** instead of failing at every start. *Device-verified.*
+- **A fetched cover that breaks off on the way is not kept.** On a weak link or a full drive half a picture was
+  saved as `cover.jpg` and never fetched again. *Device-unverified.*
+- **A Google Cast speaker that is switched off is noticed in 20 seconds.** The player showed it as playing for
+  up to a quarter of an hour. *Device-unverified.*
+- **Copying over a file through the shared drive keeps the old one if the copy fails.** It was deleted first, so a
+  full drive lost it. *Device-unverified.*
+- **A dead HLS radio station is given up after a minute**, as other stations are after 20 s. It showed as playing
+  over silence until you stopped it. *Device-unverified.*
+- **A half-written library of Sony's is recognised.** One kind of damage passed the check: the Library came up
+  empty and the good copy kept for restoring was overwritten with the damaged one. *Device-verified.*
+- **A play after the drive was full is not lost.** It was written onto the end of the line the full drive had cut
+  short. *Device-unverified.*
+- **A media server that does not count its results shows them all**, not the first 200. *Device-unverified.*
+- **A library being rescanned is no longer taken for a damaged one**, which put the backup over the store as it
+  was being written. *Device-unverified.*
+- **What a theme lays over the cover takes its own tap.** In Big Art, tapping the title opened the visualiser, and
+  so did a heart placed on the cover. The title opens the song's menu and the heart likes the song, as elsewhere. Holding a
+  theme's button over the visualiser no longer opens the visualiser's own menu.
+  *Device-verified in Big Art Tidy; Big Art, Poster and the visualiser hold on a PC only.*
 - **Cassette and Winamp themes have tiles you can tell apart.** Look ▸ Theme sketches their reels, keys and lists.
   *Device-unverified.*
 - **Trying a theme brings you back to the themes.** When the 15 seconds run out, on Go back, or with Back, Look ▸

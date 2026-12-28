@@ -18,7 +18,7 @@ use crate::look::{
 };
 use crate::np5::Size;
 use crate::sheet5::CLOSE_TOP;
-use crate::text::{self, Family, FontSet, Weight};
+use crate::text::{self, Family, FontSet, TextStyle, Weight};
 use crate::theme::Theme;
 use crate::widgets::{center, disc, fill_rect, fit, hline, rule, stroke_rect, sty};
 use embedded_graphics::pixelcolor::Rgb888;
@@ -430,9 +430,8 @@ pub fn toolbar(
             for (i, tool) in tools.iter().take(n).enumerate() {
                 let (x0, x1) = slot(i);
                 let mx = (x0 + x1) as f32 / 2.0;
-                let label = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
                 let base = (py + ph / 2) as f32 + lst.size * 0.35;
-                center(c, f, mx, base, &label, &lst);
+                say(c, f, mx, base, &word(tool), &lst, (x1 - x0 - 8) as f32);
             }
         }
         ToolbarV::Labels | ToolbarV::Icons | ToolbarV::Caps | ToolbarV::Text => {
@@ -452,23 +451,28 @@ pub fn toolbar(
                     fill_rect(c, x0, top + 1, 1, h - 1, t.line);
                 }
                 let mx = (x0 + x1) as f32 / 2.0;
+                let room = (x1 - x0 - 8) as f32;
                 if words {
-                    // Fitted to its own slot, not the screen's margin: the last word sits near it.
-                    let word = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
-                    let ww = text::measure(f, &word, &lst);
                     let base = icon_cy as f32 + lst.size * 0.35;
-                    text::draw(c, f, mx - ww / 2.0, base, &word, &lst);
+                    say(c, f, mx, base, &word(tool), &lst, room);
                     continue;
                 }
                 tool.icon(c, mx, icon_cy as f32, icon, t.ink);
                 if style == ToolbarV::Labels {
-                    let label = fit(f, &word(tool), &lst, (x1 - x0 - 8) as f32);
                     let base = (icon_cy + icon as i32 / 2 + 6 + lst.size as i32) as f32;
-                    center(c, f, mx, base, &label, &lst);
+                    say(c, f, mx, base, &word(tool), &lst, room);
                 }
             }
         }
     }
+}
+
+/// A toolbar word round `mx`, cut to its own slot: [`center`] would cut it to the screen's
+/// margin too, and the two end slots are near it.
+fn say(c: &mut Canvas, f: &FontSet, mx: f32, base: f32, s: &str, st: &TextStyle, room: f32) {
+    let s = fit(f, s, st, room);
+    let w = text::measure(f, &s, st);
+    text::draw(c, f, mx - w / 2.0, base, &s, st);
 }
 
 /// A tool's short bracket word (`toolbar = text`): ASCII, never translated.
@@ -594,4 +598,40 @@ pub fn return_bar(
     now: &Playing,
 ) {
     ret::draw(c, t, f, thumbs, size, geo(size).bar_y(list), now);
+}
+
+#[cfg(test)]
+mod toolbar_tests {
+    use super::*;
+    use crate::np5::Tool;
+
+    /// "Library" sits in the first slot, 8 px from the panel's side: it is read whole.
+    #[test]
+    fn the_end_slots_words_are_not_cut_at_the_screens_margin() {
+        let _scale = text::scale_guard();
+        let f = FontSet::load();
+        for style in [ToolbarV::Labels, ToolbarV::Pill, ToolbarV::Caps] {
+            let d = crate::look::DataLook {
+                toolbar: style,
+                ..Default::default()
+            };
+            crate::look::with_active(&d, || {
+                let mut c = Canvas::new();
+                c.track_text();
+                let t = Theme::day();
+                // Five slots are 96 px: the two at the sides are the narrowest to the margin.
+                use Tool::{Bluetooth, Library, Places};
+                let tools = [Bluetooth, Library, Places, Library, Bluetooth];
+                toolbar(&mut c, &t, &f, &tools, 0, W as i32, 700, 38.0, Size::Huge);
+                let runs = c.text_runs();
+                let cut: Vec<_> = runs.iter().filter(|r| r.contains('…')).collect();
+                assert_eq!(runs.len(), 5, "{style:?}");
+                // Cut to the slot (88 px), not to what the margin leaves of it (52).
+                assert!(
+                    cut.iter().all(|r| r.chars().count() > 5),
+                    "{style:?}: {runs:?}"
+                );
+            });
+        }
+    }
 }

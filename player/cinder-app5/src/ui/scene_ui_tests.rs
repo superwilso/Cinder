@@ -274,6 +274,21 @@ fn scene_ui_worker() {
     assert!(u.scrub_hit(100, 620));
     u.scrub_end();
 
+    // A button over the visualiser: a hold on it is not the visualiser's underneath.
+    look::set_active(
+        look::DataLook::parse(
+            "over-viz",
+            "format = 2\nlayout.all.button.1 = 200,200 80x80 do next\n",
+        )
+        .unwrap(),
+    );
+    let _ = crate::viz::set_on(true);
+    let mut u = fresh();
+    assert_eq!(u.hold(240, 240), None);
+    assert_eq!(u.sheet, None);
+    assert_eq!(u.hold(120, 240), Some(ACT_NONE), "beside it, the chooser");
+    let _ = crate::viz::set_on(false);
+
     // A theme with pictures is asked of the backend once chosen; what was worn stays until it has
     // them, then the theme goes on.
     let mut s = snapshot();

@@ -1800,6 +1800,34 @@ static void s_msc_cycle(void) {
     check_range(lun_writes, 1, 80, "a LUN that will not bind is retried on a timer, not continuously");
 }
 
+// Something holds /contents (an FM recording), so the hand-over is refused. The cable stays in:
+// one try, the player comes back as it does after a session, and the music is left alone after that.
+static void s_msc_busy(void) {
+    healthy_device();
+    cinder_harness_script("cinder_input", 19 /* CINDER_ACT_EXIT_USB_MSC */);
+    cinder_harness_script("cinder-msc on", 1);
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(120000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 1,
+             "one refused hand-over per plug-in, not one a second");
+    check_eq(cinder_harness_count("cinder_resume_rearm"), 1,
+             "▶ has a player and a queue again after the refusal");
+}
+
+// The index scan holds /contents: the automatic hand-over waits for it instead of being refused.
+static void s_msc_scan(void) {
+    healthy_device();
+    cinder_harness_script("cinder_index_busy", 1);
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(90000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 0,
+             "no hand-over while the index is being read");
+}
+
 // The same trip with an update package copied during it: Sony's updater is about to restart the
 // player, so no automatic scan is asked for. A package that was already there changes nothing.
 static void msc_trip(bool copied) {
@@ -4067,6 +4095,8 @@ static const Scenario kScenarios[] = {
     {"real-usb-ask",      s_real_usb_ask,            "Ask waits for a choice, then restores playback after storage"},
     {"real-usb-charge",   s_real_usb_charge,         "Charge only leaves playback available on a PC cable"},
 #endif
+    {"msc-busy",          s_msc_busy,                "a refused USB hand-over is not retried until the cable comes out"},
+    {"msc-scan",          s_msc_scan,                "the automatic hand-over waits for the index scan"},
     {"library-touched",   s_library_touched_not_changed, "a scan that changes no row does not rebuild the library"},
     {"rescan-draws",      s_rescan_keeps_drawing,    "a rescan reads the store off the frame loop, once per change"},
     {"suspend-default",   s_suspend_by_default,      "stage 1 early suspend runs by default, under a wakelock"},

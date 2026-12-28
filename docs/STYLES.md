@@ -208,10 +208,13 @@ reel: <name>
 
 ### Picking one
 
-**Settings ▸ Display ▸ Style ▸ Cassette** (or **Winamp**), then tap it again for the list of tapes or
-skins on the drive. With a tape loaded, the left third of the screen is previous, the middle is
+In v0.5: **Settings ▸ Look ▸ Theme**, pick a Cassette or Winamp theme, then choose your tape or skin
+in the row under the list.
+
+In v0.4: **Settings ▸ Display ▸ Style ▸ Cassette** (or **Winamp**), then tap it again for the list of
+tapes or skins on the drive. With a tape loaded, the left third of the screen is previous, the middle is
 play/pause, the right third is next, and the top-right corner opens the Menu.
 
-If a tape doesn't show, the installer's **Fix a problem ▸ Save a report** writes
+If a tape doesn't show in v0.4, the installer's **Fix a problem ▸ Save a report** writes
 `cinder-report.txt`. Its line starting `cinder-ffi: tape` says which folder was read and how many
 reel frames were found.

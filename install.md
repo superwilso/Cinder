@@ -267,6 +267,19 @@ removes something the player cannot do without (`components.conf` explains the d
 | Sound signature (`signature`) | Sony standard | Walkman One's Plus modes, to compare by ear. See [below](#the-sound-signature) | — |
 | Mono and soundscapes over music (`preload`) | **off** | The Mono switch works on the jack and Bluetooth, and soundscapes play over music, with or without Wampy. It puts a small program in front of Sony's audio services and edits Sony's start-up script, with a guard that undoes it if a start fails. An Update ticks it on a player where the old `mono` option was working | Mono works only for USB-DAC → Bluetooth, and a soundscape pauses while music plays |
 | Faster start-up (`fast-boot`) | **off** | The player starts about 2 seconds sooner: Sony's start-up firmware checks for the touch screen, sound chip and NFC chip are skipped once they have found nothing to do, and run again by themselves after a Sony update | Sony's checks run on every start, as on a player without Cinder |
+| Track previews (`preview`) | **off** | **Preview** in Places plays 4 or 15 seconds of each song in Up Next. See [`docs/TRACK_PREVIEWS.md`](docs/TRACK_PREVIEWS.md) | — |
+| ATRAC files (`atrac`) | **off** | Plays `.oma` and `.aa3` files (not copy-protected ones). Switches `preload` on | They do not play |
+| FM radio: record to the player (`fmrec`) | **off** | A record button on the radio; WAV files in `MUSIC/FM Recordings`. Switches `preload` on | The radio does not record |
+| Low-latency USB DAC (`llusbdac`) | **off** | About 50 ms of delay in USB DAC mode, headphone jack only. Loads a kernel module. NW-A50 series only | USB DAC with its usual delay |
+| Bluetooth: send AAC (`bt-aac`) | **off** | AAC for headphones that have it, such as AirPods. Switches `preload` on | Those headphones get SBC |
+| Bluetooth: SBC XQ (`bt-sbc-xq`) | **off** | SBC at about 550 kbps. Switches `bt-aac` on | SBC at 328 kbps |
+| Wi-Fi (`wifi`) | **off** | **Wi-Fi** in Places. Experimental | No network |
+| Faster kernel (`kernel`) | **off** | Sony's kernel rebuilt with fixes. It writes the boot partition: take a `cinder-rescue` backup first. NW-A50 series only | Sony's kernel |
+| Themes bundle (`themes`) | on | More themes in Settings ▸ Look ▸ Theme, cassettes and Winamp-style among them | The built-in themes, and any you copy to the player |
+| Fonts for themes (`theme-fonts`) | on | Six extra fonts that some themes use | — |
+
+The list also has the menu language (English, Simplified Chinese) and the fonts for Arabic,
+Hebrew and Devanagari song names.
 
 How each one works, and why it is optional, is in the `#` notes in
 [`components.conf`](cinder-home/deploy/components.conf).
@@ -280,10 +293,10 @@ you can change either. Nothing else is taken: its region setting matches Cinder'
 without Walkman One. Once Cinder has saved its own
 choices on the player, the file is not read again.
 
-Seven setuid-root helpers exist (an eighth, `cinder-gpunode`, went with the GPU present path on
-2026-10-05). The two that are choices, `fm` and `battery`, are choices for the reason the helpers are listed at all:
-each buys one feature with one piece of attack surface, and where the player works without it you
-should be able to decline it.
+Eight setuid-root helpers exist: the five above, and three that come with a choice (`fm`, `battery`
+and `wifi`). Those are choices for the reason the helpers are listed at all: each buys one feature
+with one piece of attack surface, and where the player works without it you should be able to
+decline it.
 
 ### The "sound signature"
 

@@ -178,7 +178,10 @@ impl Ui {
                         [Group::Adjust, Group::AdjustNight][usize::from(night)],
                     )),
                     None => self.try_theme(k, night),
-                    Some(i) => self.sheet = Some(Sheet::Refused(i.min(255) as u8)),
+                    Some(i) => {
+                        self.pick_scroll = 0;
+                        self.sheet = Some(Sheet::Refused(i.min(255) as u8));
+                    }
                 }
             }
             What::AccentTile => self.try_accent(k),

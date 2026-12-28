@@ -63,13 +63,42 @@ pub fn rows(
     t: &Theme,
     f: &FontSet,
     size: crate::np5::Size,
-    (kicker, title, close): (&str, &str, &str),
+    head: (&str, &str, &str),
     rows: &[crate::set5::Row],
     l: &crate::set5::Laid,
 ) {
+    rows_at(c, t, f, size, head, rows, l, 0);
+}
+
+/// How far a sheet of rows too tall for the screen scrolls.
+pub fn rows_max_scroll(l: &crate::set5::Laid) -> i32 {
+    (l.h - ROWS_ROOM).max(0)
+}
+
+/// [`rows`], scrolled `scroll` px down (no further than [`rows_max_scroll`]).
+#[allow(clippy::too_many_arguments)]
+pub fn rows_at(
+    c: &mut Canvas,
+    t: &Theme,
+    f: &FontSet,
+    size: crate::np5::Size,
+    (kicker, title, close): (&str, &str, &str),
+    rows: &[crate::set5::Row],
+    l: &crate::set5::Laid,
+    scroll: i32,
+) {
     let y0 = panel_with(c, t, f, rows_top(l), close);
     kicker_head(c, t, f, size, y0, kicker, title);
-    crate::set5::draw_rows(c, t, f, size, rows, l, 0, (y0 + HEAD, CLOSE_TOP));
+    let max = rows_max_scroll(l);
+    // Rows that scroll stay between the head and Close.
+    if max > 0 {
+        c.set_clip_y(y0 + HEAD, CLOSE_TOP);
+    }
+    let at = (y0 + HEAD, CLOSE_TOP);
+    crate::set5::draw_rows(c, t, f, size, rows, l, scroll.clamp(0, max), at);
+    if max > 0 {
+        c.clear_clip();
+    }
 }
 
 /// What a tap on it landed on: None = close it.

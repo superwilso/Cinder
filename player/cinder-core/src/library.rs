@@ -134,6 +134,12 @@ pub extern "C" fn cinder_index_take_changed() -> libc::c_int {
     INDEX_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed) as libc::c_int
 }
 
+/// 1 while a scan runs. It holds files on the drive, so a hand-over to a computer would be refused.
+#[no_mangle]
+pub extern "C" fn cinder_index_busy() -> libc::c_int {
+    INDEX_BUSY.load(std::sync::atomic::Ordering::Relaxed) as libc::c_int
+}
+
 #[no_mangle]
 pub extern "C" fn cinder_set_own_index(on: libc::c_int) {
     OWN_INDEX.store(on != 0, std::sync::atomic::Ordering::Relaxed);
@@ -163,7 +169,7 @@ pub fn index_scan(db: Option<String>) -> bool {
             .map(|t| (t.filename.clone(), t.object_id))
             .collect();
         index_move();
-        let c = cinder_db::index::open(INDEX_PATH)?;
+        let c = cinder_db::index::open_for_scan(INDEX_PATH)?;
         let roots = INDEX_ROOTS.map(on_disk);
         let rep = cinder_db::index::scan(&c, &roots.each_ref().map(|r| r.as_str()), &ids)?;
         let (tr, al, ar) = cinder_db::index::counts(&c)?;

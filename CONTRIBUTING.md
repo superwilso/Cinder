@@ -172,10 +172,10 @@ drifted apart.
 | Write a file the player must never see half-written | `write_atomic` | `player/cinder-core/src/lib.rs` |
 | Read a file that may not be there yet, before writing it again | `read_if_there` (`None` = not there; an error = there but unreadable, so do not write over it) | `player/cinder-core/src/lib.rs` |
 | Save something the listener made, in v0.5 | `Cmd::Write(path, text, words)`: says so when it fails and tries again (`unsaved.rs`) | `player/cinder-app5/src/backend.rs` |
-| Serve the Wi-Fi phone remote | `remote::start_with` with the app's page and `Api::Transport`, `Api::Library` (v0.5) or `Api::Full` (v0.4). Drain `remote::take_button` on the shell input path. Recheck `remote::take_library_action` against the current source and queue before applying it | `player/cinder-core/src/remote.rs` |
+| Serve the Wi-Fi phone remote | `remote::start_with` with the app's page and `Api::Library` (v0.5) or `Api::Full` (v0.4). Drain `remote::take_button` on the shell input path. Recheck `remote::take_library_action` against the current source and queue before applying it | `player/cinder-core/src/remote.rs` |
 | Plain HTTP to the LAN | `cast::http` (`resolve` adds port 80) | `player/cinder-core/src/cast.rs` |
-| Percent-encode / decode a URL path | `drive::pct_encode`, `drive::pct_decode`; a form value: `remote::url_decode` | `player/cinder-ffi/src/{drive,remote}.rs` |
-| Escape text for JSON / XML | `net::json_str`, `cast::escape` / `cast::unescape` | `player/cinder-ffi/src/{net,cast}.rs` |
+| Percent-encode / decode a URL path | `net::pct_encode`, `drive::pct_decode`; a form value: `remote::url_decode` | `player/cinder-core/src/{net,drive,remote}.rs` |
+| Escape text for JSON / XML | `net::json_str`, `cast::escape` / `cast::unescape` | `player/cinder-core/src/{net,cast}.rs` |
 | A private temp dir for request bodies | `net::private_tmp` (mode 0700) | `player/cinder-core/src/net.rs` |
 | Bytes as lowercase hex (installer) | `llusbdac::hex` | `installer/src/llusbdac.rs` |
 | Tell `libcinder_mono.so` something through `/tmp` (crossfeed, headphone EQ, ReplayGain) | `mono_flags::tmp_flag`, `crossfeed`, `hpeq_play` | `player/cinder-core/src/mono_flags.rs` |

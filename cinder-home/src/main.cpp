@@ -366,11 +366,15 @@ void fault_handler(int sig, siginfo_t* si, void* uc_) {
     // 2026-07-02: recovered EQ-apply abort → wedged in the next guarded call, log went dark).
     // So: async-signal-safe write() only (stderr is the log file), then die → reboot → counter.
     if (sig == SIGABRT) {
+        // A Rust panic aborts as well (panic = "abort") and says nothing about the heap: it is
+        // counted like any other crash.
+        const bool panic = cinder_panicked() != 0;
+        static const char p[] = "[cinder-home] *** FATAL SIGABRT (Rust panic) — exiting ***\n";
         static const char m[] = "[cinder-home] *** FATAL SIGABRT (heap corruption / library abort)"
                                 " — no recovery possible, latching bad-boot + exiting ***\n";
-        ssize_t w = write(2, m, sizeof m - 1); (void)w;
+        ssize_t w = write(2, panic ? p : m, (panic ? sizeof p : sizeof m) - 1); (void)w;
         fsync(2);                   // the only record of this abort — see log_fault
-        record_crash(true);         // a corrupt heap is latched at once, not counted
+        record_crash(!panic);       // a corrupt heap is latched at once, not counted
         _exit(42);
     }
     // A WATCHDOG THAT WENT TO THE WRONG THREAD IS NOT A FAULT — it is a misdelivery, and the only
@@ -4091,8 +4095,11 @@ void* render_driver(void*) {
                     g_msc_watch_exit = false;
                 }
             } else if (usb_data_host() && !dev_skip_auto_msc() && !cinder_get_usb_dac()
-                       && !g_msc_user_off && !g_reload_busy && !g_ipc_dead && !g_wifi_updating) {
+                       && !g_msc_user_off && !g_reload_busy && !cinder_index_busy()
+                       && !g_ipc_dead && !g_wifi_updating) {
                 // Nor while an update downloads or unpacks: it writes to the drive this hands over.
+                // Nor while the index is read: the scan holds the drive (minutes after much new
+                // music), the hand-over would be refused, and a refusal waits for a replug.
                 // Not with Sony's IPC dead: the guard refuses the hand-over, so the screen came up
                 // once a second over a drive the PC never got. The restart brings this back.
                 // USB-DAC EXCLUDES auto-MSC, and that is why plain DAC mode never worked.

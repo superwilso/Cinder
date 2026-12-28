@@ -7,14 +7,15 @@ you are taking, or report a result there.
 
 ## Now: v0.5.0, the next major release
 
-v0.5 is the app from here on: v0.5.0-rc1 is out, the final release follows once it has had some days of use. v0.4 gets fixes only. Big is the normal size. The core
+v0.5 is the app from here on: v0.5.0 release candidates are out, the final release follows once it has had some days of use. v0.4 gets fixes only. Big is the normal size. The core
 screens, receiver, media servers, 12 shared themes and the [theme editor](PLAN_v0.5.md#the-themes-site-t6t8)
 are built. The immediate work is reliable playback, settings and queue recovery, followed by the
 remaining screens and player tests.
 
 [Looking ahead](PLAN_v0.5.md#looking-ahead) covers selectable links between songs, *Play for…*
 to fit whole songs into a time budget, an optional private listening journal and offline mood and
-similar-song mixes analysed by Flint. Existing [SensMe data](PLAN_sensme_sync.md) stays usable.
+similar-song mixes analysed by Flint. Moods takes the place of [SensMe channels](PLAN_sensme_sync.md);
+Preview still uses the chorus starts in existing SensMe data.
 The [feature map](PLAN_v0.5.md#feature-map-every-v04-feature-and-its-v05-home) tracks each screen.
 
 ## Built, waiting for a test on a player
@@ -30,8 +31,7 @@ Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
   and played through Sony's sound service, so 32-bit FLAC works and Sony's effects stay. The next
   steps after it, Cinder's own library index and an own Bluetooth stack, are in
   [`PLAN_hardware_first.md`](PLAN_hardware_first.md).
-- **Look and buttons:** a list of Winamp skins and cassette tapes to pick from, swapping ⏮ and ⏭,
-  dragging a long Winamp title, and your own font from the drive.
+- **Look and buttons:** swapping ⏮ and ⏭, and dragging a long Winamp title.
 
 ## Also being built
 
@@ -147,8 +147,8 @@ the first step. `python3 tools/device_map/device_map.py` reads it over adb witho
 anything, scrubs the serial number and addresses, and writes a folder to attach to an issue; the
 steps are in [cinder-sony-analysis](https://github.com/superwilso/cinder-sony-analysis#map-your-own-player--nw-a40-nw-a30-and-others).
 The harness then boots Cinder's shell on it and lists every path Cinder expects that your model
-does not have. Do not install on these models yet: under Walkman One they share the A50's key, so the
-installer cannot tell them apart. A model check comes from the first surveys.
+does not have. The installer reads the player's model: it installs on the A50 series and, for testing, the A30
+series on Walkman One, and stops on any other before it changes anything.
 
 **Translations:** [`LOCALIZATION.md`](LOCALIZATION.md) has the workflow. Every translation has to
 draw from the bundled fonts; a test checks it.

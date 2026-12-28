@@ -135,7 +135,10 @@ pub fn run(
                 let n = crate::catalogue::apply_saved(&mut comps, text);
                 println!("  kept {n} component choices from the install already on the player.");
             }
-            None => println!("  no saved component choices on the player — using the defaults."),
+            None => println!(
+                "  no saved component choices on the player — using the defaults. Tick what you had \
+                 before: what is left unticked is removed."
+            ),
         }
     }
 

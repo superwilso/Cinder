@@ -214,6 +214,8 @@ if [ "$restored" = 1 ]; then
     done
     "$BB" rm -rf /data/cinder 2>/dev/null
     "$BB" rm -f /contents/cinderhome_off /contents/cinderhome_bootcount /contents/cinderhome_DISABLED_badboot /contents/cinder_gpu_on /contents/cinderhome_clear /contents/cinderhome_cable_off 2>/dev/null
+    # "What this player runs": left behind, the installer said Cinder after it was gone.
+    "$BB" rm -f /contents/cinder_running.txt /contents/cinder_running.txt.tmp 2>/dev/null
     # The volume curve is applied by the LAUNCHER on every boot, so removing the launcher already
     # returns the stock curve. The conf is removed so a later reinstall honours the new choice
     # instead of silently keeping this one — install_cinderhome.sh keeps an existing file.

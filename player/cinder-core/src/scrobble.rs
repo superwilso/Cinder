@@ -12,7 +12,7 @@
 //!   artist \t album \t title \t track_no \t length_s \t rating \t start_unix \t musicbrainz_id
 
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
 // #TZ/UNKNOWN, NOT #TZ/UTC — AND THAT IS A BUG FIX, NOT A PREFERENCE. The AS/1.1 spec gives the
@@ -250,7 +250,17 @@ impl Scrobbler {
         let mut f = OpenOptions::new()
             .create(true)
             .append(true)
+            .read(true)
             .open(&self.path)?;
+        // A line a full drive cut short is closed first, or this play is written onto its end and
+        // neither is read.
+        let mut last = *b"\n";
+        if f.seek(SeekFrom::End(-1)).is_ok() {
+            f.read_exact(&mut last)?;
+        }
+        if last != *b"\n" {
+            writeln!(f)?;
+        }
         if !self.header_done {
             // Only write the header if the file is empty (don't duplicate on an existing log).
             let empty = f.metadata().map(|m| m.len() == 0).unwrap_or(true);
@@ -410,6 +420,19 @@ mod tests {
             + &row("Sigur Rós", "( )", "Untitled 1", 0, 398, "L", 1_758_300_300)
             + &row("Bicep", "Isles", "Atlas", 1, 258, "S", 1_758_300_600);
         assert_eq!(body, include_str!("../../../contracts/scrobbler.log"));
+    }
+
+    #[test]
+    fn a_play_after_a_cut_line_is_a_line_of_its_own() {
+        let path = std::env::temp_dir().join(format!("cinder-scrobble-cut-{}", std::process::id()));
+        std::fs::write(&path, "#AUDIOSCROBBLER/1.1\nArtist\tAlbum\tTi").unwrap();
+        let mut s = Scrobbler::new(&path, "test");
+        s.append("the next play").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "#AUDIOSCROBBLER/1.1\nArtist\tAlbum\tTi\nthe next play\n"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

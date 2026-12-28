@@ -2,6 +2,11 @@
 
 [English](#track-previews) | [简体中文](#曲目巡听)
 
+> **v0.5:** Preview is still an installer option. **Places -> Preview** asks for 4 or 15 seconds a
+> song, and the clips play on Now Playing with a card that says "Preview 2 of 10". **Keep** plays
+> that song in full; a tap on the rest of the card stops, and Play then goes back to the queue you
+> had. The page and controls described below are v0.4's. Where a clip starts is the same in both.
+
 Open **Places -> Preview** for a finite pass through the current music queue, starting at its current
 index. The standalone page uses an MD-inspired silver design, with English and Simplified Chinese
 labels. This is a track-selection aid, not a new audio-analysis engine.
@@ -48,7 +53,7 @@ musically the chorus. Songs without valid markers still use the fixed fallback.
 | `player/cinder-ui/src/nav.rs` | Navigation, page state and preview actions |
 | `player/cinder-ffi/src/lib.rs` | Candidate snapshot, saved normal context, generation checks and handoff confirmation |
 | `cinder-home/src/main.cpp` and `src/zappin_policy.h` | Existing Sony playback calls, sample timing, late callbacks and normal-play handoff |
-| `player/cinder-ffi/src/stats.rs` and `scrobble.rs` | Keep sample playback out of ordinary listening statistics |
+| `player/cinder-core/src/stats.rs` and `scrobble.rs` | Keep sample playback out of ordinary listening statistics |
 | `cinder-home/harness/scenarios.cpp` | Real main-loop sequencing against fake services, including failure and retry paths |
 
 The pure planner and page are separate modules. Playback integration follows the existing navigator,
@@ -119,6 +124,10 @@ or additional runtime library is bundled. I have not separately benchmarked RAM 
 
 [English](#track-previews) | 简体中文
 
+> **v0.5：** 巡听仍是安装器中的可选项。**导航 → 试听** 先选每首 4 秒或 15 秒，片段在正在播放页面上
+> 播放，并有一张显示“试听 2/10”的卡片。按 **保留** 完整播放这首歌；点卡片其他位置结束，之后按播放
+> 回到原来的队列。下文描述的页面和控件属于 v0.4；片段起点的规则两版相同。
+
 从 **位置 → 巡听** 打开独立页面，从当前队列的当前曲目开始，按 4 秒或 15 秒试听一轮。这是帮助选歌的功能；页面采用 MD 银色随身听风格，支持中英文。
 
 ## 想法来源
@@ -156,7 +165,7 @@ or additional runtime library is bundled. I have not separately benchmarked RAM 
 | `player/cinder-ui/src/nav.rs` | 页面状态、导航及操作意图 |
 | `player/cinder-ffi/src/lib.rs` | 候选快照、普通播放上下文、会话代次与交接确认 |
 | `cinder-home/src/main.cpp`、`zappin_policy.h` | 调用原播放服务、片段计时、迟到回调与普通播放交接 |
-| `player/cinder-ffi/src/stats.rs`、`scrobble.rs` | 隔离试听与正常听歌统计 |
+| `player/cinder-core/src/stats.rs`、`scrobble.rs` | 隔离试听与正常听歌统计 |
 | `cinder-home/harness/scenarios.cpp` | 对真实主循环的操作顺序、失败与重试测试 |
 
 维护成本是**中等**。规划器和页面已独立，但播放交接仍接在原导航、FFI 与主循环中，不是只增加一个画面。后续修改队列、随机／重复播放、切源、统计或断点时，需要同时运行相关回归检查。没有新建第二套音频后端或持久化数据库结构；纯界面改动通常只需关注页面与布局。

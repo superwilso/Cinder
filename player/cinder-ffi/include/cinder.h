@@ -39,6 +39,8 @@ int  cinder_usb_cable_mode(void);
 /* Put the "A computer is connected" question up (v0.5). It enters storage through the same act as
  * the Settings row; v0.4 never asks. */
 void cinder_ask_usb_storage(void);
+/* 1 once Rust has panicked. A flag read, for the shell's fault handler. */
+int  cinder_panicked(void);
 /* Unmap + tear down. */
 void cinder_render_shutdown(void);
 /* Load + apply persisted UI preferences (theme + visualiser + EQ + sound effects + volume) from
@@ -511,6 +513,8 @@ int cinder_dev_radio(int idx);
 int cinder_dev_fm(int on);
 /* 1 once after a scan changed the index (own_index on): reload the library. */
 int cinder_index_take_changed(void);
+/* 1 while a scan of the index runs (it holds files on the drive). */
+int cinder_index_busy(void);
 int  cinder_set_play_position(int cur_ms, int total_ms, int playing);
 /* Play (1) or pause (0) was just decided: the button changes now, not at the next position report. */
 void cinder_set_playing(int playing);

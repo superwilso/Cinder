@@ -423,6 +423,8 @@ fn connect(addr: &str) -> Result<Link, String> {
     Ok((Box::new(r), Box::new(s), None))
 }
 
+const SILENT: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 20 });
+
 /// The cast on a Google Cast device; returns why it ended ("" = asked to stop). The same contract
 /// as `cast::session`.
 pub fn session(
@@ -561,6 +563,7 @@ fn run(
     let mut beat = Instant::now();
     let mut poll = Instant::now();
     let mut loaded = Instant::now();
+    let mut heard = Instant::now();
     let publish = |index: usize, playing: bool, pos: f64, dur: f64| {
         set_status(gen, |s| {
             s.index = index;
@@ -583,6 +586,7 @@ fn run(
         loop {
             match in_rx.try_recv() {
                 Ok((src, ns, json)) => {
+                    heard = Instant::now();
                     if ns == NS_BEAT && json.contains("\"PING\"") {
                         send(wr, &src, NS_BEAT, "{\"type\":\"PONG\"}");
                     } else if ns == NS_CONN && json.contains("\"CLOSE\"") {
@@ -691,6 +695,12 @@ fn run(
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        // A device that is unplugged or walks off the network says nothing, and writes to openssl go
+        // on working: the cast showed it as playing for the quarter hour TCP takes to give up. A
+        // live one answers the status asked every 2 s.
+        if heard.elapsed() > SILENT {
+            return format!("Lost {}", sp.name);
         }
         if beat.elapsed() >= Duration::from_secs(5) {
             beat = Instant::now();
@@ -1016,5 +1026,40 @@ mod tests {
             "{seen:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cast_device_that_goes_silent_is_lost() {
+        let _one = cast::test_support::E2E
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            // Starts its player, then never says another word; the connection stays open.
+            let st = r#"{"type":"RECEIVER_STATUS","status":{"applications":[{"appId":"CC1AD845","transportId":"web-5"}]}}"#;
+            let _ = c.write_all(&frame("receiver-0", "sender-cinder", NS_RECV, st));
+            let _ = std::io::copy(&mut c, &mut std::io::sink());
+        });
+        let sp = Speaker {
+            name: "Nest".into(),
+            model: "fake".into(),
+            av: format!("{SCHEME}127.0.0.1:{port}"),
+            rc: None,
+        };
+        let song = Song {
+            path: "/nowhere/a.flac".into(),
+            dur_ms: 60_000,
+            ..Song::default()
+        };
+        cast::start(sp, vec![song], 0, 0).unwrap();
+        let t0 = Instant::now();
+        while cast::status().on && t0.elapsed() < Duration::from_secs(12) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let st = cast::status();
+        cast::stop();
+        assert_eq!((st.on, st.note.as_str()), (false, "Lost Nest"));
     }
 }

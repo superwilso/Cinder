@@ -455,12 +455,10 @@ fn sidecar(track_path: &str) -> Option<PathBuf> {
         .find(|c| c.is_file())
 }
 
-/// Bytes to text. A BOM decides when there is one; otherwise UTF-8 when it is valid, and Windows-1252
-/// when it is not — the encoding older lyric tools on Windows wrote.
+/// Bytes to text. A UTF-16 BOM decides when there is one; otherwise UTF-8, and any byte that is not
+/// is read as Windows-1252, what older tools on Windows wrote. Byte by byte: one such line must not
+/// turn every other name in the file into two wrong letters at the next save.
 pub(crate) fn decode(b: &[u8]) -> String {
-    if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return String::from_utf8_lossy(rest).into_owned();
-    }
     if let Some(le) = match b {
         [0xFF, 0xFE, ..] => Some(true),
         [0xFE, 0xFF, ..] => Some(false),
@@ -477,10 +475,14 @@ pub(crate) fn decode(b: &[u8]) -> String {
             .map(|r| r.unwrap_or('\u{FFFD}'))
             .collect();
     }
-    match std::str::from_utf8(b) {
-        Ok(s) => s.to_string(),
-        Err(_) => b.iter().map(|&x| cp1252(x)).collect(),
-    }
+    b.strip_prefix(&[0xEF, 0xBB, 0xBF])
+        .unwrap_or(b)
+        .utf8_chunks()
+        .flat_map(|c| {
+            let other = c.invalid().iter().map(|&x| cp1252(x));
+            c.valid().chars().chain(other)
+        })
+        .collect()
 }
 
 /// Windows-1252: Latin-1 with punctuation in 0x80..0x9F, where Latin-1 has control codes.
@@ -973,6 +975,11 @@ mod tests {
         assert_eq!(decode(b"\xFF\xFEB\x00j\x00\xF6\x00"), "Bjö");
         assert_eq!(decode(b"\xFE\xFF\x00B\x00j"), "Bj");
         assert_eq!(decode(b"Bj\xF6rk"), "Björk", "Latin-1");
+        assert_eq!(
+            decode(b"[Bj\xC3\xB6rk]\n[Caf\xE9]\n"),
+            "[Björk]\n[Café]\n",
+            "one line in Windows' letters leaves the rest alone"
+        );
         assert_eq!(
             decode(b"don\x92t \x93stop\x94"),
             "don\u{2019}t \u{201C}stop\u{201D}",

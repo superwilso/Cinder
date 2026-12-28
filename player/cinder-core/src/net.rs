@@ -10,6 +10,7 @@
 //! time of each, the JSON, and the version comparison. Only [`run_curl`] touches the network, and
 //! these run on the shell's Wi-Fi worker thread, never the render thread.
 
+use crate::settings::read_text;
 use std::path::Path;
 use std::process::Command;
 
@@ -34,8 +35,8 @@ pub fn pct_encode(s: &str) -> String {
 pub const WIFI_DIR: &str = "/system/vendor/cinder/wifi";
 /// The user's ListenBrainz token (listenbrainz.org/settings), one line, put on the drive by them.
 const LB_TOKEN: &str = "/contents/cinder_listenbrainz.txt";
-/// The newest `listened_at` (log time, before the zone is taken off) already sent. Beside the log,
-/// so a log cleared by an uploader on the computer does not resend what came before it.
+/// The newest `listened_at` (log time, before the zone is taken off) already sent ([`Mark`]). Beside
+/// the log, so a log cleared by an uploader on the computer does not resend what came before it.
 pub const LB_STATE: &str = "/contents/.scrobbler.log.listenbrainz";
 const LB_URL: &str = "https://api.listenbrainz.org/1/submit-listens";
 /// The Last.fm session Flint puts on the drive (`flint scrobble --player-sends`), in Flint's own
@@ -47,7 +48,7 @@ const LF_URL: &str = "https://ws.audioscrobbler.com/2.0/";
 /// `track.scrobble` takes at most 50 plays.
 const LF_BATCH: usize = 50;
 
-/// The two account files. Tests keep them in a folder of their own.
+/// The account files and the marks. Tests keep them in a folder of their own.
 fn account_file(path: &str) -> String {
     match std::env::var("CINDER_ACCOUNT_DIR") {
         Ok(dir) => format!("{dir}/{}", path.rsplit('/').next().unwrap_or(path)),
@@ -75,41 +76,103 @@ pub struct Listen {
     pub length_s: u32,
 }
 
-/// The listened (`L`) lines of an Audioscrobbler/1.1 log newer than `after`, oldest first, at most
-/// `max`. Comment lines, skipped (`S`) plays, lines without an artist or title, and a last line
-/// still being written (no newline) are left out.
-pub fn listens(log: &str, after: u64, max: usize) -> Vec<Listen> {
-    let mut out: Vec<Listen> = Vec::new();
-    let complete = match log.rfind('\n') {
-        Some(i) => &log[..i],
-        None => return out,
-    };
-    for line in complete.lines() {
-        if line.starts_with('#') {
-            continue;
-        }
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 7 || f[5] != "L" {
-            continue;
-        }
-        let Ok(ts) = f[6].trim().parse::<u64>() else {
-            continue;
-        };
-        if ts <= after || f[0].trim().is_empty() || f[2].trim().is_empty() {
-            continue;
-        }
-        out.push(Listen {
-            log_ts: ts,
-            artist: f[0].trim().to_string(),
-            album: f[1].trim().to_string(),
-            title: f[2].trim().to_string(),
-            track_no: f[3].trim().parse().unwrap_or(0),
-            length_s: f[4].trim().parse().unwrap_or(0),
-        });
+/// The listened (`L`) lines of an Audioscrobbler/1.1 log not yet sent, in the log's order, at most
+/// `max`. `last` is the time of the line sent last: the log is only ever added to, so what is left
+/// is what follows that line, whatever the clock has done since (the autumn hour, a clock that was
+/// ahead and was set right). When the line is not known or gone, what is newer than `newest`, the
+/// newest time sent. Comment lines, skipped (`S`) plays, lines without an artist or title, and a
+/// last line still being written (no newline) are left out.
+pub fn listens(log: &str, newest: u64, last: Option<u64>, max: usize) -> Vec<Listen> {
+    let mut all = all_listens(log);
+    match last.and_then(|t| all.iter().rposition(|l| l.log_ts == t)) {
+        Some(i) => drop(all.drain(..=i)),
+        None => all.retain(|l| l.log_ts > newest),
     }
-    out.sort_by_key(|l| l.log_ts);
-    out.truncate(max);
-    out
+    all.truncate(max);
+    all
+}
+
+fn all_listens(log: &str) -> Vec<Listen> {
+    let complete = log.rfind('\n').map_or("", |i| &log[..i]);
+    complete.lines().filter_map(listen).collect()
+}
+
+/// How far a service has got with the log.
+struct Mark {
+    /// The file beside the log, holding `newest`. Flint reads it as "every play up to this time is
+    /// on Last.fm", so the number never goes down, whatever the clock does.
+    state: String,
+    newest: u64,
+    /// The time of the line sent last, which finds the place after a clock set back. Kept as
+    /// `<state>.last` = "newest last", and believed only while its `newest` is still the state's:
+    /// an older Cinder writes the state alone.
+    last: Option<u64>,
+}
+
+impl Mark {
+    fn load(state: String, log: &str) -> Mark {
+        let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+        let newest = read(&state).trim().parse().unwrap_or(0);
+        let beside = read(&format!("{state}.last"));
+        let mut n = beside.split_whitespace().map(|n| n.parse::<u64>().ok());
+        let last = match (n.next().flatten(), n.next().flatten()) {
+            (Some(was), last) if was == newest => last,
+            _ => None,
+        };
+        let mut mark = Mark {
+            state,
+            newest,
+            last,
+        };
+        // The newest play sent ends the log: the place is certain, so keep it before the clock can
+        // move. Without this a player that last sent with an older Cinder would have no place.
+        if last.is_none() && all_listens(log).last().is_some_and(|l| l.log_ts == newest) {
+            mark.last = Some(newest);
+            mark.save();
+        }
+        mark
+    }
+
+    fn sent(&mut self, batch: &[Listen]) {
+        let Some(end) = batch.last() else { return };
+        self.newest = batch.iter().fold(self.newest, |n, l| n.max(l.log_ts));
+        self.last = Some(end.log_ts);
+        self.save();
+    }
+
+    /// The state first: a power cut between the two leaves a `.last` that no longer agrees, which
+    /// sends less, never again.
+    fn save(&self) {
+        let _ = crate::write_atomic(&self.state, format!("{}\n", self.newest));
+        if let Some(last) = self.last {
+            let beside = format!("{}.last", self.state);
+            let _ = crate::write_atomic(beside, format!("{} {last}\n", self.newest));
+        }
+    }
+}
+
+fn listen(line: &str) -> Option<Listen> {
+    if line.starts_with('#') {
+        return None;
+    }
+    let f: Vec<&str> = line.split('\t').collect();
+    if f.len() < 7 || f[5] != "L" {
+        return None;
+    }
+    let ts = f[6].trim().parse::<u64>().ok()?;
+    // A play from a clock that was never set (1970) is one ListenBrainz refuses, and with it the
+    // whole batch it is in.
+    if f[0].trim().is_empty() || f[2].trim().is_empty() || ts < 1_033_430_400 {
+        return None;
+    }
+    Some(Listen {
+        log_ts: ts,
+        artist: f[0].trim().to_string(),
+        album: f[1].trim().to_string(),
+        title: f[2].trim().to_string(),
+        track_no: f[3].trim().parse().unwrap_or(0),
+        length_s: f[4].trim().parse().unwrap_or(0),
+    })
 }
 
 /// A JSON string literal (`cinder_ui::json`: the editor's module writes the same ones).
@@ -197,6 +260,7 @@ pub fn curl_error(code: i32) -> &'static str {
     match code {
         6 => "No internet: the name did not resolve",
         7 => "No internet: could not connect",
+        23 => "Not saved: the drive could not be written",
         28 => "No answer in 30 seconds",
         35 => "The server hung up; try again",
         60 => "The secure connection failed (is the clock right?)",
@@ -243,7 +307,9 @@ pub fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let (body, code) = text.rsplit_once('\n').unwrap_or(("", text.as_str()));
     let code: u32 = code.trim().parse().unwrap_or(0);
-    if code == 0 {
+    // curl writes the status even when the answer then breaks off or the drive fills: without the
+    // exit code a cut cover was kept as cover.jpg for good.
+    if code == 0 || !out.status.success() {
         return Err(curl_error(out.status.code().unwrap_or(-1)).into());
     }
     Ok((code, body.to_string()))
@@ -251,23 +317,20 @@ pub fn run_curl(args: &[&str]) -> Result<(u32, String), String> {
 
 /// Send every listen not yet sent. Ok(n) = n sent (0 = nothing new); Err = why not, for the page.
 pub fn lb_submit(log_path: &str, offset_s: i64, version: &str) -> Result<usize, String> {
-    let token = std::fs::read_to_string(lb_token_path())
+    let token = read_text(&lb_token_path())
         .ok()
         .and_then(|t| clean_token(&t))
         .ok_or_else(|| "No token in cinder_listenbrainz.txt".to_string())?;
-    let log = std::fs::read_to_string(log_path).unwrap_or_default();
-    let mut after: u64 = std::fs::read_to_string(LB_STATE)
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0);
+    let log = read_text(log_path).unwrap_or_default();
+    let mut mark = Mark::load(account_file(LB_STATE), &log);
     let tmp = private_tmp();
     let (hdr, body) = (format!("{tmp}/h"), format!("{tmp}/b"));
     let mut sent = 0;
     for _ in 0..20 {
-        let batch = listens(&log, after, BATCH);
-        let Some(last) = batch.last().map(|l| l.log_ts) else {
+        let batch = listens(&log, mark.newest, mark.last, BATCH);
+        if batch.is_empty() {
             break;
-        };
+        }
         // The token goes in a file curl reads, not in argv, where any process could read it.
         std::fs::write(
             &hdr,
@@ -293,8 +356,7 @@ pub fn lb_submit(log_path: &str, offset_s: i64, version: &str) -> Result<usize, 
             (400, _) => {}
             (code, _) => return Err(format!("ListenBrainz answered {code}")),
         }
-        after = last;
-        let _ = crate::write_atomic(LB_STATE, format!("{after}\n"));
+        mark.sent(&batch);
         sent += batch.len();
     }
     let _ = std::fs::remove_file(&body);
@@ -416,22 +478,19 @@ fn lf_error(body: &str) -> Option<u32> {
 
 /// Send every play not yet sent to Last.fm, as [`lb_submit`] does for ListenBrainz.
 pub fn lf_submit(log_path: &str, offset_s: i64) -> Result<usize, String> {
-    let (key, secret, sk) = std::fs::read_to_string(lf_creds_path())
+    let (key, secret, sk) = read_text(&lf_creds_path())
         .ok()
         .and_then(|b| lf_creds(&b))
         .ok_or("Last.fm: no session in cinder_lastfm.txt")?;
-    let log = std::fs::read_to_string(log_path).unwrap_or_default();
-    let mut after: u64 = std::fs::read_to_string(LF_STATE)
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0);
+    let log = read_text(log_path).unwrap_or_default();
+    let mut mark = Mark::load(account_file(LF_STATE), &log);
     let body = format!("{}/lf", private_tmp());
     let mut sent = 0;
     for _ in 0..20 {
-        let batch = listens(&log, after, LF_BATCH);
-        let Some(last) = batch.last().map(|l| l.log_ts) else {
+        let batch = listens(&log, mark.newest, mark.last, LF_BATCH);
+        if batch.is_empty() {
             break;
-        };
+        }
         let mut p = lf_params(&batch, offset_s, &key, &sk);
         let sig = md5sum(&lf_sign_base(&p, &secret))?;
         p.push(("api_sig".into(), sig));
@@ -449,8 +508,7 @@ pub fn lf_submit(log_path: &str, offset_s: i64) -> Result<usize, String> {
             (_, Some(_)) => {}
             (code, None) => return Err(format!("Last.fm answered {code}")),
         }
-        after = last;
-        let _ = crate::write_atomic(LF_STATE, format!("{after}\n"));
+        mark.sent(&batch);
         sent += batch.len();
     }
     Ok(sent)
@@ -518,7 +576,7 @@ pub fn lf_conf(key: &str, secret: &str, sk: &str, user: &str) -> String {
 
 /// Who `cinder_lastfm.txt` signs in as, or None.
 pub fn lf_user() -> Option<String> {
-    let body = std::fs::read_to_string(lf_creds_path()).ok()?;
+    let body = read_text(&lf_creds_path()).ok()?;
     lf_creds(&body)?;
     let user = body
         .lines()
@@ -1091,7 +1149,7 @@ pub fn parse_radio_browser(body: &str) -> Vec<cinder_ui::netradio::Found> {
 /// would wipe the user's list.
 pub fn keep_station(path: &Path, name: &str, url: &str) -> std::io::Result<String> {
     let text = match std::fs::read(path) {
-        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+        Ok(b) => crate::lyrics::decode(&b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
@@ -1323,7 +1381,7 @@ mod tests {
 
     #[test]
     fn only_finished_listens_newer_than_the_last_sent() {
-        let l = listens(LOG, 0, 100);
+        let l = listens(LOG, 0, None, 100);
         assert_eq!(
             l.len(),
             2,
@@ -1333,17 +1391,102 @@ mod tests {
         assert_eq!((l[0].track_no, l[0].length_s), (3, 330));
         assert_eq!(l[1].artist, "Björk");
         assert_eq!(
-            listens(LOG, 1762300000, 100).len(),
+            listens(LOG, 1762300000, None, 100).len(),
             1,
             "already sent is not sent again"
         );
-        assert_eq!(listens(LOG, 0, 1).len(), 1, "batches are capped");
-        assert!(listens("", 0, 10).is_empty());
+        assert_eq!(listens(LOG, 0, None, 1).len(), 1, "batches are capped");
+        assert!(listens("", 0, None, 10).is_empty());
+    }
+
+    /// The clock goes back (autumn, or a wrong year put right): what was played after is still
+    /// sent, once.
+    #[test]
+    fn a_clock_set_back_holds_no_play_back() {
+        let log = format!("{LOG}\nOrbital\t\tHalcyon\t\t560\tL\t1762200000\t\n");
+        let l = listens(&log, 1762301200, Some(1762301200), 100);
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert_eq!(l[0].title, "Halcyon");
+        assert!(
+            listens(&log, 1762301200, Some(1762200000), 100).is_empty(),
+            "once"
+        );
+        let unset = "#x\nOrbital\t\tHalcyon\t\t560\tL\t3600\t\n";
+        assert!(listens(unset, 0, None, 100).is_empty(), "a clock never set");
+    }
+
+    /// Flint takes the state file to mean "all up to here is sent", so it may only go up; and a
+    /// state written by an older Cinder, which sorted its batches, resends nothing.
+    #[test]
+    fn a_clock_set_back_never_sends_a_play_twice() {
+        let dir = std::env::temp_dir().join(format!("cinder-marks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = dir.join("state").to_str().unwrap().to_string();
+        let line = |t: u64| format!("A\t\tT{t}\t\t200\tL\t{t}\t\n");
+        let [a, b, c] = [1_762_300_000, 1_762_200_000, 1_762_200_500];
+        let mut log = line(a) + &line(b);
+        let left = |log: &str| {
+            let m = Mark::load(state.clone(), log);
+            listens(log, m.newest, m.last, 100)
+        };
+        let send = |log: &str| {
+            let mut m = Mark::load(state.clone(), log);
+            let batch = listens(log, m.newest, m.last, 100);
+            m.sent(&batch);
+            batch.len()
+        };
+        // An older Cinder sent both and kept the newest: nothing is left.
+        std::fs::write(&state, format!("{a}\n")).unwrap();
+        assert_eq!(left(&log), []);
+        std::fs::remove_file(&state).unwrap();
+        // Sent here: the state keeps the newest, not the last.
+        assert_eq!(send(&log), 2);
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), format!("{a}\n"));
+        assert_eq!(send(&log), 0);
+        // Played with the clock still behind: sent, once.
+        log += &line(c);
+        assert_eq!(send(&log), 1);
+        assert_eq!(send(&log), 0);
+        // An older Cinder moves the state on alone: the place kept here is no longer believed.
+        std::fs::write(&state, format!("{}\n", a + 10)).unwrap();
+        assert_eq!(left(&log), []);
+        // Flint takes the sent lines out: the newest still holds.
+        assert_eq!(left(&line(b)), []);
+        // The newest sent ends the log: the place is kept at once, for plays after a set-back.
+        let log = line(a + 10);
+        assert_eq!(left(&log), []);
+        assert_eq!(left(&(log + &line(c))).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Half a character in the log (a battery that died mid-line) or an editor's mark before the
+    /// token must not mean nothing is ever sent again.
+    #[test]
+    fn a_torn_log_line_and_a_marked_token_stop_no_send() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cinder-torn-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (curl, log) = (dir.join("curl"), dir.join("log"));
+        std::fs::write(&curl, "#!/bin/sh\nprintf '{}\\n200'\n").unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::write(&log, b"Bj\xC3\nA\t\tB\t\t200\tL\t1762300000\t\n").unwrap();
+        std::fs::write(
+            dir.join("cinder_listenbrainz.txt"),
+            "\u{feff}11111111-2222\n",
+        )
+        .unwrap();
+        std::env::set_var("CINDER_ACCOUNT_DIR", &dir);
+        std::env::set_var("CINDER_CURL", &curl);
+        let sent = lb_submit(log.to_str().unwrap(), 0, "1");
+        std::env::remove_var("CINDER_ACCOUNT_DIR");
+        std::env::remove_var("CINDER_CURL");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(sent, Ok(1));
     }
 
     #[test]
     fn the_json_is_utc_and_escaped() {
-        let l = listens(LOG, 0, 100);
+        let l = listens(LOG, 0, None, 100);
         let j = lb_json(&l, 3600, "0.3.22");
         assert!(
             j.starts_with("{\"listen_type\":\"import\",\"payload\":[{\"listened_at\":1762296400,")
@@ -1477,6 +1620,39 @@ mod tests {
         assert_eq!(asset_size(body, "cinder-payload.tar.gz"), 34_567_890);
         assert_eq!(asset_size(body, "SHA256SUMS"), 512);
         assert_eq!(asset_size(body, "missing.tar.gz"), 0);
+    }
+
+    #[test]
+    fn a_cover_cut_off_on_the_way_is_not_kept() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cinder-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // curl 18 (the connection closed early): the status is already out and says 200.
+        let curl = dir.join("curl");
+        std::fs::write(
+            &curl,
+            r#"#!/bin/sh
+out=
+while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
+if [ -z "$out" ]; then
+  printf '{"release-groups":[{"id":"00000000-0000-0000-0000-000000000000","score":100,"title":"Album"}]}\n200'
+else
+  printf '\377\330\377cut' > "$out"; printf '\n200'; exit 18
+fi
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::env::set_var("CINDER_CURL", &curl);
+        let got = fetch_cover_with(&run_curl, dir.to_str().unwrap(), "A", "Album", "1");
+        std::env::remove_var("CINDER_CURL");
+        assert!(got.is_err(), "{got:?}");
+        assert!(
+            curl_error(23).contains("drive"),
+            "a full drive is not the server's fault"
+        );
+        assert!(!dir.join("cover.jpg").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// An answer shaped like lrclib.net/api/get's (copied 2026-11-05, words shortened).
