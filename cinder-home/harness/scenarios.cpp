@@ -2548,6 +2548,37 @@ static void s_rx_holds_stage1(void) {
           "screen dark in receiver mode: stage 1 never wrote `mem`");
 }
 
+// ── USB-DAC lets the player sleep again ──────────────────────────────────────────────────────
+// A computer streams from 18 s. While it does, the SoC stays out of early suspend; once the session
+// is over, by the switch or by the cable, a dark player must reach it like any other idle one.
+static const char* const kDacOff = "system:/system/vendor/cinder/bin/cinder-msc dac-off";
+static void usb_dac_fixture(void) {
+    suspend_fixture();
+    cinder_harness_fs_write("/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_input_enable();
+    cinder_harness_script("uac:freq", 48000);
+    cinder_harness_script("cinder_tap", 18 /* CINDER_ACT_USBDAC_LDAC */);
+    cinder_harness_state_set("usb_dac", 0);
+    cinder_harness_state_set_at(18000, "usb_dac", 1);
+    cinder_harness_tap_at(18100, 360, 396);
+}
+static void s_usb_dac_holds_stage1(void) {
+    usb_dac_fixture();
+    cinder_harness_run();
+    check(cinder_harness_count("Uac::Start") >= 1, "USB-DAC was entered");
+    check(std::strncmp(power_state(), "mem", 3) != 0, "a streaming computer keeps the SoC out of stage 1");
+    check_eq(cinder_harness_count(kDacOff), 0, "and nothing ends the session");
+}
+static void s_usb_dac_stopped_sleeps(void) {
+    usb_dac_fixture();
+    cinder_harness_state_set_at(40000, "usb_dac", 0);
+    cinder_harness_tap_at(40100, 360, 396);
+    cinder_harness_run();
+    check(cinder_harness_count("Uac::Start") >= 1, "USB-DAC was entered");
+    check(cinder_harness_count(kDacOff) >= 1, "and left with the switch");
+    check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
+}
+
 // ── a dead Sony IPC restarts Cinder, once per boot ───────────────────────────────────────────
 static void ipc_death_fixture(void) {
     healthy_device();
@@ -4096,6 +4127,8 @@ static const Scenario kScenarios[] = {
      "a guarded LDAC fault keeps the shared Sony IPC kill switch in force"},
     {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
+    {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
+    {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
     {"ipc-player-held", s_ipc_player_still_held, "a player left behind restarts the player"},
     {"ipc-player-free", s_ipc_player_let_go, "a clean soft restart is the end of it"},

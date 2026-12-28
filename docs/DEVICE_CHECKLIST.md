@@ -895,6 +895,7 @@ player in hand:** if it does not wake, hold Power until it restarts. Keep `cable
 | 34.3 | **Sleep timer and the radio** | FM on, sleep timer 15 min (or the shortest), wait | The radio switches off; log `sleep timer expired -> radio off`; the FM screen shows it off | Station still playing = `fm_off_now` did not run |
 | 34.4 | **Auto power off and Bluetooth auto off under the radio** | Both on, FM playing, screen off, 35 minutes | Still playing; the player and Bluetooth still on | Either acted = the source was not counted |
 | 34.5 | **Bluetooth auto off** — **RUN 2026-10-04, PASS** | Bluetooth on, nothing playing, screen off 10 minutes | Log `bt: idle 10 min with the screen off -> radio off`, then `bt: toggle OFF` (seen at 632.9 s, ten minutes after the blank) | — |
+| 34.6 | **Sleep after USB-DAC, by Stop** (#82) — **RUN 2026-12-28 on an NW-ZX300 (Walkman One 3.02, 4.4 mm): PASS**, open on the A50 | More than 3 minutes after boot: USB-DAC on, play from a computer, Stop, screen off | `suspend: idle 5 s -> early suspend`, then `codec: idle 30 s`, in either order, within about a minute | Neither line = something still counts as sound (`audible_now`) |
 
 
 

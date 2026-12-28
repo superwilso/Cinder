@@ -260,6 +260,21 @@ long h_Disconnect(void*, void*, void*, void*) {
 
 struct FakeObj { Slot* vptr; };
 
+// USB-DAC: the stream the computer sends, as { format, freq, bits }. Nothing until a scenario
+// scripts `uac:freq`.
+long h_UacStream(const char* name, void* out) {
+    long long freq = 0;
+    cinder_harness_scripted("uac:freq", &freq);
+    cinder_harness_record(name, freq);
+    if (out && freq) {
+        unsigned* si = static_cast<unsigned*>(out);
+        si[0] = 1; si[1] = (unsigned)freq; si[2] = 24;
+    }
+    return 0;
+}
+long h_UacGetStatus(void*, void* out, void*, void*) { return h_UacStream("Uac::GetStatus", out); }
+long h_UacStart(void*, void* out, void*, void*) { return h_UacStream("Uac::Start", out); }
+
 template <int SVC, size_t... I>
 void fill(Slot* v, std::index_sequence<I...>) {
     Slot tmp[] = { thunk<SVC, (int)I>... };
@@ -286,6 +301,8 @@ void build() {
     g_vt_xmit[8]    = h_Disconnect;
     g_vt_xmit[27]   = h_SetConnectRetryMode;
     g_vt_xmit[28]   = h_GetConnectRetryMode;
+    g_vt_uac[3]     = h_UacGetStatus;
+    g_vt_uac[4]     = h_UacStart;
     g_obj_common.vptr = g_vt_common;
     g_obj_xmit.vptr   = g_vt_xmit;
     g_obj_uac.vptr    = g_vt_uac;
