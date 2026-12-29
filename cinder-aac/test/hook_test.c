@@ -2,7 +2,8 @@
  * with headphones that refuse the song's rate (#73): the link says LINK_HZ, the song is SONG_HZ, and no
  * new codec config comes. Plays three seconds of a 1 kHz tone and checks that three seconds go out.
  * Then it pauses and plays on, as Sony's side reports it: the song's rate is refused again, and the
- * codec config that follows claims it all the same. Last, a new connection whose config is to be believed.
+ * codec config that follows claims it all the same. Then a new connection whose config is to be believed.
+ * Last, an SBC link, where Sony's encoder counts the packets' time in bytes and it has to go out in samples.
  *
  * One file, two builds: -DFAKE is the stand-in library, installed under both of Sony's names; the other
  * is the program, run with libcinder_aac.so preloaded (build.sh test). */
@@ -16,6 +17,7 @@ uint8_t bt_a2dp_app[256];
 void* bt_av_callbacks;
 static FILE* fake_out;
 static long fake_samples;
+static int fake_is_sbc;
 
 /* The program reaches the variables through these: naming them itself would give it its own copies. */
 void** fake_callbacks(void) { return &bt_av_callbacks; }
@@ -25,6 +27,7 @@ int fake_open(const char* path)
     bt_a2dp_app[0x71] = 882 >> 8;
     return (fake_out = fopen(path, "wb")) != NULL;
 }
+void fake_sbc(int on) { fake_is_sbc = on; }
 long fake_sent(void) { const long n = fake_samples; fake_samples = 0; return n; }
 void fake_close(void) { fclose(fake_out); }
 
@@ -36,23 +39,28 @@ void btmtk_a2dp_send_activate_req(int a, int b) { (void)a; (void)b; }
 void btmtk_a2dp_send_aac_enable_req(uint8_t on) { (void)on; }
 void btmtk_a2dp_send_aptxHD_enable_req(uint8_t on) { (void)on; }
 int btmtk_a2dp_stream_data_encoder_init(int c, int a, int b, int d, int e, int r, int m, int u)
-{ (void)c; (void)a; (void)b; (void)d; (void)e; (void)r; (void)m; (void)u; return -1; }
+{ (void)c; (void)a; (void)b; (void)d; (void)e; (void)r; (void)m; (void)u; return fake_is_sbc ? 0 : -1; }
 void btmtk_a2dp_stream_data_encoder_deinit(int x) { (void)x; }
-void btmtk_a2dp_send_audio_stream_data(void* d, unsigned n) { (void)d; (void)n; }
+void btmtk_a2dp_send_audio_encoded_stream_data(const void* d, size_t n, uint32_t step);
+/* Sony's SBC sender: the time it hands on is the PCM it used, in bytes. */
+void btmtk_a2dp_send_audio_stream_data(void* d, unsigned n)
+{ btmtk_a2dp_send_audio_encoded_stream_data(d, 100, n); }
 void btmtk_a2dp_request_avdtp_buffer_status(void) {}
 void btmtk_a2dp_ldac_abr_proc(int s) { (void)s; }
 /* A sync word in front makes a file any AAC decoder reads. */
 void btmtk_a2dp_send_audio_encoded_stream_data(const void* d, size_t n, uint32_t step)
 {
+    fake_samples += step;
+    if (fake_is_sbc) return;
     const uint8_t loas[3] = {0x56, (uint8_t)(0xe0 | (n >> 8)), (uint8_t)n};
     fwrite(loas, 1, 3, fake_out);
     fwrite(d, 1, n, fake_out);
-    fake_samples += step;
 }
 #else
 #include <math.h>
 void** fake_callbacks(void);
 int fake_open(const char*);
+void fake_sbc(int);
 long fake_sent(void);
 void fake_close(void);
 int BtMwAvSrcRequestSetSoundStatus(unsigned, int, int);
@@ -60,6 +68,7 @@ void btmtk_a2dp_send_activate_req(int, int);
 int btmtk_a2dp_stream_data_encoder_init(int, int, int, int, int, int, int, int);
 void btmtk_a2dp_stream_data_encoder_deinit(int);
 void btmtk_a2dp_send_audio_stream_data(void*, unsigned);
+void btmtk_a2dp_send_audio_encoded_stream_data(const void*, size_t, uint32_t);
 
 static void connection(int state, void* addr) { (void)state; (void)addr; }
 static void result(void* addr, int refused, int freq, int chan)
@@ -69,10 +78,19 @@ static void config(void* addr, uint8_t* cfg) { (void)addr; (void)cfg; }
 /* Sony's three reports, through whatever now sits in its callback table. */
 static void say_connected(void) { ((void (*)(int, void*))((void**)*fake_callbacks())[1])(4, NULL); }
 static void say_refused(void) { ((void (*)(void*, int, int, int))((void**)*fake_callbacks())[3])(NULL, 1, 0, 0); }
+static void say(uint8_t* cfg)
+{
+    ((void (*)(void*, uint8_t*))((void**)*fake_callbacks())[4])(NULL, cfg);
+}
 static void say_config(int hz)
 {
     uint8_t cfg[0x14] = {3, 0, 0, 0, 0x80, 0, hz == 48000 ? 0x08 : 0x10, 0, 1};
-    ((void (*)(void*, uint8_t*))((void**)*fake_callbacks())[4])(NULL, cfg);
+    say(cfg);
+}
+static void say_sbc(int hz)
+{
+    uint8_t cfg[0x14] = {1, 0, 0, 0, 2, 53, 1, 1, 1, hz == 48000 ? 1 : 2, 1};
+    say(cfg);
 }
 
 /* One stream of the song. Returns 0 when it goes out at the right speed for a link at `link` Hz. */
@@ -119,6 +137,14 @@ int main(int argc, char** argv)
     say_connected();
     say_config(song);
     bad |= play("a new connection", song, song);
+
+    fake_sbc(1);
+    say_connected();
+    say_sbc(song);
+    bad |= play("SBC", song, song);
+    /* LDAC and aptX HD come the same way, outside the SBC sender, and count in samples already. */
+    btmtk_a2dp_send_audio_encoded_stream_data("", 1, 256);
+    if (fake_sent() != 256) bad = 1, puts("another codec's time was changed");
     fake_close();
     return bad;
 }

@@ -772,6 +772,18 @@ static void encode_pcm(const uint8_t* p, unsigned len)
     }
 }
 
+/* Sony's SBC sender hands on the PCM it used in bytes, where mtkbt adds samples to the RTP
+ * timestamp: the packets' clock ran four times too fast (176400 a second at 44.1 kHz), and headphones
+ * that play by it stay silent. Its aptX HD and LDAC senders come through here too and count right, so
+ * only what is sent from inside the SBC sender is corrected. One codec runs at a time, on one thread. */
+static int g_in_sbc;
+
+EXPORT void btmtk_a2dp_send_audio_encoded_stream_data(const void* data, size_t len, uint32_t step)
+{
+    init();
+    if (real.send_frame) real.send_frame(data, len, g_in_sbc ? step / 4 : step);   /* 16-bit stereo */
+}
+
 EXPORT void btmtk_a2dp_send_audio_stream_data(void* data, unsigned len)
 {
     init();
@@ -799,7 +811,9 @@ EXPORT void btmtk_a2dp_send_audio_stream_data(void* data, unsigned len)
         pthread_mutex_unlock(&g.lock);
         /* On the sending thread, between frames: libsbc picks the new bitpool up on the next one. */
         if (apply) real.sbc_set(st, al, sb, bl, apply, md);
+        g_in_sbc = 1;
         if (real.send_pcm) real.send_pcm(data, len);
+        g_in_sbc = 0;
         if (ask) real.req_status();
         return;
     }

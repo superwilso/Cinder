@@ -65,6 +65,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **A slow SD card no longer freezes Cinder when a song starts** with ReplayGain on, or in v0.4. Reading the song's
   tags could be cut off halfway after 8 seconds, and everything after it waited for good. It may take its time now.
   *Covered by a test; device-unverified.*
+- **SBC sound carries the right time** ([#73](https://github.com/superwilso/Cinder/issues/73)). Sony's software
+  stamps SBC packets with a clock four times too fast. Most headphones ignore that; it is probably why AirPods stay
+  silent on SBC and SBC XQ. Needs the *AAC over Bluetooth* or *SBC XQ* option installed. With thanks to MoonWalk, whose notes
+  pointed at it. *Covered by a test; device-unverified.*
 - **AAC on AirPods keeps playing after a pause or a skip** ([#73](https://github.com/superwilso/Cinder/issues/73)).
   AirPods refuse 44.1 kHz, and Sony's Bluetooth service then reports the refused rate as the link's from the second
   play on. Cinder believed it: the music ran too fast for a few seconds and stopped. The refusal is remembered now.

@@ -49,6 +49,10 @@ reporter hears is not produced by Cinder's suspend path on stock firmware.
 - **mtkbt's SBC RTP timestamps count PCM bytes, not samples:** they advance 176400 a second at
   44.1 kHz (4 bytes a stereo sample). LDAC's advance in samples; AAC's are Cinder's
   (`AAC_FRAME_SAMPLES` per frame). This is Sony's stock behaviour, not Cinder's.
+  **It is a fault, and corrected since 2026-12-29:** `btmtk_a2dp_send_audio_stream_data` (blueangel, 0x3820c) passes
+  the PCM bytes it used as the timestamp step; the aptX HD sender (0x39932) divides by its frame size, as RTP wants.
+  Headphones that play by the clock hear packets with gaps of three times their length. The MoonWalk project
+  names a timing fault in stock SBC as why AirPods stay silent; whether this is all of it needs AirPods to tell.
 - **Sony's senders run about 120–135 ppm fast against the system clock** (LDAC, SBC); Cinder's AAC
   pacer, on `CLOCK_MONOTONIC`, is within 3 ppm. Headphones absorb this by resampling; 130 ppm is
   about half a second an hour and is not audible on its own.

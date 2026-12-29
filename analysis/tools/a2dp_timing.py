@@ -71,7 +71,7 @@ def main(argv):
     pk = media[key]
     t0, ts0 = pk[0][0], pk[0][2]
     span_t, span_a = pk[-1][0] - t0, (pk[-1][2] - ts0) & 0xffffffff
-    # mtkbt's SBC timestamps count PCM bytes (4 a stereo sample: 176400 at 44.1 kHz), not samples.
+    # Stock mtkbt SBC timestamps count PCM bytes (4 a stereo sample: 176400 at 44.1 kHz); Cinder's count samples.
     rate = min((44100, 48000, 88200, 96000, 176400, 192000),
                key=lambda r: abs(r - span_a / span_t)) if span_t else 44100
 

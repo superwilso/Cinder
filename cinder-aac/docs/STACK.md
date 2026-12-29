@@ -46,6 +46,7 @@ with `BIND_NOW`), so an `LD_PRELOAD` in front of the service process stands in f
 | the codec-config slot of `bt_av_callbacks` (exported) | when a *source* link comes up AAC, libBtMw is told it is SBC at the same rate, so it runs its SBC path |
 | `btmtk_a2dp_stream_data_encoder_init` / `_deinit` | libBtMw's "SBC" encoder start/stop opens/closes an AAC encoder instead |
 | `btmtk_a2dp_send_audio_stream_data` | libBtMw's PCM, 1024 frames at a time, encoded to LATM (StreamMuxConfig in every frame), paced to real time, handed to `btmtk_a2dp_send_audio_encoded_stream_data` with a timestamp step of 1024 |
+| `btmtk_a2dp_send_audio_encoded_stream_data` | every codec's way out. blueangel's SBC sender passes the PCM it used in **bytes** where mtkbt wants samples (its aptX HD sender divides correctly); while the SBC sender runs, the step is divided by 4 |
 | `BtMwAvSrcRequestSetSoundStatus` (libBtMw, called by libBtCompIf) | notes the song's rate. Headphones that refuse the link's change to it leave the link where it was, and the PCM comes at the song's rate all the same: it is converted to the link's (`src/resample.h`) |
 
 Source vs receiver is told apart with libBtMw's exported `btmwAvBothIsSrc`.
