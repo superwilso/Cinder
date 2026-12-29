@@ -948,7 +948,7 @@ fn library_v5(l: &mut List) {
             ("book", "Play as audiobooks"),
             ("music", "Play as music"),
         ]),
-        "off",
+        "book",
     );
     shared_library(l);
     l.at("Moods", "");

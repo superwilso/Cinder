@@ -29,6 +29,22 @@ int main()
     ends(c, true, true, 1);
     ends(c, false, false, 1);
     check(!ends(c, true, false, 600), "the next session starts afresh");
+
+    // Plugged in again.
+    CinderUsbDacCable r;
+    auto pulled = [&] { ends(r, true, true, 1); ends(r, true, false, USB_DAC_UNPLUG_TICKS); };
+    pulled();
+    check(!r.returned(false, false, false), "no computer yet: nothing");
+    check(!r.returned(false, false, true) && !r.returned(false, false, false) && !r.returned(false, false, true),
+          "a flicker is not a computer");
+    check(r.returned(false, false, true), "a computer back for two seconds starts it again");
+    check(!r.returned(false, false, true) && !r.returned(false, false, true), "once");
+    pulled();
+    r.returned(false, true, false);
+    check(!r.returned(false, false, true) && !r.returned(false, false, true), "not after a song was played");
+    ends(r, true, true, 5);
+    ends(r, false, true, 5);
+    check(!r.returned(false, false, true) && !r.returned(false, false, true), "not after Stop");
     std::printf(fails ? "%d check(s) failed\n" : "all checks passed\n", fails);
     return fails ? 1 : 0;
 }

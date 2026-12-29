@@ -317,6 +317,8 @@ static void s_boot(void) {
     check(cinder_harness_before("cinder_audio_pump_start", "cinder_audio_init") == 1,
           "event pump starts BEFORE the PlayerService connect");
     check(cinder_harness_count("easel:StopBootAnimation") >= 1, "boot animation killed");
+    // Nothing reads it: the codec goes to the radio itself (apply_bt_codec).
+    check_eq(cinder_harness_count("fopen:/contents/cinder_bt.conf"), 0, "cinder_bt.conf is left alone");
 
     // PR #3: both of these used to happen only when the user opened the Bluetooth screen, so a
     // headphone that was already paired was invisible until then and the notification listener —
@@ -1857,6 +1859,7 @@ static void s_msc_busy(void) {
              "one refused hand-over per plug-in, not one a second");
     check_eq(cinder_harness_count("cinder_resume_rearm"), 1,
              "▶ has a player and a queue again after the refusal");
+    check_eq(cinder_harness_count("cinder_toast_key"), 1, "a refused hand-over says why");
 }
 
 // The index scan holds /contents: the automatic hand-over waits for it instead of being refused.
@@ -2589,6 +2592,65 @@ static void s_usb_dac_unplugged_sleeps(void) {
     check_eq(cinder_harness_count(kDacOff), 1, "the pulled cable ends the session, once");
     check_range(cinder_harness_first_ms(kDacOff), 49000, 53000, "ten seconds after it came out");
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
+}
+
+// Low latency: llusbdac plays to the jack from the kernel, so Sony's renderer never starts and only
+// the module's own line says that sound is playing.
+static const char* const kLlLine = "/proc/llusbdac";
+static void ll_dac_fixture(void) {
+    usb_dac_fixture();
+    cinder_harness_script("cinder_get_usb_dac_low_latency", 1);
+    cinder_harness_script("uac:freq", 0);   // the module has the port: Sony's service sees no stream
+    cinder_harness_fs_write_at(19000, kLlLine, "state=streaming rate=48000 bits=24 frames=1\n");
+}
+static void s_ll_dac_holds_stage1(void) {
+    ll_dac_fixture();
+    cinder_harness_run();
+    check(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc llusbdac") >= 1, "the module was loaded");
+    check_eq(cinder_harness_count("Uac::Start"), 0, "Sony's renderer was not started");
+    check(std::strncmp(power_state(), "mem", 3) != 0, "a computer streaming at low latency keeps the SoC out of stage 1");
+}
+static void s_ll_dac_idle_sleeps(void) {
+    ll_dac_fixture();
+    cinder_harness_fs_write_at(40000, kLlLine, "state=idle rate=48000 bits=24 frames=9\n");
+    cinder_harness_run();
+    check(std::strncmp(power_state(), "mem", 3) == 0, "a computer that went quiet lets the dark player sleep");
+}
+static void s_ll_dac_stopped_sleeps(void) {
+    ll_dac_fixture();                    // the line stays, as if the module did not unload
+    cinder_harness_state_set_at(40000, "usb_dac", 0);
+    cinder_harness_tap_at(40100, 360, 396);
+    cinder_harness_run();
+    check(cinder_harness_count(kDacOff) >= 1, "left with the switch");
+    check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
+}
+// The computer's sound goes to Bluetooth headphones: Cinder's own bridge has the stream.
+static void s_bt_dac_holds_stage1(void) {
+    usb_dac_fixture();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("Buds", 0x42);
+    cinder_harness_bt_self_connect_at(5000);
+    cinder_harness_run();
+    check(cinder_harness_bt_connected(), "the headphones are connected");
+    check_eq(cinder_harness_count("Uac::Start"), 0, "Sony's renderer was not started");
+    check(cinder_harness_count("Uac::GetStatus") >= 1, "the computer's stream is watched");
+    check(std::strncmp(power_state(), "mem", 3) != 0, "a computer streaming to Bluetooth keeps the SoC out of stage 1");
+}
+
+// …and goes back in: the computer has its sound card again without a press. A charger does not count.
+static const char* const kGadget = "/sys/class/android_usb/android0/state";
+static int dac_starts_after(long long ms) { return cinder_harness_count_between("Uac::Start", ms, 1000000); }
+static void s_usb_dac_comes_back(void) {
+    usb_dac_fixture();
+    cinder_harness_fs_write_at(40000, "/sys/class/power_supply/usb/online", "0\n");
+    cinder_harness_fs_write_at(40000, kGadget, "DISCONNECTED\n");
+    cinder_harness_fs_write_at(55000, "/sys/class/power_supply/usb/online", "1\n");
+    cinder_harness_fs_write_at(70000, kGadget, "CONFIGURED\n");
+    cinder_harness_set_budget_ms(85000);
+    cinder_harness_run();
+    check_eq(cinder_harness_count_between("Uac::Start", 41000, 70000), 0, "a charger starts nothing");
+    check(dac_starts_after(70000) >= 1, "a computer starts USB-DAC again");
+    check_eq(cinder_harness_count(kDacOff), 1, "and it stays on");
 }
 
 // ── a dead Sony IPC restarts Cinder, once per boot ───────────────────────────────────────────
@@ -4142,6 +4204,11 @@ static const Scenario kScenarios[] = {
     {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
+    {"ll-dac-holds-stage1", s_ll_dac_holds_stage1, "low-latency USB-DAC keeps the SoC awake while it streams"},
+    {"ll-dac-idle-sleeps", s_ll_dac_idle_sleeps, "…and not once the computer goes quiet"},
+    {"ll-dac-stop-sleeps", s_ll_dac_stopped_sleeps, "…nor once it is switched off"},
+    {"bt-dac-holds-stage1", s_bt_dac_holds_stage1, "USB-DAC to Bluetooth keeps the SoC awake while it streams"},
+    {"dac-comes-back", s_usb_dac_comes_back, "…and a computer plugged in again gets its sound card back"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
     {"ipc-player-held", s_ipc_player_still_held, "a player left behind restarts the player"},
     {"ipc-player-free", s_ipc_player_let_go, "a clean soft restart is the end of it"},

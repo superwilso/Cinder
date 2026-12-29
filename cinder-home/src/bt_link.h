@@ -5,10 +5,9 @@
 #pragma once
 
 // ── Bluetooth codec ─────────────────────────────────────────────────────────────────────────
-// The Settings codec row used to be write_bt_pref() only — it recorded the choice in
-// /contents/cinder_bt.conf for the LDAC bridge to read, and never told the radio. So picking LDAC
-// changed a file and nothing else, which is the same shape of defect as the BT switch that never
-// called SetRfOnOff.
+// The Settings codec row once only wrote a file and never told the radio. So picking LDAC changed a
+// file and nothing else, which is the same shape of defect as the BT switch that never called
+// SetRfOnOff.
 //
 // The codec toggles are three independent bools rather than one selector, so the exclusive choice
 // the UI presents has to be expressed as "enable the chosen one, disable the others". SBC is the

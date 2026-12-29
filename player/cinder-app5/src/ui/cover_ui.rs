@@ -23,6 +23,7 @@ impl Ui {
     pub(super) fn open_cover(&mut self, id: i64) {
         self.pick_scroll = 0;
         self.cover_pictures = None;
+        self.cover_listing = None;
         self.sheet = Some(Sheet::Cover(id));
     }
 
@@ -34,12 +35,21 @@ impl Ui {
         }
     }
 
+    /// The listing asked for has come: fill the second list.
+    pub(super) fn settle_cover(&mut self, s: &Snapshot) {
+        if self.cover_listing.is_some_and(|n| n != s.pictures.0) {
+            self.cover_listing = None;
+            self.cover_pictures = Some(s.pictures.1.to_vec());
+        }
+    }
+
     pub(super) fn draw_cover(
         c: &mut Canvas,
         t: &Theme,
         f: &FontSet,
         (size, snap, scroll): (Size, &Snapshot, i32),
         pictures: Option<&[std::path::PathBuf]>,
+        listing: bool,
         id: i64,
     ) {
         let text = cinder_ui::i18n::text;
@@ -49,7 +59,10 @@ impl Ui {
             let mut rows: Vec<(&str, u32)> = names.iter().map(|n| (n.as_str(), 0)).collect();
             if rows.is_empty() {
                 // The folder is where a PC puts them: say so rather than show nothing.
-                let hint = text("Copy pictures into the cinder_covers folder to use them");
+                let hint = match listing {
+                    true => text("Loading…"),
+                    false => text("Copy pictures into the cinder_covers folder to use them"),
+                };
                 rows.push((hint, 0));
             }
             let worn = snap
@@ -95,6 +108,8 @@ impl Ui {
     pub(super) fn tap_cover_sheet(&mut self, id: i64, y: i32) {
         if let Some(pics) = self.cover_pictures.clone() {
             match sheet5::genre_hit(self.cover_rows(id), self.pick_scroll, y) {
+                // "Loading…" is not a choice.
+                SheetHit::Item(_) if self.cover_listing.is_some() => {}
                 SheetHit::Item(i) => {
                     // The hint row (empty folder) has no picture behind it: it only closes.
                     self.sheet = None;
@@ -111,7 +126,9 @@ impl Ui {
         let (all, _) = choices(&self.snap, id);
         match sheet5::genre_hit(all.len() + 1, self.pick_scroll, y) {
             SheetHit::Item(i) if i == all.len() => {
-                self.cover_pictures = Some(cinder_core::playlist_pictures::list());
+                self.cover_pictures = Some(Vec::new());
+                self.cover_listing = Some(self.snap.pictures.0);
+                self.cmds.push(Cmd::Pictures);
                 self.pick_scroll = 0;
             }
             SheetHit::Item(i) => {

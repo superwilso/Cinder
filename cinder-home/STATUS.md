@@ -1008,8 +1008,8 @@ backend/hardware leg isn't wired yet. **▢ Stationary** = renders but is a plac
 - **Bluetooth transmit codec selector**: choose **LDAC · aptX HD · aptX · SBC** (the codecs this
   hardware can transmit; AAC is receive-only, excluded) from a checked list, with an **LDAC quality**
   sub-row (Auto/990/660/330, Auto default). It's **one device-wide preference**, persisted to
-  `/contents/cinder_settings.conf` and published to `/contents/cinder_bt.conf` so **both normal BT
-  playback and the USB-DAC→LDAC bridge use the same codec**. The choice is now **applied live to the
+  `/contents/cinder_settings.conf`, so **both normal BT playback and the USB-DAC→LDAC bridge use the
+  same codec**. The choice is now **applied live to the
   radio** — `SetLdac` / `SetAptxHD` / `SetAptxClassic` (+ `SetLdacSoundQuality` when LDAC is picked) —
   at boot, on every change, and **before** `RequestLastDeviceConnection`, because A2DP negotiates the
   codec at connection setup. Until 2026-07-29 the selector only wrote the conf file and never told the

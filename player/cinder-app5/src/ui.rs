@@ -274,6 +274,8 @@ pub struct Ui {
     pick_scroll: i32,
     /// The Cover sheet's second list: the pictures it can use (`None` = the first list).
     cover_pictures: Option<Vec<std::path::PathBuf>>,
+    /// The second list is waiting for a listing newer than this number.
+    cover_listing: Option<u64>,
     lyr: lyrics_ui::LyricsUi,
     /// The settings change last put to use, and what it set. None: a test that does without.
     prefs_rev: Option<u64>,
@@ -376,11 +378,12 @@ impl Ui {
             search_on: false,
             pick_scroll: 0,
             cover_pictures: None,
+            cover_listing: None,
             lyr: Default::default(),
             prefs_rev: Some(0),
             night: false,
             the: false,
-            book_folders: false,
+            book_folders: true,
             moods: true,
             started: false,
             asking: None,
@@ -638,6 +641,7 @@ impl Ui {
         self.refresh_joins();
         self.settle_bt();
         self.settle_page(s);
+        self.settle_cover(s);
         if s.say.0 != self.toast.said {
             self.toast.said = s.say.0;
             self.say(&s.say.1);

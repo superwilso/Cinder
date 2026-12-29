@@ -34,6 +34,11 @@ impl DataLook {
     }
 }
 
+/// The theme's text as it is read wearing `import` (the themes website writes it out as a theme of its own).
+pub fn worn_text(theme: &str, import: &Import) -> String {
+    lay(theme, import)
+}
+
 /// A line's key; none for a comment or a line without `=`.
 pub(super) fn key(l: &str) -> Option<&str> {
     let l = l.trim();

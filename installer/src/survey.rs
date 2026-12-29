@@ -293,6 +293,9 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
     // install_cinderhome.sh reads the same property through cinder-model.sh.
     let model = get("model_number");
     let a30 = model == "NW-A30Series";
+    // The kernel and the USB DAC module are built for the A50 family only. An unread model is
+    // taken as one, as install_cinderhome.sh takes it.
+    let not_a50 = !matches!(model, "NW-A50Series" | "");
     rows.push(match model {
         "NW-A50Series" => row("Model", Verdict::Pass, "an NW-A50 series player, what Cinder is built for"),
         "NW-A30Series" => row(
@@ -410,11 +413,11 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
             Verdict::Differs,
             format!("missing: {}", dac_missing.join(", ")),
         )
-    } else if a30 {
+    } else if not_a50 {
         row(
             "USB DAC, low latency",
             Verdict::Differs,
-            "cinder-llusbdac is built for the NW-A50's USB setup; the installer skips it here",
+            format!("cinder-llusbdac is built for the NW-A50's USB setup, not {model}: not installed here"),
         )
     } else if get("kernel").contains(LLUSBDAC_KERNEL) {
         row(
@@ -431,10 +434,10 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
     });
 
     rows.push(match get("boot_p8_sectors") {
-        _ if a30 => row(
+        _ if not_a50 => row(
             "Kernel (boot partition)",
             Verdict::Differs,
-            "the kernel option is built for the NW-A50's board; the installer skips it here",
+            format!("the kernel option is built for the NW-A50's board, not {model}: not installed here"),
         ),
         "" => row("Kernel (boot partition)", Verdict::Unknown, "partition 8 was not read"),
         BOOT_SECTORS => row("Kernel (boot partition)", Verdict::Pass, "mmcblk0p8 is 32768 sectors, how Cinder finds it"),
@@ -773,6 +776,37 @@ mod tests {
         assert!(fit(&f)[0].why.contains("refuses"));
         f.insert("cpu_hardware".into(), "MT8127".into());
         assert_eq!(fit(&f)[1].verdict, Verdict::Differs);
+    }
+
+    #[test]
+    fn the_a50_only_options_differ_on_every_other_model() {
+        let mut f = parse_facts(
+            "model_number=NW-A40Series\nkernel=Linux version 3.10.26\nboot_p8_sectors=32768\n\
+             lib_libUsbDeviceAudioPlayerService=present\n\
+             lib_libaudiohal-uacalsasingletrack=present\n",
+        );
+        let of = |f: &BTreeMap<String, String>, what: &str| {
+            fit(f)
+                .into_iter()
+                .find(|r| r.what == what)
+                .map(|r| (r.verdict, r.why))
+                .unwrap()
+        };
+        for what in ["USB DAC, low latency", "Kernel (boot partition)"] {
+            let (verdict, why) = of(&f, what);
+            assert_eq!(verdict, Verdict::Differs, "{what}: {why}");
+            assert!(why.contains("NW-A40Series"), "{what}: {why}");
+        }
+        // As install_cinderhome.sh reads them: these two are the A50 family.
+        for model in ["NW-A50Series", ""] {
+            f.insert("model_number".into(), model.into());
+            assert_eq!(of(&f, "USB DAC, low latency").0, Verdict::Pass, "{model:?}");
+            assert_eq!(
+                of(&f, "Kernel (boot partition)").0,
+                Verdict::Pass,
+                "{model:?}"
+            );
+        }
     }
 
     #[test]

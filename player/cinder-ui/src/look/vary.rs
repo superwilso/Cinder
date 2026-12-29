@@ -180,6 +180,11 @@ fn lay_with(body: &str, drive: Find) -> Result<Laid, String> {
     })
 }
 
+/// The text a variation is read as, its base's text in hand (the themes website, which has no drive).
+pub fn lay_over(body: &str, base: &str) -> Result<String, String> {
+    lay_with(body, &|_| Some(Ok(base.to_string()))).map(|l| l.text)
+}
+
 /// [`lay_with`] the drive's theme folder `root` (none for a theme of the bundle).
 pub fn lay_in(body: &str, root: Option<&Path>) -> Result<Laid, String> {
     lay_with(body, &|id| on_drive(root?, id))

@@ -16,15 +16,31 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-25
+
+- **USB storage that cannot start now says why**, such as while FM is recording: before, the screen only went back.
+  *Covered by tests; device-unverified.*
+- **ReplayGain keeps the song's own level under Repeat one.** The second time round it could play at the next
+  song's gain. *Covered by tests; device-unverified.*
+- **The screen no longer stops when a playlist's cover pictures are listed from a slow card.** The list opens at
+  once and fills when the card answers. *Covered by tests; device-unverified.*
+- **The installer's player survey no longer says the faster kernel or the low-latency USB DAC fits a model they
+  were not built for.** Both are for the NW-A50 series; any other model reads DIFFERS. *Covered by tests.*
 - **The player sleeps again after USB-DAC** ([#82](https://github.com/superwilso/Cinder/issues/82)). Once a computer
   had played through it, Cinder went on counting that as sound until a restart: no codec standby, no early suspend
   and no switching off when idle. *Covered by a test; device-verified on an NW-ZX300, not run on an A50.*
+- **The player no longer goes to sleep while a computer plays through it at low latency or to Bluetooth.** Neither
+  counted as sound playing, so with a dark screen the headphone amplifier could be put to standby, the processor
+  could start to suspend, and off the charger the player could switch itself off. The low-latency half was found by
+  [@omegaatt36](https://github.com/omegaatt36). *Covered by tests; device-unverified.*
+- **The Cinder Themes website makes everything a theme can hold.** Pictures, buttons, sliders and reels by hand, the
+  pictures on the other screens, the Library's look and Now Playing on its side. Drop in a Winamp skin (`.wsz`) to get
+  a theme you can change, make a variation of a theme, or get all shared themes in one download. *Tested in Chromium;
+  not in Safari, Firefox or on a phone.*
 - **USB-DAC ends ten seconds after its cable is pulled** ([#82](https://github.com/superwilso/Cinder/issues/82)).
-  Without Stop it stayed on with no computer, and the player never slept. After a longer break, press Start again.
-  *Covered by tests; device-verified on an NW-ZX300, not run on an A50.*
-
-## [0.5.0] — 2026-12-25
-
+  Without Stop it stayed on with no computer, and the player never slept. Plug the computer in again and
+  USB-DAC goes on by itself, unless you pressed Stop or played something on the player in between. *Covered by tests;
+  ending it is device-verified on an NW-ZX300, coming back is device-unverified.*
 - **A theme's own pictures can be on every screen, not only Now Playing.** New `skin.` lines dress the page, the
   header, buttons, chips, Shuffle, list rows, switches, sheets and the return bar
   ([`docs/THEME_PICTURES.md`](docs/THEME_PICTURES.md)). Themes without them look as before. *Covered by tests;
@@ -33,10 +49,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   in Night** ([#83](https://github.com/superwilso/Cinder/issues/83)). The player keeps the last brightness over a
   restart, and nothing put it back. Day also returns to full after a restart in Night. *Covered by tests;
   device-unverified.*
-- **Audiobooks can be in the Library's Folders, two ways to try**
+- **Audiobooks are in the Library's Folders**
   ([#76](https://github.com/superwilso/Cinder/issues/76)). Settings ▸ Library ▸ Audiobooks in Folders: *Play as
-  audiobooks* opens the book's page, in order and with your place kept; *Play as music* plays the files like any
-  folder, with Shuffle and Repeat. Off as before until you pick one. *Covered by tests; device-unverified.*
+  audiobooks*, how it starts, opens the book's page, in order and with your place kept; *Play as music* plays the
+  files like any folder, with Shuffle and Repeat; *Off* leaves them out. *Covered by tests; device-unverified.*
 - **A new install has most options on:** Wi-Fi, AAC over Bluetooth, mono and soundscapes, search, audiobooks,
   previews, ATRAC and FM recording. Untick any, or start from *Only the basics*. The faster kernel, faster start-up,
   low-latency USB DAC and SBC XQ stay off unless ticked. An Update changes none of your choices. *Covered by tests;

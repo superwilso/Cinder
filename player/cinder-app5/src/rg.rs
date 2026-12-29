@@ -62,7 +62,14 @@ pub fn sync(now: Option<&str>) {
         s.cur = n.to_string();
     }
     // Looked up in place: this runs once a second, and the queue can hold thousands of songs.
-    let next = after(&s.cur, &crate::queue().pending).to_string();
+    // Under Repeat one the song after it is itself: the move to "next" then changes nothing.
+    let next = {
+        let q = crate::queue();
+        match q.repeat == crate::queue::REPEAT_ONE {
+            true => s.cur.clone(),
+            false => after(&s.cur, &q.pending).to_string(),
+        }
+    };
     let paths = [s.cur.clone(), next];
     for (slot, path) in paths.into_iter().enumerate() {
         if s.done[slot]
@@ -104,6 +111,49 @@ mod tests {
         assert_eq!(after("b", &seq), "c");
         assert_eq!(after("c", &seq), "");
         assert_eq!(after("x", &seq), "");
+    }
+
+    /// A FLAC that is nothing but its track gain.
+    fn tagged(name: &str, db: &str) -> String {
+        let c = format!("REPLAYGAIN_TRACK_GAIN={db} dB");
+        let mut body = [0u32.to_le_bytes(), 1u32.to_le_bytes()].concat();
+        body.extend_from_slice(&(c.len() as u32).to_le_bytes());
+        body.extend_from_slice(c.as_bytes());
+        let mut file = b"fLaC\x84".to_vec();
+        file.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
+        file.extend_from_slice(&body);
+        let p = std::env::temp_dir().join(format!("app5-{name}-{}.flac", std::process::id()));
+        std::fs::write(&p, file).unwrap();
+        p.to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn repeat_one_keeps_the_songs_own_gain() {
+        let _turn = settings::fresh();
+        let (a, b) = (tagged("rg-a", "-6.00"), tagged("rg-b", "-12.00"));
+        {
+            let mut q = crate::queue();
+            q.pending = vec![a.clone(), b.clone()];
+            q.repeat = crate::queue::REPEAT_ONE;
+        }
+        let _ = settings::set("replaygain", "1");
+        sync(Some(&a));
+        // Each time round, Sony's sequence callback and our engine put the "next" file over the
+        // song's own.
+        let _ = std::fs::rename(FILES[1], FILES[0]);
+        sync(None);
+        let own = cinder_core::lyrics::replaygain(&a).q24(false).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(FILES[0]).unwrap(),
+            format!("{own}\n")
+        );
+        let _ = settings::set("replaygain", "0");
+        sync(None);
+        let mut q = crate::queue();
+        (q.pending, q.repeat) = (Vec::new(), 0);
+        for p in [a, b] {
+            let _ = std::fs::remove_file(p);
+        }
     }
 
     #[test]

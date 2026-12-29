@@ -1380,6 +1380,8 @@
   "Unpacking…": "正在解包…",
   "Restarting to update…": "正在重启以更新…",
   "Wait for the update to finish": "请等待更新完成",
+  "Stop the FM recording first": "请先停止 FM 录音",
+  "USB storage did not start: the drive is busy": "无法启用 USB 存储：存储正忙",
   "No update to install": "没有可安装的更新",
   "Charge to 30% or plug in first": "请先充电到 30% 或接通数据线",
   "This is the newest Cinder": "Cinder 已是最新",

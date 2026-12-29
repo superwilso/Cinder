@@ -74,6 +74,9 @@ pub enum Cmd {
     /// Read every theme there, for the page that shows them; then that list.
     Themes(std::path::PathBuf),
     Listed(Box<crate::looks::Looks>),
+    /// Look for playlist cover pictures on both drives; then that list.
+    Pictures,
+    PicturesListed(Vec<std::path::PathBuf>),
     /// Another theme is in force: read its pictures (`Own::dress`, after every command).
     Dress,
     /// A big cover is wanted, or has been made.
@@ -268,6 +271,8 @@ pub struct Snapshot {
     pub made: (u64, i64),
     /// The themes and palettes there are.
     pub looks: Arc<crate::looks::Looks>,
+    /// The last listing of cover pictures, numbered so the sheet can tell a new one.
+    pub pictures: (u64, Arc<Vec<std::path::PathBuf>>),
 }
 
 impl Snapshot {
@@ -808,6 +813,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             });
             return false;
         }
+        Cmd::Pictures => {
+            let tx = own.tx.clone();
+            // A slow card takes seconds to list; playing and tapping do not wait.
+            std::thread::spawn(move || {
+                let _ = tx.send(Cmd::PicturesListed(cinder_core::playlist_pictures::list()));
+            });
+            return false;
+        }
+        Cmd::PicturesListed(found) => s.pictures = (s.pictures.0 + 1, Arc::new(found)),
         Cmd::Listed(mut l) => {
             l.user_font = s.looks.user_font.clone();
             l.dressed = s.looks.dressed.clone();

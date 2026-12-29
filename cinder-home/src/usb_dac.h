@@ -287,6 +287,10 @@ static void* uac_client() {
 // backstop poll below once the render path is genuinely up.
 static bool g_uac_playing = false;
 
+// Low latency: llusbdac says a computer is streaming through it. Sony's renderer is not in that path,
+// so g_uac_playing stays false. Set by llusbdac_stats_tick, cleared when DAC mode ends.
+static bool g_ll_streaming = false;
+
 // The host's current stream format word, as last seen by the RENDER THREAD's GetStatus poll.
 // 0 = kFormatNone = the PC is not streaming.
 //
@@ -314,6 +318,11 @@ static volatile sig_atomic_t g_uac_host_bits = 0;
 // USB-DAC left the bridge owning the capture with nowhere to send it and the jack silent until the
 // user toggled the mode off and on again.
 static int  g_uac_route = -1;
+// A computer's sound is going out: through Sony's renderer, the low-latency module, or the bridge to
+// Bluetooth, which is fed from the format word the poll publishes.
+static bool usb_dac_audible() {
+    return g_uac_playing || g_ll_streaming || (g_uac_route == 1 && g_uac_host_fmt != 0);
+}
 static bool g_uac_want_jack = false;   // route fell back to the jack; waiting for the bridge to let go
 
 // Returns false if the client could not be built; caller logs. Never throws out.
@@ -574,6 +583,7 @@ static void llusbdac_stats_tick() {
         if (!std::fgets(line, sizeof line, f)) line[0] = 0;
         std::fclose(f);
     }
+    g_ll_streaming = std::strstr(line, "state=streaming") != nullptr;
     cinder_set_usb_dac_ll_stats(line);
 }
 

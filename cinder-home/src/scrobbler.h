@@ -594,9 +594,6 @@ void deferred_up() {
             run_guarded("deferred_up: apply default volume (hw was mute)", 6, apply_volume);
         }
     }
-    // Publish the device-wide BT codec preference file (consumed by normal BT + the LDAC bridge), so
-    // it reflects the persisted choice from first boot. Pure file IO; safe to call unguarded.
-    write_bt_pref();
 #ifdef CINDER_DEV
     // The DB copy and the discovery dump run at the first dark screen instead (dev_diagnostics):
     // here they held the touchscreen dead for 1.3 s of every dev boot (11-10).

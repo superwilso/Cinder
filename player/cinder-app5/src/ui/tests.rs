@@ -2811,10 +2811,30 @@ fn the_cover_sheet_opens_the_picture_list() {
             )
         })
         .expect("the Picture row is on screen");
+    u.cmds.clear();
     u.tap_cover_sheet(-1, y);
-    // Nothing is in the folders on the host: the list is open and says so with one row.
+    assert!(
+        !u.cmds.is_empty(),
+        "a slow card must be listed off the screen's thread"
+    );
+    // The list is open at once with its one "Loading…" row, which is not a choice.
     assert_eq!(u.cover_pictures, Some(Vec::new()));
     assert_eq!(u.cover_rows(-1), 1);
+    let y = (0..cinder_ui::canvas::H as i32)
+        .find(|&y| {
+            matches!(
+                cinder_ui::sheet5::genre_hit(1, 0, y),
+                cinder_ui::sheet5::SheetHit::Item(0)
+            )
+        })
+        .expect("the row is on screen");
+    u.tap_cover_sheet(-1, y);
+    assert_eq!(u.sheet, Some(Sheet::Cover(-1)));
+    // The list comes, and fills it.
+    let mut s = Snapshot::clone(&u.snap);
+    s.pictures = (s.pictures.0 + 1, Arc::new(vec!["Rain.png".into()]));
+    draw(&mut u, &Arc::new(s));
+    assert_eq!(u.cover_pictures, Some(vec!["Rain.png".into()]));
     u.open_cover(-1);
     assert_eq!(u.cover_pictures, None);
 }

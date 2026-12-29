@@ -162,6 +162,7 @@ impl Ui {
                 f,
                 (self.size, &self.snap, self.pick_scroll),
                 self.cover_pictures.as_deref(),
+                self.cover_listing.is_some(),
                 id,
             ),
             Sheet::Item => Ui::draw_item(c, t, f, self.size, &self.item),

@@ -1212,9 +1212,7 @@ void carry_out(int act) {
             g_last_input_ms = now_ms();
             break;
         case CINDER_ACT_BT_CODEC_CHANGED:
-            // device-wide codec/quality changed → persist it for every BT path (file IO, safe)…
-            write_bt_pref();
-            // …and apply it to the live radio, which the conf file alone never did.
+            // device-wide codec/quality changed: apply it to the live radio
             run_guarded("carry_out: BT codec apply", 6, apply_bt_codec);
             // AAC and aptX HD share one slot, filled when Bluetooth starts (bt_read_codecs): moving
             // between them restarts Bluetooth, through the same off and on as the switch, which

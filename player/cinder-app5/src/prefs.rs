@@ -370,7 +370,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             (
                 "Audiobooks in Folders",
                 "Audiobooks keep your place; music follows Shuffle and Repeat",
-                Choice(crate::books::FOLDERS_KEY, crate::books::FOLDERS, 0, 0),
+                Choice(crate::books::FOLDERS_KEY, crate::books::FOLDERS, 1, 0),
             ),
             (
                 "Ignore “The” when sorting",

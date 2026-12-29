@@ -1738,6 +1738,7 @@ Status	状态
 Stereo field	立体声场
 Stop	停止
 Stop after this song	本曲结束后停止
+Stop the FM recording first	请先停止 FM 录音
 Stops charging at 90 %, so the battery ages slower	充到 90% 即停止，减缓电池老化
 Stops the charge near 4.09 V	约 4.09 V 时停止充电
 Storage	存储空间
@@ -1974,6 +1975,7 @@ USB DRIVE	USB 存储
 USB Storage	USB 存储
 USB mode	USB 模式
 USB storage	USB 存储
+USB storage did not start: the drive is busy	无法启用 USB 存储：存储正忙
 USB-DAC	USB-DAC
 USB-DAC active	USB-DAC 已开启
 USB-DAC is off	USB-DAC 已关闭

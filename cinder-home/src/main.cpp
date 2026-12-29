@@ -779,7 +779,6 @@ void fm_release_capture(); // defined below; hands hw:0,1 back before any DELIBE
 static void apply_profile_if_switched(const char* why);   // R5: defined after apply_sound_fn
 void apply_sound_fn();   // ditto (apply_backlight is forward-declared earlier, before render_up)
 void apply_dac_eq();     // defined below, beside hp_amp_tick: the codec's own EQ via cinder-voltable
-void write_bt_pref();    // defined below (carry_out helpers); published once at boot from deferred_up
 namespace fbsync { void start(); }  // defined below (before socsusp); the fb early-suspend handshake
 extern bool g_np_poll_now;  // defined with the pump state: force the next now-playing poll (see below)
 void sync_volume_from_hw(); // defined below (volume backend); seeds the UI level from the mixer
@@ -1670,29 +1669,10 @@ static void input_open() {
 
 #include "power_idle.h"   // screen-off timer, panel dark, suspend to RAM, USB after a suspend
 
-// Persist the device-wide BT transmit codec preference to /contents/cinder_bt.conf, so every BT
-// path uses the same choice: normal playback AND the USB-DAC→LDAC bridge (ldac-run.sh) read it. The
-// LIVE apply via BtTransmitterService (SetLdac/SetAptxHD/SetSbc + SetLdacSoundQuality) is device-
-// gated (the BT client shim, same boundary as ldac-bridge); this config write is the always-safe
-// half (pure file IO, no Sony service). Names mirror the cinder.h codec/quality indices.
-void write_bt_pref() {
-    // 6 (plain SBC beside SBC XQ) is SBC to every reader of this file.
-    static const char* codecs[] = { "ldac", "aptxhd", "aptx", "sbc", "aac", "best", "sbc" };
-    static const char* quals[]  = { "auto", "990", "660", "330" };
-    int ci = cinder_get_bt_codec();        if (ci < 0 || ci > 6) ci = 0;
-    int qi = cinder_get_bt_ldac_quality(); if (qi < 0 || qi > 3) qi = 0;
-    FILE* f = std::fopen("/contents/cinder_bt.conf", "w");
-    if (f) {
-        std::fprintf(f, "codec=%s\nldac_quality=%s\n", codecs[ci], quals[qi]);
-        std::fclose(f);
-    }
-}
-
 // USB-DAC → LDAC (the headline feature): engage USB-DAC input and route it to 3.5mm + BT/LDAC at
 // once, WITHOUT tearing down Bluetooth (we simply never call IBtTransmitterService::Request-
 // Disconnection, which is what stock does). Engaging = switch the USB gadget to UAC; the bridge is
-// ldac_start(). run_guarded + best-effort so it can't wedge the UI. The codec/quality the bridge
-// uses comes from /contents/cinder_bt.conf (write_bt_pref).
+// ldac_start(). run_guarded + best-effort so it can't wedge the UI.
 // Engage / release USB-DAC mode (the Walkman as a USB sound card for a PC).
 //
 // THROUGH THE SETUID HELPER, NOT setprop DIRECTLY. This used to run `setprop sys.sony.config uac`
@@ -2518,7 +2498,7 @@ static Audible audible_now() {
     a.library  = g_playing && cinder_audio_is_playing() != 0;
     a.receiver = g_rx_active;
     a.radio    = g_fm_on;
-    a.usb_dac  = g_uac_playing;
+    a.usb_dac  = usb_dac_audible();
     a.ambient  = g_amb_alive || g_amb_bt_alive;
     a.net      = g_radio_alive || g_ap_out_open;
     return a;
@@ -4023,7 +4003,8 @@ void* render_driver(void*) {
                     next_try_ms = now_ms() + POWER_RETRY_MS;   // reached only if it did not work
                 }
             }
-            // USB-DAC ends when its cable is pulled: the switch goes back exactly as a tap sends it.
+            // USB-DAC ends when its cable is pulled and comes back with a computer: the switch moves
+            // exactly as a tap sends it. Ahead of auto-MSC, which would take the computer first.
             HK_MARK();
             {
                 static CinderUsbDacCable cable;
@@ -4032,6 +4013,14 @@ void* render_driver(void*) {
                     clog_("usb-dac: cable out for 10 s -> leaving USB-DAC mode");
                     cinder_set_usb_dac(0);
                     carry_out(CINDER_ACT_USBDAC_LDAC);
+                } else if (cable.owed) {
+                    const Audible a = audible_now();
+                    const bool other = g_msc_active || a.library || a.receiver || a.radio || a.ambient || a.net;
+                    if (cable.returned(on, other, usb_data_host()) && !g_ipc_dead) {
+                        clog_("usb-dac: a computer is back -> USB-DAC mode again");
+                        cinder_set_usb_dac(1);
+                        carry_out(CINDER_ACT_USBDAC_LDAC);
+                    }
                 }
             }
             // USB mass-storage is fully automatic — no menu dive:

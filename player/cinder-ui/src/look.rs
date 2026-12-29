@@ -78,7 +78,8 @@ pub(crate) mod shape;
 pub mod skin;
 mod vary;
 mod wear;
-pub use vary::{families, group_name, lay_in, parse_in, short_name, Laid};
+pub use vary::{families, group_name, lay_in, lay_over, parse_in, short_name, Laid};
+pub use wear::worn_text;
 
 /// The folder themes are read from, next to the settings file.
 pub const DIR_NAME: &str = "cinder_themes";

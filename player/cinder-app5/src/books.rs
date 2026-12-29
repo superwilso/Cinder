@@ -33,12 +33,12 @@ pub const FOLDERS: &[(&str, &str)] = &[
     ("music", "Play as music"),
 ];
 
-/// Are the books in Folders, and does one play as music there: in the order music is set to, with
-/// the folder's own list?
+/// Are the books in Folders (yes, until Off is picked), and does one play as music there: in the
+/// order music is set to, with the folder's own list?
 pub fn in_folders() -> (bool, bool) {
-    let how = crate::settings::get(FOLDERS_KEY).filter(|_| on());
+    let how = crate::settings::get(FOLDERS_KEY);
     let how = how.as_deref();
-    (matches!(how, Some("book" | "music")), how == Some("music"))
+    (on() && how != Some("off"), on() && how == Some("music"))
 }
 
 pub fn title() -> &'static str {

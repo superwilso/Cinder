@@ -381,7 +381,7 @@ pub fn places_tiles() -> Vec<sheet5::Tile<'static>> {
 /// The editor and the layout tests ask for an explicit column. Its parts use the same
 /// Big or Huge coordinates even when a theme starts with Crop on the player.
 pub fn draw(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
-    draw_column(f, d, tokens, shot, live())
+    draw_column(f, d, tokens, shot, live(), None)
 }
 
 /// [`draw`] with a theme's own controls as `live` says: a finger down, a moment of motion.
@@ -392,7 +392,29 @@ pub fn draw_live(
     shot: Shot,
     live: crate::scene::Live,
 ) -> Canvas {
-    draw_column(f, d, tokens, shot, live)
+    draw_column(f, d, tokens, shot, live, None)
+}
+
+/// A moment of the preview that moves (the editor): `ms` of the sample song on screen, its buttons
+/// as `playing`, `shuffle`, `repeat` and `liked` say, and the control under a finger.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    pub ms: u32,
+    pub playing: bool,
+    pub shuffle: bool,
+    pub repeat: bool,
+    pub liked: bool,
+    pub press: Option<crate::scene::Control>,
+}
+
+/// [`draw`] at a moment of the song: reels turn, frames step, the bar and times move on.
+pub fn draw_moment(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot, m: Moment) -> Canvas {
+    let live = crate::scene::Live {
+        clock_ms: m.ms.into(),
+        press: m.press,
+        ..live()
+    };
+    draw_column(f, d, tokens, shot, live, Some(m))
 }
 
 /// What a theme's own list and sliders show in a picture of it.
@@ -425,7 +447,7 @@ pub fn live() -> crate::scene::Live {
 /// A gallery visitor sees the cover the theme starts with on the player.
 pub fn gallery(f: &FontSet, d: &DataLook, tokens: &Tokens, shot: Shot) -> Canvas {
     let crop = d.np[0];
-    draw_column(f, d, tokens, Shot { crop, ..shot }, live())
+    draw_column(f, d, tokens, Shot { crop, ..shot }, live(), None)
 }
 
 fn draw_column(
@@ -434,13 +456,32 @@ fn draw_column(
     tokens: &Tokens,
     shot: Shot,
     live: crate::scene::Live,
+    moment: Option<Moment>,
 ) -> Canvas {
     crate::look::set_active_if_new(d);
     crate::scene::set_live(live);
     crate::chrome::set_bare_bar(!lib5::top_bar());
     let size = if shot.huge { Size::Huge } else { Size::Big };
     let t = theme(tokens, shot.night);
-    let np = now(shot.sample);
+    let mut np = now(shot.sample);
+    // The sample song is 4:32 long and starts 1:47 in, as the still picture has it.
+    const LONG: u32 = 272;
+    let at = moment.map_or(107, |m| (107 + m.ms / 1000) % LONG);
+    let clock = |s: u32| format!("{}:{:02}", s / 60, s % 60);
+    let (elapsed, remaining) = (clock(at), format!("-{}", clock(LONG - at)));
+    if let Some(m) = moment {
+        np.playing = m.playing;
+        np.shuffle = m.shuffle;
+        np.repeat = if m.repeat { 2 } else { 0 };
+        np.liked = m.liked;
+        np.progress = (107.0 + m.ms as f32 / 1000.0) % LONG as f32 / LONG as f32;
+        np.viz_seed = m.ms as f32 / 400.0;
+    }
+    let np = NowPlaying {
+        elapsed: &elapsed,
+        remaining: &remaining,
+        ..np
+    };
     crate::scale::set_big_bar(shot.huge);
     let mut c = Canvas::new();
     match shot.screen {
@@ -466,7 +507,9 @@ fn draw_column(
     let mut np = np;
     if crate::scene::here(v).0.viz.is_some() {
         np.viz_size = np5::viz::ON;
-        np.viz_seed = 0.8;
+        if moment.is_none() {
+            np.viz_seed = 0.8;
+        }
     }
     match shot.screen {
         0 | 3 | 7 | 8 => {

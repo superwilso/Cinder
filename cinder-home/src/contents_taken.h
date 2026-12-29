@@ -263,6 +263,7 @@ static void ensure_msc_lun() {
 // Forward decl: the MSC entry needs to dismiss its own modal if the handoff is refused, and
 // carry_out is defined below (it dispatches every navigator action, including this one).
 void carry_out(int act);
+static bool fm_recording();   // fm_radio.h, included later
 
 // The update package as the PC may have left it: size and time, 0 = none. One that appeared or
 // changed during a session means an update is about to restart the player.
@@ -388,6 +389,9 @@ void enter_usb_msc() {
         g_msc_off_gone = 0;
         int back = cinder_input(CINDER_BTN_BACK);
         if (back != CINDER_ACT_NONE && back != CINDER_ACT_EXIT_USB_MSC) carry_out(back);
+        // Say why: the screen only went back to where it was.
+        cinder_toast_key(fm_recording() ? "Stop the FM recording first"
+                                        : "USB storage did not start: the drive is busy");
         return;
     }
     clog_("usb-msc: handed over (cinder-msc on)");

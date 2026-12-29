@@ -414,6 +414,27 @@ pub(super) mod tests {
         }
     }
 
+    /// The library can load before the settings are read, with the books in it: Off takes them out.
+    #[test]
+    fn the_books_are_in_folders_until_off_is_picked() {
+        let _turn = crate::settings::fresh();
+        assert_eq!(crate::books::in_folders(), (true, false));
+        for (how, asked) in [("book", None), ("music", None), ("off", Some(false))] {
+            let _ = crate::settings::set(crate::books::FOLDERS_KEY, how);
+            assert_eq!(crate::books::in_folders(), (how != "off", how == "music"));
+            let mut u = Ui::new(None, Default::default());
+            u.apply_prefs();
+            let sent = u.cmds.iter().find_map(|c| match c {
+                Cmd::BookFolders(on) => Some(*on),
+                _ => None,
+            });
+            assert_eq!(sent, asked, "{how}");
+        }
+        crate::books::ON.store(false, std::sync::atomic::Ordering::SeqCst);
+        let _ = crate::settings::set(crate::books::FOLDERS_KEY, "music");
+        assert_eq!(crate::books::in_folders(), (false, false), "not installed");
+    }
+
     /// A book with another one inside its folder: both can be reached.
     #[test]
     fn a_book_that_holds_another_opens_and_its_chapters_play_as_the_book() {

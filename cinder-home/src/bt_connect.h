@@ -323,7 +323,7 @@ void refresh_bt_route() {
     //   * with no peer, the volume rocker left the 3.5 mm jack, `IsSupportedAbsoluteVolume` was
     //     asked of a sink that did not exist, a volume "nudge" went out over AVRCP to nobody, and
     //     the whole reconnect-edge cascade below (enhanced mode, volume listener, resync,
-    //     write_bt_pref, fx_cache_drop, re-apply EQ, re-apply sound) ran against thin air;
+    //     fx_cache_drop, re-apply EQ, re-apply sound) ran against thin air;
     //   * and when the real headphones connected 5 minutes later the route was ALREADY 1, so none
     //     of that cascade ran on the actual link — the exact case it was written for
     //     ("Bluetooth volume can become disconnected after it reconnects").
@@ -464,7 +464,6 @@ void refresh_bt_route() {
     // shows it either way.
     // Guarded individually: each is either a shell-out or a Sony IPC call, on the render thread.
     // NOT the volume — that is the walk / resync above.
-    if (on) write_bt_pref();
     fx_cache_drop();   // an output change is exactly when the service may have moved under us
     run_guarded(on ? "bt: re-apply EQ after reconnect" : "jack: re-apply EQ after Bluetooth", 6,
                 apply_eq_fn);

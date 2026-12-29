@@ -126,6 +126,8 @@ static const char* const FMREC_DIR = "/contents/MUSIC/FM Recordings";
 static bool g_fmrec_on = false;
 static long long g_fmrec_t0 = 0;
 
+static bool fm_recording() { return g_fmrec_on; }
+
 
 static bool fmrec_installed() {
     struct stat st;

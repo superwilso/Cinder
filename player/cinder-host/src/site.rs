@@ -200,7 +200,7 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path, sample_covers: Option<&Pa
         let opt = |o: &Option<String>| o.as_deref().map_or("null".to_string(), json_str);
         theme_json.push(format!(
             "{{\"id\":{},\"name\":{},\"author\":{},\"about\":{},\"version\":{},\"builtin\":{},\
-             \"light\":{},\"huge\":{},\"palette\":{},{},\"files\":{},\"warnings\":{},\"conf\":{}}}",
+             \"light\":{},\"huge\":{},\"palette\":{},\"of\":{},\"variation\":{},{},\"files\":{},\"warnings\":{},\"conf\":{}}}",
             json_str(&t.d.id),
             json_str(&t.d.name),
             opt(&t.d.author),
@@ -210,6 +210,8 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path, sample_covers: Option<&Pa
             light(&tokens),
             t.d.density == look::Density::Huge,
             opt(&t.d.palette),
+            opt(&t.d.of),
+            opt(&t.d.variation),
             modes(&tokens),
             strs(&t.files),
             strs(&t.d.warnings),

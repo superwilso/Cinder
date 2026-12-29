@@ -35,6 +35,8 @@ struct State {
     loaded: Option<Loaded>,
     pixels: Vec<u8>,
     json: String,
+    /// What the next draws show of a moving preview (`moment`).
+    moment: Option<preview::Moment>,
 }
 
 struct Loaded {
@@ -55,6 +57,7 @@ thread_local! {
         loaded: None,
         pixels: Vec::new(),
         json: String::new(),
+        moment: None,
     }) };
 }
 
@@ -175,13 +178,38 @@ pub unsafe extern "C" fn draw(
             sample: sample as usize,
         };
         cinder_ui::samples::play(sample as usize);
-        let c = preview::draw(f, &d, &tokens, shot);
+        let c = match s.moment {
+            Some(m) => preview::draw_moment(f, &d, &tokens, shot, m),
+            None => preview::draw(f, &d, &tokens, shot),
+        };
         s.pixels.clear();
         for px in &c.buf {
             s.pixels
                 .extend([(px >> 16) as u8, (px >> 8) as u8, *px as u8, 255]);
         }
         s.pixels.as_ptr()
+    })
+}
+
+/// The moment the next `draw`s show: `ms` of the sample song on, `flags` 1 paused, 2 shuffle on,
+/// 4 repeat off, 8 not liked, and `press` the button under a finger (1 to 24) or slider (101 to
+/// 104), 0 for none. `ms` of `u32::MAX` goes back to the still picture.
+#[no_mangle]
+pub extern "C" fn moment(ms: u32, flags: u32, press: u32) {
+    use cinder_ui::scene::Control;
+    with(|s| {
+        s.moment = (ms != u32::MAX).then_some(preview::Moment {
+            ms,
+            playing: flags & 1 == 0,
+            shuffle: flags & 2 != 0,
+            repeat: flags & 4 == 0,
+            liked: flags & 8 == 0,
+            press: match press {
+                1..=24 => Some(Control::Button(press as usize - 1)),
+                101..=104 => Some(Control::Slider(press as usize - 101)),
+                _ => None,
+            },
+        });
     })
 }
 
@@ -214,6 +242,23 @@ pub unsafe extern "C" fn names(p: *const u8, n: usize) -> *const u8 {
         let (d, _, _) = read(s, body, utf8);
         let bad = hostile::check(d);
         give(s, list(bad.iter().map(|b| json_str(b))))
+    })
+}
+
+/// The text the variation at `p` is read as over its base's text at `bp`: `{"text":…}`, or `{"error":…}`.
+///
+/// # Safety
+/// Each pair is text from `alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn lay(bp: *const u8, bn: usize, p: *const u8, n: usize) -> *const u8 {
+    let (base, _) = text(bp, bn);
+    let (body, _) = text(p, n);
+    with(|s| {
+        let out = match cinder_ui::look::lay_over(&body, &base) {
+            Ok(t) => format!("{{\"text\":{}}}", json_str(&t)),
+            Err(e) => format!("{{\"error\":{}}}", json_str(&e)),
+        };
+        give(s, out)
     })
 }
 
@@ -310,6 +355,69 @@ pub extern "C" fn keys() -> *const u8 {
     with(|s| give(s, cinder_ui::keys::json()))
 }
 
+/// The Winamp skin at `p` as a theme: Cinder's skin theme (`winamp-ember`, `art.from = wsz`) wearing it as the player
+/// wears one, with the skin's sheets as PNG files in place of the theme's. Gives `[u32: bytes after it][u32: n]`
+/// (little-endian), `n` bytes of JSON (`{"text":…,"files":[[name,length]…]}` or `{"error":…}`), then those files.
+///
+/// # Safety
+/// `p` and `n` are bytes from `alloc`.
+#[no_mangle]
+pub unsafe extern "C" fn wsz(p: *const u8, n: usize) -> *const u8 {
+    let skin = std::slice::from_raw_parts(p, n);
+    let (json, data) = match skin_theme(skin) {
+        Ok((text, files)) => {
+            let names = list(
+                files
+                    .iter()
+                    .map(|(name, b)| format!("[{},{}]", json_str(name), b.len())),
+            );
+            let data: Vec<u8> = files.into_iter().flat_map(|(_, b)| b).collect();
+            (
+                format!("{{\"text\":{},\"files\":{names}}}", json_str(&text)),
+                data,
+            )
+        }
+        Err(e) => (format!("{{\"error\":{}}}", json_str(&e)), Vec::new()),
+    };
+    with(|s| {
+        s.pixels.clear();
+        let len = 4 + json.len() + data.len();
+        s.pixels.extend_from_slice(&(len as u32).to_le_bytes());
+        s.pixels
+            .extend_from_slice(&(json.len() as u32).to_le_bytes());
+        s.pixels.extend_from_slice(json.as_bytes());
+        s.pixels.extend_from_slice(&data);
+        s.pixels.as_ptr()
+    })
+}
+
+type Named = Vec<(String, Vec<u8>)>;
+
+fn skin_theme(skin: &[u8]) -> Result<(String, Named), String> {
+    let import = cinder_ui::look::import::wsz(skin)?;
+    let mut files = cinder_ui::look::bundle::files_of("winamp-ember");
+    let theme = files
+        .remove("theme.conf")
+        .and_then(|b| String::from_utf8(b).ok())
+        .ok_or("Cinder's skin theme is missing")?;
+    for (name, sheet) in &import.sheets {
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, sheet.w as u32, sheet.h as u32);
+        enc.set_color(png::ColorType::Rgba);
+        let rgba: Vec<u8> = (sheet.px.iter())
+            .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8])
+            .collect();
+        enc.write_header()
+            .and_then(|mut w| w.write_image_data(&rgba))
+            .map_err(|e| format!("{name}: {e}"))?;
+        files.insert(format!("{name}.png"), png);
+    }
+    Ok((
+        cinder_ui::look::worn_text(&theme, &import),
+        files.into_iter().collect(),
+    ))
+}
+
 /// The length in bytes of the JSON the last call gave.
 #[no_mangle]
 pub extern "C" fn len() -> usize {
@@ -332,6 +440,20 @@ mod tests {
                 .unwrap()
                 .to_string()
         }
+    }
+
+    #[test]
+    fn a_variation_is_laid_over_the_base_it_is_handed() {
+        let base = "format = 2\nname = Base\nrow = card\nchip = fill\n";
+        let mine = "variation.of = base\nname = Mine\nrow = mono\nchip = default\n";
+        let got = unsafe {
+            let p = lay(base.as_ptr(), base.len(), mine.as_ptr(), mine.len());
+            std::str::from_utf8(std::slice::from_raw_parts(p, len())).unwrap()
+        };
+        assert_eq!(
+            got,
+            "{\"text\":\"format = 2\\u000arow = mono\\u000aname = Mine\\u000a\"}"
+        );
     }
 
     #[test]
@@ -458,6 +580,39 @@ mod tests {
         assert!(ask(verdict, body).contains("far larger"));
         unsafe { unfile("s.png".as_ptr(), 5) };
         assert!(ask(verdict, body).contains("s.png is not added"));
+    }
+
+    #[test]
+    fn a_moment_moves_the_reels_and_shows_a_pressed_button() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let body = "format = 2\nsheet.s = s.png\nlayout.all.pic.1 = 40,100 60x20 sheet s turn 33\n\
+                    layout.all.button.1 = 200,100 40x30 do prev sheet s at 0,0 20x30 down 20,0\n";
+        // Red on the left, see-through on the right.
+        let mut bytes = Vec::new();
+        let mut e = png::Encoder::new(&mut bytes, 40, 30);
+        e.set_color(png::ColorType::Rgba);
+        let row: Vec<u8> = (0..40)
+            .flat_map(|x| [255, 0, 0, if x < 20 { 255 } else { 0 }])
+            .collect();
+        e.write_header()
+            .unwrap()
+            .write_image_data(&row.repeat(30))
+            .unwrap();
+        hand("s.png", &bytes);
+        let shot = |ms, flags, press| {
+            moment(ms, flags, press);
+            let p = unsafe { draw(body.as_ptr(), body.len(), 0, 0, 0, 0) };
+            unsafe { std::slice::from_raw_parts(p, 480 * 800 * 4).to_vec() }
+        };
+        let still = shot(u32::MAX, 0, 0);
+        assert!(shot(400, 0, 0) != shot(0, 0, 0), "the reel turns");
+        assert!(
+            shot(0, 0, 1) != shot(0, 0, 0),
+            "the pressed piece is see-through"
+        );
+        assert!(shot(0, 1, 0) != shot(0, 0, 0), "paused");
+        assert!(shot(u32::MAX, 0, 0) == still, "and still again");
+        unsafe { unfile("".as_ptr(), 0) };
     }
 
     #[test]
