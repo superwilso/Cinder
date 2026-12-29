@@ -43,7 +43,7 @@ body:
     id: model
     attributes:
       label: Player model and Sony firmware version
-      placeholder: "NW-A55, fw 1.20"
+      placeholder: "NW-A55, fw 1.02"
     validations:
       required: true
 

@@ -1694,6 +1694,27 @@ static void s_boot_to_stock_hands_the_eq_back(void) {
           "the hand-back lands before the restart");
 }
 
+// …AND THE SCREEN'S BRIGHTNESS. The display service keeps its level over a restart, and Night's is 1:
+// stock then came up on a panel too dark to read (#83).
+static void s_boot_to_stock_lights_the_panel(void) {
+    healthy_device();
+    backlight_node_reachable();
+    cinder_harness_display_backlight_start(1);   // left by a restart in Night: not the level to go back to
+    cinder_harness_script("cinder_get_night", 1);
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_tap", 22 /* CINDER_ACT_BOOT_TO_STOCK */);
+    cinder_harness_tap_at(18000, 240, 400);
+    cinder_harness_set_budget_ms(25000);
+    cinder_harness_run();
+
+    const char* bl = "display:SetLCDBacklightBrightness";
+    const char* restart = "system:/system/vendor/cinder/bin/cinder-power restart";
+    check(cinder_harness_count_between(bl, 0, 18000) >= 1, "Night dimmed the panel");
+    check(cinder_harness_count(restart) >= 1, "the restart helper ran");
+    check_eq(cinder_harness_display_backlight(), 2, "stock starts at the day level");
+    check(cinder_harness_last_ms(bl) <= cinder_harness_first_ms(restart), "…set before the restart");
+}
+
 // ── the DSP reconcile must not depend on having found a settings file ────────────────────────
 // The DSP is not ours and does not boot empty: it holds whatever the stock player last left in it.
 // This used to run only `if (g_settings_loaded)`, so on a boot with no readable
@@ -1800,6 +1821,55 @@ static void s_msc_cycle(void) {
     check_range(lun_writes, 1, 80, "a LUN that will not bind is retried on a timer, not continuously");
 }
 
+// The time the computer had the player is not idle time. The idle clock kept running through the
+// session, so the panel went dark within a second of the cable coming out (#83).
+static void s_msc_screen_stays_on(void) {
+    healthy_device();
+    cinder_harness_script("cinder_get_screen_off_s", 30);
+    cinder_harness_script("cinder_input", 19 /* CINDER_ACT_EXIT_USB_MSC */);
+    plug_into_pc_at(20000);
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/online", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/power_supply/usb/present", "0\n");
+    cinder_harness_fs_write_at(120000, "/sys/class/android_usb/android0/state", "DISCONNECTED\n");
+    cinder_harness_set_budget_ms(180000);
+    cinder_harness_run();
+
+    const long long off = cinder_harness_first_ms("system:/system/vendor/cinder/bin/cinder-msc off");
+    const long long dark = cinder_harness_last_ms("display:SetLCDBacklightBrightness");
+    std::printf("  .... released at %lldms, screen off at %lldms\n", off, dark);
+    check_range(off, 120000, 126000, "took the volume back when the cable came out");
+    check_eq(cinder_harness_display_backlight(), 0, "ending dark, after the idle blank");
+    check_range(dark - off, 25000, 40000, "the screen goes dark a full timeout later, not at once");
+}
+
+// Something holds /contents (an FM recording), so the hand-over is refused. The cable stays in:
+// one try, the player comes back as it does after a session, and the music is left alone after that.
+static void s_msc_busy(void) {
+    healthy_device();
+    cinder_harness_script("cinder_input", 19 /* CINDER_ACT_EXIT_USB_MSC */);
+    cinder_harness_script("cinder-msc on", 1);
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(120000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 1,
+             "one refused hand-over per plug-in, not one a second");
+    check_eq(cinder_harness_count("cinder_resume_rearm"), 1,
+             "▶ has a player and a queue again after the refusal");
+}
+
+// The index scan holds /contents: the automatic hand-over waits for it instead of being refused.
+static void s_msc_scan(void) {
+    healthy_device();
+    cinder_harness_script("cinder_index_busy", 1);
+    plug_into_pc_at(60000);
+    cinder_harness_set_budget_ms(90000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc on"), 0,
+             "no hand-over while the index is being read");
+}
+
 // The same trip with an update package copied during it: Sony's updater is about to restart the
 // player, so no automatic scan is asked for. A package that was already there changes nothing.
 static void msc_trip(bool copied) {
@@ -1819,6 +1889,22 @@ static void msc_trip(bool copied) {
     std::printf("  .... %d scan requests after the session\n", scans);
     if (copied) check_eq(scans, 0, "no scan just before the update restarts the player");
     else        check_range(scans, 1, 20, "new music is scanned for after an ordinary session");
+}
+// #83: with a card in, the app's own thread asks every volume for its space but the card's, whose
+// answer can take longer than the watchdog allows while Sony's scanner reads it.
+static void s_card_space(void) {
+    healthy_device();
+    cinder_harness_fs_write("/dev/block/mmcblk1", "");
+    cinder_harness_fs_write("/proc/mounts",
+        (std::string(kMountsWithContents) +
+         "/dev/block/mmcblk1p1 /contents_ext fuse.exfatfuse rw 0 0\n").c_str());
+    cinder_harness_script("cinder_card_space", 1);   // an answer that came after the first report
+    cinder_harness_set_budget_ms(60000);
+    cinder_harness_run();
+
+    check(cinder_harness_count("statvfs:/contents") > 0, "the player's own space is read");
+    check_eq(cinder_harness_count("statvfs:/contents_ext"), 0, "the card is never asked here");
+    check(cinder_harness_count("cinder_card_space") > 5, "its last answer is watched");
 }
 static void s_msc_update(void) { msc_trip(true); }
 static void s_msc_music(void)  { msc_trip(false); }
@@ -3638,6 +3724,8 @@ static void s_zappin_end_play_restore_failure_stays_paused(void) {
              "the preview remains paused after resume restoration fails");
     check_eq(cinder_harness_count("cinder_toast_key"), 1,
              "a localized restoration failure is shown after End");
+    check_eq(cinder_harness_count("now-playing:under-the-ipc-guard"), 0,
+             "a slow card while the UI hears of the song is not unwound (#83)");
     check_eq(cinder_harness_count("cinder_set_now_playing_uri"), 1,
              "failed restoration sends no ordinary-play handoff to release the hold");
 }
@@ -4067,6 +4155,9 @@ static const Scenario kScenarios[] = {
     {"real-usb-ask",      s_real_usb_ask,            "Ask waits for a choice, then restores playback after storage"},
     {"real-usb-charge",   s_real_usb_charge,         "Charge only leaves playback available on a PC cable"},
 #endif
+    {"msc-screen",        s_msc_screen_stays_on,     "the screen stays lit after a USB session"},
+    {"msc-busy",          s_msc_busy,                "a refused USB hand-over is not retried until the cable comes out"},
+    {"msc-scan",          s_msc_scan,                "the automatic hand-over waits for the index scan"},
     {"library-touched",   s_library_touched_not_changed, "a scan that changes no row does not rebuild the library"},
     {"rescan-draws",      s_rescan_keeps_drawing,    "a rescan reads the store off the frame loop, once per change"},
     {"suspend-default",   s_suspend_by_default,      "stage 1 early suspend runs by default, under a wakelock"},
@@ -4110,6 +4201,7 @@ static const Scenario kScenarios[] = {
     {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},
+    {"card-space",        s_card_space,              "the SD card is never asked for its space on the app's own thread"},
     {"msc-update",        s_msc_update,              "an update package copied over USB stops the automatic scan"},
     {"msc-music",         s_msc_music,               "an ordinary USB session is followed by a scan"},
     {"autooff-idle",      s_auto_off_idle,           "idle and silent: power off, and back off if it fails"},
@@ -4129,6 +4221,7 @@ static const Scenario kScenarios[] = {
     {"dsp-reconcile",     s_dsp_reconcile_no_settings, "the DSP is reconciled even with no settings file"},
     {"direct-by-hand",    s_direct_without_source_direct, "Direct switches every effect off where Sony has no Source Direct"},
     {"direct-sony",       s_direct_with_source_direct, "…and uses Sony's bypass where there is one"},
+    {"stock-backlight",   s_boot_to_stock_lights_the_panel, "Boot to stock gives Sony a lit panel back, also from Night"},
     {"stock-handback",    s_boot_to_stock_hands_the_eq_back, "Boot to stock gives Sony's EQ selector back to the six-band"},
     {"wake-on-touch",     s_wake_on_touch,           "a dark panel wakes on touch, without pressing anything"},
     {"tap-after-dark-touch", s_tap_after_dark_touch, "a touch in the dark does not cost the first tap after Power"},

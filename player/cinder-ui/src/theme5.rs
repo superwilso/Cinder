@@ -27,6 +27,8 @@ pub struct Mini {
     pub crop: bool,
     /// It did not load: a dashed outline, and a tap says why.
     pub refused: bool,
+    /// The variations this tile stands for, the theme counted: said on it when more than one.
+    pub count: usize,
 }
 
 /// One palette's tile: its name and its day colours (with the accent in force; [`at_night`] in Night).
@@ -140,6 +142,8 @@ pub fn mini(
                 fill_rect(c, px + pw / 4, py + ph / 4, pw / 2, ph / 2, q);
             }
             "title_top" => {
+                // The theme's text size tells Tiny, Small and Medium apart.
+                let (pw, ph) = (pw * m.sizes.text / 100, ph * m.sizes.text / 100);
                 fill_rect(c, px, py, pw * 3 / 5, (ph / 3).max(2), p.ink);
                 fill_rect(c, px, py + ph / 2, pw * 2 / 5, (ph / 5).max(1), p.dim);
             }
@@ -201,6 +205,27 @@ pub fn mini(
     }
     let edge = if sel { t.acc } else { t.line };
     stroke_rect(c, x, y, w, h, edge, if sel { 2 } else { 1 });
+    if m.count > 1 {
+        variations(c, t, f, x + w, y, name_px, m.count);
+    }
+}
+
+/// How many variations a tile stands for, and that they open: its top right corner at (`right`,
+/// `y`), on the page's own colours so it reads on any theme's.
+fn variations(c: &mut Canvas, t: &Theme, f: &FontSet, right: i32, y: i32, px: f32, count: usize) {
+    let st = sty(Family::Sans, Weight::Bold, px, t.ink, 0.0);
+    let n = count.to_string();
+    let tw = text::measure(f, &n, &st).ceil() as i32;
+    let arrow = px * 0.55;
+    let w = 7 + tw + 5 + arrow as i32 + 7;
+    let h = px as i32 + 12;
+    let x = right - w;
+    fill_rect(c, x, y, w, h, t.bg);
+    stroke_rect(c, x, y, w, h, t.line, 1);
+    let mid = y + h / 2;
+    text::draw(c, f, (x + 7) as f32, mid as f32 + px * 0.35, &n, &st);
+    let cx = (x + 7 + tw + 5) as f32 + arrow / 2.0;
+    crate::icons::chevron_down(c, cx, mid as f32 + 1.0, arrow, t.ink);
 }
 
 /// A tile's day colours while the page is in Night: about as dark as the page's own ink, so no
@@ -378,6 +403,9 @@ pub fn trial(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, name: &str, wor
     let top = trial_top(size);
     fill_rect(c, 0, top, W as i32, H as i32 - top, t.panel);
     fill_rect(c, 0, top, W as i32, 2, t.acc);
+    let bar = (0, top, W as i32, H as i32 - top);
+    crate::look::skin::draw(c, t, crate::look::skin::Part::Sheet, bar, false);
+    let t = &crate::look::skin::words(t, crate::look::skin::Part::Sheet);
     let ((bx, bw), (kx, kw)) = trial_buttons(f, size);
     let room = (bx - 24 - 8) as f32;
     let st = sty(Family::Sans, Weight::Bold, tp, t.ink, 0.0);
@@ -441,6 +469,7 @@ mod tests {
                     sizes: d.sizes.clone(),
                     crop: d.np[0],
                     refused: false,
+                    count: 1,
                 };
                 let mut c = Canvas::new();
                 mini(&mut c, &t, &f, Size::Big, (0, 0, 141, 250), &m, false, 20.0);
@@ -453,6 +482,35 @@ mod tests {
         assert_eq!(drawn.len(), 7);
         // Its ground, a picture, a line round it, the controls and the one in the accent.
         assert!(drawn.iter().all(|d| d.1 >= 5), "{drawn:?}");
+    }
+
+    /// Themes that differ in their text size alone still have tiles of their own.
+    #[test]
+    fn a_smaller_text_is_seen_on_its_tile() {
+        let _scale = crate::text::scale_guard();
+        let f = FontSet::load();
+        let t = crate::theme::Theme::day();
+        let draw = |pct: i32| {
+            let body = format!("name = T\nformat = 2\nsize.text = {pct}\n");
+            let (d, _) = crate::look::DataLook::parse_lenient("t", &body);
+            let m = Mini {
+                name: "T".into(),
+                look: t,
+                play: PlayV::Disc,
+                sizes: d.sizes,
+                crop: false,
+                refused: false,
+                count: 1,
+            };
+            let mut c = Canvas::new();
+            let at = (0, 0, theme_tile_w(), theme_tile_max());
+            mini(&mut c, &t, &f, Size::Big, at, &m, false, 20.0);
+            c.buf
+        };
+        let steps = [70, 80, 90, 100].map(draw);
+        for (a, b) in steps.iter().zip(&steps[1..]) {
+            assert_ne!(a, b);
+        }
     }
 
     #[test]

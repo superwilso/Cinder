@@ -45,19 +45,20 @@ it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STA
 
 - **v0.3.9 doesn't start after a fresh install** ([#16](../../issues/16)). Install any newer
   release over it.
-- **Bluetooth receiver mode (Walkman as a speaker) is experimental.** Playing from a Windows PC
-  works. iPhones won't connect, and some don't list the Walkman at all.
-- **Experimental options**, off by default: the low-latency USB DAC, FM recording, ATRAC playback
-  and the macOS installer. Each one's state is in [`cinder-home/STATUS.md`](cinder-home/STATUS.md).
+- **Bluetooth receiver mode (Walkman as a speaker) is experimental.** It has played from a Windows
+  PC and from iPhones. A phone's sound can stall, and Cinder then restarts the player
+  ([#64](../../issues/64)).
+- **Experimental options**: the faster kernel and the low-latency USB DAC (both off unless you tick them), Wi-Fi,
+  FM recording, ATRAC playback and the macOS installer. Each one's state is in [`cinder-home/STATUS.md`](cinder-home/STATUS.md).
 - **One test unit.** Other NW-A50-series models share its firmware but haven't been tried.
-- **No Mac OS.** While there is a Mac OS installer I have no mac and no way to test it, please get in contact if you have one and want to help with development!
+- **macOS is experimental.** Owners have installed with the macOS installer, but I have no Mac to test it on. Please get in contact if you have one and want to help with development!
 
 ## Supported players
 | Model | Firmware| Status |
 |---|---|---|
 |NW-A50| Stock, Walkman One and Wampy| **Supported.** Cinder will install over the top of any combination of the three. Specific tested version are 1.02 stock and 3.02 W1. See ([Walkman One](#walkman-one)) for any quirks.
-|NW-A30 series (A35, A36, A37)| Walkman One | **Testing (pre-release).** One NW-A36 has been surveyed (#68): same chip, screen, touch, buttons and Sony software as the A50. The installer leaves out the two parts built for the A50's board (the faster kernel and the low-latency USB DAC) and adds a fix that lets the FM tuner register. Not yet run on one: please send the install log. Stock A30 firmware uses another package key, so the installer only reaches an A30 that runs Walkman One.
-|A40, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** The installer stops before it changes anything. Run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#Help-Wanted)).
+|NW-A30 series (A35, A36, A37)| Walkman One | **Testing (pre-release).** An NW-A35 and an NW-A36 owner have installed it; on the A36, FM and Wi-Fi work ([#68](../../discussions/68)). The installer leaves out the two parts built for the A50's board (the faster kernel and the low-latency USB DAC) and adds a fix that lets the FM tuner register. Please send the install log. Stock A30 firmware uses another package key, so the installer only reaches an A30 that runs Walkman One.
+|A40, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** The installer stops before it changes anything. Run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#help-wanted)).
 
 A [device report](../../issues/new/choose) for a row marked "should work" or "not tried" helps,
 whether it works or not.
@@ -67,15 +68,22 @@ whether it works or not.
 I only have an NW-A55, so Cinder only gets tested on an A55. If you have one of these and don't
 mind trying test builds, please [open an issue](../../issues/new/choose) and say what you have:
 
-- **An NW-A35 or NW-A45** (or anything in the A30 / A40 series). They use the same chip as the
-  A55, so getting Cinder onto them should be possible, but I need someone with the player to
-  try builds and send back logs.
-- **A Mac.** The macOS installer is built but has never been run on a real Mac with a player.
+- **An NW-A30 series player** (A35, A36, A37) on Walkman One. It installs and runs; more reports
+  of what does and does not work are needed.
+- **An NW-A40 series player** (A45, A46, A47). Cinder does not install on it yet: run **Survey this
+  player** and attach the result.
+- **A Mac.** The macOS installer is experimental: an update, with and without a microSD card, is
+  what most needs a report.
 
 You don't need to be able to code: installing a build, describing what happens, and attaching
 `cinderhome.log` is the whole job. Back up with [wbrt](https://github.com/unknown321/wbrt) first.
 
 ## Installing
+
+> [!WARNING]
+> **First, back up your player with [wbrt](https://github.com/unknown321/wbrt)** (Windows only), and keep the
+> file. If a player won't start any more, that backup is what brings it back.
+
 [`install.md`](install.md) or  [`UNINSTALL.md`](UNINSTALL.md).
 
 ### With Wampy installed
@@ -145,7 +153,7 @@ Docs index: [`docs/README.md`](docs/README.md).
 | `cinder-aac/` | The Bluetooth AAC encoder option |
 | `analysis/`, `docs/` | Reverse-engineering notes, audits and plans |
 
-UI work can be rendered with: `cd player && cargo run --release -p cinder-host` 
+UI work can be rendered with: `cd player && cargo run --release -p cinder-host -- --v5 cinder`
 
 **The device build needs a matched cross toolchain; see [`install.md`](install.md) and
 [`CLAUDE.md`](CLAUDE.md) Parts A–D.**

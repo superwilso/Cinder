@@ -146,6 +146,44 @@ Band heights, for `library.<big|huge>.…` under `size.`:
 | `tools_h` | 56 / 64 | Sort and Filter; `0` takes the line away |
 | `row_h` | | a row; `tabs` and `tabs-below` draw it 8 px lower, `slim` 22 px lower |
 
+## Variations of a theme (v0.5)
+
+A small change to a theme does not need a theme of its own. A **variation** is a theme folder whose
+`theme.conf` names another and says only what differs. Look ▸ Theme gives the two one tile, with the number of
+variations on it; a tap slides them up, and a tap on one tries it.
+
+```text
+format        = 2
+name          = Big Art Tidy      # its name everywhere else
+variation.of  = big-art           # the folder of the theme it starts from
+variation.name = Tidy             # its short name under the tile
+layout.big.like   = 400,458
+layout.big.extras = default       # take the line away: Cinder's own is back
+```
+
+| Key | Where | |
+|---|---|---|
+| `variation.of` | the variation | The folder name of the theme it starts from |
+| `variation.name` | either | The short name in the sheet, up to 16 characters. Left out: the base says `Normal`; a variation says its `name` without the base's name in front, or else all of it |
+| `variation.group` | the base | The tile's name when it has variations, up to 16 characters. Left out: the base's `name` |
+| `variation.whole` | the variation | `yes`: the file is a complete theme. Nothing is taken from the base, it only shares the tile |
+| `KEY = default` | a variation | The base's line for `KEY` is left out |
+
+- A variation is its base's lines with its own put over them, key by key, before anything is read. So the
+  limits and the warnings judge the finished theme.
+- A `layout.all.X` line also takes away the base's `layout.big.X`, `layout.crop.X` and `layout.huge.X`.
+- `name`, `about`, `author`, `version` and `variation.` lines are never taken from the base.
+- A picture or font the variation's folder lacks is the base's. The size limits count both folders together.
+- One step only: the base cannot be a variation itself.
+- The base of a theme on the drive is looked for on the drive, then among the built-in themes, then in the
+  themes bundle. A theme of the bundle never takes a folder from the drive as its base.
+- A variation whose base is missing or does not load does not load either, and says why. A checker that has
+  only the one file (the editor on the themes site) says it is a variation and cannot read it alone.
+- A `variation.whole` theme needs nothing from its base, so it loads without it, on a tile of its own.
+- The player holds 128 themes: the drive's folders first, then the bundle's. A variation counts as one of them,
+  Cinder's own seven do not. A theme left out is listed under Look ▸ Theme with the reason. The others cost
+  nothing until that page is opened: a start reads the day and the night theme only.
+
 ## Cassette tapes and Winamp skins
 
 Cassette and Winamp draw pictures from the drive, so new looks need no Rust. Nothing of any tape,
@@ -208,10 +246,13 @@ reel: <name>
 
 ### Picking one
 
-**Settings ▸ Display ▸ Style ▸ Cassette** (or **Winamp**), then tap it again for the list of tapes or
-skins on the drive. With a tape loaded, the left third of the screen is previous, the middle is
+In v0.5: **Settings ▸ Look ▸ Theme**, pick a Cassette or Winamp theme, then choose your tape or skin
+in the row under the list.
+
+In v0.4: **Settings ▸ Display ▸ Style ▸ Cassette** (or **Winamp**), then tap it again for the list of
+tapes or skins on the drive. With a tape loaded, the left third of the screen is previous, the middle is
 play/pause, the right third is next, and the top-right corner opens the Menu.
 
-If a tape doesn't show, the installer's **Fix a problem ▸ Save a report** writes
+If a tape doesn't show in v0.4, the installer's **Fix a problem ▸ Save a report** writes
 `cinder-report.txt`. Its line starting `cinder-ffi: tape` says which folder was read and how many
 reel frames were found.

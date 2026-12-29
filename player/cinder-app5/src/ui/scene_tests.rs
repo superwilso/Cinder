@@ -589,6 +589,7 @@ fn sheets(t: &mut Shots) {
         Sheet::BtPrompt => [Sheet::BtPrompt],
         Sheet::Shelf => [Sheet::Shelf],
         Sheet::Refused(_) => [Sheet::Refused(0)],
+        Sheet::Family(_) => [Sheet::Family(0)],
         Sheet::Layout => [Sheet::Layout],
         Sheet::Item => [Sheet::Item],
         Sheet::ShuffleBy => [Sheet::ShuffleBy],
@@ -619,6 +620,12 @@ fn sheets(t: &mut Shots) {
                     u.screen = Screen::Library;
                 }
                 Sheet::PlayForMood => u.open_play_for(None),
+                Sheet::Family(_) => {
+                    // Cinder's tile has the bundle's Small and Medium.
+                    let looks = Arc::make_mut(&mut Arc::make_mut(s).looks);
+                    looks.themes.extend(cinder_ui::look::bundle::themes());
+                    u.screen = Screen::Settings(crate::prefs::Group::Themes);
+                }
                 Sheet::Cover(id) => u.screen = Screen::Page(Kind::Playlist(id)),
                 Sheet::Glue => {
                     u.screen = Screen::Page(pages::album_of(&s.library.songs[0]));

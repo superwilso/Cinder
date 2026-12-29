@@ -723,6 +723,12 @@ impl World {
         if self.read_only {
             return;
         }
+        // A frame's own saves (the Library's place) wait for the next step's drain.
+        let (saves, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.u.cmds)
+            .into_iter()
+            .partition(|c| matches!(c, Cmd::Save(_)));
+        self.u.cmds = rest;
+        saves.into_iter().for_each(|c| self.send(c));
         for save in fm::due() {
             self.send(Cmd::Save(save))
         }

@@ -90,7 +90,7 @@ fn kept<K: PartialEq, V>(
 
 /// How bright a theme's pictures are, per cent: as covers are, which at night also lose what Night's
 /// full cover does.
-pub(super) fn dim(t: &Theme) -> u32 {
+pub(crate) fn dim(t: &Theme) -> u32 {
     let night = if t.night { Theme::NIGHT_DIM_PCT } else { 100 };
     t.dim_pct.min(100) * night / 100
 }
@@ -108,14 +108,14 @@ pub(super) fn built(t: &Theme, col: usize) -> Arc<Built> {
 }
 
 /// Straight alpha, `0xAARRGGBB`, `w` × `h` on the page.
-pub(super) struct Buf {
+pub(crate) struct Buf {
     w: i32,
     h: i32,
-    px: Vec<u32>,
+    pub(crate) px: Vec<u32>,
 }
 
 impl Buf {
-    fn new(w: i32, h: i32) -> Buf {
+    pub(crate) fn new(w: i32, h: i32) -> Buf {
         Buf {
             w,
             h,
@@ -131,7 +131,7 @@ impl Buf {
     }
 
     /// A piece of a sheet over the box `(x, y, w, h)` of this, cut round with `circle`.
-    fn piece(
+    pub(crate) fn piece(
         &mut self,
         s: &crate::look::import::Sheet,
         cut: Rect,

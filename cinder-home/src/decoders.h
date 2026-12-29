@@ -132,6 +132,10 @@ static void* radio_thread(void*) {
         std::string head((const char*)buf, (size_t)n);
         const bool list = ctype.find("mpegurl") != std::string::npos || ctype.find("scpls") != std::string::npos ||
                           head.compare(0, 7, "#EXTM3U") == 0 || head.compare(0, 10, "[playlist]") == 0;
+        if (list)
+            hls::whole_list(head, [&](unsigned char* b, size_t cap) {
+                return g_radio_run ? radio_read(fd, b, cap) : (ssize_t)-1;
+            }, now_ms);
         if (list && head.find("#EXT-X-") != std::string::npos) {
             radio_reap(pid, fd); pid = -1; fd = -1;
             hls_job = radio_hls_start(url, &fd);

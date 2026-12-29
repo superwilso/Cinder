@@ -37,7 +37,7 @@ is a red tick there.
 
 ## Device verification
 
-- [ ] Tested on hardware — model and firmware: <!-- e.g. NW-A55, fw 1.20 -->
+- [ ] Tested on hardware — model and firmware: <!-- e.g. NW-A55, fw 1.02 -->
 - [ ] Not tested on hardware, and the change cannot reach the device
 - [ ] Not tested on hardware, and it **can** — say so plainly here so it is not merged as if it were
 

@@ -78,12 +78,13 @@ fn parked(path: &str) -> i64 {
 }
 
 /// The likes in `files` as ids of `songs`, and whether the files are worth writing again (an id
-/// moved, or a like has no path yet).
+/// moved, a like has no path yet, or one of them is [`behind`]).
 pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
     let ids: HashSet<i64> = songs.iter().map(|s| s.id).collect();
     let by_path: HashMap<&str, i64> = songs.iter().map(|s| (s.path, s.id)).collect();
     let mut by_name: Option<HashMap<String, Vec<&str>>> = None;
-    let (mut liked, mut stale) = (BTreeSet::new(), false);
+    let old = behind(files);
+    let (mut liked, mut stale) = (BTreeSet::new(), !old.is_empty());
     let kept = files.iter().flat_map(|f| {
         let got = read(f);
         let mut unread = UNREAD.lock().unwrap();
@@ -94,7 +95,10 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
                 unread.insert(f.to_string())
             }
         };
-        got.unwrap_or_default()
+        match old.contains(f) {
+            true => Vec::new(),
+            false => got.unwrap_or_default(),
+        }
     });
     for k in kept {
         if k.path.is_empty() {
@@ -127,23 +131,31 @@ pub fn load(files: &[&str], songs: &[Song]) -> (BTreeSet<i64>, bool) {
 
 /// `liked` after an import: the songs it names, and nothing it leaves out, since it is the whole list
 /// and a song missing from it was unliked elsewhere. A like whose card is out is named like any other
-/// (the PC's copy holds it) and stays; one with no name to look for stays too.
+/// (the PC's copy holds it) and stays; one with no name to look for stays too. A row is one name:
+/// where a like already has it, another copy of the song (on a best-of) is not liked as well.
 pub fn replaced<'a>(
     files: &[&str],
     liked: &BTreeSet<i64>,
     named: (BTreeSet<i64>, &HashSet<String>),
     song: impl Fn(i64) -> Option<Song<'a>>,
 ) -> BTreeSet<i64> {
-    let (mut out, keys) = named;
+    let (named, keys) = named;
     let away = away(files);
-    out.extend(liked.iter().filter(|id| {
-        let key = match (song(**id), away.get(id)) {
-            (Some(s), _) => crate::likes::key(s.artist, s.title),
-            (_, Some(k)) => crate::likes::key(&k.artist, &k.title),
-            _ => return true,
-        };
-        keys.contains(&key)
-    }));
+    let key = |id: &i64| match (song(*id), away.get(id)) {
+        (Some(s), _) => Some(crate::likes::key(s.artist, s.title)),
+        (_, k) => k.map(|k| crate::likes::key(&k.artist, &k.title)),
+    };
+    let mut out: BTreeSet<i64> = liked
+        .iter()
+        .filter(|id| key(id).is_none_or(|k| keys.contains(&k)))
+        .copied()
+        .collect();
+    let held: HashSet<String> = out.iter().filter_map(key).collect();
+    out.extend(
+        named
+            .into_iter()
+            .filter(|id| key(id).is_none_or(|k| !held.contains(&k))),
+    );
     out
 }
 
@@ -171,6 +183,24 @@ pub fn taken(files: &[&str]) -> BTreeSet<String> {
             lines.map(String::from).collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// The lists in `files` that missed an import still waiting to be renamed: the drive could not be
+/// written as it was applied, so they hold what it unliked. Another of `files` has it and everything
+/// since (each save writes them all), so nothing is taken from these until they are written again.
+fn behind<'p>(files: &[&'p str]) -> Vec<&'p str> {
+    let waits: BTreeSet<String> = files
+        .iter()
+        .filter_map(|f| crate::likes::stamp(f))
+        .collect();
+    if waits.is_empty() {
+        return Vec::new();
+    }
+    let held = |f: &'p str| -> BTreeSet<String> { &taken(&[f]) & &waits };
+    let most = files.iter().map(|f| held(f)).max_by_key(BTreeSet::len);
+    let most = most.unwrap_or_default();
+    let missed = |f: &&'p str| held(f).len() < most.len() && held(f).is_subset(&most);
+    files.iter().copied().filter(missed).collect()
 }
 
 /// [`save_import`] with no new import.
@@ -205,7 +235,15 @@ pub fn save_import<'a>(
         .filter_map(|f| crate::likes::stamp(f))
         .collect();
     let mut marks = taken(files);
-    marks.retain(|m| there.contains(m));
+    // A note goes with its import's file. With its drive away that cannot be told, and a note
+    // dropped then would have the import applied again when the drive is back.
+    let away_drive = |m: &str| {
+        let beside = |f: &&str| m.starts_with(&crate::likes::import_path(f));
+        files
+            .iter()
+            .any(|f| beside(f) && !std::path::Path::new(f).exists())
+    };
+    marks.retain(|m| there.contains(m) || away_drive(m));
     marks.extend(new.iter().cloned());
     let mut list: String = marks.iter().map(|m| format!("{TAKEN}{m}\n")).collect();
     let mut names = String::from("# artist\ttitle — liked in Cinder; feed to Last.fm track.love\n");

@@ -25,6 +25,10 @@ pub fn render_count(
         return;
     }
     let g = geo(v);
+    let px = g.times_px.ceil() as i32;
+    if !c.sees(g.times_base - 2 * px, 3 * px) {
+        return;
+    }
     let st = sty(Family::Mono, Weight::Regular, g.times_px, t.dim, 0.06);
     let (rx, rw) = rail_x(&slots(v));
     if g.row_top + g.row_h / 2 - g.play_w / 2 < g.times_base {
@@ -61,10 +65,11 @@ pub(crate) fn line_rect_of(g: &Geo, s: &Slots, v: Shown) -> (i32, i32, i32, i32)
 }
 
 /// The line being sung, on the panel colour over the cover. Nothing for a line without a letter or
-/// digit: an empty one, or a marker like "♬" (12-03, a real .lrc: the fonts have no ♬).
+/// digit: an empty one, or a marker like "♬" (12-03, a real .lrc: the fonts have no ♬). Nothing on
+/// a page without a cover (`page = none`, a skin or a tape) either: it lay across the controls.
 pub fn render_line(c: &mut Canvas, t: &Theme, f: &FontSet, v: Shown, line: &str) {
     // A turned page has only the theme's own parts.
-    if crate::look::active().sizes.turned {
+    if crate::look::active().sizes.turned || slots(v).gone(super::none::PAGE) {
         return;
     }
     let line = line.trim();

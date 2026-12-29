@@ -5,7 +5,7 @@ blocks are deltas on top of it. Last updated 2026-12-26.
 
 > ## 2026-12-26 — v0.5 is what releases carry
 >
-> - **v0.5.0-rc1 is out** (25 December) and v0.4.6 is the last v0.4 release. New work goes in v0.5; v0.4
+> - **v0.5.0 is in release candidates** (the first on 25 December) and v0.4.6 is the last v0.4 release. New work goes in v0.5; v0.4
 >   gets fixes only. The blocks and the matrix below were written for v0.4: the player underneath is the
 >   same, the screens are not. What v0.5 has and lacks:
 >   [`../docs/PLAN_v0.5.md`](../docs/PLAN_v0.5.md#what-is-left).
@@ -2017,9 +2017,11 @@ offsets in `analysis/RE_playerservice_sound.md`; ABI capture in
 | device-class ABI (sized!) | `cinder-home/src/easel_abi.hpp` |
 | build + gates | `cinder-home/build.sh`, `cinder-home/tools/{preflight_qemu,pack_upg}.sh` |
 | flashable artifacts | `cinder-home/dist/<channel>/` |
-| Rust UI (screens, nav, model, overlay) | `player/cinder-ui/src/` |
-| C-ABI render/input/scrobble bridge | `player/cinder-ffi/src/` (`lib.rs`, `scrobble.rs`) |
+| Rust UI (drawing; v0.4's screens and navigation) | `player/cinder-ui/src/` (v0.5's pages: `*5.rs`, `np5/`, `lib5/`, `look/`, `scene/`) |
+| v0.5 app | `player/cinder-app5/src/` |
+| shared by both (library, network, scrobbles, …) | `player/cinder-core/src/` |
+| C-ABI render/input bridge | `player/cinder-ffi/src/` (`lib.rs`) |
 | library DB reader | `player/cinder-db/src/lib.rs` |
 | playback control shim | `cinder-audio/src/` |
-| host PNG preview | `cd player && cargo run -p cinder-host` → `player/out/*.png` |
+| host PNG preview | `cd player && cargo run -p cinder-host` → `player/out/*.png` (v0.4; v0.5: add `-- --v5 cinder`) |
 | **interactive sim** (real nav, keyboard) | `cd player && cargo run -p cinder-sim` (WSLg shows the window; arrows/Enter/Backspace/Tab/Space/`=`/`-`/H/P, Q quits) |

@@ -47,36 +47,40 @@ pub struct Comp {
     pub recommend: String,
 }
 
-/// Where a guided install begins, before any page is changed. `Cinder` is the defaults; the other
-/// two tick every bool tagged for them (`+ sound`, `+ everything`), `Everything` both kinds.
+/// Where a guided install begins, before any page is changed. `Cinder` is the defaults; `Basics`
+/// takes the bools tagged `+ usual` off them, `Everything` adds the ones tagged `+ everything`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
     Cinder,
-    Sound,
+    Basics,
     Everything,
 }
 
+/// The tag of an option that is on unless the person says otherwise.
+const USUAL: &str = "usual";
+
 impl Start {
-    pub const ALL: [Start; 3] = [Start::Cinder, Start::Sound, Start::Everything];
+    pub const ALL: [Start; 3] = [Start::Cinder, Start::Basics, Start::Everything];
     pub fn label(self) -> &'static str {
         match self {
             Start::Cinder => "Cinder",
-            Start::Sound => "Cinder with the sound options",
+            Start::Basics => "Only the basics",
             Start::Everything => "Everything",
         }
     }
     pub fn help(self) -> &'static str {
         match self {
-            Start::Cinder => "The player, with the options most people want. Add more later with Update.",
-            Start::Sound => "Adds the equalizer over Bluetooth, mono, and the AAC and SBC XQ codecs.",
-            Start::Everything => "Every option that is new as well. The pages after this still let you take any of them off.",
+            Start::Cinder => "The player with most of its options, as the author uses it. Untick any you do not want.",
+            Start::Basics => "The player without the extras: no Wi-Fi, AAC, search, audiobooks or sound options.",
+            Start::Everything => "Adds SBC XQ, which a few older headphones will not connect with.",
         }
     }
-    fn ticks(self, tag: &str) -> bool {
-        match self {
-            Start::Cinder => false,
-            Start::Sound => tag == "sound",
-            Start::Everything => tag == "sound" || tag == "everything",
+    /// What it sets a bool tagged `tag` to; `None` leaves the default.
+    fn sets(self, tag: &str) -> Option<&'static str> {
+        match (self, tag) {
+            (Start::Basics, USUAL) => Some("0"),
+            (Start::Everything, "everything") => Some("1"),
+            _ => None,
         }
     }
 }
@@ -108,14 +112,10 @@ pub fn apply_needs(comps: &mut [Comp]) -> Vec<(String, String)> {
     }
 }
 
-/// Set every component to `start`: defaults, then the bools it ticks.
+/// Set every component to `start`: defaults, then the bools it changes.
 pub fn apply_start(comps: &mut [Comp], start: Start) {
     for c in comps {
-        c.value = if matches!(c.kind, Kind::Bool) && start.ticks(&c.start) {
-            "1".into()
-        } else {
-            c.default.clone()
-        };
+        c.value = start.sets(&c.start).unwrap_or(&c.default).to_string();
     }
 }
 
@@ -364,8 +364,9 @@ pub fn parse_catalogue(text: &str) -> Result<Vec<Comp>, String> {
             }
             Kind::Bool => {}
         }
-        let start_ok =
-            matches!(c.kind, Kind::Bool) && ["sound", "everything"].contains(&c.start.as_str());
+        // On by default and `usual`, or off and `everything`: the other way round changes nothing.
+        let start_ok = matches!(c.kind, Kind::Bool)
+            && [(USUAL, "1"), ("everything", "0")].contains(&(&c.start, &c.default));
         if !c.start.is_empty() && !start_ok {
             return Err(format!(
                 "'{}': `+ {}` is not a starting point for a bool",
@@ -446,6 +447,10 @@ pub fn apply_walkman_one(comps: &mut [Comp], settings: &str) -> Vec<String> {
 /// Returns the number of components it actually set.
 pub fn apply_saved(comps: &mut [Comp], text: &str) -> usize {
     let mut n = 0;
+    // An option this player was never asked about stays off, as it is now.
+    for c in comps.iter_mut().filter(|c| c.start == USUAL) {
+        c.value = "0".into();
+    }
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') || line.is_empty() {
@@ -515,10 +520,10 @@ signature | CINDER_SIGNATURE | enum:stock,pv1,pv2 | stock | Audio sound signatur
 
     const GROUPED: &str = "\
 [Library]
-search | CINDER_SEARCH | bool | 0 | Search
+search | CINDER_SEARCH | bool | 1 | Search
     Finds things.
     ! Nothing outside Cinder.
-    + everything
+    + usual
 scrobble | CINDER_SCROBBLE | bool | 1 | Scrobble
     Logs plays.
 [Sound]
@@ -526,7 +531,7 @@ preload | CINDER_PRELOAD | bool | 0 | Preload
     Sound everywhere.
     ! Edits a start-up script.
     ! Undo: untick it.
-    + sound
+    + everything
     * Crossfeed needs it.
 ";
 
@@ -544,23 +549,59 @@ preload | CINDER_PRELOAD | bool | 0 | Preload
             !c[0].desc.contains('!') && !c[2].desc.contains('+') && !c[2].desc.contains('*'),
             "not description text"
         );
-        apply_start(&mut c, Start::Sound);
-        assert_eq!(
-            (
-                c[0].value.as_str(),
-                c[1].value.as_str(),
-                c[2].value.as_str()
-            ),
-            ("0", "1", "1")
-        );
-        apply_start(&mut c, Start::Everything);
-        assert!(c.iter().all(|c| c.value == "1"));
+        for (start, want) in [
+            (Start::Basics, ["0", "1", "0"]),
+            (Start::Cinder, ["1", "1", "0"]),
+            (Start::Everything, ["1", "1", "1"]),
+        ] {
+            apply_start(&mut c, start);
+            assert_eq!([0, 1, 2].map(|i| c[i].value.as_str()), want, "{start:?}");
+        }
+        for bad in [
+            "x | X | enum:a,b | a | X\n    = a | A | a\n    = b | B | b\n    + usual\n",
+            "x | X | bool | 0 | X\n    + usual\n",
+            "x | X | bool | 1 | X\n    + everything\n",
+        ] {
+            assert!(parse_catalogue(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// On by default for a new install (12-28); an Update keeps an answer, and what the player was
+    /// never asked about stays off. What can keep a player from starting is never on by itself.
+    #[test]
+    fn most_options_start_on_and_an_update_adds_none() {
+        let mut c =
+            parse_catalogue(include_str!("../../cinder-home/deploy/components.conf")).unwrap();
+        let on = |c: &[Comp]| -> Vec<String> {
+            let on = c.iter().filter(|c| c.start == USUAL && c.is_on());
+            on.map(|c| c.id.clone()).collect()
+        };
         apply_start(&mut c, Start::Cinder);
-        assert_eq!(c[2].value, "0", "Cinder is the defaults");
-        assert!(parse_catalogue(
-            "x | X | enum:a,b | a | X\n    = a | A | a\n    = b | B | b\n    + sound\n"
-        )
-        .is_err());
+        let usual = [
+            "search",
+            "audiobooks",
+            "preview",
+            "atrac",
+            "fmrec",
+            "preload",
+            "bt-aac",
+            "wifi",
+        ];
+        assert_eq!(on(&c), usual);
+        assert!(
+            apply_needs(&mut c).is_empty(),
+            "the defaults need nothing more"
+        );
+        for start in Start::ALL {
+            apply_start(&mut c, start);
+            for id in ["kernel", "llusbdac", "fast-boot"] {
+                assert!(!c.iter().find(|c| c.id == id).unwrap().is_on(), "{id}");
+            }
+        }
+        apply_start(&mut c, Start::Cinder);
+        apply_saved(&mut c, "CINDER_FM=1\nCINDER_SEARCH=1\nCINDER_WIFI=0\n");
+        assert_eq!(on(&c), ["search"]);
+        assert!(c.iter().find(|c| c.id == "themes").unwrap().is_on());
     }
 
     #[test]
@@ -776,8 +817,8 @@ preload | CINDER_PRELOAD | bool | 0 | Preload
         assert_eq!(comps[zh].language_native(), "简体中文");
     }
 
-    /// The Audiobooks option is a number on its own in the picker, like FM radio: off until chosen
-    /// (it is new), and the answer reaches the device in `cinder_components.conf`.
+    /// The Audiobooks option is a number on its own in the picker, like FM radio, and the answer
+    /// reaches the device in `cinder_components.conf`.
     #[test]
     fn audiobooks_is_an_option_of_its_own_and_its_answer_is_written() {
         let mut comps =
@@ -792,11 +833,11 @@ preload | CINDER_PRELOAD | bool | 0 | Preload
             .expect("audiobooks is offered");
         assert_ne!(i, fm, "its own row");
         assert_eq!(comps[i].var, "CINDER_AUDIOBOOKS");
-        assert!(!comps[i].is_on(), "off by default while it is new");
-        assert!(conf_text(&comps, "stable").contains("CINDER_AUDIOBOOKS=0"));
-        comps[i].cycle();
         assert!(comps[i].is_on());
         assert!(conf_text(&comps, "stable").contains("CINDER_AUDIOBOOKS=1"));
+        comps[i].cycle();
+        assert!(!comps[i].is_on());
+        assert!(conf_text(&comps, "stable").contains("CINDER_AUDIOBOOKS=0"));
         // What the person installing reads says what they get and what it costs them.
         let text = comps[i].explain("on", "off");
         assert!(text.contains("Audiobooks to Places"), "{text}");

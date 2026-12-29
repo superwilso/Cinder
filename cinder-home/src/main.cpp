@@ -366,11 +366,15 @@ void fault_handler(int sig, siginfo_t* si, void* uc_) {
     // 2026-07-02: recovered EQ-apply abort → wedged in the next guarded call, log went dark).
     // So: async-signal-safe write() only (stderr is the log file), then die → reboot → counter.
     if (sig == SIGABRT) {
+        // A Rust panic aborts as well (panic = "abort") and says nothing about the heap: it is
+        // counted like any other crash.
+        const bool panic = cinder_panicked() != 0;
+        static const char p[] = "[cinder-home] *** FATAL SIGABRT (Rust panic) — exiting ***\n";
         static const char m[] = "[cinder-home] *** FATAL SIGABRT (heap corruption / library abort)"
                                 " — no recovery possible, latching bad-boot + exiting ***\n";
-        ssize_t w = write(2, m, sizeof m - 1); (void)w;
+        ssize_t w = write(2, panic ? p : m, (panic ? sizeof p : sizeof m) - 1); (void)w;
         fsync(2);                   // the only record of this abort — see log_fault
-        record_crash(true);         // a corrupt heap is latched at once, not counted
+        record_crash(!panic);       // a corrupt heap is latched at once, not counted
         _exit(42);
     }
     // A WATCHDOG THAT WENT TO THE WRONG THREAD IS NOT A FAULT — it is a misdelivery, and the only
@@ -530,6 +534,7 @@ void brightness_wake_on_input(); // end a level-0 backlight blank — Hold switc
 // shares its client. set_backlight (above them) needs all three.
 static bool display_backlight(unsigned level);
 static void display_backlight_remember();
+static void display_backlight_lit();
 extern unsigned g_disp_bl_saved;
 
 // DisplayService backlight level for the night theme. The service reported 2 as its normal level,
@@ -927,7 +932,8 @@ void mem_log_tick() {
 
 void helper_log_mirror_tick() {
     static long long aac_off = 0, mono_off = 0;
-    static const char* const kAac[] = {"encoder st", "link is", "behind ", nullptr};
+    static const char* const kAac[] = {"encoder st", "link is", "behind ", "AAC: ", "refused", "stream stop",
+                                       nullptr};
     log_mirror("/tmp/cinder_aac.log", aac_off, "aac: ", kAac);
     log_mirror("/tmp/cinder_mono.log", mono_off, "mono-shim: ", nullptr);
     static long long btw_off = 0;   // the AVRCP watcher in Sony's Bluetooth service (cinder-btwatch.c)
@@ -998,24 +1004,13 @@ static bool db_mtime(const char* p, time_t* out, off_t* size) {
 // Keep a copy of a store that has just proved it works. Only when it actually changed, because
 // this is eMMC and the common case is a boot where nothing about the library moved at all.
 static void db_snapshot_keep() {
-    time_t live_t = 0, good_t = 0; off_t live_sz = 0, good_sz = 0;
-    if (!db_mtime(DB_LIVE, &live_t, &live_sz) || live_sz <= 0) return;
-    // EQUAL, not `>=`. The snapshot is stamped with the live store's own mtime below, so "same
-    // mtime, same size" means "the same store". `>=` compared a copy time against a write time, and
-    // a clock that steps backwards (a date set by hand, the 2038 wrap) makes a new store look OLDER
-    // than a stale snapshot — which then never refreshes.
-    if (db_mtime(DB_GOOD, &good_t, &good_sz) && good_t == live_t && good_sz == live_sz) return;
-    if (!db_copy(DB_LIVE, DB_GOOD_TMP, false)) {
-        clog_("db-guard: could not write the snapshot (is /db full?) — no copy kept this boot");
-        return;
+    switch (db_keep(DB_LIVE, DB_GOOD, DB_GOOD_TMP, [](const char* p) -> long long { return cinder_db_songs(p); })) {
+    case DbKeep::Same: break;
+    case DbKeep::Kept: clog_("db-guard: snapshot kept"); break;
+    case DbKeep::NotWritten: clog_("db-guard: could not write the snapshot (is /db full?) — no copy kept this boot"); break;
+    case DbKeep::Damaged: clog_("db-guard: the copy of the store did not read whole — the snapshot before it stays"); break;
+    case DbKeep::Empty: clog_("db-guard: the library store holds no songs — the snapshot with music in it stays"); break;
     }
-    // Rename LAST, so the visible snapshot is never a half-written one.
-    if (::rename(DB_GOOD_TMP, DB_GOOD) != 0) { ::unlink(DB_GOOD_TMP); return; }
-    { struct utimbuf ut; ut.actime = live_t; ut.modtime = live_t; ::utime(DB_GOOD, &ut); }
-    ::sync();
-    char m[128];
-    std::snprintf(m, sizeof m, "db-guard: snapshot kept (%ld KB)", (long)(live_sz / 1024));
-    clog_(m);
 }
 
 // Put the last known-good store back. ONCE per boot: if the snapshot itself cannot produce a
@@ -2012,6 +2007,7 @@ void exit_usb_msc() {
     }
     redirect_fds("/contents/cinderhome.log", O_WRONLY | O_CREAT | O_APPEND);
     g_msc_active = false;
+    g_last_input_ms = now_ms();   // the time away was not idle time: the screen went dark at once (#83)
     // splice the away-session log back in (cat writes to fd 1 = cinderhome.log again)
     std::system("cat /tmp/cinder_msc.log 2>/dev/null; rm -f /tmp/cinder_msc.log 2>/dev/null");
     // The PC may have rewritten anything under /contents while it held the volume, so any config
@@ -3001,7 +2997,8 @@ void* render_driver(void*) {
             static long long prev = 0;
             static bool prev_on = false;
             LOOP_MARK();   // the sleep
-            if (prev && prev_on && g_screen_on && frame_start - prev > 50) g_loop_timer.say(frame_start - prev);
+            if (prev && prev_on && g_screen_on && g_loop_timer.busy(frame_start - prev) > 50)
+                g_loop_timer.say(g_loop_timer.busy(frame_start - prev));
             g_loop_timer.start(frame_start);
             prev = frame_start;
             prev_on = g_screen_on;
@@ -3577,7 +3574,7 @@ void* render_driver(void*) {
                     std::snprintf(m, sizeof m, "remote: %d upload(s) — rescanning the library", pending);
                     clog_(m);
                     pending = 0;
-                    media_rescan();
+                    run_guarded("remote: rescan after uploads", 20, media_rescan);
                     rescan_campaign_arm();
                 }
             }       // one access() at boot; then results, and a poll while on
@@ -4091,8 +4088,11 @@ void* render_driver(void*) {
                     g_msc_watch_exit = false;
                 }
             } else if (usb_data_host() && !dev_skip_auto_msc() && !cinder_get_usb_dac()
-                       && !g_msc_user_off && !g_reload_busy && !g_ipc_dead && !g_wifi_updating) {
+                       && !g_msc_user_off && !g_reload_busy && !cinder_index_busy()
+                       && !g_ipc_dead && !g_wifi_updating) {
                 // Nor while an update downloads or unpacks: it writes to the drive this hands over.
+                // Nor while the index is read: the scan holds the drive (minutes after much new
+                // music), the hand-over would be refused, and a refusal waits for a replug.
                 // Not with Sony's IPC dead: the guard refuses the hand-over, so the screen came up
                 // once a second over a drive the PC never got. The restart brings this back.
                 // USB-DAC EXCLUDES auto-MSC, and that is why plain DAC mode never worked.
@@ -4568,7 +4568,20 @@ void* render_driver(void*) {
         // awake budget stays 16 ms — a drag has to follow the finger, and there poll() only helps.
         long left;
         if (g_screen_on) {
-            left = (long)(16 - (now_ms() - frame_start));
+            // What the loop counts (the first 1800 passes) and the FM sweep's one channel a pass
+            // stay at 16 ms; after that the rest is frame_budget.h's.
+            static unsigned long long frames_seen = 0;
+            static long long frame_at = 0;
+            const unsigned long long frames = cinder_frames_presented();
+            if (frames != frames_seen) { frames_seen = frames; frame_at = now_ms(); }
+            const long pace = n < 1800 || g_fm_job ? CINDER_LIT_MS
+                                                   : cinder_lit_budget(now_ms(), g_last_input_ms, frame_at);
+            left = cinder_clamp_budget(
+                pace - (long)(now_ms() - frame_start),
+                cinder_vol_deadline(g_vol_btn, g_vol_down_ms, g_vol_last_ms,
+                                    g_vol_pending, g_vol_write_ms,
+                                    VOL_REPEAT_DELAY_MS, VOL_REPEAT_EVERY_MS, VOL_WRITE_EVERY_MS),
+                now_ms());
         } else {
             // Sleep to the NEXT housekeeping deadline, not a flat second — a flat 1000 ms would
             // drift past the 1 Hz check and silently halve the housekeeping rate (the sleep timer
@@ -4599,6 +4612,9 @@ void* render_driver(void*) {
                 && left > 100) left = 100;
         }
         if (left < 1) left = 1;
+#ifdef CINDER_DEV
+        const long long slept_from = now_ms();
+#endif
         if (g_evn > 0 && g_bringup_settled) {
             struct pollfd pfd[16];
             for (int i = 0; i < g_evn; ++i) { pfd[i].fd = g_evfds[i]; pfd[i].events = POLLIN; pfd[i].revents = 0; }
@@ -4606,6 +4622,9 @@ void* render_driver(void*) {
         } else {
             usleep(left * 1000);           // pre-init, or no input nodes at all: nothing to wait on
         }
+#ifdef CINDER_DEV
+        g_loop_timer.rest(now_ms() - slept_from, left);
+#endif
     }
     return nullptr;
 }
@@ -4644,6 +4663,7 @@ static int stock_eq_main(int sel) {
     if (cinder_audio_framework_start() != 0) { clog_("stock-eq: the Framework did not start"); return 2; }
     if (cinder_audio_pump_start(20) != 0) { clog_("stock-eq: no pump"); return 3; }
     for (int i = 0; i < 100 && cinder_audio_pump_ticks() == 0; ++i) ::usleep(10000);
+    display_backlight_lit();
     const int before = cinder_effects_get_select_using_eq();
     if (before == -1) { clog_("stock-eq: no effects client — is the sound service up?"); ::_exit(4); }
     cinder_effects_set_tone_system(sel);

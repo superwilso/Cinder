@@ -94,15 +94,16 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: i32, r: &Row)
     };
     let px = word_px(size);
     let word = |ink| sty(Family::Sans, Weight::SemiBold, px, ink, 0.0);
+    let chips = crate::look::skin::words(t, crate::look::skin::Part::Chip);
     match &r.kind {
         Kind::Stepper(v) => {
             let oy = y + 5;
             parts5::chip(c, t, SIDE, oy, W as i32 - 2 * SIDE, STEP_H, Chip::Off);
             let base = (oy + STEP_H / 2) as f32 + px * 0.35;
             for (s, &(x, _, w)) in ["−", "+"].iter().zip(&p.opts) {
-                center(c, f, (x + w / 2) as f32, base, s, &word(t.acc));
+                center(c, f, (x + w / 2) as f32, base, s, &word(chips.acc));
             }
-            center(c, f, (W / 2) as f32, base, v, &word(t.ink));
+            center(c, f, (W / 2) as f32, base, v, &word(chips.ink));
         }
         Kind::Total => {
             let big = if size == Size::Huge { 46.0 } else { 40.0 };
@@ -122,7 +123,7 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, y: i32, r: &Row)
                 let state = if i == 0 { Chip::On } else { Chip::Off };
                 let ink = parts5::chip(c, t, x, y, w, ACT_H, state);
                 let icon = [icons::play, icons::shuffle, icons::plus][i.min(2)];
-                let tint = if i == 0 { ink } else { t.acc };
+                let tint = if i == 0 { ink } else { chips.acc };
                 let at = (x, y, w, ACT_H);
                 parts5::icon_word(c, f, at, (icon, tint, ICON), s, word(ink), (ICON_GAP, 12));
             }

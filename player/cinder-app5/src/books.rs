@@ -4,6 +4,7 @@
 //! file beside it.
 
 use cinder_core::books::{self as core, Store};
+use cinder_ui::audiobooks::n_chapters;
 use cinder_ui::i18n::text;
 use cinder_ui::model::{BookRow, Library};
 use cinder_ui::set5::{Glyph, Kind, Row};
@@ -23,6 +24,22 @@ pub fn on() -> bool {
 
 #[cfg(test)]
 pub static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The setting for the books' folders in Library ▸ Folders, and its choices.
+pub const FOLDERS_KEY: &str = "v5_book_folders";
+pub const FOLDERS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("book", "Play as audiobooks"),
+    ("music", "Play as music"),
+];
+
+/// Are the books in Folders, and does one play as music there: in the order music is set to, with
+/// the folder's own list?
+pub fn in_folders() -> (bool, bool) {
+    let how = crate::settings::get(FOLDERS_KEY).filter(|_| on());
+    let how = how.as_deref();
+    (matches!(how, Some("book" | "music")), how == Some("music"))
+}
 
 pub fn title() -> &'static str {
     text("Audiobooks")
@@ -169,13 +186,6 @@ pub fn place(b: &BookRow) -> (usize, i64, bool) {
         Some(_) => s.places.place(&b.dir, &b.paths),
         None => (b.chapter, b.pos_ms, b.finished),
     })
-}
-
-fn n_chapters(n: usize) -> String {
-    match n {
-        1 => text("1 chapter").to_string(),
-        n => ui_format!("{n} chapters", n = n),
-    }
 }
 
 fn secs_of(b: &BookRow, i: usize) -> Option<u32> {

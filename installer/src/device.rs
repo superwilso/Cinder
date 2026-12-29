@@ -307,10 +307,12 @@ pub struct Installed {
 impl Installed {
     /// Is there a reason to offer Update and Uninstall rather than just Install?
     pub fn present(&self) -> bool {
-        matches!(
-            self.last,
-            Some(LastRun::Installed) | Some(LastRun::Unfinished)
-        )
+        match self.last {
+            Some(LastRun::Installed) | Some(LastRun::Unfinished) => true,
+            // The install log was tidied off the drive, but Cinder has written its version since.
+            None => self.running.is_some(),
+            _ => false,
+        }
     }
 
     /// The one line worth saying under the status: why the last boot went to Sony's player, or
@@ -363,12 +365,14 @@ pub fn read_installed(root: &Path, payload_names: &[&str]) -> Installed {
         let (ch, ver) = crate::catalogue::saved_stamp(&text);
         st.channel = ch;
         st.installer_version = ver;
+        // As the player's own update reads it (update.rs): a file with no answers is none.
+        let answered = text.lines().any(|l| l.starts_with("CINDER_"));
         // `mono` is retired (0.3.22) and `preload` carries mono on every player now. Where mono
         // was working, an Update keeps it working; a later line wins in `apply_saved`.
         if mono_live {
             text.push_str("\nCINDER_PRELOAD=1\n");
         }
-        st.conf = Some(text);
+        st.conf = answered.then_some(text);
     }
     for name in payload_names {
         if root.join(name).is_file() {
@@ -383,7 +387,9 @@ pub fn read_installed(root: &Path, payload_names: &[&str]) -> Installed {
     }
     st.running = fs::read_to_string(root.join(RUNNING_NAME))
         .ok()
-        .and_then(|t| parse_running(&t));
+        .and_then(|t| parse_running(&t))
+        // An uninstaller before v0.5 left the file behind: nothing runs on a player it was taken off.
+        .filter(|_| st.last != Some(LastRun::Uninstalled));
     st.off = root.join(flags::OFF).exists();
     st.once = root.join(flags::ONCE).exists();
     st.clear_pending = root.join(flags::CLEAR).exists();
@@ -709,6 +715,49 @@ sanity: cinder-home not executable
     fn no_log_at_all_means_never_installed() {
         assert_eq!(parse_log("").0, None);
         assert!(!Installed::default().present());
+    }
+
+    #[test]
+    fn a_removed_cinder_is_not_reported_as_running() {
+        let tmp = std::env::temp_dir().join(format!("cinder_gone_{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        fs::write(tmp.join(RUNNING_NAME), "version=0.5.0\nchannel=stable\n").unwrap();
+        fs::write(tmp.join(LOG_NAME), "== cinder-home UNINSTALL\n== done.\n").unwrap();
+        let st = read_installed(&tmp, &[]);
+        let _ = fs::remove_dir_all(&tmp);
+        assert_eq!(st.last, Some(LastRun::Uninstalled));
+        assert_eq!(st.running, None);
+    }
+
+    /// The text menus and the page both go by `conf`, so the rule has to be in the reading.
+    #[test]
+    fn a_choices_file_with_no_choices_is_not_one() {
+        let tmp = std::env::temp_dir().join(format!("cinder_cutconf_{}", std::process::id()));
+        fs::create_dir_all(&tmp).unwrap();
+        fs::write(tmp.join(CONF_NAME), "# cut off\n").unwrap();
+        // The retired mono shim's line is added by us: it does not count as the person's answer.
+        fs::write(
+            tmp.join(LOG_NAME),
+            "== cinder-home installer\n(mono shim, 1 bytes)\n",
+        )
+        .unwrap();
+        let cut = read_installed(&tmp, &[]).conf;
+        fs::write(tmp.join(CONF_NAME), "# channel: dev\nCINDER_WIFI=1\n").unwrap();
+        let whole = read_installed(&tmp, &[]).conf;
+        let _ = fs::remove_dir_all(&tmp);
+        assert_eq!(cut, None);
+        assert!(whole.unwrap().contains("CINDER_WIFI=1\n"));
+    }
+
+    #[test]
+    fn a_tidied_away_log_does_not_make_an_update_a_fresh_install() {
+        let mut st = Installed {
+            running: parse_running("version=0.5.0\nchannel=stable\n"),
+            ..Default::default()
+        };
+        assert!(st.running.is_some() && st.present());
+        st.last = Some(LastRun::Uninstalled);
+        assert!(!st.present(), "the log still wins where there is one");
     }
 
     /// An aborted or uninstalled player must not be offered "Update" — there is nothing there to

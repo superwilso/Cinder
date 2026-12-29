@@ -212,7 +212,7 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | Question | Decision |
 |---|---|
 | A theme and size (`density`) | A suggestion only. The listener's Size wins; a theme that names a size shows "Made for Huge · Use Huge" in its trial bar, and one tap switches. It never switches by itself |
-| `base =` | Built-in themes only, one level deep. Not built: the parser refuses the key (12-14); the editor copies the whole file instead |
+| `base =` | Built as `variation.of` (12-28): any theme as the base, one level deep ([variations](STYLES.md#variations-of-a-theme-v05)). The editor still works on a whole file |
 | `author`, `about`, `version` | Added in T3. The player shows author and about under the name; Flint compares `version` |
 | Editor home (T6) | GitHub Pages on cinder-themes. It stands alone and also works offline; Flint carries a copy as an extra (owner 12-14: nobody has to use Flint) |
 | Licence of shared themes | MIT, as the cinder-themes repo; stated on the submit form |

@@ -5,6 +5,7 @@
 use super::arrange::{Arrange, ShuffleAt};
 use super::page::{self, Part};
 use super::*;
+use crate::look::skin::Part as Skinned;
 use crate::widgets::{center, rule, stroke_rect};
 use embedded_graphics::pixelcolor::Rgb888;
 
@@ -66,7 +67,7 @@ fn shuffle_words(view: View, n: usize) -> (&'static str, String) {
 /// The wide Shuffle button: the icon, what it does and how much of it.
 fn shuffle_bar(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, p: &Part, view: View, n: usize) {
     let g = geo(size);
-    let ink = crate::parts5::chip(c, t, p.x, p.y, p.w, p.h, crate::parts5::Chip::On);
+    let ink = crate::parts5::shuffle(c, t, p.x, p.y, p.w, p.h);
     let (cx, cy) = (p.x + 30, p.y + p.h / 2);
     icons::shuffle(c, cx as f32, cy as f32, g.chip_icon + 2.0, ink);
     let (words, sub) = shuffle_words(view, n);
@@ -131,6 +132,7 @@ pub(super) fn draw(
             LibHit::Shuffle if p.w > 2 * page::ICON_W => shuffle_bar(c, t, f, size, p, st.view, n),
             LibHit::Search if p.w == p.h => {
                 crate::parts5::chip(c, t, p.x, p.y, p.w, p.h, crate::parts5::Chip::Off);
+                let t = &crate::look::skin::words(t, Skinned::Chip);
                 button(c, t, size, p.what, st, mid(p));
             }
             LibHit::Sort | LibHit::Filter => {
@@ -156,7 +158,7 @@ pub(super) fn draw(
     }
 
     // The header.
-    crate::look::clear_page(c, t, g.top, fr.head - g.top);
+    let t = &header::band(c, t, g.top, fr.head - g.top);
     match how {
         Arrange::Tabs => {
             let words = page::words(f, size, st);
@@ -312,7 +314,7 @@ pub(super) fn lead(
             LibHit::Shuffle if p.w == W as i32 => {
                 let side = p.h - 20;
                 let y = p.y + 10;
-                let ink = crate::parts5::chip(c, t, SIDE, y, side, side, crate::parts5::Chip::On);
+                let ink = crate::parts5::shuffle(c, t, SIDE, y, side, side);
                 let mid = p.y + p.h / 2;
                 icons::shuffle(c, (SIDE + side / 2) as f32, mid as f32, 28.0, ink);
                 let s = bold(g.title_px, t.ink);
@@ -426,6 +428,7 @@ pub(super) fn front(
         match p.what {
             LibHit::Search => {
                 crate::parts5::chip(c, t, p.x, p.y, p.w, p.h, crate::parts5::Chip::Off);
+                let t = &crate::look::skin::words(t, Skinned::Chip);
                 let cy = (p.y + p.h / 2) as f32;
                 icons::search(c, (p.x + 30) as f32, cy, g.search, t.dim);
                 let s = plain(g.sub_px - 1.0, t.dim);
@@ -436,13 +439,20 @@ pub(super) fn front(
                 shuffle_bar(c, t, f, size, p, View::Songs, src.lib.songs.len())
             }
             LibHit::Shuffle => {
-                let ink = crate::parts5::chip(c, t, p.x, p.y, p.w, p.h, crate::parts5::Chip::On);
+                let ink = crate::parts5::shuffle(c, t, p.x, p.y, p.w, p.h);
                 let (cx, cy) = mid(p);
                 icons::shuffle(c, cx, cy, g.search, ink);
             }
             LibHit::Card(v) => {
-                fill_rect(c, p.x, p.y, p.w, p.h, t.panel);
-                stroke_rect(c, p.x, p.y, p.w, p.h, t.line, 1);
+                let card = (p.x, p.y, p.w, p.h);
+                let t = &match crate::parts5::dressed_button(c, t, card, false) {
+                    Some(words) => words,
+                    None => {
+                        fill_rect(c, p.x, p.y, p.w, p.h, t.panel);
+                        stroke_rect(c, p.x, p.y, p.w, p.h, t.line, 1);
+                        *t
+                    }
+                };
                 let cy = p.y + p.h / 2;
                 icon(c, v, (p.x + 32) as f32, cy as f32, 32.0, t.acc);
                 let (x, w) = (p.x + 62, p.w - 68);
@@ -488,7 +498,7 @@ pub(super) fn front(
         say(c, f, SIDE, (y - 14) as f32, words, &s, W as i32 - 2 * SIDE);
     }
     // The header over what scrolls under it.
-    crate::look::clear_page(c, t, g.top, fr.head - g.top);
+    let t = &header::band(c, t, g.top, fr.head - g.top);
     let name = crate::i18n::text("Library");
     header::title(c, t, f, size, name, SIDE, 0);
 }

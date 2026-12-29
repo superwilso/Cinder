@@ -77,6 +77,17 @@ static inline long long cinder_vol_deadline(int vol_btn, long long vol_down_ms, 
     return deadline;
 }
 
+/* LIT, AND NOTHING MOVING. The loop went round 60 times a second for as long as the panel was on
+ * (player, 12-27: 62 wake-ups/s on a still Now Playing that drew 1-2 frames a second). A touch or a
+ * key cuts the poll() short whatever its length, so only what arrives by itself can wait: a finger
+ * used lately, or a picture that changed lately, keeps 16 ms; else 50 ms. */
+#define CINDER_LIT_MS 16
+#define CINDER_LIT_STILL_MS 50
+static inline long cinder_lit_budget(long long now_ms, long long last_input_ms, long long last_frame_ms) {
+    return now_ms - last_input_ms < 1000 || now_ms - last_frame_ms < 200 ? CINDER_LIT_MS
+                                                                        : CINDER_LIT_STILL_MS;
+}
+
 /* Fold a deadline into a sleep budget. `budget_ms` is what the caller would otherwise sleep;
  * `now_ms` is the current time. Never returns less than 1 — a deadline already in the past means
  * "go round again now", not "spin on a zero timeout". */

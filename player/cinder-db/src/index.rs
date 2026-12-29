@@ -528,8 +528,47 @@ fn read_tags(path: &str) -> Tags {
 
 const SONY_NAME_UNITS: usize = 255;
 
-/// Rollback journal, not WAL: one writer (the scan) and readers that open, read and close.
+/// The index is a copy of what the files say: one that SQLite cannot read is deleted and started
+/// again, or no scan would ever succeed.
 pub fn open(path: &str) -> rusqlite::Result<Connection> {
+    or_again(path, open_once)
+}
+
+/// [`open`] for a scan. Damage past the header shows only when its page is read, so every page is
+/// read here. Not for the Library's load: a scan has a thread of its own and time to spare.
+pub fn open_for_scan(path: &str) -> rusqlite::Result<Connection> {
+    or_again(path, |p| {
+        let c = open_once(p)?;
+        let found: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        if found != "ok" {
+            let damaged = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT);
+            return Err(rusqlite::Error::SqliteFailure(damaged, Some(found)));
+        }
+        Ok(c)
+    })
+}
+
+/// Busy, full, read-only and out of memory are other codes: those delete nothing.
+fn or_again(
+    path: &str,
+    open: impl Fn(&str) -> rusqlite::Result<Connection>,
+) -> rusqlite::Result<Connection> {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match open(path) {
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(e.code, DatabaseCorrupt | NotADatabase) =>
+        {
+            eprintln!("cinder-db: {path} is damaged ({e}); starting it again");
+            let _ = std::fs::remove_file(path);
+            let _ = std::fs::remove_file(format!("{path}-journal"));
+            open(path)
+        }
+        r => r,
+    }
+}
+
+/// Rollback journal, not WAL: one writer (the scan) and readers that open, read and close.
+fn open_once(path: &str) -> rusqlite::Result<Connection> {
     let c = Connection::open(path)?;
     c.execute_batch(
         "PRAGMA journal_mode=DELETE;
@@ -787,6 +826,39 @@ pub fn disagreements(c: &Connection, mtpdb: &[crate::Track]) -> rusqlite::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_index_is_started_again() {
+        let p = std::env::temp_dir().join(format!("cinder-damaged-{}.db", std::process::id()));
+        std::fs::write(&p, [0x5a; 8192]).unwrap();
+        let c = open(p.to_str().unwrap()).unwrap();
+        assert_eq!(counts(&c).unwrap(), (0, 0, 0));
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    /// A torn write in the middle leaves the header and schema good: the scan must still see it.
+    #[test]
+    fn damage_past_the_header_is_found_by_the_scan() {
+        let p = std::env::temp_dir().join(format!("cinder-torn-{}.db", std::process::id()));
+        let path = p.to_str().unwrap();
+        let _ = std::fs::remove_file(&p);
+        let c = open(path).unwrap();
+        for i in 0..2000 {
+            c.execute(
+                "INSERT INTO files(path, id, title) VALUES(?1, ?2, ?1)",
+                params![format!("/music/{i:08}"), i],
+            )
+            .unwrap();
+        }
+        drop(c);
+        let mut bytes = std::fs::read(&p).unwrap();
+        let mid = bytes.len() / 2 / 4096 * 4096;
+        bytes[mid..mid + 4096].fill(0x5a);
+        std::fs::write(&p, bytes).unwrap();
+        let c = open_for_scan(path).unwrap();
+        assert_eq!(counts(&c).unwrap(), (0, 0, 0));
+        std::fs::remove_file(&p).unwrap();
+    }
 
     fn flac_with(comments: &[&str], rate: u32, total: u64) -> Vec<u8> {
         let mut b = b"fLaC".to_vec();

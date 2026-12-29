@@ -237,11 +237,10 @@ impl Ui {
         }
         let lyrics = LYRICS_CHIP && self.snap.lyrics.is_some();
         let hit = np5::layout(self.np(), lyrics, self.tools.len()).hit(x, y);
-        // A theme's arrow lies on the cover, so it goes first.
-        if hit == Some(Hit::Back) {
-            return self.np_do(Do::Back);
-        }
-        if self.tap_cover(x, y) {
+        // A theme may lay the heart, the title or a button on the cover, and they go first. Only
+        // Night's small cover lies inside a target of its own: the header's, which is the title's.
+        let over = hit.is_some_and(|h| h != Hit::Info || !self.np().small);
+        if !over && self.tap_cover(x, y) {
             return ACT_NONE;
         }
         let line = crate::adjust::sung(&self.snap).is_some();
@@ -254,6 +253,7 @@ impl Ui {
             }
         }
         let act = match hit {
+            Some(Hit::Back) => Do::Back,
             Some(Hit::PlayPause) => Do::PlayPause,
             Some(Hit::Shuffle) => Do::Shuffle,
             Some(Hit::Repeat) => Do::Repeat,

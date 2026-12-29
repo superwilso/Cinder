@@ -1,7 +1,8 @@
-//! `--site THEMES PALETTES OUT`: what the themes website is built from (its contract is
+//! `--site THEMES PALETTES OUT [COVERS]`: what the themes website is built from (its contract is
 //! `site/FORMAT.md` in the cinder-themes repo): every theme drawn on the six screens, every palette
 //! on two, `site.json`, `keys.json` and `settings.json`. Cinder's own themes and palettes come first; the shared
-//! ones are read as the player reads them and checked against the hostile names.
+//! ones are read as the player reads them and checked against the hostile names. COVERS is a folder of
+//! square pictures for the sample songs, in name order; without it they have gradients.
 
 use super::*;
 use cinder_ui::json::json_str;
@@ -84,8 +85,30 @@ fn gallery_follows_the_theme_cover_while_the_editor_keeps_its_column() {
     );
 }
 
+/// The pictures of `dir` in name order; one that cannot be read stops the build.
+fn covers(dir: &Path) -> Result<Vec<cinder_ui::art::Image>, String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    files.retain(|p| p.extension().is_some_and(|x| x == "jpg" || x == "png"));
+    files.sort();
+    let read = |p: &std::path::PathBuf| {
+        let bytes = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        cinder_core::art_load::decode(&bytes)
+            .filter(|i| i.w == i.h)
+            .ok_or_else(|| format!("{}: not a square picture", p.display()))
+    };
+    files.iter().map(read).collect()
+}
+
 /// Returns the exit code.
-pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
+pub fn run(themes: &Path, palettes: &Path, out: &Path, sample_covers: Option<&Path>) -> i32 {
+    match sample_covers.map_or(Ok(Vec::new()), covers) {
+        Ok(all) => cinder_ui::samples::set(all),
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
+    }
     let mut refused: Vec<String> = Vec::new();
     // Palettes: Cinder's own, then the shared ones. A shared file with a built-in's id is shown as
     // the player ships it: the site shows what the player draws.
@@ -154,6 +177,8 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
     let shots = out.join("shots");
     let mut theme_json = Vec::new();
     let mut put = |t: &Theme| {
+        // Each theme with the next cover, so the gallery is not one picture over and over.
+        cinder_ui::samples::play(theme_json.len());
         // Cinder's own themes are drawn with the palettes that ship, whatever a shared file of the
         // same name says; the shared themes with the merged list.
         let tokens = t.d.own_tokens(if t.builtin { &shipped } else { &plain }).0;
@@ -222,6 +247,8 @@ pub fn run(themes: &Path, palettes: &Path, out: &Path) -> i32 {
             files,
         });
     }
+    // Palettes are compared with each other: one cover for all.
+    cinder_ui::samples::play(0);
     let mut pal_json = Vec::new();
     let cinder = DataLook::default();
     for p in &pals {

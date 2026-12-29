@@ -98,6 +98,16 @@ fn too_big(name: &str, (w, h): (usize, usize), held: usize) -> Option<String> {
     })
 }
 
+/// Programs that make a PNG smaller often turn solid (255) into 254 or so. Nobody can see that, but a
+/// pixel that is not quite solid is mixed again in every frame, where a solid one is copied.
+fn solid(alpha: u8) -> u8 {
+    if alpha >= 250 {
+        255
+    } else {
+        alpha
+    }
+}
+
 /// Read every sheet that names a file and has no pixels yet. `take(key, name)` gives the file.
 pub(crate) fn load(
     all: &mut [SheetDef],
@@ -134,7 +144,7 @@ pub(crate) fn load(
                     continue;
                 }
                 let px: Vec<u32> = (rgba.as_chunks::<4>().0.iter())
-                    .map(|c| u32::from_be_bytes([c[3], c[0], c[1], c[2]]))
+                    .map(|c| u32::from_be_bytes([solid(c[3]), c[0], c[1], c[2]]))
                     .collect();
                 if px.len() != w * h {
                     errs.push(format!("`{key}`: {name}: not a whole picture"));

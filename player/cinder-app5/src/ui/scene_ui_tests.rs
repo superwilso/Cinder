@@ -222,6 +222,17 @@ fn scene_ui_worker() {
         assert!(few != before, "{id}: and something moved");
     }
 
+    // A tape or a skin has no cover, so no lyric line is laid over the page: cassette-clear's went
+    // across the seek bar and Shuffle.
+    for id in cassettes.iter().chain(&["winamp-ember"]) {
+        look::set_active(crate::looks::dress(&looks, id, None, &dir));
+        let v = cinder_ui::np5::shown(Size::Big, cinder_ui::np5::Cover::BySize);
+        let mut c = cinder_ui::canvas::Canvas::new();
+        let f = cinder_ui::text::FontSet::load();
+        cinder_ui::np5::render_line(&mut c, &cinder_ui::theme::Theme::day(), &f, v, "Words");
+        assert!(c.buf == cinder_ui::canvas::Canvas::new().buf, "{id}");
+    }
+
     // A theme's own place for the visualiser is in use until it is tapped, whatever the cover's
     // setting says; only its rows are drawn as it moves.
     look::set_active(crate::looks::dress(&looks, "winamp-ember", None, &dir));
@@ -273,6 +284,21 @@ fn scene_ui_worker() {
     assert_eq!(u.tap(240, 620), ACT_NEXT);
     assert!(u.scrub_hit(100, 620));
     u.scrub_end();
+
+    // A button over the visualiser: a hold on it is not the visualiser's underneath.
+    look::set_active(
+        look::DataLook::parse(
+            "over-viz",
+            "format = 2\nlayout.all.button.1 = 200,200 80x80 do next\n",
+        )
+        .unwrap(),
+    );
+    let _ = crate::viz::set_on(true);
+    let mut u = fresh();
+    assert_eq!(u.hold(240, 240), None);
+    assert_eq!(u.sheet, None);
+    assert_eq!(u.hold(120, 240), Some(ACT_NONE), "beside it, the chooser");
+    let _ = crate::viz::set_on(false);
 
     // A theme with pictures is asked of the backend once chosen; what was worn stays until it has
     // them, then the theme goes on.

@@ -83,6 +83,8 @@ reporter hears is not produced by Cinder's suspend path on stock firmware.
   Sony reconfigures the link per track (48 → 44.1 kHz seen at play), so it has not been seen.
   **Seen 2026-12-24 (#73):** AirPods Pro 2 reject the Reconfigure (twice, error 0x81) and the stream
   starts at 48 kHz with 44.1 kHz PCM. Fixed by converting (`cinder-aac/src/resample.h`).
+  **From the second play Sony's service reports the refused rate as the link's** (read 2026-12-28): see
+  `cinder-aac/docs/STACK.md`, "When the headphones refuse a song's rate".
 - **An SBC link's encoder follows the link, not the song** (read 2026-12-25). `btmwAvSrcEncoderInit` takes
   the rate from the codec config mtkbt reported (byte 0x25 of its state), so the rate in the SBC frames
   is the rate mtkbt believes the link has. `BtMwAvSrcRequestSetSoundStatus` asks for a new rate whatever

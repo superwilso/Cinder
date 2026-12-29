@@ -74,4 +74,12 @@ fresh 1; echo junk > "$R/lib/libaudiohal-adleralsa.so"
 sh "$R/sig.sh" set pv2 >/dev/null; check "refused, exit status" "$?" "1"
 check "W1's copy untouched too"                 "$(NT)" "$(md5 "$SP/stock.so")"
 
+echo "── a first run cut short (power off, /system full) left half a backup ──"
+fresh 0; head -c 4096 "$SP/stock.so" > "$R/lib/libaudiohal-adleralsa.so.stock"
+sh "$R/sig.sh" set pv2 >/dev/null; check "the next set still works"   "$(LIVE)" "$(md5 "$SP/pv2.so")"
+check "and the backup is whole again"            "$(md5 "$R/lib/libaudiohal-adleralsa.so.stock")" "$(md5 "$SP/stock.so")"
+# never over a patched library: with no good backup there is nothing to make one from
+head -c 4096 "$SP/stock.so" > "$R/lib/libaudiohal-adleralsa.so.stock"
+sh "$R/sig.sh" set hw1 >/dev/null; check "a patched library is not saved as stock" "$? $(LIVE)" "1 $(md5 "$SP/pv2.so")"
+
 echo; printf '%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" = 0 ]

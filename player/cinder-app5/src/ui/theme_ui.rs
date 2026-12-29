@@ -4,6 +4,7 @@
 use super::*;
 use crate::prefs;
 use crate::settings;
+use cinder_ui::set5::SetHit;
 use cinder_ui::theme5::{self, TrialHit};
 
 /// How long a theme just tapped stays before it goes back by itself.
@@ -23,6 +24,8 @@ pub(super) struct Trial {
     pub(super) accent_was: Option<String>,
     /// A theme changed then: the freed heap goes back to the system a second later.
     pub(super) trim_at: Option<Instant>,
+    /// A theme page asked for the whole list and it has not come.
+    pub(super) asked: bool,
     /// The themes and palettes last put to use.
     pub(super) looks_seen: Arc<crate::looks::Looks>,
 }
@@ -51,17 +54,41 @@ impl Ui {
         }
     }
 
-    /// Theme tile `k` was tapped (on the night page: `night`): it is drawn at once, on trial.
+    /// Theme `k`'s tile was tapped, on the page or in its family's sheet: the one in use opens its
+    /// Adjust page, any other is tried.
+    pub(super) fn tap_theme(&mut self, k: usize, night: bool) {
+        let id = self.snap.looks.themes.get(k).map(|t| &t.id);
+        if id.is_some() && id == prefs::kept_theme(night).as_ref() {
+            let to = [prefs::Group::Adjust, prefs::Group::AdjustNight][usize::from(night)];
+            self.go(Screen::Settings(to));
+            // Back reopens the sheet; the page itself has none.
+            self.sheet = None;
+        } else {
+            self.try_theme(k, night);
+        }
+    }
+
+    /// A tap on the sheet of family `k`'s variations.
+    pub(super) fn tap_family(&mut self, k: usize, x: i32, y: i32) {
+        let night = self.screen == Screen::Settings(prefs::Group::ThemesNight);
+        let Some((_, rows, members)) = prefs::family_rows(&self.snap, night, k) else {
+            self.sheet = None;
+            return;
+        };
+        let l = cinder_ui::set5::lay_tight(&self.fonts, &self.theme, self.size, &rows);
+        match sheet5::rows_hit_at(&rows, &l, x, y, self.pick_scroll) {
+            None => self.sheet = None,
+            Some(Some(SetHit::Opt(_, j))) => self.tap_theme(members[j], night),
+            Some(_) => {}
+        }
+    }
+
+    /// Theme `k` was tapped (on the night page: `night`): it is drawn at once, on trial.
     pub(super) fn try_theme(&mut self, k: usize, night: bool) {
         let Some(id) = self.snap.looks.themes.get(k).map(|t| t.id.clone()) else {
             return;
         };
-        let kept = if night {
-            prefs::night_theme_id()
-        } else {
-            Some(prefs::day_theme_id())
-        };
-        if kept.as_deref() == Some(id.as_str()) {
+        if prefs::kept_theme(night).as_ref() == Some(&id) {
             return;
         }
         // On the drive before the theme is drawn, so a start after a stop mid-trial knows: the
@@ -71,9 +98,13 @@ impl Ui {
         }
         eprintln!("cinder-app5: theme {id} on trial");
         (self.trial.at, self.trial.night) = (Some(Instant::now()), night);
-        // Now Playing keeps the way back, so Back is the theme page too.
-        self.sheet = None;
+        // Now Playing keeps the way back, so Back is the theme page too: with the family's sheet
+        // open again, where the next is to be tried.
+        let sheet = self.sheet.take();
         self.go(Screen::NowPlaying);
+        if let Some(last) = self.trail.last_mut() {
+            last.2 = sheet.map(|s| (s, self.about));
+        }
         self.trial.way_back = self.trail.clone();
         self.dirty = true;
     }
@@ -88,6 +119,12 @@ impl Ui {
         eprintln!("cinder-app5: theme trial ended after {ms} ms, kept: {keep}");
         let id = settings::get("v5_theme_trial").unwrap_or_default();
         let mut saves = Vec::new();
+        if keep {
+            // A theme kept is the choice made: Back is the page, not its sheet.
+            for left in &mut self.trail {
+                left.2 = left.2.filter(|s| !matches!(s.0, Sheet::Family(_)));
+            }
+        }
         if keep && !id.is_empty() {
             let key = ["v5_theme", "v5_theme_night"][usize::from(self.trial.night)];
             saves.extend(settings::set(key, &id));
@@ -187,7 +224,11 @@ impl Ui {
             let left = self.trial_left();
             self.trial.shown = left;
             let words = cinder_ui::ui_format!("Goes back in {n} s", n = left);
-            (prefs::chosen(&self.snap).look.name, words)
+            // A variation by its short name: the bar has no room for more than its base's.
+            let d = prefs::chosen(&self.snap).look;
+            let base = (self.snap.looks.themes.iter()).find(|b| d.of.as_ref() == Some(&b.id));
+            let name = base.map(|b| cinder_ui::look::short_name(&d, b).to_string());
+            (name.unwrap_or(d.name), words)
         } else {
             return;
         };
@@ -240,5 +281,31 @@ mod tests {
             assert!(std::ptr::eq(was, cinder_ui::look::active()));
         }
         assert!(held.len() > 8 && held.iter().all(|s| s.strong_count() == 0));
+    }
+
+    /// Many reasons: the rows scroll, down to the file's name, and a tap still puts them away.
+    #[test]
+    fn a_long_list_of_reasons_scrolls() {
+        let _turn = settings::fresh();
+        let mut u = crate::ui::tests::test_ui();
+        let mut looks = crate::looks::Looks::builtin();
+        looks.refused.push(cinder_ui::look::Refused {
+            id: "rust".into(),
+            name: "Rust".into(),
+            problems: (1..40).map(|i| format!("Line {i}: not a colour")).collect(),
+        });
+        Arc::make_mut(&mut u.snap).looks = Arc::new(looks);
+        u.sheet = Some(Sheet::Refused(0));
+        let s = u.snap.clone();
+        u.draw(&s);
+        let top = u.canvas.buf.clone();
+        u.drag(100_000);
+        u.draw(&s);
+        let (_, rows) = Ui::refused_rows(&s, 0);
+        let l = cinder_ui::set5::lay_tight(&u.fonts, &u.theme, u.size, &rows);
+        assert_eq!(u.pick_scroll, cinder_ui::sheet5::rows_max_scroll(&l));
+        assert!(u.pick_scroll > 0 && u.canvas.buf != top);
+        u.tap(240, 400);
+        assert_eq!(u.sheet, None);
     }
 }

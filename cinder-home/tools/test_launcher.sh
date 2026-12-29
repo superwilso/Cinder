@@ -183,6 +183,10 @@ scenario "counter 4 hits MAXBAD -> latch"         stock  'echo 3 > $R/data/cinde
 scenario "already latched (off set)"              stock  ': > $R/data/cinder/off; touch -d "2020-01-01" $R/cinder'
 scenario "MSC escape cinderhome_off"              stock  ': > $R/contents/cinderhome_off'
 scenario "MSC cinderhome_clear un-latches"        cinder ': > $R/data/cinder/off; : > $R/data/cinder/DISABLED_badboot; echo 9 > $R/data/cinder/bootcount; : > $R/contents/cinderhome_clear; touch -d "2020-01-01" $R/cinder'
+# A clear file that cannot be removed would clear the counter on every boot, so a build that never
+# starts would be tried for ever.
+scenario "clear file stuck -> the latch holds"    stock  ': > $R/data/cinder/off; : > $R/data/cinder/DISABLED_badboot; : > $R/contents/cinderhome_clear; touch -d "2020-01-01" $R/cinder; chmod 555 $R/contents'
+chmod 755 "$LAST_R/contents"
 scenario "self-heal: binary newer than latch"     cinder ': > $R/data/cinder/DISABLED_badboot; : > $R/data/cinder/off; touch -d "2020-01-01" $R/data/cinder/DISABLED_badboot $R/data/cinder/off'
 scenario "binary missing"                         stock  'rm -f $R/cinder'
 scenario "garbage counter treated as 0"           cinder 'printf "\x00\xff junk" > $R/data/cinder/bootcount'

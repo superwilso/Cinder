@@ -105,6 +105,32 @@ impl Ui {
         }
     }
 
+    /// What now asks for a second tap is scrolled wholly into view: a row or button half off the
+    /// screen would ask where nobody can read it, and the second tap would still do it.
+    pub(super) fn show_question(&mut self) {
+        if self.del.is_some() {
+            // Delete is the last thing on its page.
+            self.page_scroll = self.page_max();
+            return;
+        }
+        let Some(p) = self.sure.and_then(|_| self.set_page(&self.snap)) else {
+            return;
+        };
+        // The asked row is the first that differs from the page with no question. Not from the page
+        // as drawn: a question asked before, further up, has just gone from that one too.
+        let sure = self.sure.take();
+        let plain = self.set_page(&self.snap);
+        self.sure = sure;
+        let asked = plain.and_then(|q| p.rows.iter().zip(&q.rows).position(|(a, b)| a != b));
+        let laid = self.set_laid(&p.rows, p.settings);
+        let Some((y, h)) = asked.and_then(|i| laid.row_y(i)) else {
+            return;
+        };
+        let max = laid.max_scroll(self.size);
+        let view = laid.h - max;
+        self.page_scroll = self.page_scroll.max(y + h - view).min(y).clamp(0, max);
+    }
+
     /// Row `i` is not the one on screen: the list changed since it was drawn, as when a
     /// network or device comes or goes, and the finger was after another.
     pub(super) fn row_moved(&self, rows: &[set5::Row], i: usize) -> bool {

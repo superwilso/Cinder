@@ -34,7 +34,8 @@ pub fn follow(s: &mut Snapshot, scrob: Option<&mut Scrobbler>, now: u64) -> bool
     };
     let i = sheet.index_at(s.pos_ms as i64);
     let e = &sheet.entries[i];
-    if s.title == e.title {
+    // By its place, not its title: the file or the next track can have the same one.
+    if s.cue_at.replace(i) == Some(i) {
         return false;
     }
     s.title = e.title.clone();
@@ -193,6 +194,22 @@ mod tests {
         };
         assert!(!follow(&mut plain, None, 0));
         assert_eq!(plain.title, "Song");
+    }
+
+    /// A title track is often named like its file, and a sheet can hold "Interlude" twice: each
+    /// track is still a new one, for Now Playing and for the scrobble.
+    #[test]
+    fn a_track_with_the_same_title_is_still_the_next_track() {
+        let mut s = at(0);
+        s.title = "One".into();
+        assert!(follow(&mut s, None, 0), "named like the file");
+        let mut twice = (*sheet()).clone();
+        twice.entries[1].title = "One".into();
+        twice.entries[1].performer = "Guest".into();
+        s.cue = Some(Arc::new(twice));
+        s.pos_ms = 70_000;
+        assert!(follow(&mut s, None, 0));
+        assert_eq!(s.artist, "Guest");
     }
 
     /// One file with a sheet, then a file without: three lines and the single one.

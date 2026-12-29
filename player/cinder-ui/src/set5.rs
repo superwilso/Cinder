@@ -1068,9 +1068,6 @@ pub fn draw_rows(
             }
             _ => {}
         }
-        if let Kind::Step(v) = &r.kind {
-            crate::step5::draw(c, t, f, size, y, v, &at.opts);
-        }
         if let Kind::Hero(g) = r.kind {
             let mid = y + 16 + (at.h - 36) / 2;
             let tile = (SIDE, mid - HERO_TILE / 2, HERO_TILE, HERO_TILE);
@@ -1118,6 +1115,10 @@ pub fn draw_rows(
                 for (k, (m, &(x, oy, w))) in minis.iter().zip(&at.opts).enumerate() {
                     let px = s.sub - 1.0;
                     let at = (x, y + oy, w, at.opt_h);
+                    // A hundred themes: only the tiles on the screen.
+                    if at.1 >= H as i32 || at.1 + at.3 <= 0 {
+                        continue;
+                    }
                     crate::theme5::mini(c, t, f, size, at, m, k == *sel, px);
                 }
                 continue;
@@ -1166,8 +1167,15 @@ pub fn draw_rows(
             center_in(c, f, (x, w), (y + at.h - 14) as f32, &at.label[0], &st);
             continue;
         }
-        if !l.tight {
-            crate::parts5::row_back(c, t, y, at.h, false);
+        // `plain`: the theme of what draws its own ground on the row.
+        let row = match l.tight {
+            true => *t,
+            false => crate::parts5::row_back(c, t, y, at.h, false),
+        };
+        let (plain, t) = (t, &row);
+        // Over the row's ground: a card or a theme's piece would cover it.
+        if let Kind::Step(v) = &r.kind {
+            crate::step5::draw(c, t, f, size, y, v, &at.opts);
         }
         let asks = matches!(r.kind, Kind::Act(true) | Kind::Card(_, _, true));
         let ink = match r.kind {
@@ -1208,7 +1216,7 @@ pub fn draw_rows(
                 }
                 crate::parts5::switch(
                     c,
-                    t,
+                    plain,
                     rx - crate::kit::SWITCH_W,
                     mid - crate::kit::SWITCH_H / 2,
                     *on,
@@ -1222,7 +1230,7 @@ pub fn draw_rows(
                     icons::plus(c, ix as f32, mid as f32, 22.0, t.dim);
                 }
                 let x = rx - GRIP_W - crate::kit::SWITCH_W;
-                crate::parts5::switch(c, t, x, mid - crate::kit::SWITCH_H / 2, *on);
+                crate::parts5::switch(c, plain, x, mid - crate::kit::SWITCH_H / 2, *on);
                 let col = if *on { t.dim } else { t.line };
                 icons::grip(c, (rx - GRIP_W / 3) as f32, mid as f32, 24.0, col);
             }
@@ -1252,14 +1260,23 @@ pub fn draw_rows(
             }
             Kind::Choice(g) => glyph(c, *g, (SIDE + ICON_W / 2 - 8) as f32, mid as f32, t.dim),
             Kind::Card(g, action, _) => {
-                fill_rect(c, SIDE, mid - CARD_TILE / 2, CARD_TILE, CARD_TILE, t.panel);
-                glyph(c, *g, (SIDE + CARD_TILE / 2) as f32, mid as f32, t.ink);
+                fill_rect(
+                    c,
+                    SIDE,
+                    mid - CARD_TILE / 2,
+                    CARD_TILE,
+                    CARD_TILE,
+                    plain.panel,
+                );
+                glyph(c, *g, (SIDE + CARD_TILE / 2) as f32, mid as f32, plain.ink);
                 if !action.is_empty() {
                     let st = chip_st(&s, t.ink);
                     let w = text::measure(f, action, &st) as i32 + 2 * CARD_BTN_PAD as i32;
                     let x = rx - w;
                     let by = mid - CARD_BTN_H / 2;
-                    crate::parts5::chip(c, t, x, by, w, CARD_BTN_H, crate::parts5::Chip::Off);
+                    let off = crate::parts5::Chip::Off;
+                    let ink = crate::parts5::chip(c, t, x, by, w, CARD_BTN_H, off);
+                    let st = chip_st(&s, ink);
                     let base = mid as f32 + st.size * 0.35;
                     center_in(c, f, (x, w), base, action, &st);
                 }

@@ -25,9 +25,11 @@ pub struct Looks {
     /// "file: why", for each palette file that did not load.
     pub skipped: Vec<String>,
     /// Built-in themes, Cinder first, then the folder's by id, then the bundle's (one the folder
-    /// also has is the folder's). None has its pictures.
+    /// also has is the folder's). None has its pictures. With `more`, only those in use.
     pub themes: Vec<DataLook>,
-    /// The ids of those that are the bundle's.
+    /// The other themes have not been read ([`read_used`]): the Theme page asks for them.
+    pub more: bool,
+    /// The ids of the bundle's, listed or one too many.
     pub bundled: Vec<String>,
     /// The theme in force with its pictures, once the backend has read them.
     pub dressed: Option<DataLook>,
@@ -62,6 +64,7 @@ impl Looks {
             palettes,
             skipped: Vec::new(),
             themes: look::builtins(),
+            more: false,
             bundled: Vec::new(),
             dressed: None,
             refused: Vec::new(),
@@ -74,8 +77,10 @@ impl Looks {
     }
 
     /// Theme `id` has pictures, or may have them from the drive, and the backend has not read them.
+    /// Or it is not among those read so far.
     pub fn undressed(&self, id: &str) -> bool {
-        self.dressed.as_ref().is_none_or(|d| d.id != id) && self.theme(id).is_some_and(has_files)
+        self.dressed.as_ref().is_none_or(|d| d.id != id)
+            && self.theme(id).map_or(self.more, has_files)
     }
 
     pub fn palette(&self, id: &str) -> Option<&Palette> {
@@ -93,7 +98,11 @@ fn has_files(t: &DataLook) -> bool {
 pub fn dress(l: &Looks, id: &str, art: Option<&Import>, contents: &Path) -> DataLook {
     let decode = cinder_core::png_rgba::decode_png_rgba;
     let Some(listed) = l.theme(id) else {
-        return DataLook::default();
+        // Under its id, so it is not looked for again each frame.
+        return DataLook {
+            id: id.to_string(),
+            ..Default::default()
+        };
     };
     if !has_files(listed) {
         return listed.clone();
@@ -111,8 +120,12 @@ pub fn dress(l: &Looks, id: &str, art: Option<&Import>, contents: &Path) -> Data
         Some(h) => String::from_utf8(h.get(look::FILE_NAME)?.clone()).ok(),
         None => std::fs::read_to_string(dir.join(look::FILE_NAME)).ok(),
     };
-    if let Some((art, conf)) = art.and_then(|a| Some((a, conf()?))) {
-        let (worn, mut errs) = DataLook::worn(id, &conf, art);
+    // A variation wears it with its base's lines under its own.
+    let root = (held.is_none()).then(|| contents.join(look::DIR_NAME));
+    let laid = || look::lay_in(&conf()?, root.as_deref()).ok();
+    if let Some((art, laid)) = art.and_then(|a| Some((a, laid()?))) {
+        let (mut worn, mut errs) = DataLook::worn(id, &laid.text, art);
+        laid.finish(&mut worn, &mut errs);
         let (d, more) = attach(worn);
         errs.extend(more);
         if errs.is_empty() {
@@ -137,8 +150,8 @@ pub fn dress(l: &Looks, id: &str, art: Option<&Import>, contents: &Path) -> Data
     }
 }
 
-/// Read `contents`'s `cinder_palettes/` and `cinder_themes/`. A folder that is missing is empty.
-pub fn read(contents: &Path) -> Looks {
+/// Cinder's own themes, and the palettes with `contents`'s `cinder_palettes/`.
+fn palettes(contents: &Path) -> Looks {
     let mut l = Looks::builtin();
     let (own, skipped) = palette::read_folder(&contents.join(palette::DIR_NAME));
     for p in own {
@@ -147,6 +160,42 @@ pub fn read(contents: &Path) -> Looks {
     }
     l.palettes.sort_by(|a, b| a.name.cmp(&b.name));
     l.skipped = skipped;
+    l
+}
+
+/// The palettes, and of the themes only `used`: what a start and a return from USB storage need, so
+/// neither takes longer the more themes there are.
+pub fn read_used(contents: &Path, used: &[String]) -> Looks {
+    let mut l = palettes(contents);
+    l.more = true;
+    for id in used {
+        add_used(&mut l, contents, id);
+    }
+    l
+}
+
+/// Read theme `id`, if it was not: the drive's, else the bundle's, as [`read`] prefers them.
+pub fn add_used(l: &mut Looks, contents: &Path, id: &str) {
+    if !l.more || !palette::valid_id(id) || l.theme(id).is_some() {
+        return;
+    }
+    let decode = cinder_core::png_rgba::decode_png_rgba;
+    match look::list_one(&contents.join(look::DIR_NAME), id, &l.palettes, decode) {
+        Some(Ok(d)) => l.themes.push(d),
+        Some(Err(why)) => eprintln!("cinder-app5: theme {id} did not load: {}", why.join("; ")),
+        None => {
+            if let Some(d) = look::bundle::theme(id) {
+                l.bundled.push(d.id.clone());
+                l.themes.push(d);
+            }
+        }
+    }
+}
+
+/// Read `contents`'s `cinder_palettes/` and all of `cinder_themes/`. A folder that is missing is
+/// empty. Every theme's pictures are decoded once to judge them, so never at a start.
+pub fn read(contents: &Path) -> Looks {
+    let mut l = palettes(contents);
     let (ok, refused) = look::list_folder(
         &contents.join(look::DIR_NAME),
         &l.palettes,
@@ -156,10 +205,17 @@ pub fn read(contents: &Path) -> Looks {
     l.themes.extend(ok);
     l.refused = refused;
     let there = |id: &str| l.refused.iter().any(|r| r.id == id) || l.theme(id).is_some();
-    let more: Vec<_> = (look::bundle::themes().into_iter())
+    let mut more: Vec<_> = (look::bundle::themes().into_iter())
         .filter(|t| !there(&t.id))
         .collect();
-    l.bundled = more.iter().map(|t| t.id.clone()).collect();
+    let room = look::MAX_THEMES.saturating_sub(l.themes.len() - look::BUILTIN.len());
+    let over = more.split_off(room.min(more.len()));
+    l.bundled = more.iter().chain(&over).map(|t| t.id.clone()).collect();
+    l.refused.extend(over.into_iter().map(|t| Refused {
+        id: t.id,
+        name: t.name,
+        problems: vec![look::one_too_many()],
+    }));
     l.themes.extend(more);
     l
 }
@@ -204,10 +260,11 @@ pub fn write_verdicts(contents: &Path, l: &Looks) {
     let folder: Vec<DataLook> = l
         .themes
         .iter()
-        .filter(|t| !look::builtins().iter().any(|b| b.id == t.id) && !l.bundled.contains(&t.id))
+        .filter(|t| !look::BUILTIN.iter().any(|b| b.0 == t.id) && !l.bundled.contains(&t.id))
         .cloned()
         .collect();
-    let body = look::verdicts(&folder, &l.refused);
+    let refused = l.refused.iter().filter(|r| !l.bundled.contains(&r.id));
+    let body = look::verdicts(&folder, &refused.cloned().collect::<Vec<_>>());
     if std::fs::read_to_string(&path).ok().as_deref() != Some(body.as_str()) {
         if let Err(e) = cinder_core::write_atomic(path.to_string_lossy().as_ref(), &body) {
             eprintln!("cinder-app5: verdicts.tsv not written: {e}");
@@ -271,6 +328,65 @@ mod tests {
         std::fs::create_dir_all(d.join("cinder_palettes")).unwrap();
         std::fs::create_dir_all(d.join("cinder_themes")).unwrap();
         d
+    }
+
+    /// A start reads the themes in use and no other, whatever is on the drive, and as the list has
+    /// them: the drive's, a variation of a bundle theme, the bundle's, one that is refused.
+    #[test]
+    fn only_the_themes_in_use_are_read_until_the_list_is_asked_for() {
+        let d = dir("used");
+        let th = d.join("cinder_themes");
+        let put = |id: &str, body: &str| {
+            std::fs::create_dir_all(th.join(id)).unwrap();
+            std::fs::write(th.join(id).join("theme.conf"), body).unwrap();
+        };
+        put("mine", "name = Mine\nformat = 2\n");
+        put("ours", "name = Ours\nformat = 2\nvariation.of = vinyl\n");
+        put("poster", "name = Broken\nformat = 9\n");
+        let all = read(&d);
+        assert!(!all.more && all.themes.len() > 40);
+        for id in ["mine", "ours", "neon", "winamp-pocket"] {
+            let l = read_used(&d, &[id.into(), "cinder".into(), id.into()]);
+            assert_eq!(l.themes.len(), look::BUILTIN.len() + 1, "{id}");
+            assert_eq!(l.theme(id), all.theme(id));
+            assert_eq!(l.bundled.contains(&id.to_string()), !th.join(id).exists());
+        }
+        // Refused, gone, and no name for a folder: Cinder's look, and it is not asked for again.
+        for id in ["poster", "gone", "../mine", ""] {
+            let mut l = read_used(&d, &[id.into()]);
+            assert_eq!((l.themes.len(), l.theme(id)), (look::BUILTIN.len(), None));
+            assert!(l.undressed(id));
+            l.dressed = Some(dress(&l, id, None, &d));
+            assert!(!l.undressed(id));
+            assert_eq!(resolve(&l, id, "own").look.sizes, DataLook::default().sizes);
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// The drive's own themes come first; the bundle has what room is left and says what it lost.
+    #[test]
+    fn the_drive_and_the_bundle_share_one_limit() {
+        let d = dir("limit");
+        for i in 0..100 {
+            let at = d.join(format!("cinder_themes/a{i:03}"));
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::write(at.join("theme.conf"), "format = 2\n").unwrap();
+        }
+        let l = read(&d);
+        assert_eq!(l.themes.len(), look::BUILTIN.len() + look::MAX_THEMES);
+        assert!(l.theme("a099").is_some());
+        let listed = l.bundled.iter().filter(|b| l.theme(b).is_some()).count();
+        assert_eq!(listed, look::MAX_THEMES - 100);
+        assert_eq!(l.refused.len(), l.bundled.len() - listed);
+        assert!(l
+            .refused
+            .iter()
+            .all(|r| r.problems == [look::one_too_many()]));
+        // Flint hears about the folders on the drive only.
+        write_verdicts(&d, &l);
+        let v = std::fs::read_to_string(d.join("cinder_themes/verdicts.tsv")).unwrap();
+        assert_eq!(v.lines().count(), 101);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
@@ -366,7 +482,12 @@ mod tests {
         assert_eq!(own.files, bundled.files);
         assert!(l.undressed("mine") && l.undressed("pixel"));
         assert!(!l.undressed("cinder") && !l.undressed("nope"));
-        assert_eq!(dress(&l, "nope", None, &d), DataLook::default());
+        // One that is nowhere: Cinder's look under its name, so it is not looked for each frame.
+        let nowhere = DataLook {
+            id: "nope".into(),
+            ..Default::default()
+        };
+        assert_eq!(dress(&l, "nope", None, &d), nowhere);
 
         // What is drawn is the dressed one, and only under its own id.
         l.dressed = Some(own.clone());
@@ -453,6 +574,9 @@ mod tests {
         assert_eq!(worn.id, own.id);
         // Too small for the theme's cuts.
         assert_eq!(dress(&l, "winamp-ember", Some(&art(2)), &d), own);
+        // A variation wears it over its base's lines.
+        let pocket = dress(&l, "winamp-pocket", Some(&art(300)), &d);
+        assert_eq!(buttons(&pocket).unwrap().w, 300);
     }
 
     #[test]

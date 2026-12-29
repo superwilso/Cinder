@@ -148,6 +148,9 @@ static void sd_watch_tick(long long now) {
     static long long unmounted_since = 0;
     static bool said_late = false;
     char type[32] = {0};
+    static int card_seen = 0;
+    int total = 0, free = 0;
+    const int card = cinder_card_space(&total, &free);
     const int state = !sd_card_present() ? 0 : (sd_card_mounted(type, sizeof type) ? 2 : 1);
     if (state != last) {
         char m[160];
@@ -176,12 +179,35 @@ static void sd_watch_tick(long long now) {
         last = state;
         unmounted_since = now;
         said_late = false;
+    } else if (card != card_seen) {
+        report_storage();       // the card answered after the last report
     }
+    card_seen = card;
     if (state == 1 && !said_late && now - unmounted_since >= 60000) {
         said_late = true;
         clog_("storage: the SD card is still not mounted a minute later — its albums cannot play, "
               "and a library scan now would drop them");
     }
+}
+
+// What the UI is told from inside the poll's Sony guard. The UI may read the song's tags from the SD
+// card here while it holds a lock (ReplayGain; in v0.4 the lyrics too), and a card being scanned can
+// take longer than the guard's 8 s (#83). Unwound there, the lock stayed taken for good and the next
+// frame hung. So these are never unwound: a slow card is a pause that ends.
+static struct { const char* uri; float progress; int cur, tot, playing, rc; } g_tell;
+static int tell_now_playing(const char* uri, float progress, int playing) {
+    g_tell.uri = uri; g_tell.progress = progress; g_tell.playing = playing; g_tell.rc = 0;
+    run_watchdog_only("now playing: tell the UI", 30, []() {
+        g_tell.rc = cinder_set_now_playing_uri(g_tell.uri, g_tell.progress, g_tell.playing,
+                                               battery_level());
+    });
+    return g_tell.rc;
+}
+static void tell_position(int cur, int tot, int playing) {
+    g_tell.cur = cur; g_tell.tot = tot; g_tell.playing = playing;
+    run_watchdog_only("position: tell the UI", 30, []() {
+        cinder_set_play_position(g_tell.cur, g_tell.tot, g_tell.playing);
+    });
 }
 
 // Poll the now-playing URI; on change, push it to the UI (cinder-ffi resolves title/artist/
@@ -332,12 +358,9 @@ void poll_now_playing() {
                 progress = std::max(0.0f, std::min(1.0f, (float)cur / (float)tot));
             int notify_rc = 0;
             if (!preview_poll) {
-                if (changed)
-                    cinder_set_now_playing_uri(uri, 0.0f, g_playing ? 1 : 0, battery_level());
+                if (changed) tell_now_playing(uri, 0.0f, g_playing ? 1 : 0);
             } else if (changed || handoff_confirmable) {
-                notify_rc = cinder_set_now_playing_uri(uri, progress,
-                                                       service_playing ? 1 : 0,
-                                                       battery_level());
+                notify_rc = tell_now_playing(uri, progress, service_playing ? 1 : 0);
             }
             if (g_zappin_handoff.pending && handoff_confirmable && notify_rc == 0) {
                 cinder_zappin_confirm_handoff(uri, progress, service_playing ? 1 : 0);
@@ -410,7 +433,7 @@ void poll_now_playing() {
     if (have_pos) {
         if (np_now - g_transport_at > TRANSPORT_GRACE_MS)
             g_playing = cinder_audio_is_playing() != 0;
-        cinder_set_play_position(cur, tot, g_playing ? 1 : 0);
+        tell_position(cur, tot, g_playing ? 1 : 0);
     }
 
     // Count only actual playing time. The housekeeping cadence is low-frequency and continues

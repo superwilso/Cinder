@@ -69,8 +69,11 @@ pub enum Cmd {
     Flush(Sender<()>),
     /// Read the playlist files again: the card's were not there when the library opened.
     Playlists,
-    /// Read the theme and palette folders in this folder (`/contents`).
+    /// Read the palettes in this folder (`/contents`), and of its themes those in use.
     Looks(std::path::PathBuf),
+    /// Read every theme there, for the page that shows them; then that list.
+    Themes(std::path::PathBuf),
+    Listed(Box<crate::looks::Looks>),
     /// Another theme is in force: read its pictures (`Own::dress`, after every command).
     Dress,
     /// A big cover is wanted, or has been made.
@@ -114,6 +117,8 @@ pub enum Cmd {
     Delete(Vec<String>, String),
     /// Sort as if a leading "The" were not there.
     IgnoreThe(bool),
+    /// The audiobooks' folders in Folders, or not.
+    BookFolders(bool),
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
     LibLoading,
     /// It finished: the new library and its files, or the code it failed with.
@@ -155,16 +160,10 @@ pub struct Files {
 
 impl Files {
     pub fn read(db: &cinder_db::Db, lib: &cinder_ui::Library) -> Files {
-        let tracks = db.tracks(cinder_db::Sort::Artist).unwrap_or_default();
+        let paths = db.paths().unwrap_or_default();
         Files {
-            id: tracks
-                .iter()
-                .map(|t| (t.filename.clone(), t.object_id))
-                .collect(),
-            path: tracks
-                .into_iter()
-                .map(|t| (t.object_id, t.filename))
-                .collect(),
+            id: paths.iter().map(|(id, p)| (p.clone(), *id)).collect(),
+            path: paths.into_iter().collect(),
             song: rows_of(lib),
             undecodable: db.undecodable_paths().into_iter().collect(),
             file: db
@@ -245,6 +244,8 @@ pub struct Snapshot {
     pub rated: Arc<HashMap<i64, cinder_ui::model::TrackStat>>,
     /// The CUE sheet beside the playing file, when it has one (`cue_tracks.rs`).
     pub cue: Option<Arc<cinder_core::cue::Sheet>>,
+    /// The sheet's track Now Playing names, or None until it names one (again).
+    pub cue_at: Option<usize>,
     /// The playing song's words.
     pub lyrics: Option<Arc<cinder_ui::lyrics::Lyrics>>,
     /// Where the song was, and when: the words follow between reports.
@@ -270,6 +271,15 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// `uri` is the playing file from now on: the old one's times, words and CUE sheet go.
+    fn change_file(&mut self, uri: String) {
+        self.uri = uri;
+        self.clear_time();
+        self.cue = crate::cue_tracks::load(&self.uri);
+        self.cue_at = None;
+        self.lyrics = cinder_core::lyrics::load_for(&self.uri).map(Arc::new);
+    }
+
     /// A newly selected file can have no known length. Clear the previous clock even then.
     fn clear_time(&mut self) {
         (self.total_ms, self.pos_ms, self.pos_at, self.progress) = (0, 0, None, 0.0);
@@ -514,6 +524,8 @@ impl Own {
 
     /// The playing file is another one, or the library can name it now. Its album may bring a sound.
     fn named(&mut self, s: &mut Snapshot) {
+        // The file's own names go back on: a sheet's track is named again.
+        s.cue_at = None;
         name_playing(s);
         // A clip is not the listener's music: its album's sound must not be set (and saved).
         if crate::preview::holding() {
@@ -539,6 +551,10 @@ impl Own {
         let art = crate::art_choice::chosen();
         let was = crate::art_choice::bad();
         let dir = crate::settings::dir().unwrap_or_default();
+        // One chosen since (settings put back, say) that was not in use at the start.
+        if s.looks.more && s.looks.theme(&now.0).is_none() {
+            crate::looks::add_used(Arc::make_mut(&mut s.looks), &dir, &now.0);
+        }
         let look = crate::looks::dress(&s.looks, &now.0, art.as_deref(), &dir);
         self.dressed = Some(now);
         if s.looks.dressed.as_ref() == Some(&look) {
@@ -550,9 +566,12 @@ impl Own {
 
     /// The playing song changed: its listen starts. Reads the file's tags for the scrobble's
     /// names, so it runs here, never on the UI's thread.
-    fn listen_to(&mut self, s: &Snapshot, fresh: bool) {
+    fn listen_to(&mut self, s: &mut Snapshot, fresh: bool) {
         // Preview clips are never plays.
-        if crate::preview::holding() {
+        let clip = crate::preview::holding();
+        let sc = self.scrob.as_mut().filter(|_| !clip);
+        crate::cue_tracks::follow(s, sc, now_unix() as u64);
+        if clip {
             return;
         }
         let Some(r) = s.now_id.and_then(|id| s.song(id)) else {
@@ -564,7 +583,7 @@ impl Own {
         } else {
             self.listen.set_track(&s.uri, length_s);
         }
-        // A file with a sheet is scrobbled a CUE track at a time (`cue_tracks::follow`).
+        // A file with a sheet is scrobbled a CUE track at a time, above.
         let Some(sc) = self.scrob.as_mut().filter(|_| s.cue.is_none()) else {
             return;
         };
@@ -718,15 +737,10 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             battery,
         } => {
             if uri != s.uri {
-                s.uri = uri;
-                // The old song's times until the first report of the new one would be a lie.
-                s.clear_time();
-                s.cue = crate::cue_tracks::load(&s.uri);
+                s.change_file(uri);
                 own.named(s);
                 s.place_from_library(0);
                 own.listen_to(s, false);
-                crate::cue_tracks::follow(s, own.scrob.as_mut(), now_unix() as u64);
-                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             s.progress = progress;
             s.playing = playing;
@@ -784,10 +798,28 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
                 s.say = (s.say.0 + 1, words);
             }
         }
+        Cmd::Themes(dir) => {
+            let tx = own.tx.clone();
+            // A drive full of themes takes seconds to judge; playing and tapping do not wait.
+            std::thread::spawn(move || {
+                let l = crate::looks::read(&dir);
+                crate::looks::write_verdicts(&dir, &l);
+                let _ = tx.send(Cmd::Listed(Box::new(l)));
+            });
+            return false;
+        }
+        Cmd::Listed(mut l) => {
+            l.user_font = s.looks.user_font.clone();
+            l.dressed = s.looks.dressed.clone();
+            if *l == *s.looks {
+                return false;
+            }
+            own.dressed = None;
+            s.looks = Arc::new(*l);
+        }
         Cmd::Looks(dir) => {
-            let mut l = crate::looks::read(&dir);
+            let mut l = crate::looks::read_used(&dir, &crate::prefs::themes_used());
             l.user_font = crate::looks::user_font(&dir, s.looks.user_font.as_ref());
-            crate::looks::write_verdicts(&dir, &l);
             // Its files may have changed under the same names.
             own.dressed = None;
             l.dressed = s.looks.dressed.clone();
@@ -847,13 +879,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             {
                 // A live restore replaces a loaded queue too, even on the same song at a
                 // different position. The first Play can report this very URI again.
-                s.uri = path.clone();
+                let path = path.clone();
+                s.change_file(path);
                 s.playing = false;
-                s.clear_time();
                 own.named(s);
                 s.place_from_library(saved.pos_ms);
                 own.listen_to(s, false);
-                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             let mut q = own.queue.lock().unwrap();
             q.src = src.filter(|_| !saved.list.is_empty());
@@ -877,16 +908,15 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             return say_kept(s, done, words);
         }
         Cmd::Scrobble(path, client) => {
-            own.scrob = Some(cinder_core::scrobble::Scrobbler::new(path, client));
+            cinder_core::scrobble::Scrobbler::reopen(&mut own.scrob, path, client);
+            s.cue_at = None; // it has not heard of the CUE track that plays
             own.listen_to(s, false);
             return false;
         }
         Cmd::Handoff { uri, fresh } => {
             if uri != s.uri {
-                s.uri = uri;
-                s.clear_time();
+                s.change_file(uri);
                 s.place_from_library(0);
-                s.lyrics = cinder_core::lyrics::load_for(&s.uri).map(Arc::new);
             }
             own.named(s);
             own.listen_to(s, fresh);
@@ -942,6 +972,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let lib = Arc::make_mut(&mut s.library);
             lib.ignore_the = on;
             lib.prepare_order();
+        }
+        Cmd::BookFolders(on) => {
+            if s.library.book_folders.is_some() == on {
+                return false;
+            }
+            Arc::make_mut(&mut s.library).show_book_folders(on);
         }
         Cmd::Want(w) => {
             own.want(s, w);
@@ -1177,6 +1213,79 @@ fn restoring_over_a_loaded_song_names_the_saved_track_before_play() {
     apply(&mut s, &mut own, restore(0));
     assert!(s.elapsed.is_empty() && s.remaining.is_empty());
     assert_eq!((s.pos_ms, s.total_ms), (0, 0));
+}
+
+/// A restart in the middle of a one-file album named the file, and the first Play reports that same
+/// file: its sheet was never read, so ▷ left the album and no track of it was scrobbled.
+#[test]
+fn a_restored_one_file_album_is_at_its_track() {
+    let _turn = crate::settings::fresh();
+    let dir = std::env::temp_dir().join(format!("app5-cue-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sheet =
+        "FILE \"a.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n  \
+                 TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 01:00:00\n";
+    std::fs::write(dir.join("a.cue"), sheet).unwrap();
+    let path = dir.join("a.flac").to_str().unwrap().to_string();
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot {
+        library: Arc::new(cinder_ui::Library::sample()),
+        ..Snapshot::default()
+    };
+    let id = s.library.songs[0].object_id;
+    Arc::make_mut(&mut s.library).songs[0].dur = "3:00".into();
+    s.files = Arc::new(Files {
+        id: [(path.clone(), id)].into(),
+        path: [(id, path)].into(),
+        song: rows_of(&s.library),
+        ..Default::default()
+    });
+    let pos = crate::resume::encode_pos(id, 70_000);
+    let restore = Cmd::Resume(format!("ctx={id}"), pos, String::new());
+    apply(&mut s, &mut own, restore);
+    assert_eq!((s.title.as_str(), s.cue_at), ("Two", Some(1)));
+    // The scrobbler comes after the queue: it is told of the track all the same.
+    let log = dir.join("log").to_str().unwrap().to_string();
+    apply(&mut s, &mut own, Cmd::Scrobble(log, "t".into()));
+    own.scrob.as_mut().unwrap().tick_ms(true, 61_000);
+    let log = std::fs::read_to_string(dir.join("log")).unwrap();
+    assert!(log.contains("\tTwo\t"), "{log}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A play the full drive refused is still written after USB storage, which opens the log again.
+#[test]
+fn a_play_that_waits_outlives_the_log_being_opened_again() {
+    let _turn = crate::settings::fresh();
+    let dir = std::env::temp_dir().join(format!("app5-scrob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    let open = || Cmd::Scrobble(log.to_str().unwrap().to_string(), "t".into());
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot::default();
+    let play = |own: &mut Own, title: &str| {
+        let sc = own.scrob.as_mut().unwrap();
+        sc.restart_track(
+            cinder_core::scrobble::Track {
+                title: title.into(),
+                length_s: 100,
+                ..Default::default()
+            },
+            2_000_000_000,
+        );
+        sc.tick_ms(true, 60_000);
+    };
+    apply(&mut s, &mut own, open());
+    play(&mut own, "Refused"); // the folder is not there
+    std::fs::create_dir_all(&dir).unwrap();
+    apply(&mut s, &mut own, open());
+    play(&mut own, "Next");
+    let body = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        body.contains("\tRefused\t") && body.contains("\tNext\t"),
+        "{body}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A Preview clip is named on screen but never timed, counted or scrobbled; the song kept from it

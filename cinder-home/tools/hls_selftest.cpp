@@ -245,6 +245,19 @@ int main() {
             hls::mp4_audio(m, two.data(), two.size(), o2);
             CHECK(o2.size() == 7 + 200 + 7 + 150 && o2[7] == 0x11 && o2[7 + 200 + 7] == 0x22, "two truns in one traf");
         }
+        {  // a broken segment whose truns all name the same bytes: not a copy of them for each
+            const Bytes mdat = mbox("mdat", Bytes(1000, 0x33));
+            auto moof = [](size_t off) {
+                Bytes traf = mbox("tfhd", cat({ u32(0x020010), u32(1), u32(1000) }));
+                for (int i = 0; i < 500; i++)
+                    traf = cat({ traf, mbox("trun", cat({ u32(1), u32(1), u32(off) })) });
+                return mbox("moof", mbox("traf", traf));
+            };
+            const Bytes again = cat({ moof(moof(0).size() + 8), mdat });
+            Bytes o3;
+            hls::mp4_audio(m, again.data(), again.size(), o3);
+            CHECK(!o3.empty() && o3.size() <= 2 * again.size(), "bytes named over and over are not copied for ever");
+        }
         Bytes cut;
         hls::mp4_audio(m, seg.data(), seg.size() - 400, cut);
         CHECK(cut.size() == 3 * 7 + 371 + 380 + 366, "a cut-off segment gives the whole frames before the cut");
@@ -252,6 +265,29 @@ int main() {
         hls::mp4_audio(hls::Mp4(), seg.data(), seg.size(), none);
         CHECK(none.empty(), "no codec, no output");
     }
+
+    {  // a station list that arrives in pieces
+        const char* parts[] = { "[playlist]\nFile1=http://ra", "", "dio.example/live\n", "Title1=x\n" };
+        size_t i = 0;
+        long long t = 0;
+        std::string head = parts[0];
+        i = 1;
+        hls::whole_list(head, [&](unsigned char* b, size_t) -> long {
+            if (i == 4) return -1;
+            const size_t n = std::strlen(parts[i]);
+            std::memcpy(b, parts[i++], n);
+            return (long)n;
+        }, [&] { return t += 1; });
+        CHECK(head.find("File1=http://radio.example/live\n") != std::string::npos, "a list in pieces is read whole");
+        std::string cut = "#EXTM3U\nhttp://a.example/1\nhttp://b.exam";
+        hls::whole_list(cut, [](unsigned char*, size_t) -> long { return 0; }, [&] { return t += 1000; });
+        CHECK(cut == "#EXTM3U\nhttp://a.example/1\n", "a list that never ends loses its unfinished line, in time");
+    }
+
+    CHECK(!hls::gone_quiet(20, 6) && hls::gone_quiet(61, 6), "a list with nothing new for a minute is a dead station");
+    CHECK(!hls::gone_quiet(100, 30) && hls::gone_quiet(1000, 1e30), "long segments are given longer, within reason");
+    CHECK(hls::parse("#EXTM3U\n#EXT-X-TARGETDURATION:1e30\n#EXTINF:6,\na.ts\n", "http://h/l.m3u8").target <= 60,
+          "a silly segment length is not waited for");
 
     std::printf("%s\n", fails ? "HLS SELFTEST FAILED" : "hls selftest: all passed");
     return fails ? 1 : 0;

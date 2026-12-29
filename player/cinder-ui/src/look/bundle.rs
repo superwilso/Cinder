@@ -26,11 +26,35 @@ pub fn themes() -> Vec<DataLook> {
     load_folder(confs.into_iter().map(|(id, b)| (id, text(b))).collect()).0
 }
 
-/// Theme `id`'s files, by name.
+/// The bundle's theme `id` alone, without its pictures.
+pub fn theme(id: &str) -> Option<DataLook> {
+    load_folder(vec![(id.to_string(), Ok(conf(id)?))]).0.pop()
+}
+
+/// Theme `id`'s `theme.conf`, for a variation that starts from it.
+pub(super) fn conf(id: &str) -> Option<String> {
+    let zip = ZIP.once()?;
+    let name = format!("{id}/{FILE_NAME}");
+    let found = zip_members(&zip, |n| (n == name).then(String::new));
+    String::from_utf8(found.into_iter().next()?.1).ok()
+}
+
+/// Theme `id`'s files, by name: its own, over its base's when it is a variation that takes them.
 pub fn files_of(id: &str) -> BTreeMap<String, Vec<u8>> {
-    let mine = |n: &str| Some(n.strip_prefix(id)?.strip_prefix('/')?.to_string());
     let zip = ZIP.once().unwrap_or_default();
-    zip_members(&zip, mine).into_iter().collect()
+    let of = |id: &str| -> BTreeMap<String, Vec<u8>> {
+        let mine = |n: &str| Some(n.strip_prefix(id)?.strip_prefix('/')?.to_string());
+        zip_members(&zip, mine).into_iter().collect()
+    };
+    let own = of(id);
+    let conf = own.get(FILE_NAME).and_then(|c| std::str::from_utf8(c).ok());
+    let base = conf.and_then(|c| {
+        (super::vary::value(c, "variation.whole") != Some("yes"))
+            .then(|| super::vary::value(c, "variation.of"))?
+    });
+    let mut all = base.map(of).unwrap_or_default();
+    all.extend(own);
+    all
 }
 
 /// Give `d` the pictures and font it names, out of `held` ([`files_of`]). The problems, if any.
@@ -72,5 +96,26 @@ mod tests {
             }
         }
         assert!(files_of("winamp").is_empty(), "a whole name, not its start");
+        // A variation draws its base's pictures; a whole one only its own.
+        let base = files_of("winamp-ember");
+        assert_eq!(files_of("winamp-ember-big")["main.png"], base["main.png"]);
+        assert!(!files_of("cassette-clear").contains_key("deck.png"));
+    }
+
+    /// A page's ground may end in a second colour (`bg.to`), on every page: Two-Tone's navy half
+    /// took the names of a list's lower songs with it.
+    #[test]
+    fn letters_are_read_on_both_ends_of_a_page() {
+        use embedded_graphics::pixelcolor::{raw::RawU24, Rgb888};
+        let rgb = |c: u32| Rgb888::from(RawU24::new(c));
+        let pal = crate::palette::builtins();
+        for t in themes() {
+            let own = t.own_tokens(&pal).0;
+            for (to, (on, when)) in t.bg_to.iter().zip([(own.day, "day"), (own.night, "night")]) {
+                let Some(to) = *to else { continue };
+                let got = crate::palette::contrast(rgb(on.ink), rgb(to));
+                assert!(got >= 4.5, "{}: {got:.1} to 1 at the foot by {when}", t.id);
+            }
+        }
     }
 }

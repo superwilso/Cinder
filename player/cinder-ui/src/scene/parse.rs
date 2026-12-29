@@ -12,7 +12,7 @@ const MOST_FRAMES: i32 = 120;
 const LONGEST: usize = 80;
 pub const ALIGN: [&str; 3] = ["left", "center", "right"];
 
-type Words<'a> = SplitWhitespace<'a>;
+pub(crate) type Words<'a> = SplitWhitespace<'a>;
 
 fn word<'a>(it: &mut Words<'a>, key: &str) -> Result<&'a str, String> {
     it.next()
@@ -50,14 +50,14 @@ fn boxed(it: &mut Words, (wide, high): (i32, i32), want: &str) -> Result<Rect, S
 }
 
 /// The corner of a piece of a sheet.
-fn corner(it: &mut Words, key: &str) -> Result<(i32, i32), String> {
+pub(crate) fn corner(it: &mut Words, key: &str) -> Result<(i32, i32), String> {
     let p = it.next().and_then(pair);
     p.filter(|p| (0..SIDE).contains(&p.0) && (0..SIDE).contains(&p.1))
         .ok_or_else(|| format!("`{key}` wants a corner of the sheet: `0,64`"))
 }
 
 /// `x,y WxH` of a sheet.
-fn piece(it: &mut Words, key: &str) -> Result<Rect, String> {
+pub(crate) fn piece(it: &mut Words, key: &str) -> Result<Rect, String> {
     let (x, y) = corner(it, key)?;
     let (w, h) = size_of(it.next())
         .filter(|s| (1..=SIDE - x).contains(&s.0) && (1..=SIDE - y).contains(&s.1))

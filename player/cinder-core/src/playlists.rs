@@ -278,8 +278,9 @@ impl Store {
         let Some(index) = self.index_of(id) else {
             return Ok(());
         };
+        let was = self.lists[index].clone();
         self.lists[index].name = clean_name(name);
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         self.sort();
         Ok(())
     }
@@ -293,8 +294,21 @@ impl Store {
             Ok(()) => Ok(()),
             // Already gone is the outcome we wanted.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
+            Err(e) => {
+                self.lists.insert(index, list);
+                Err(e)
+            }
         }
+    }
+
+    /// Write list `index`. A write the drive refuses puts `was` back: what the screens show is what
+    /// is kept, and doing the same again works rather than answering "Already in".
+    fn save(&mut self, index: usize, was: Playlist) -> std::io::Result<()> {
+        let done = write_file(&mut self.lists[index]);
+        if done.is_err() {
+            self.lists[index] = was;
+        }
+        done
     }
 
     /// Append a track. A track already in the list is NOT added twice — a playlist is a set the
@@ -310,12 +324,13 @@ impl Store {
         if self.lists[index].entries.iter().any(|e| e.uri == uri) {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].entries.push(Entry {
             uri: uri.to_string(),
             label: label.to_string(),
             glued: false,
         });
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -327,6 +342,7 @@ impl Store {
         let Some(index) = self.index_of(id) else {
             return Ok(0);
         };
+        let was = self.lists[index].clone();
         let list = &mut self.lists[index];
         let mut added = 0;
         // A set, not a scan per item: a whole folder tree (#56) can be thousands of songs.
@@ -347,7 +363,7 @@ impl Store {
             added += 1;
         }
         if added > 0 {
-            write_file(list)?;
+            self.save(index, was)?;
         }
         Ok(added)
     }
@@ -436,8 +452,9 @@ impl Store {
         if new_entries == *entries {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].entries = new_entries;
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -457,8 +474,9 @@ impl Store {
         if self.lists[index].cover == next {
             return Ok(false);
         }
+        let was = self.lists[index].clone();
         self.lists[index].cover = next;
-        write_file(&mut self.lists[index])?;
+        self.save(index, was)?;
         Ok(true)
     }
 
@@ -627,6 +645,16 @@ fn parse_file(path: &Path) -> Option<Playlist> {
     let mut cover: Option<String> = None;
     let mut edited: Option<i64> = None;
     let mut pending_glue = false;
+    // `%20` for a space is a PC tool's spelling. A list the player wrote (the stamp comes first in
+    // it) holds real file names, and those can have the letters `%20` in them.
+    let real = |p: &str, ours: bool| {
+        let p = p.replace('\\', "/");
+        if ours {
+            p
+        } else {
+            p.replace("%20", " ")
+        }
+    };
 
     for line in body.lines() {
         let line = line.trim_end_matches(['\r', '\n']);
@@ -644,7 +672,7 @@ fn parse_file(path: &Path) -> Option<Playlist> {
         if let Some(rest) = trimmed.strip_prefix("#EXTIMG:") {
             let rest = rest.trim();
             if !rest.is_empty() {
-                cover = Some(rest.replace('\\', "/").replace("%20", " "));
+                cover = Some(real(rest, edited.is_some()));
             }
             continue;
         }
@@ -671,9 +699,8 @@ fn parse_file(path: &Path) -> Option<Playlist> {
         if entries.len() >= MAX_TRACKS {
             break;
         }
-        let norm_uri = trimmed.replace('\\', "/").replace("%20", " ");
         entries.push(Entry {
-            uri: norm_uri,
+            uri: real(trimmed, edited.is_some()),
             label: std::mem::take(&mut pending_label),
             // The first member has nothing above it to be glued to.
             glued: std::mem::take(&mut pending_glue) && !entries.is_empty(),
@@ -725,7 +752,9 @@ fn write_file(list: &mut Playlist) -> std::io::Result<()> {
             body.push('\n');
         }
         if !entry.label.is_empty() {
-            body.push_str(&format!("#EXTINF:-1,{}\n", entry.label));
+            // A tag can hold a line break, and what follows it would read back as a song.
+            let label = entry.label.replace(['\r', '\n'], " ");
+            body.push_str(&format!("#EXTINF:-1,{label}\n"));
         }
         body.push_str(&entry.uri);
         body.push('\n');
@@ -882,7 +911,8 @@ pub fn rows(store: &Store, db: Option<&cinder_db::Db>) -> Vec<cinder_ui::model::
         .collect()
 }
 
-/// Combine OUR editable playlists with Sony's read-only index of them, one row per name.
+/// Combine OUR editable playlists with Sony's read-only index of them: all of ours, and Sony's
+/// rows of names we do not have.
 ///
 /// Pure, and separated out so the precedence below is testable — it shipped wrong precisely
 /// because nothing asserted it.
@@ -890,29 +920,16 @@ pub fn merge(
     ours: Vec<cinder_ui::model::PlaylistRow>,
     sonys: &[cinder_ui::model::PlaylistRow],
 ) -> Vec<cinder_ui::model::PlaylistRow> {
-    let mut rows = Vec::new();
-    let mut seen_names = std::collections::BTreeSet::new();
-    // OURS FIRST, and that order is the whole point.
-    //
-    // The two sources overlap by design: our playlists are `.m3u8` FILES, and Sony's scanner
-    // indexes those very files into the media DB as container objects with the same name. So a
-    // playlist the user made shows up twice — once as a row we can rewrite, once as a read-only
-    // index OF that row. The de-dup below keeps whichever arrives first.
-    //
-    // Sony's used to arrive first, so the read-only copy won every collision and the editable one
-    // was thrown away. The effect was that NO playlist on the device had edit controls: the page
-    // draws + TRACKS / RENAME / DELETE and the per-row × only when `user` is set, and `user` was
-    // false on all 8 of the reference device's own playlists. Reported 2026-09-10 as "there is
-    // still no way from ui to edit pre existing playlists" — the controls were there the whole
-    // time, attached to rows that had been discarded in this loop.
-    //
-    // Preferring ours is not a coin toss: both rows describe the same file, and only one of them
-    // can write it back.
-    for row in ours.into_iter().chain(sonys.iter().cloned()) {
-        if seen_names.insert(row.name.to_lowercase()) {
-            rows.push(row);
-        }
-    }
+    // Two of OURS can share a name (New or Rename typed it twice), and both are the listener's:
+    // only Sony's rows are folded away.
+    let mut seen_names: std::collections::BTreeSet<String> =
+        ours.iter().map(|r| r.name.to_lowercase()).collect();
+    let mut rows = ours;
+    rows.extend(
+        (sonys.iter())
+            .filter(|r| seen_names.insert(r.name.to_lowercase()))
+            .cloned(),
+    );
     rows.sort_by(|a, b| cinder_ui::collate::cmp(&a.name, &b.name));
     rows
 }
@@ -945,6 +962,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_change_the_drive_refuses_is_not_kept_in_memory_either() {
+        let dir = Dir::new("refused");
+        let mut store = Store::open(&dir.0);
+        let id = store.create("Mine").unwrap();
+        store.add(id, "/x/a.flac", "a").unwrap();
+        let block = dir.0.join("Mine.m3u8.tmp");
+        fs::create_dir(&block).unwrap(); // the drive is full: a folder where the new file goes
+        let more = [("/x/b.flac".to_string(), "b".to_string())];
+        assert!(store.add(id, "/x/b.flac", "b").is_err());
+        assert!(store.add_many(id, &more).is_err());
+        assert!(store.rename(id, "Other").is_err());
+        assert!(store.set_cover(id, Some("/x/c.jpg")).is_err());
+        assert!(store.reorder(id, &[Some(1)], &[], &[]).is_err());
+        let list = store.get(id).unwrap();
+        assert_eq!((list.name.as_str(), &list.cover), ("Mine", &None));
+        assert_eq!(uris(list), ["/x/a.flac"]);
+        fs::remove_dir(&block).unwrap();
+        assert_eq!(
+            store.add_many(id, &more).unwrap(),
+            1,
+            "the same again works"
+        );
+        assert_eq!(
+            uris(&Store::open(&dir.0).lists[0]),
+            ["/x/a.flac", "/x/b.flac"]
+        );
+
+        // Nor a delete: a folder in the file's place is one the drive will not remove.
+        let file = dir.0.join("Mine.m3u8");
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert!(store.delete(id).is_err());
+        assert!(store.get(id).is_some(), "still listed");
+    }
+
     /// The player's drives are FAT: `road.m3u8` is `Road.m3u8`, and writing it replaced that list.
     #[test]
     fn a_name_that_differs_only_in_case_gets_its_own_file() {
@@ -968,6 +1021,39 @@ mod tests {
         let get = |n: &str| uris(&parse_file(&dir.0.join(n)).unwrap());
         assert_eq!(get("bom.m3u8"), ["/contents/MUSIC/a.flac"]);
         assert_eq!(get("latin.m3u"), ["/contents/MUSIC/Bj\u{f6}rk.flac"]);
+    }
+
+    /// A tag can hold a line break, and a file name the letters `%20`: neither may change what the
+    /// list reads back as.
+    #[test]
+    fn what_the_player_writes_reads_back_the_same() {
+        let dir = Dir::new("roundtrip");
+        let mut store = Store::open(&dir.0);
+        let id = store.create("Mix").unwrap();
+        let file = "/contents/MUSIC/My%20Song.mp3";
+        store.add(id, file, "A - Intro\r\nReprise").unwrap();
+        assert_eq!(uris(&Store::open(&dir.0).lists[0]), vec![file]);
+    }
+
+    /// Two of the listener's own lists can have one name (New, or Rename, typed it twice): both
+    /// are shown. Only Sony's index of them is folded away.
+    #[test]
+    fn two_lists_of_one_name_are_both_shown() {
+        let row = |id, name: &str, user| cinder_ui::model::PlaylistRow {
+            id,
+            name: name.into(),
+            user,
+            ..Default::default()
+        };
+        let ours = vec![row(-1, "Road", true), row(-2, "road", true)];
+        let sonys = [
+            row(7, "Road", false),
+            row(8, "Gym", false),
+            row(9, "gym", false),
+        ];
+        let mut ids: Vec<i64> = merge(ours, &sonys).iter().map(|r| r.id).collect();
+        ids.sort();
+        assert_eq!(ids, [-2, -1, 8]);
     }
 
     #[test]

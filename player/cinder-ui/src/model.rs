@@ -570,6 +570,8 @@ pub struct Library {
     /// with no parent (one per storage volume that holds music).
     pub folders: Vec<FolderRow>,
     pub folder_roots: Vec<usize>,
+    /// The audiobooks' folders are in `folders` too, from this one on ([`Library::show_book_folders`]).
+    pub book_folders: Option<usize>,
     /// Ratings and play counts, keyed by object id. Only tracks that HAVE something are in it: an
     /// unrated, unplayed track is simply absent, and [`Library::stat`] answers the default.
     /// Filled by the shell from its store; empty on the host and in the sim until something is
@@ -912,6 +914,7 @@ impl Library {
             hires_tracks,
             folders,
             folder_roots: vec![0],
+            book_folders: None,
             channels: Vec::new(),
             sensme_tracks: 0,
             views: Default::default(),

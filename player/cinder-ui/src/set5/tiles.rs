@@ -30,8 +30,15 @@ pub(super) fn slots(
     let st = slot_style(f, t, s, &names, at.opts.first().map_or(0, |o| o.2));
     for ((tool, name), &(x, oy, w)) in tools.iter().zip(&at.opts) {
         let y = y + oy;
-        crate::parts5::tile(c, (x, y, w, at.opt_h), t.panel);
-        crate::parts5::tile_edge(c, (x, y, w, at.opt_h), t.ctrl(), 1);
+        let (words, mut st) = (
+            crate::parts5::dressed_button(c, t, (x, y, w, at.opt_h), false),
+            st,
+        );
+        st.color = words.map_or(st.color, |w| w.ink);
+        if words.is_none() {
+            crate::parts5::tile(c, (x, y, w, at.opt_h), t.panel);
+            crate::parts5::tile_edge(c, (x, y, w, at.opt_h), t.ctrl(), 1);
+        }
         // The tiles' order: the icon top left, the name at the foot.
         tool.icon(
             c,
@@ -58,12 +65,17 @@ pub(super) fn icons(
 ) {
     for (k, ((g, name), &(x, oy, w))) in tiles.iter().zip(&at.opts).enumerate() {
         let (y, on) = (y + oy, sel == Some(k));
-        let (bg, line, ink, icon) = match on {
+        let (bg, line, mut ink, mut icon) = match on {
             true => (t.acc, t.acc, t.acc_ink, t.acc_ink),
             false => (t.panel, t.line, t.ink, t.acc),
         };
-        crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
-        crate::parts5::tile_edge(c, (x, y, w, at.opt_h), line, 1);
+        match crate::parts5::dressed_button(c, t, (x, y, w, at.opt_h), on) {
+            Some(words) => (ink, icon) = (words.ink, words.acc),
+            None => {
+                crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
+                crate::parts5::tile_edge(c, (x, y, w, at.opt_h), line, 1);
+            }
+        }
         let mid = (x + w / 2) as f32;
         glyph(c, *g, mid, (y + at.opt_h / 2 - 14) as f32, icon);
         let st = sty(Family::Sans, Weight::SemiBold, s.sub - 2.0, ink, 0.0);
@@ -89,13 +101,23 @@ pub(super) fn tiles(
             (bg, edge) = (t.acc, t.acc);
             (nst.color, sst2.color) = (t.acc_ink, t.acc_ink);
         }
-        crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
-        crate::parts5::tile_edge(c, (x, y, w, at.opt_h), edge, 1);
+        let words = crate::parts5::dressed_button(c, t, (x, y, w, at.opt_h), on == Some(k));
+        match words {
+            Some(words) => (nst.color, sst2.color) = (words.ink, words.dim),
+            None => {
+                crate::parts5::tile(c, (x, y, w, at.opt_h), bg);
+                crate::parts5::tile_edge(c, (x, y, w, at.opt_h), edge, 1);
+            }
+        }
         let room = (w - 2 * PAD) as f32;
         let mut base = (y + 20) as f32 + s.label * 0.92;
         if let Some(g) = icon {
             // The Places tiles' order: the icon on top, the words at the foot.
-            let ink = if on == Some(k) { t.acc_ink } else { t.acc };
+            let ink = match words {
+                Some(words) => words.acc,
+                None if on == Some(k) => t.acc_ink,
+                None => t.acc,
+            };
             glyph(c, *g, (x + PAD + 14) as f32, (y + 32) as f32, ink);
             base = (y + at.opt_h - 20) as f32 - s.sub * 1.4;
         }

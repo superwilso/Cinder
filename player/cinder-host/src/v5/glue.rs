@@ -53,6 +53,7 @@ pub(super) fn previews(
         joined: &[true, false, false, true, false],
         now_joined: true,
         again: false,
+        swipe: true,
     };
     u.scroll = u.home();
     up5::render(&mut c, t, f, &Default::default(), &row, &u, &now);

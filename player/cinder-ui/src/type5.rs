@@ -162,9 +162,9 @@ pub fn hit(size: Size, w: &Typed, rows: &[Hit], scroll: i32, x: i32, y: i32) -> 
 
 fn field(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, w: &Typed, hint: &str) {
     let g = lib5::geo(size);
-    crate::look::clear_page(c, t, g.top, list_top(size, w.keys) - g.top);
+    let strip = lib5::band(c, t, g.top, list_top(size, w.keys) - g.top);
     let mid = g.top + g.head_h / 2;
-    icons::back(c, 36.0, mid as f32, 26.0, t.ink);
+    icons::back(c, 36.0, mid as f32, 26.0, strip.ink);
     let (x, fw, h) = (lib5::BACK_W, W as i32 - lib5::BACK_W - SIDE, g.head_h - 8);
     fill_rect(c, x, mid - h / 2, fw, h, t.panel);
     let edge = if w.keys { t.acc } else { t.ctrl() };
@@ -346,9 +346,11 @@ pub fn search(
             past: false,
             bars: false,
             gap: 12,
+            // Over a picture the row rounds its own cover, keeping what lay under it.
+            round: matches!(hit, Hit::Artist(_)) && crate::look::skin::textured(),
         };
         crate::rows5::song_row(c, t, f, thumbs, size, &r);
-        if matches!(hit, Hit::Artist(_)) {
+        if matches!(hit, Hit::Artist(_)) && !r.round {
             let cy = y + (g.row_h - g.cover) / 2;
             lib5::round_corners(c, crate::parts5::row_ground(t), SIDE, cy, g.cover);
         }

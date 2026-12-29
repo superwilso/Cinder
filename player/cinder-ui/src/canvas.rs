@@ -160,6 +160,13 @@ impl Canvas {
         self.clear_clip();
     }
 
+    /// Whether a part `h` rows high at `y` can show in this frame. A frame of a few rows
+    /// ([`Canvas::set_band`]) skips the work of the parts that cannot. A whole frame says yes to
+    /// all, so that a part laid off the glass is still counted.
+    pub fn sees(&self, y: i32, h: i32) -> bool {
+        self.band == (0, H as i32) || (y < self.band.1 && y + h > self.band.0)
+    }
+
     /// The rows this frame draws.
     pub fn rows(&self) -> std::ops::Range<usize> {
         self.band.0 as usize..self.band.1 as usize

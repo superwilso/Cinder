@@ -340,4 +340,113 @@ mod tests {
         assert_eq!(open(&lib, &files, &[&path, &there]).0, BTreeSet::from([1]));
         assert!(!mine.exists() && cards.exists());
     }
+
+    /// The next import may have the last one's length and time: it is told by what it says.
+    #[test]
+    fn another_import_of_the_same_size_and_time_is_a_new_one() {
+        let (d, path, lib, files) = two("same_time");
+        for (rows, id) in [("Artist\tOne\n", 1), ("Artist\tTwo\n", 2)] {
+            let file = import(&d, rows);
+            let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+            let opened = std::fs::File::options().write(true).open(&file).unwrap();
+            opened.set_modified(at).unwrap();
+            assert_eq!(open(&lib, &files, &[&path]), (BTreeSet::from([id]), true));
+        }
+    }
+
+    /// Only the header clears the list, not a note that starts like it.
+    #[test]
+    fn a_note_is_not_the_header() {
+        let (d, path, lib, files) = two("note");
+        let file = d.join(likes::IMPORT_NAME);
+        std::fs::write(&file, "# artists listed below\n").unwrap();
+        assert_eq!(open(&lib, &files, &[&path]).0, BTreeSet::from([1, 2]));
+        assert!(file.exists());
+    }
+
+    /// One drive cannot be written as an import is applied: the list it still holds is from before,
+    /// and what the import unliked does not come back from it. Whichever drive it is, however many
+    /// starts it takes, and a like made meanwhile stays.
+    #[test]
+    fn a_drive_that_missed_an_import_brings_nothing_back() {
+        for blocked in [0, 1] {
+            let (d, path, mut lib, mut files) = two(&format!("missed_{blocked}"));
+            let (card, there, ..) = two(&format!("missed_card_{blocked}"));
+            let mut third = lib.songs[0].clone();
+            (third.object_id, third.title) = (3, "Three".into());
+            lib.songs.push(third);
+            files.path.insert(3, "/c".into());
+            files.song.insert(3, 2);
+            let lists = [path.as_str(), there.as_str()];
+            let file = import(&d, "Artist\tOne\n");
+            let stop = [&d, &card][blocked].join("cinder_liked.conf.tmp");
+            std::fs::create_dir(&stop).unwrap();
+            for _ in 0..2 {
+                assert_eq!(open(&lib, &files, &lists), (BTreeSet::from([1]), false));
+                assert!(file.exists());
+            }
+            let find = |id| song(&lib, &files, id);
+            assert!(liked::save(&lists, &[1, 3].into(), find).is_err());
+            assert_eq!(open(&lib, &files, &lists).0, BTreeSet::from([1, 3]));
+            std::fs::remove_dir(&stop).unwrap();
+            for _ in 0..2 {
+                assert_eq!(open(&lib, &files, &lists), (BTreeSet::from([1, 3]), true));
+                assert!(!file.exists());
+            }
+            for drive in [&d, &card] {
+                let tsv = std::fs::read_to_string(drive.join("cinder_loved.tsv")).unwrap();
+                assert!(tsv.contains("One") && tsv.contains("Three") && !tsv.contains("Two"));
+            }
+        }
+    }
+
+    /// A song on two albums: the copy that is liked stays the only one, sync after sync.
+    #[test]
+    fn a_like_on_the_second_copy_does_not_spread_to_the_first() {
+        let (d, path, mut lib, files) = two("copies");
+        lib.songs[1].title = "One".into();
+        liked::save(&[&path], &[2].into(), |id| song(&lib, &files, id)).unwrap();
+        import(&d, "Artist\tOne\n");
+        assert_eq!(open(&lib, &files, &[&path]), (BTreeSet::from([2]), true));
+    }
+
+    /// Flint writes the list again when nothing changed. The note of the last one is still in the
+    /// list, and this is a new file all the same: a song copied to the player since gets its like.
+    #[test]
+    fn the_same_list_written_again_is_applied_again() {
+        let (d, path, mut lib, mut files) = two("again");
+        import(&d, "Artist\tOne\nArtist\tThree\n");
+        assert_eq!(open(&lib, &files, &[&path]).0, BTreeSet::from([1]));
+        let mut third = lib.songs[0].clone();
+        (third.object_id, third.title) = (3, "Three".into());
+        lib.songs.push(third);
+        files.path.insert(3, "/c".into());
+        files.song.insert(3, 2);
+        let file = import(&d, "Artist\tOne\nArtist\tThree\n");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(4);
+        let f = std::fs::File::options().write(true).open(file).unwrap();
+        f.set_modified(later).unwrap();
+        assert_eq!(open(&lib, &files, &[&path]).0, BTreeSet::from([1, 3]));
+    }
+
+    /// An import on a card that cannot be written is in force from the internal list. With the card
+    /// out, a save must not forget that it was taken: it is still there when the card is back.
+    #[test]
+    fn a_cards_import_is_not_taken_again_after_a_save_without_the_card() {
+        let (d, path, lib, files) = two("note_away");
+        let (card, there, ..) = two("note_away_card");
+        let lists = [path.as_str(), there.as_str()];
+        let file = import(&card, "Artist\tOne\n");
+        let stop = card.join("cinder_liked.conf.tmp");
+        std::fs::create_dir(&stop).unwrap();
+        assert_eq!(open(&lib, &files, &lists).0, BTreeSet::from([1]));
+        let out = card.with_extension("out");
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::rename(&card, &out).unwrap();
+        liked::save(&lists, &[].into(), |id| song(&lib, &files, id)).unwrap();
+        std::fs::rename(&out, &card).unwrap();
+        std::fs::remove_dir(&stop).unwrap();
+        assert!(file.exists() && d.exists());
+        assert_eq!(open(&lib, &files, &lists), (BTreeSet::new(), true));
+    }
 }

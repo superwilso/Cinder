@@ -20,6 +20,7 @@ pub mod sheets;
 mod tests;
 
 pub use draw::{covers_from, forget, has_cover, render};
+pub(crate) use draw::{dim, Buf};
 pub use hit::{control_at, control_near, list_row, slide_value, slop, Control};
 pub(crate) use live::render as render_live;
 pub use live::{live, set_live, Live, Rows};

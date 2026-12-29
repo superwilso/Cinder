@@ -8,6 +8,7 @@ pub mod art_drive;
 pub mod art_load;
 pub mod artist_photos;
 pub mod books;
+pub mod card;
 pub mod cast;
 pub mod chromecast;
 pub mod cue;

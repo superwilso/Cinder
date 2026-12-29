@@ -709,7 +709,7 @@ mono_restore() {   # give Wampy its library back, if the shim holds its place
 mono_restore
 
 # 1g3) the shim, on any player: the `preload` component (deploy/cinder-preload.sh).
-#      Off by default. It puts a wrapper in front of Sony's hagodaemon and a guard in the boot
+#      It puts a wrapper in front of Sony's hagodaemon and a guard in the boot
 #      script, so the whole of it lives in one script with its own host test
 #      (tools/test_preload.sh) and this only decides whether to call it. The script is installed
 #      whenever it is staged, selected or not, because it is also what takes the wrapper OFF: an
@@ -1304,13 +1304,16 @@ if ! contents_up; then
 fi
 
 # MSC ESCAPE — clear the latch without a shell: drop /contents/cinderhome_clear over USB-MSC.
-# Consumed here (deleted) so it fires exactly once.
+# Consumed here (deleted) so it fires exactly once. Honoured only if the delete worked, like the cable
+# pass: a file that stays would clear the counter on every boot.
 # One `rm` per file, no -f: this shell's rm reads -f as a FILE NAME and stops at its first failure,
 # so `rm -f` here removed nothing and this escape never worked (found 2026-11-16).
 if [ -f "$MSC_CLEAR" ]; then
     rm "$MSC_CLEAR" 2>/dev/null
-    for _f in "$DISABLED" "$OFF" "$BOOTCOUNT"; do rm "$_f" 2>/dev/null; done
-    sync
+    if [ ! -e "$MSC_CLEAR" ]; then
+        for _f in "$DISABLED" "$OFF" "$BOOTCOUNT"; do rm "$_f" 2>/dev/null; done
+        sync
+    fi
 fi
 
 # SELF-HEALING LATCH: a bad-boot revert used to be permanent — the off flag is checked below

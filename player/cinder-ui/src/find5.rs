@@ -10,11 +10,23 @@ use crate::search::Hit;
 /// The most of each kind before the rest of it: artists, albums, songs.
 const BEST: [usize; 3] = [3, 3, 8];
 
-/// How close `name` is to what was typed (`q`, in small letters): 0 the same, 1 starts with it,
-/// 2 a word does, 3 has it inside a word. "The" counts only when it was typed.
+/// `s` in small letters, in `buf`: a search reads three names a song, and a new string for each
+/// was most of what a key typed cost.
+fn lower<'a>(s: &str, buf: &'a mut String) -> &'a str {
+    buf.clear();
+    if s.is_ascii() {
+        buf.push_str(s);
+        buf.make_ascii_lowercase();
+    } else {
+        buf.push_str(&s.to_lowercase());
+    }
+    buf
+}
+
+/// How close `name` (in small letters) is to what was typed (`q`, the same): 0 the same, 1 starts
+/// with it, 2 a word does, 3 has it inside a word. "The" counts only when it was typed.
 fn close(name: &str, q: &str) -> Option<u32> {
-    let name = name.to_lowercase();
-    let mut n = name.as_str();
+    let mut n = name;
     if !q.starts_with("the ") {
         n = n.strip_prefix("the ").unwrap_or(n);
     }
@@ -38,21 +50,22 @@ fn close(name: &str, q: &str) -> Option<u32> {
 /// Lower is closer: (which field and how, the name's length where the name itself matched).
 type Score = (u32, usize);
 
-fn named(name: &str, q: &str) -> Option<Score> {
-    Some((2 * close(name, q)?, name.chars().count()))
+fn named(name: &str, q: &str, buf: &mut String) -> Option<Score> {
+    Some((2 * close(lower(name, buf), q)?, name.chars().count()))
 }
 
-fn song(title: &str, artist: &str, album: &str, q: &str) -> Option<Score> {
+fn song(title: &str, artist: &str, album: &str, q: &str, buf: &mut [String; 3]) -> Option<Score> {
+    let [t, a, l] = buf;
+    let (t, a, l) = (lower(title, t), lower(artist, a), lower(album, l));
     let by = |s: &str, after: u32| close(s, q).map(|r| (2 * r + after, 0));
-    let best = [named(title, q), by(artist, 3), by(album, 7)];
+    let own = close(t, q).map(|r| (2 * r, title.chars().count()));
+    let best = [own, by(a, 3), by(l, 7)];
     best.into_iter().flatten().min().or_else(|| {
         // "stevie lately": every word is somewhere in the song.
-        let all = q
-            .contains(' ')
-            .then(|| format!("{title} {artist} {album}").to_lowercase())?;
-        q.split_whitespace()
-            .all(|w| all.contains(w))
-            .then_some((14, 0))
+        let all = q.contains(' ')
+            && q.split_whitespace()
+                .all(|w| t.contains(w) || a.contains(w) || l.contains(w));
+        all.then_some((14, 0))
     })
 }
 
@@ -62,13 +75,22 @@ pub fn results(lib: &Library, q: &str) -> Vec<Hit> {
     if q.is_empty() {
         return Vec::new();
     }
+    let mut buf: [String; 3] = Default::default();
     let artists = (lib.artists.iter().enumerate())
-        .filter_map(|(i, a)| Some((named(&a.name, &q)?, Hit::Artist(i))));
+        .filter_map(|(i, a)| Some((named(&a.name, &q, &mut buf[0])?, Hit::Artist(i))))
+        .collect();
     let albums = (lib.albums_flat().into_iter().enumerate())
-        .filter_map(|(i, a)| Some((named(&a.name, &q)?, Hit::Album(i))));
+        .filter_map(|(i, a)| Some((named(&a.name, &q, &mut buf[0])?, Hit::Album(i))))
+        .collect();
     let songs = (lib.songs.iter().enumerate())
-        .filter_map(|(i, s)| Some((song(&s.title, &s.artist, &s.art, &q)?, Hit::Song(i))));
-    let mut kinds: [Vec<(Score, Hit)>; 3] = [artists.collect(), albums.collect(), songs.collect()];
+        .filter_map(|(i, s)| {
+            Some((
+                song(&s.title, &s.artist, &s.art, &q, &mut buf)?,
+                Hit::Song(i),
+            ))
+        })
+        .collect();
+    let mut kinds: [Vec<(Score, Hit)>; 3] = [artists, albums, songs];
     for k in &mut kinds {
         k.sort_by_key(|h| h.0); // stable: equals stay in the library's order
     }
@@ -86,6 +108,7 @@ mod tests {
 
     #[test]
     fn the_closest_name_comes_first() {
+        let close = |name: &str, q| close(&name.to_lowercase(), q);
         let of = |name| close(name, "la").unwrap_or(9);
         let names = ["La", "Lately", "Oh La La", "Black", "Sun"];
         assert_eq!(names.map(of), [0, 1, 2, 3, 9]);
@@ -101,6 +124,7 @@ mod tests {
 
     #[test]
     fn a_title_beats_an_artist_beats_an_album() {
+        let song = |t, a, l, q| song(t, a, l, q, &mut Default::default());
         let s = |t, a, l| song(t, a, l, "queen").unwrap();
         let title = s("Queen Bitch", "David Bowie", "Hunky Dory");
         let artist = s("Bicycle Race", "Queen", "Jazz");
@@ -121,6 +145,17 @@ mod tests {
             "stevie late night"
         )
         .is_none());
+    }
+
+    /// Capitals past English count as small letters, and words may come from different names.
+    #[test]
+    fn accents_and_words_from_two_names_are_found() {
+        let mut lib = Library::sample();
+        lib.songs[0].title = "ÉTOILE".into();
+        lib.songs[0].artist = "Sigur Rós".into();
+        for q in ["étoile", "RÓS étoi"] {
+            assert!(results(&lib, q).contains(&Hit::Song(0)), "{q}");
+        }
     }
 
     /// Each hit once, and one kind can't push the others off the first screens.

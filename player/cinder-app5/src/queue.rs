@@ -184,16 +184,18 @@ impl Queue {
         let mut list = Vec::with_capacity(ids.len());
         let mut at = 0;
         for (k, id) in ids.iter().enumerate() {
+            if k == start {
+                at = list.len();
+            }
             if files.path.contains_key(id) {
-                if k == start {
-                    at = list.len();
-                }
                 list.push(*id);
             }
         }
         if list.is_empty() {
             return false;
         }
+        // The song asked for has no file to play: the next one does, or the last where none follows.
+        at = at.min(list.len() - 1);
         // THE PLAYING SONG, TAPPED in another list (owner 12-07): that list becomes Up Next from
         // it, and the song plays on. Not after a restart or into an unstarted list: nothing plays
         // there to keep.
@@ -890,6 +892,20 @@ mod tests {
         let mut q = Queue::default();
         assert!(q.play(&(1..=n).collect::<Vec<_>>(), at, &f));
         (q, f)
+    }
+
+    /// A song with no file to play (only Cinder's index has it) started the first of the list.
+    #[test]
+    fn a_song_that_cannot_be_played_gives_way_to_the_next() {
+        let f = files(4);
+        for (start, plays) in [(1, 2), (3, 3), (5, 4)] {
+            let mut q = Queue::default();
+            assert!(q.play(&[1, 90, 2, 91, 3, 92, 4, 93], start, &f));
+            assert_eq!(q.now(), Some(plays), "row {start}");
+        }
+        let mut q = Queue::default();
+        assert!(q.play(&[1, 2, 90], 2, &f));
+        assert_eq!(q.now(), Some(2), "nothing follows it");
     }
 
     /// Play next goes straight after the playing song, Add to Up Next at the end; both reach the

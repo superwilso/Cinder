@@ -57,7 +57,7 @@ body:
     attributes:
       label: Sony firmware version underneath
       description: Settings ▸ Device Information on stock, or whatever you flashed last.
-      placeholder: "1.20"
+      placeholder: "1.02"
 
   - type: textarea
     id: what-happened

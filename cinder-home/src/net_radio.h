@@ -212,6 +212,7 @@ static void* radio_hls_thread(void* arg) {
     hls::Mp4 mp4;
     long next = -1;
     int pid = -1, misses = 0, hops = 0;
+    long long fed = now_ms();
     while (j->go && g_radio_run) {
         if (!radio_fetch(url, body, 512 * 1024, &j->go, &base)) {
             if (++misses >= 3) { why = "The station stopped sending"; break; }
@@ -248,6 +249,8 @@ static void* radio_hls_thread(void* arg) {
             if (!radio_send_all(j->fd, es.data(), es.size())) { j->go = 0; break; }
             got = true;
         }
+        if (got) fed = now_ms();
+        else if (hls::gone_quiet((now_ms() - fed) / 1000.0, p.target)) { why = "The station stopped sending"; break; }
         if (misses >= 6) { why = "The station stopped sending"; break; }
         if (p.end && next > last) break;
         // Nothing new yet: look again in half a segment's time.

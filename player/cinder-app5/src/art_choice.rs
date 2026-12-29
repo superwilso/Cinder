@@ -342,6 +342,9 @@ mod tests {
             ))
         };
         assert_eq!(tiles(&s), shown(Some(0)));
+        let adjust = crate::prefs::rows(crate::prefs::Group::Adjust, &s, None).1;
+        let art = |w: &crate::prefs::What| matches!(w, crate::prefs::What::ArtTile);
+        assert!(adjust.iter().any(art), "Adjust lists them too");
         crate::prefs::choose(crate::prefs::What::ArtTile, 2, &s);
         assert!(f.follow(&d, wanted(&s), &song));
         assert_eq!((tiles(&s), grey()), (shown(Some(2)), Some(20)));

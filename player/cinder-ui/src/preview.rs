@@ -323,10 +323,10 @@ fn now_playing(c: &mut Canvas, t: &Theme, f: &FontSet, np: &NowPlaying, v: Shown
     // The middle of the sample cover's gradient stands in for the colour a real cover gives.
     const COVER: embedded_graphics::pixelcolor::Rgb888 =
         embedded_graphics::pixelcolor::Rgb888::new(0x8b, 0x3a, 0x1e);
-    let tinted = d.np[2].then(|| t.tinted(COVER));
+    let tinted = d.np[2].then(|| t.tinted(crate::samples::tint().unwrap_or(COVER)));
     let t = tinted.as_ref().unwrap_or(t);
     if tinted.is_some() {
-        crate::look::clear_page(c, t, 0, H as i32);
+        crate::look::clear_np(c, t, 0, H as i32);
         if !crate::scene::bar_hidden() {
             bar(c, f, t, np);
         }
@@ -443,7 +443,10 @@ fn draw_column(
     let np = now(shot.sample);
     crate::scale::set_big_bar(shot.huge);
     let mut c = Canvas::new();
-    crate::look::clear_page(&mut c, &t, 0, H as i32);
+    match shot.screen {
+        0 | 3 | 7 | 8 => crate::look::clear_np(&mut c, &t, 0, H as i32),
+        _ => crate::look::clear_page(&mut c, &t, 0, H as i32),
+    }
     // Now Playing, and what opens over it, may hide the bar.
     if !(matches!(shot.screen, 0 | 3 | 7 | 8) && crate::scene::bar_hidden()) {
         bar(&mut c, f, &t, &np);
@@ -470,7 +473,10 @@ fn draw_column(
             now_playing(&mut c, &t, f, &np, v, d);
             crate::scale::set_big_bar(false);
             match shot.screen {
-                3 => sheet5::places(&mut c, &t, f, size, &places_tiles(), 0),
+                3 => {
+                    let sheet = crate::look::skin::words(&t, crate::look::skin::Part::Sheet);
+                    sheet5::places(&mut c, &sheet, f, size, &places_tiles(), 0)
+                }
                 7 => {
                     let s = crate::shelf5::sample();
                     crate::shelf5::render(&mut c, &t, f, &Default::default(), size, &s);

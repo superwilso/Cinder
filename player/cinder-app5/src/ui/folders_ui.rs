@@ -90,17 +90,42 @@ impl Ui {
         ids
     }
 
-    /// A tap on row `k`: a subfolder opens, a track plays its folder from there.
+    /// Is folder `f` the audiobooks', and do they play as audiobooks there?
+    fn as_books(&self, f: usize) -> bool {
+        self.snap.library.is_book_folder(f) && !crate::books::in_folders().1
+    }
+
+    /// Folders is open among audiobooks that play as such: nothing there is shuffled.
+    pub(super) fn in_audiobooks(&self) -> bool {
+        self.lib.view == View::Folders && self.folder_here().is_some_and(|f| self.as_books(f))
+    }
+
+    /// The audiobook in folder `f`, when a book there plays as one.
+    fn book_in(&self, f: usize) -> Option<usize> {
+        let path = &self.snap.library.folders[f].path;
+        crate::shelf::book_at(&self.snap, path).filter(|_| self.as_books(f))
+    }
+
+    /// A tap on row `k`: a subfolder opens, a track plays its folder from there. An audiobook's
+    /// folder is its page; one with more books below opens, and its chapters play as the book.
     pub(super) fn tap_folder_row(&mut self, k: usize) -> i32 {
         match folders5::row(self.lists.order.rows[k]) {
             Row::Dir(d) => {
+                let leaf = self.snap.library.folders[d].subdirs.is_empty();
+                if let Some(b) = self.book_in(d).filter(|_| leaf) {
+                    self.go(Screen::Page(Kind::Book(b)));
+                    return ACT_NONE;
+                }
                 self.lib.folder = Some(d);
                 self.lib.scroll_px = 0;
                 self.motion.fling_v = 0.0;
                 self.dirty = true;
                 ACT_NONE
             }
-            Row::Track(_) => {
+            Row::Track(j) => {
+                if let Some(b) = self.folder_here().and_then(|f| self.book_in(f)) {
+                    return self.play_book(b, j, 0);
+                }
                 let (ids, start) = self.folder_songs(k);
                 self.play_row(&ids, start)
             }
@@ -304,5 +329,146 @@ pub(super) mod tests {
         u.draw(&with(vec![folder("/a", None)], vec![book("/b0")]));
         assert_eq!(u.lib.folder, Some(0));
         assert_eq!(u.screen, Screen::Page(Kind::Book(usize::MAX)));
+    }
+
+    /// The sample's three books (one by nobody, two by one author), shown in Folders.
+    fn with_books(how: &str) -> (Arc<Snapshot>, Ui) {
+        crate::books::reset(&std::env::temp_dir().join("app5-no-books").to_string_lossy());
+        let _ = crate::settings::set(crate::books::FOLDERS_KEY, how);
+        let mut lib = cinder_ui::Library::sample();
+        // The sample's chapters are its songs; on a player each file has an id of its own.
+        for (b, book) in lib.books.iter_mut().enumerate() {
+            for (n, c) in book.chapters.iter_mut().enumerate() {
+                c.object_id = (9_000 + b * 100 + n) as i64;
+            }
+        }
+        lib.show_book_folders(true);
+        lib.prepare_order();
+        let mut files = crate::backend::Files {
+            song: crate::backend::rows_of(&lib),
+            ..Default::default()
+        };
+        for b in &lib.books {
+            for (c, p) in b.chapters.iter().zip(&b.paths) {
+                files.path.insert(c.object_id, p.clone());
+                files.id.insert(p.clone(), c.object_id);
+            }
+        }
+        let s = Arc::new(Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(files),
+            ..Snapshot::default()
+        });
+        let u = open(&s);
+        (s, u)
+    }
+
+    /// Open the folder called `name` from the list shown.
+    fn enter(u: &mut Ui, s: &Arc<Snapshot>, name: &str) {
+        let dir = |i: &usize| matches!(folders5::row(*i), Row::Dir(d) if s.library.folders[d].name == name);
+        let k = u.lists.order.rows.iter().position(dir).expect(name);
+        u.tap_folder_row(k);
+        u.draw(s);
+    }
+
+    #[test]
+    fn a_book_in_folders_is_its_page_or_plays_as_music_as_chosen() {
+        let _turn = crate::settings::fresh();
+        for how in ["book", "music"] {
+            let (s, mut u) = with_books(how);
+            let paths = &s.library.books[0].paths;
+            for name in ["/contents", "LEARNING"] {
+                enter(&mut u, &s, name);
+            }
+            // Shuffle there: a book is not shuffled, music is.
+            u.q().shuffle = true;
+            u.q().repeat = crate::queue::REPEAT_ALL;
+            enter(&mut u, &s, "Pronunciation Drills");
+            if how == "book" {
+                assert_eq!(u.screen, Screen::Page(Kind::Book(0)));
+                assert_eq!(u.resume_book(&Kind::Book(0)), ACT_PLAY_INDEX);
+                assert_eq!(u.q().pending, *paths);
+                assert!(!u.q().shuffle, "a book's own order");
+                u.back();
+                u.draw(&s);
+                assert_eq!(u.shuffle_page(), ACT_NONE);
+                continue;
+            }
+            assert_eq!(u.screen, Screen::Library);
+            assert_eq!(u.lists.order.rows.len(), paths.len());
+            u.q().shuffle = false;
+            assert_eq!(u.tap_folder_row(1), ACT_PLAY_INDEX);
+            assert_eq!(u.q().pending, *paths);
+            assert_eq!(u.q().start, 1);
+            assert_eq!(u.q().repeat, crate::queue::REPEAT_ALL, "as music is set");
+            // Its "•••" and a swipe name the chapter like any song.
+            assert_eq!(
+                u.lib_song(0),
+                Some(s.library.books[0].chapters[0].object_id)
+            );
+            u.open_actions(s.library.books[0].chapters[0].object_id);
+            u.draw(&s);
+            u.sheet = None;
+            u.shuffle_page();
+            assert_eq!(u.q().pending.len(), paths.len());
+        }
+    }
+
+    /// A book with another one inside its folder: both can be reached.
+    #[test]
+    fn a_book_that_holds_another_opens_and_its_chapters_play_as_the_book() {
+        let _turn = crate::settings::fresh();
+        let (s, _) = with_books("book");
+        let mut lib = (*s.library).clone();
+        lib.show_book_folders(false);
+        lib.books[1].dir = format!("{}/More", lib.books[0].dir);
+        lib.show_book_folders(true);
+        let s = Arc::new(Snapshot {
+            library: Arc::new(lib),
+            files: s.files.clone(),
+            ..Snapshot::default()
+        });
+        let mut u = open(&s);
+        for name in ["/contents", "LEARNING", "Pronunciation Drills"] {
+            enter(&mut u, &s, name);
+        }
+        assert_eq!(u.screen, Screen::Library);
+        u.q().shuffle = true;
+        assert_eq!(
+            u.tap_folder_row(2),
+            ACT_PLAY_INDEX,
+            "after More: the second chapter"
+        );
+        assert_eq!(u.q().start, 1);
+        assert!(!u.q().shuffle);
+        enter(&mut u, &s, "More");
+        assert_eq!(u.screen, Screen::Page(Kind::Book(1)));
+    }
+
+    /// Off, on and off again: the music's folders are the same, and music's Shuffle has no chapter.
+    #[test]
+    fn the_books_come_and_go_without_touching_the_music() {
+        let shape = |l: &cinder_ui::Library| {
+            let f = |f: &cinder_ui::model::FolderRow| (f.path.clone(), f.subdirs.clone(), f.total);
+            (
+                l.folder_roots.clone(),
+                l.folders.iter().map(f).collect::<Vec<_>>(),
+            )
+        };
+        let mut lib = cinder_ui::Library::sample();
+        // Music and books on one volume, as on a player.
+        lib.folders[0].path = "/contents".into();
+        let was = shape(&lib);
+        lib.show_book_folders(true);
+        assert_eq!(lib.folder_roots, vec![0]);
+        assert_eq!(lib.folders[0].total, was.1[0].2);
+        let learning = lib.folders.iter().find(|f| f.name == "LEARNING").unwrap();
+        let chapters: usize = lib.books.iter().map(|b| b.chapters.len()).sum();
+        assert_eq!(learning.total as usize, chapters);
+        let mut ids = Vec::new();
+        folders5::all_tracks(&lib, 0, &mut ids);
+        assert_eq!(ids.len(), lib.songs.len(), "no chapter among them");
+        lib.show_book_folders(false);
+        assert_eq!(shape(&lib), was);
     }
 }

@@ -153,6 +153,8 @@ pub enum Sheet {
     Shelf,
     /// Why refused theme `i` did not load.
     Refused(u8),
+    /// The variations of the theme page's tile `i`.
+    Family(u8),
     /// The Library's List / Compact / Grid choice.
     Layout,
     /// A held album, artist or playlist: what to do with its songs.
@@ -277,6 +279,8 @@ pub struct Ui {
     prefs_rev: Option<u64>,
     night: bool,
     the: bool,
+    /// The books' folders, as last asked for.
+    book_folders: bool,
     moods: bool,
     started: bool,
     /// The settings row that was tapped once and asks (while `sure` runs).
@@ -376,6 +380,7 @@ impl Ui {
             prefs_rev: Some(0),
             night: false,
             the: false,
+            book_folders: false,
             moods: true,
             started: false,
             asking: None,
@@ -516,7 +521,12 @@ impl Ui {
         );
         // A theme's picture over the whole page needs no page under it.
         if !(np_page && cinder_ui::scene::covers_page(t, v)) {
-            cinder_ui::look::clear_page(c, t, 0, cinder_ui::canvas::H as i32);
+            // `skin.page` is for every page but Now Playing.
+            let clear = match np_page {
+                true => cinder_ui::look::clear_np,
+                false => cinder_ui::look::clear_page,
+            };
+            clear(c, t, 0, cinder_ui::canvas::H as i32);
         }
         // The return bar is in its place, but for the lists that `fit` it below.
         cinder_ui::hide5::set_bar(0);
@@ -599,7 +609,10 @@ impl Ui {
         // Look ▸ Top bar, the status bar above it.
         let typing = matches!(self.screen, Screen::Search | Screen::Name(_));
         if lib5::top_bar() && self.screen != Screen::NowPlaying {
-            cinder_ui::widgets::fill_rect(c, 0, 0, cinder_ui::canvas::W as i32, STATUS_H, t.bg);
+            let strip = (0, 0, cinder_ui::canvas::W as i32, STATUS_H);
+            if !cinder_ui::look::skin::page(c, t, strip) {
+                cinder_ui::widgets::fill_rect(c, 0, 0, strip.2, STATUS_H, t.bg);
+            }
             bar(c);
         } else if !self.locked && !typing && self.screen != Screen::NowPlaying && !icons_there {
             let st = lib5::Status {
@@ -611,7 +624,8 @@ impl Ui {
         }
         // The tinted theme's own copy: the sheets take the whole of `self`.
         let theme = *t;
-        self.draw_sheet(s, &theme, here);
+        let sheet = cinder_ui::look::skin::words(&theme, cinder_ui::look::skin::Part::Sheet);
+        self.draw_sheet(s, &sheet, here);
         self.draw_over(&theme, v);
         self.draw_trial();
     }
@@ -919,7 +933,7 @@ impl Ui {
         self.dirty = true;
     }
 
-    /// FM's, USB-DAC's and Internet radio's revs, and on the USB-DAC screen its running time's second.
+    /// FM's, USB-DAC's and Internet radio's revs, the SD card's, and on the USB-DAC screen its running time's second.
     fn live_rev(&self) -> u64 {
         let secs = (self.screen == Screen::UsbDac).then(crate::usbdac::secs);
         crate::fm::rev()
@@ -927,6 +941,7 @@ impl Ui {
             + crate::receiver::rev()
             + crate::radio::rev()
             + crate::speakers::rev()
+            + cinder_core::card::rev()
             + crate::servers::rev(self.screen == Screen::NowPlaying)
             + if self.live.0 == cinder_ui::live::AIRPLAY {
                 crate::airplay::second()
@@ -997,7 +1012,11 @@ impl Ui {
             k.current = false;
         }
         self.scene.press = None;
+        let asked = (self.sure, self.del);
         let act = self.tapped(x, y);
+        if (self.sure, self.del) != asked {
+            self.show_question();
+        }
         self.leave_scan(act)
     }
 
@@ -1309,6 +1328,8 @@ fn set_link() {
 mod accent_tests;
 #[cfg(test)]
 mod carry_tests;
+#[cfg(test)]
+mod family_tests;
 #[cfg(test)]
 mod glue_tests;
 #[cfg(test)]

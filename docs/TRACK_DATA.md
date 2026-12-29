@@ -137,7 +137,7 @@ as new keys, which older builds will ignore.
 
 *Added 2026-10-15 ([`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §37). Host-tested only.*
 
-Audiobooks are an installer option (off by default): it leaves `/data/cinder/audiobooks_on`, and
+Audiobooks are an installer option: it leaves `/data/cinder/audiobooks_on`, and
 without that file none of this applies and `LEARNING` is ordinary music.
 
 An **audiobook** is a track under a `LEARNING` folder at the root of either volume
@@ -180,21 +180,21 @@ chapters, in file-name order with numbers compared as numbers (`2` before `10`).
 
 | | |
 |---|---|
-| The stats file | `player/cinder-ffi/src/stats.rs` (`Store`, `Listen`) |
+| The stats file | `player/cinder-core/src/stats.rs` (`Store`, `Listen`) |
 | Stats for the UI, by object id | `cinder_ui::model::TrackStat`, `Library::stats`, `Library::album_rating` |
 | Saved views | `player/cinder-ui/src/views.rs` (`SavedView`, `parse`, `serialize`) |
 | Load and save | `cinder-ffi/src/lib.rs`: `load_views`, `save_views`, `flush_stats` |
-| Audiobooks: which files, the store | `player/cinder-ffi/src/books.rs` (`book_dir`, `rows`, `Store`, `start_point`) |
+| Audiobooks: which files, the store | `player/cinder-core/src/books.rs` (`book_dir`, `rows`, `Store`, `start_point`) |
 | Audiobooks: series tags | `player/cinder-core/src/series.rs` (`read_file`), ordering in `books::order` |
 | Audiobooks: saving and playing | `cinder-ffi/src/lib.rs`: `record_book_pos`, `flush_books`, `Action::PlayBook` |
 | Audiobooks: the screen | `player/cinder-ui/src/audiobooks.rs`, the header button in `library.rs` |
 
 ## Tests
 
-`cargo test -p cinder-ffi stats::` — the round trip, clearing, a damaged line, the merge, the listen
+`cargo test -p cinder-core stats::` — the round trip, clearing, a damaged line, the merge, the listen
 rule. `cargo test -p cinder-ui views::` — each rule, each sort, an unknown clock, the file's round
 trip. `cargo test -p cinder-ui r4_tests` — rating, smart playlists and the playlist editor driven by
 taps.
-`cargo test -p cinder-ffi books::` — the path rules, natural chapter order, the store, the resume
+`cargo test -p cinder-core books::` — the path rules, natural chapter order, the store, the resume
 point, the finished rule. `cargo test -p cinder-ui audiobooks` and `the_header_book_button` —
 the list and the header button.
