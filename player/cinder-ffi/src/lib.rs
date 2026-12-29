@@ -46,9 +46,7 @@ mod zappin;
 #[cfg(feature = "dev")]
 use cinder_core::display::scroll_timing;
 use cinder_core::display::{Framebuffer, Sink, FRAMES_PRESENTED};
-use cinder_core::library::{
-    auto_playlist_covers, build_library_with, fmt_time, song_row_of, statvfs_mb,
-};
+use cinder_core::library::{auto_playlist_covers, build_library_with, fmt_time, song_row_of};
 #[cfg(test)]
 use cinder_core::library::{build_folders, cue_rows, is_real_year};
 use cinder_core::viz_feed::VizFeed;

@@ -381,7 +381,7 @@ fn options(mode: &str) -> Result<Vec<Comp>, String> {
                 catalogue::apply_saved(&mut comps, &conf);
             }
         }
-        "sound" => catalogue::apply_start(&mut comps, Start::Sound),
+        "basics" => catalogue::apply_start(&mut comps, Start::Basics),
         "everything" => catalogue::apply_start(&mut comps, Start::Everything),
         _ => catalogue::apply_start(&mut comps, Start::Cinder),
     }

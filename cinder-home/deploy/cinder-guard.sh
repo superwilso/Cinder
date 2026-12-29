@@ -2,10 +2,10 @@
 #
 # cinder-guard.sh — a boot-time backstop that sits BELOW appmgr.
 #
-# INSTALLED ONLY WITH THE `preload` COMPONENT (deploy/cinder-preload.sh), which is off by default:
+# INSTALLED ONLY WITH THE `preload` COMPONENT (deploy/cinder-preload.sh), an option people can decline:
 # the hagodaemon wrapper stands in front of every Sony service and is not allowed on a player
-# without this underneath it. init BLOCKS on the script that calls this, which is why it is not
-# switched on for everyone. It can still be copied on by hand; see "Installing it" at the bottom.
+# without this underneath it. init BLOCKS on the script that calls this, which is why it only
+# comes with that option. It can still be copied on by hand; see "Installing it" at the bottom.
 #
 # Cinder boot guard — Walkman One (and stock; the logic is firmware-agnostic).
 #

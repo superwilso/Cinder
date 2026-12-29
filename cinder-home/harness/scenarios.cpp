@@ -1890,6 +1890,22 @@ static void msc_trip(bool copied) {
     if (copied) check_eq(scans, 0, "no scan just before the update restarts the player");
     else        check_range(scans, 1, 20, "new music is scanned for after an ordinary session");
 }
+// #83: with a card in, the app's own thread asks every volume for its space but the card's, whose
+// answer can take longer than the watchdog allows while Sony's scanner reads it.
+static void s_card_space(void) {
+    healthy_device();
+    cinder_harness_fs_write("/dev/block/mmcblk1", "");
+    cinder_harness_fs_write("/proc/mounts",
+        (std::string(kMountsWithContents) +
+         "/dev/block/mmcblk1p1 /contents_ext fuse.exfatfuse rw 0 0\n").c_str());
+    cinder_harness_script("cinder_card_space", 1);   // an answer that came after the first report
+    cinder_harness_set_budget_ms(60000);
+    cinder_harness_run();
+
+    check(cinder_harness_count("statvfs:/contents") > 0, "the player's own space is read");
+    check_eq(cinder_harness_count("statvfs:/contents_ext"), 0, "the card is never asked here");
+    check(cinder_harness_count("cinder_card_space") > 5, "its last answer is watched");
+}
 static void s_msc_update(void) { msc_trip(true); }
 static void s_msc_music(void)  { msc_trip(false); }
 
@@ -3708,6 +3724,8 @@ static void s_zappin_end_play_restore_failure_stays_paused(void) {
              "the preview remains paused after resume restoration fails");
     check_eq(cinder_harness_count("cinder_toast_key"), 1,
              "a localized restoration failure is shown after End");
+    check_eq(cinder_harness_count("now-playing:under-the-ipc-guard"), 0,
+             "a slow card while the UI hears of the song is not unwound (#83)");
     check_eq(cinder_harness_count("cinder_set_now_playing_uri"), 1,
              "failed restoration sends no ordinary-play handoff to release the hold");
 }
@@ -4183,6 +4201,7 @@ static const Scenario kScenarios[] = {
     {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},
+    {"card-space",        s_card_space,              "the SD card is never asked for its space on the app's own thread"},
     {"msc-update",        s_msc_update,              "an update package copied over USB stops the automatic scan"},
     {"msc-music",         s_msc_music,               "an ordinary USB session is followed by a scan"},
     {"autooff-idle",      s_auto_off_idle,           "idle and silent: power off, and back off if it fails"},

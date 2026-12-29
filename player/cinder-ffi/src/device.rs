@@ -153,9 +153,10 @@ pub extern "C" fn cinder_set_device_storage(
     music_free_mb: libc::c_int,
     data_free_mb: libc::c_int,
 ) {
-    // The card too, read before the lock (its filesystem answers from user space): the shell
-    // calls this whenever storage is reported, which is the first time anyone knows it is mounted.
-    let (sd_total, sd_free) = statvfs_mb("/contents_ext");
+    // The card too: the shell calls this whenever storage is reported, which is the first time
+    // anyone knows it is mounted. Its answer comes later, and the shell then reports again.
+    cinder_core::card::ask();
+    let (sd_total, sd_free) = cinder_core::card::space();
     if let Some(r) = cell().lock().unwrap().as_mut() {
         r.app.set_device_storage(
             mem_total_kb,

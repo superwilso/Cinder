@@ -82,6 +82,13 @@ codec config arrives, and 44.1 kHz PCM goes into the 48 kHz encoder, 9 % fast. T
 then; headphones that accept get the song's own rate, untouched. `build.sh test` plays both cases through
 the built library.
 
+**After a refusal the codec config cannot be believed.** mtkbt writes the requested rate into its record of the
+link before it asks (`GavdpDecideConfig`, `0x1295b0`, into the endpoint's `+0x136`) and does not put the old one
+back; the START confirmation hands that record to blueangel. So from the second play (a pause, a skip) the config
+says 44.1 kHz on a link still at 48, and an encoder opened at 44.1 leaves the headphones 8 % short: too fast for
+2–5 s, then silent. blueangel's `audio_config_cb` (slot 3 of the callback table) does say whether the headphones
+refused, so the library keeps the link's rate until a request is accepted or the connection changes.
+
 ## Encoder: upstream fdk-aac 2.x preferred
 
 `build_fdk.sh` builds upstream fdk-aac 2.0.3's encoder (source fetched into `third_party/`, not

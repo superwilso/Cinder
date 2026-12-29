@@ -239,6 +239,10 @@ impl Ui {
     /// The Shuffle of the page on show. Arranged pages do what their bar says: whole albums, an
     /// artist at a time, one playlist.
     pub(super) fn shuffle_page(&mut self) -> i32 {
+        if self.in_audiobooks() {
+            self.say(cinder_ui::i18n::text("An audiobook plays in order"));
+            return ACT_NONE;
+        }
         let lib = self.snap.library.clone();
         let arranged = self.lib.choice.now().arrange() != Arrange::Name;
         let mut ids: Vec<i64> = if lib5::front_page(&self.lib) {

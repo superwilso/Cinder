@@ -834,6 +834,7 @@ pub fn build_from(
         ranks: Default::default(),
         folders,
         folder_roots,
+        book_folders: None,
         channels: Vec::new(),
         sensme_tracks: 0,
         // The App's layouts, applied by `set_library` like `ignore_the`.

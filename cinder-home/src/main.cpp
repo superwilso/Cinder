@@ -932,7 +932,8 @@ void mem_log_tick() {
 
 void helper_log_mirror_tick() {
     static long long aac_off = 0, mono_off = 0;
-    static const char* const kAac[] = {"encoder st", "link is", "behind ", nullptr};
+    static const char* const kAac[] = {"encoder st", "link is", "behind ", "AAC: ", "refused", "stream stop",
+                                       nullptr};
     log_mirror("/tmp/cinder_aac.log", aac_off, "aac: ", kAac);
     log_mirror("/tmp/cinder_mono.log", mono_off, "mono-shim: ", nullptr);
     static long long btw_off = 0;   // the AVRCP watcher in Sony's Bluetooth service (cinder-btwatch.c)
@@ -3573,7 +3574,7 @@ void* render_driver(void*) {
                     std::snprintf(m, sizeof m, "remote: %d upload(s) — rescanning the library", pending);
                     clog_(m);
                     pending = 0;
-                    media_rescan();
+                    run_guarded("remote: rescan after uploads", 20, media_rescan);
                     rescan_campaign_arm();
                 }
             }       // one access() at boot; then results, and a poll while on

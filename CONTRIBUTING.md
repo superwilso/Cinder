@@ -192,6 +192,7 @@ drifted apart.
 | A monotonic clock in the shell | `now_ms()` | `cinder-home/src/main.cpp` |
 | The kernel's monotonic clock in Rust, to compare with kernel times | `ear_clock::now_us()` | `player/cinder-core/src/ear_clock.rs` |
 | A thread's place in the queue for the processor | `present::renice(nice)`; `present::smooth(on)` for a picture that moves by itself | `player/cinder-core/src/present.rs` |
+| The SD card's size and free space | `card::space()`, after `card::ask()`; never `statvfs` on the card from the render thread, it can take longer than the watchdog allows | `player/cinder-core/src/card.rs` |
 | Start the pst framework in a probe mode | `start_probe_framework()` | `cinder-home/src/probe.cpp` |
 | The Settings screen in a host preview | `sample_settings(page)`; write a PNG with `write_png` | `player/cinder-host/src/main.rs` |
 

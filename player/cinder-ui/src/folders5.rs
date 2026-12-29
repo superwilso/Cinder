@@ -70,11 +70,74 @@ pub fn song<'a>(lib: &'a Library, st: &State, i: usize) -> Option<&'a SongRow> {
     }
 }
 
-/// Every track in `dir` and below, for Shuffle.
+impl Library {
+    /// Is folder `i` one of the audiobooks'?
+    pub fn is_book_folder(&self, i: usize) -> bool {
+        self.book_folders.is_some_and(|from| i >= from)
+    }
+
+    /// Put the audiobooks in Folders, each where its files are, or take them out again. They come
+    /// after the music's folders, whose own counts stay the music's.
+    pub fn show_book_folders(&mut self, on: bool) {
+        if self.book_folders.is_some() == on {
+            return;
+        }
+        if let Some(from) = self.book_folders.take() {
+            self.folders.truncate(from);
+            self.folder_roots.retain(|&i| i < from);
+            for f in &mut self.folders {
+                f.subdirs.retain(|&i| i < from);
+            }
+            return;
+        }
+        let from = self.folders.len();
+        self.book_folders = Some(from);
+        for b in 0..self.books.len() {
+            let dir = self.books[b].dir.clone();
+            let i = self.folder_for(&dir);
+            self.folders[i].tracks = self.books[b].chapters.clone();
+            let (n, mut up) = (self.folders[i].tracks.len() as u32, Some(i));
+            while let Some(f) = up.filter(|&f| f >= from) {
+                self.folders[f].total += n;
+                up = self.folders[f].parent;
+            }
+        }
+    }
+
+    /// The folder at `path`, made with the ones above it when it is not there.
+    fn folder_for(&mut self, path: &str) -> usize {
+        if let Some(i) = self.folders.iter().position(|f| f.path == path) {
+            return i;
+        }
+        let cut = path.rfind('/').unwrap_or(0);
+        let parent = (cut > 0).then(|| self.folder_for(&path[..cut]));
+        let name = if cut > 0 { &path[cut + 1..] } else { path };
+        let me = self.folders.len();
+        self.folders.push(FolderRow {
+            path: path.into(),
+            name: name.into(),
+            parent,
+            ..Default::default()
+        });
+        let of = |i: &usize| crate::collate::cmp(&self.folders[*i].name, name).is_lt();
+        let list = parent.map_or(&self.folder_roots, |p| &self.folders[p].subdirs);
+        let at = list.partition_point(of);
+        match parent {
+            Some(p) => self.folders[p].subdirs.insert(at, me),
+            None => self.folder_roots.insert(at, me),
+        }
+        me
+    }
+}
+
+/// Every track in `dir` and below, for Shuffle and playlists. An audiobook only from inside the
+/// audiobooks: it is not music's to shuffle.
 pub fn all_tracks(lib: &Library, dir: usize, out: &mut Vec<i64>) {
     let f = &lib.folders[dir];
     out.extend(f.tracks.iter().map(|t| t.object_id));
     for &d in &f.subdirs {
-        all_tracks(lib, d, out);
+        if lib.is_book_folder(dir) || !lib.is_book_folder(d) {
+            all_tracks(lib, d, out);
+        }
     }
 }

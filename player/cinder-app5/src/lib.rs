@@ -451,6 +451,7 @@ pub unsafe extern "C" fn cinder_db_open(path: *const c_char) -> libc::c_int {
                 lib.ignore_the = settings::flag("ignore_the", false);
                 // Each book's saved place goes on its row, as v0.4 does.
                 cinder_core::books::Store::open(cinder_core::books::PATH).apply(&mut lib.books);
+                lib.show_book_folders(books::in_folders().0);
                 // The collation ranks every Library order reads (v0.4's `set_library` does the same).
                 lib.prepare_order();
                 let files = backend::Files::read(&db, &lib);

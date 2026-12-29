@@ -1529,9 +1529,13 @@ pub fn render(
                 },
                 None => {
                     let d = &lib.folders[i];
+                    let count = match lib.is_book_folder(i) {
+                        true => crate::audiobooks::n_chapters(d.total as usize),
+                        false => n_songs(d.total as usize),
+                    };
                     Item {
                         dir: true,
-                        ..Item::plain(crate::folders5::label(d), n_songs(d.total as usize), 0, "")
+                        ..Item::plain(crate::folders5::label(d), count, 0, "")
                     }
                 }
             },

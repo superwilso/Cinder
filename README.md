@@ -48,8 +48,8 @@ it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STA
 - **Bluetooth receiver mode (Walkman as a speaker) is experimental.** It has played from a Windows
   PC and from iPhones. A phone's sound can stall, and Cinder then restarts the player
   ([#64](../../issues/64)).
-- **Experimental options**, off by default: the low-latency USB DAC, FM recording, ATRAC playback
-  and the macOS installer. Each one's state is in [`cinder-home/STATUS.md`](cinder-home/STATUS.md).
+- **Experimental options**: the faster kernel and the low-latency USB DAC (both off unless you tick them), Wi-Fi,
+  FM recording, ATRAC playback and the macOS installer. Each one's state is in [`cinder-home/STATUS.md`](cinder-home/STATUS.md).
 - **One test unit.** Other NW-A50-series models share its firmware but haven't been tried.
 - **macOS is experimental.** Owners have installed with the macOS installer, but I have no Mac to test it on. Please get in contact if you have one and want to help with development!
 

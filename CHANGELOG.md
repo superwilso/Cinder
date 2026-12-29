@@ -26,6 +26,26 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   in Night** ([#83](https://github.com/superwilso/Cinder/issues/83)). The player keeps the last brightness over a
   restart, and nothing put it back. Day also returns to full after a restart in Night. *Covered by tests;
   device-unverified.*
+- **Audiobooks can be in the Library's Folders, two ways to try**
+  ([#76](https://github.com/superwilso/Cinder/issues/76)). Settings ▸ Library ▸ Audiobooks in Folders: *Play as
+  audiobooks* opens the book's page, in order and with your place kept; *Play as music* plays the files like any
+  folder, with Shuffle and Repeat. Off as before until you pick one. *Covered by tests; device-unverified.*
+- **A new install has most options on:** Wi-Fi, AAC over Bluetooth, mono and soundscapes, search, audiobooks,
+  previews, ATRAC and FM recording. Untick any, or start from *Only the basics*. The faster kernel, faster start-up,
+  low-latency USB DAC and SBC XQ stay off unless ticked. An Update changes none of your choices. *Covered by tests;
+  device-unverified.*
+- **Cinder no longer crashes after a USB storage session with a big SD card in**
+  ([#83](https://github.com/superwilso/Cinder/issues/83)). Settings ▸ Storage asked the card for its free space while
+  it drew the page. Sony's scanner reads the card at that moment, the answer took over 8 seconds, and Cinder's own
+  watchdog took it for a freeze. The card is asked in the background now, in v0.4 too. *Covered by tests;
+  device-unverified.*
+- **A slow SD card no longer freezes Cinder when a song starts** with ReplayGain on, or in v0.4. Reading the song's
+  tags could be cut off halfway after 8 seconds, and everything after it waited for good. It may take its time now.
+  *Covered by a test; device-unverified.*
+- **AAC on AirPods keeps playing after a pause or a skip** ([#73](https://github.com/superwilso/Cinder/issues/73)).
+  AirPods refuse 44.1 kHz, and Sony's Bluetooth service then reports the refused rate as the link's from the second
+  play on. Cinder believed it: the music ran too fast for a few seconds and stopped. The refusal is remembered now.
+  *Covered by a test that plays both; device-unverified.*
 - **The screen stays on when a USB storage session ends**
   ([#83](https://github.com/superwilso/Cinder/issues/83)). The time the computer had the player counted as idle, so
   the screen went dark a second later. *Covered by a test; device-unverified.*

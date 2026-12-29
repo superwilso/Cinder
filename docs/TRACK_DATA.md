@@ -137,7 +137,7 @@ as new keys, which older builds will ignore.
 
 *Added 2026-10-15 ([`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §37). Host-tested only.*
 
-Audiobooks are an installer option (off by default): it leaves `/data/cinder/audiobooks_on`, and
+Audiobooks are an installer option: it leaves `/data/cinder/audiobooks_on`, and
 without that file none of this applies and `LEARNING` is ordinary music.
 
 An **audiobook** is a track under a `LEARNING` folder at the root of either volume

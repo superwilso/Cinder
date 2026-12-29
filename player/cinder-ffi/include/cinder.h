@@ -615,7 +615,12 @@ void cinder_set_device_temps(int cpu, int pmic, int abb);
 void cinder_set_device_cpu(int khz, int max_khz, int online, int total, const char *gov);
 /* /proc/meminfo total and available in kB, then the music volume total and free and the app-data
  * free, in MB. */
+/* It also asks the SD card for its space, on a thread of its own. */
 void cinder_set_device_storage(int mem_total_kb, int mem_avail_kb, int music_total_mb, int music_free_mb, int data_free_mb);
+/* The SD card's total and free MB as it last answered (0, 0 = none yet, or no card). The result
+ * changes when an answer does. Never ask the card from the render thread: one that is being
+ * scanned can take longer than the frame's 8 s (#83). */
+int cinder_card_space(int *total_mb, int *free_mb);
 /* Seconds since boot, and the kernel release string. */
 void cinder_set_device_system(int uptime_s, const char *kernel);
 /* Is Settings > Device the screen on display? The shell asks before doing the EXPENSIVE half of

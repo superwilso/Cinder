@@ -117,6 +117,8 @@ pub enum Cmd {
     Delete(Vec<String>, String),
     /// Sort as if a leading "The" were not there.
     IgnoreThe(bool),
+    /// The audiobooks' folders in Folders, or not.
+    BookFolders(bool),
     /// A library open has started (on the shell's worker thread, see `cinder_db_open`).
     LibLoading,
     /// It finished: the new library and its files, or the code it failed with.
@@ -970,6 +972,12 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             let lib = Arc::make_mut(&mut s.library);
             lib.ignore_the = on;
             lib.prepare_order();
+        }
+        Cmd::BookFolders(on) => {
+            if s.library.book_folders.is_some() == on {
+                return false;
+            }
+            Arc::make_mut(&mut s.library).show_book_folders(on);
         }
         Cmd::Want(w) => {
             own.want(s, w);

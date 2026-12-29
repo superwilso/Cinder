@@ -368,6 +368,11 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 Flag("v5_folders", true, 0),
             ),
             (
+                "Audiobooks in Folders",
+                "Audiobooks keep your place; music follows Shuffle and Repeat",
+                Choice(crate::books::FOLDERS_KEY, crate::books::FOLDERS, 0, 0),
+            ),
+            (
                 "Ignore “The” when sorting",
                 "The Beatles under B",
                 Flag("ignore_the", false, 0),
@@ -1314,6 +1319,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Open(Group::Database) => Kind::Nav(n_songs(s.library.songs.len())),
             Open(Group::Updates) if !crate::wifi::installed() => continue,
             Options if crate::about::options().is_none() => continue,
+            Choice(crate::books::FOLDERS_KEY, ..) if !crate::books::on() => continue,
             Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
             Update => continue, // only `updates.rs` builds this row
             Open(Group::Viz) | VizStyle => Kind::Nav(crate::viz::current_name()),
@@ -1981,6 +1987,7 @@ mod tests {
             "dsd_native",
             "ignore_the",
             "v5_folders",
+            "v5_book_folders",
             "v5_row_swipe",
             "v5_bars",
             "v5_quick",

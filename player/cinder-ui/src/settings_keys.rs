@@ -939,6 +939,17 @@ fn library_v5(l: &mut List) {
         "Browse the music folders as a Library view",
         true,
     );
+    l.pick(
+        "v5_book_folders",
+        "Audiobooks in Folders",
+        "Audiobooks keep your place; music follows Shuffle and Repeat",
+        words(&[
+            ("off", "Off"),
+            ("book", "Play as audiobooks"),
+            ("music", "Play as music"),
+        ]),
+        "off",
+    );
     shared_library(l);
     l.at("Moods", "");
     l.switch("v5_moods", "Moods", "Show moods and similar songs", true);

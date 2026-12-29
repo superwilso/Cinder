@@ -70,6 +70,10 @@ impl Ui {
             self.the = the;
             self.cmds.push(Cmd::IgnoreThe(the));
         }
+        let books = crate::books::in_folders().0;
+        if std::mem::replace(&mut self.book_folders, books) != books {
+            self.cmds.push(Cmd::BookFolders(books));
+        }
         // Off is not loaded either.
         let moods = crate::moods::enabled();
         if std::mem::replace(&mut self.moods, moods) != moods {

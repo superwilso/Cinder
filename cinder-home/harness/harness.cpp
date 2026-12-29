@@ -1084,6 +1084,10 @@ extern "C" int cinder_set_now_playing_uri(const char* uri, float progress, int p
     const long long ppm = progress >= 0.0f && progress <= 1.0f
         ? (long long)(progress * 1000000.0f + 0.5f) : -1000000;
     cinder_harness_record("cinder_set_now_playing_uri", ppm);
+    // How long the app lets this take: it may read a slow SD card under a lock.
+    const unsigned left = alarm(0);
+    alarm(left);
+    if (left > 0 && left <= 8) cinder_harness_record("now-playing:under-the-ipc-guard", left);
     long long scripted = 0;
     return cinder_harness_scripted("cinder_set_now_playing_uri", &scripted)
         ? (int)scripted : 0;

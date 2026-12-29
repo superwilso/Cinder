@@ -174,6 +174,7 @@ Already in this playlist	此曲目已在播放列表中
 Already in {name}	已在 {name} 中
 Already kept with another song	已与其他歌曲相连
 Ambient sound	环境声
+An audiobook plays in order	有声书按顺序播放
 Analog block	模拟电路
 Analog-amp low-frequency phase	模拟放大器的低频相位
 Analyse your music on the computer and send Moods over USB.	在电脑上分析音乐，然后通过 USB 发送心情数据。
@@ -202,6 +203,8 @@ Audio device	音频设备
 Audiobook	有声书
 Audiobook · {}	有声书 · {}
 Audiobooks	有声书
+Audiobooks in Folders	文件夹中的有声书
+Audiobooks keep your place; music follows Shuffle and Repeat	有声书会记住进度；音乐按随机和循环设置播放
 Audiobooks play on the player only	有声书只能在播放器上播放
 Aug	8月
 August	8月
@@ -1264,6 +1267,8 @@ Play DSD natively	以原生格式播放 DSD
 Play a mood	按心情播放
 Play album	播放专辑
 Play and send music from a phone	用手机播放和发送音乐
+Play as audiobooks	作为有声书播放
+Play as music	作为音乐播放
 Play channel	播放频道
 Play for {time}	播放 {time}
 Play for…	按时长播放…

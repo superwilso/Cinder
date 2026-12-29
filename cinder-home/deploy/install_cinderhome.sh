@@ -709,7 +709,7 @@ mono_restore() {   # give Wampy its library back, if the shim holds its place
 mono_restore
 
 # 1g3) the shim, on any player: the `preload` component (deploy/cinder-preload.sh).
-#      Off by default. It puts a wrapper in front of Sony's hagodaemon and a guard in the boot
+#      It puts a wrapper in front of Sony's hagodaemon and a guard in the boot
 #      script, so the whole of it lives in one script with its own host test
 #      (tools/test_preload.sh) and this only decides whether to call it. The script is installed
 #      whenever it is staged, selected or not, because it is also what takes the wrapper OFF: an

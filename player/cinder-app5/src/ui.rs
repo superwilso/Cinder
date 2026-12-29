@@ -279,6 +279,8 @@ pub struct Ui {
     prefs_rev: Option<u64>,
     night: bool,
     the: bool,
+    /// The books' folders, as last asked for.
+    book_folders: bool,
     moods: bool,
     started: bool,
     /// The settings row that was tapped once and asks (while `sure` runs).
@@ -378,6 +380,7 @@ impl Ui {
             prefs_rev: Some(0),
             night: false,
             the: false,
+            book_folders: false,
             moods: true,
             started: false,
             asking: None,
@@ -930,7 +933,7 @@ impl Ui {
         self.dirty = true;
     }
 
-    /// FM's, USB-DAC's and Internet radio's revs, and on the USB-DAC screen its running time's second.
+    /// FM's, USB-DAC's and Internet radio's revs, the SD card's, and on the USB-DAC screen its running time's second.
     fn live_rev(&self) -> u64 {
         let secs = (self.screen == Screen::UsbDac).then(crate::usbdac::secs);
         crate::fm::rev()
@@ -938,6 +941,7 @@ impl Ui {
             + crate::receiver::rev()
             + crate::radio::rev()
             + crate::speakers::rev()
+            + cinder_core::card::rev()
             + crate::servers::rev(self.screen == Screen::NowPlaying)
             + if self.live.0 == cinder_ui::live::AIRPLAY {
                 crate::airplay::second()
