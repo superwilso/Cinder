@@ -380,6 +380,12 @@ void enter_usb_msc() {
         // modal over a handoff that did not happen.
         redirect_fds("/contents/cinderhome.log", O_WRONLY | O_CREAT | O_APPEND);
         std::system("cat /tmp/cinder_msc.log 2>/dev/null; rm -f /tmp/cinder_msc.log 2>/dev/null");
+        cinder_audio_init("cinder");   // as exit_usb_msc does: the player was closed on the way in
+        cinder_resume_rearm();
+        // Not again until the cable comes out: what holds the drive (an FM recording) is still
+        // there a second later, and every automatic try stops the music and waits for it.
+        g_msc_user_off = true;
+        g_msc_off_gone = 0;
         int back = cinder_input(CINDER_BTN_BACK);
         if (back != CINDER_ACT_NONE && back != CINDER_ACT_EXIT_USB_MSC) carry_out(back);
         return;

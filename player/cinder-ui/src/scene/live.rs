@@ -359,14 +359,19 @@ pub(crate) fn render(
     }
     let turned = look.sizes.turned;
     let pieces = built(t, col);
+    // A frame of the reels or the visualiser alone leaves the other one's work undone.
+    let shows = |c: &Canvas, rect| {
+        let (_, y, _, h) = phys(turned, rect);
+        c.sees(y, h)
+    };
     if let Some(z) = scene
         .viz
         .as_ref()
-        .filter(|_| np.viz_size != crate::np5::viz::OFF)
+        .filter(|z| np.viz_size != crate::np5::viz::OFF && shows(c, z.rect))
     {
         viz(c, t, np, z, turned);
     }
-    if let Some(l) = &scene.list {
+    if let Some(l) = scene.list.as_ref().filter(|l| shows(c, l.rect)) {
         live(|live| list(c, t, f, l, turned, &live.list));
     }
     for (i, (sl, p)) in scene.sliders.iter().zip(&pieces.sliders).enumerate() {
@@ -375,6 +380,9 @@ pub(crate) fn render(
         }
     }
     for l in scene.letters.iter().flatten() {
+        if !shows(c, (l.at.0, l.at.1, l.w, l.size)) {
+            continue;
+        }
         letters(c, t, l, v, turned);
     }
     let (press, time_left, sleep_on) = live(|l| (l.press, l.time_left, l.sleep_on));

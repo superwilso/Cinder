@@ -185,12 +185,12 @@ item 6 again, `i` to install (or `u` to update).
   ------------------------------------------------------------
     1  [x]  FM radio: signal meter and fast scan
     2  [x]  Charger details on the battery screen
-    3  [ ]  Library search (new)
-    4  [ ]  Audiobooks (new)
+    3  [x]  Library search (new)
+    4  [x]  Audiobooks (new)
     5  [x]  Scrobble log (for Last.fm)
     6       Headphone volume curve: Sony standard (default)
     7       Sound signature (Walkman One modes): Sony standard (default)
-    8  [ ]  Mono and soundscapes over music
+    8  [x]  Mono and soundscapes over music
   ------------------------------------------------------------
 
    <number> switch on/off or change   ?<number> read about it   i install   q quit
@@ -256,17 +256,33 @@ removes something the player cannot do without (`components.conf` explains the d
 
 **The choices** — the name the installer shows, then its id for `configure.sh --set`:
 
+Most are on for a new install; untick what you do not want, or start from **Only the basics**. An
+Update keeps your answers, and leaves off what your player was never asked about.
+
 | option (id) | default | what it does | without it |
 |---|---|---|---|
 | FM radio: signal meter and fast scan (`fm`) | on | A signal-strength meter and a station scan that takes about a second | The radio still plays; no meter, and a scan takes about a minute |
 | Charger details on the battery screen (`battery`) | on | The charger's own readings: charging state, faults, charge current and voltage | The battery screen still shows level, health, voltage and temperatures |
-| Library search (`search`) | **off** | A search button in the Library | — (new, so off for now) |
-| Audiobooks (`audiobooks`) | **off** | **Audiobooks** in Places, which opens the books in a `LEARNING` folder on the player or the SD card, one folder per book. Each book remembers where you stopped and carries on from there. See [Audiobooks](#audiobooks) | The files in `LEARNING` are ordinary music, as before (new, so off for now) |
+| Library search (`search`) | on | A search button in the Library | — |
+| Audiobooks (`audiobooks`) | on | **Audiobooks** in Places, which opens the books in a `LEARNING` folder on the player or the SD card, one folder per book. Each book remembers where you stopped and carries on from there. See [Audiobooks](#audiobooks) | The files in `LEARNING` are ordinary music |
 | Scrobble log (`scrobble`) | on | Logs the songs you finish to `.scrobbler.log` for a Last.fm uploader | Nothing logged; an existing log is kept. **Leave it on with Wampy's scrobbler**: Cinder steps aside while that one runs, so nothing is logged twice |
 | Headphone volume curve (`voltable`) | Sony standard | How much each volume step changes the loudness. See [The volume curve tables](#the-volume-curve-tables) | — |
 | Sound signature (`signature`) | Sony standard | Walkman One's Plus modes, to compare by ear. See [below](#the-sound-signature) | — |
-| Mono and soundscapes over music (`preload`) | **off** | The Mono switch works on the jack and Bluetooth, and soundscapes play over music, with or without Wampy. It puts a small program in front of Sony's audio services and edits Sony's start-up script, with a guard that undoes it if a start fails. An Update ticks it on a player where the old `mono` option was working | Mono works only for USB-DAC → Bluetooth, and a soundscape pauses while music plays |
+| Mono and soundscapes over music (`preload`) | on | The Mono switch works on the jack and Bluetooth, and soundscapes play over music, with or without Wampy. It puts a small program in front of Sony's audio services and edits Sony's start-up script, with a guard that undoes it if a start fails. An Update ticks it on a player where the old `mono` option was working | Mono works only for USB-DAC → Bluetooth, and a soundscape pauses while music plays |
 | Faster start-up (`fast-boot`) | **off** | The player starts about 2 seconds sooner: Sony's start-up firmware checks for the touch screen, sound chip and NFC chip are skipped once they have found nothing to do, and run again by themselves after a Sony update | Sony's checks run on every start, as on a player without Cinder |
+| Track previews (`preview`) | on | **Preview** in Places plays 4 or 15 seconds of each song in Up Next. See [`docs/TRACK_PREVIEWS.md`](docs/TRACK_PREVIEWS.md) | — |
+| ATRAC files (`atrac`) | on | Plays `.oma` and `.aa3` files (not copy-protected ones). Switches `preload` on | They do not play |
+| FM radio: record to the player (`fmrec`) | on | A record button on the radio; WAV files in `MUSIC/FM Recordings`. Switches `preload` on | The radio does not record |
+| Low-latency USB DAC (`llusbdac`) | **off** | About 50 ms of delay in USB DAC mode, headphone jack only. Loads a kernel module. NW-A50 series only | USB DAC with its usual delay |
+| Bluetooth: send AAC (`bt-aac`) | on | AAC for headphones that have it, such as AirPods. Switches `preload` on | Those headphones get SBC |
+| Bluetooth: SBC XQ (`bt-sbc-xq`) | **off** | SBC at about 550 kbps. Switches `bt-aac` on | SBC at 328 kbps |
+| Wi-Fi (`wifi`) | on | **Wi-Fi** in Places. Experimental | No network |
+| Faster kernel (`kernel`) | **off** | Sony's kernel rebuilt with fixes. It writes the boot partition: take a `cinder-rescue` backup first. NW-A50 series only | Sony's kernel |
+| Themes bundle (`themes`) | on | More themes in Settings ▸ Look ▸ Theme, cassettes and Winamp-style among them | The built-in themes, and any you copy to the player |
+| Fonts for themes (`theme-fonts`) | on | Six extra fonts that some themes use | — |
+
+The list also has the menu language (English, Simplified Chinese) and the fonts for Arabic,
+Hebrew and Devanagari song names.
 
 How each one works, and why it is optional, is in the `#` notes in
 [`components.conf`](cinder-home/deploy/components.conf).
@@ -280,10 +296,10 @@ you can change either. Nothing else is taken: its region setting matches Cinder'
 without Walkman One. Once Cinder has saved its own
 choices on the player, the file is not read again.
 
-Seven setuid-root helpers exist (an eighth, `cinder-gpunode`, went with the GPU present path on
-2026-10-05). The two that are choices, `fm` and `battery`, are choices for the reason the helpers are listed at all:
-each buys one feature with one piece of attack surface, and where the player works without it you
-should be able to decline it.
+Eight setuid-root helpers exist: the five above, and three that come with a choice (`fm`, `battery`
+and `wifi`). Those are choices for the reason the helpers are listed at all: each buys one feature
+with one piece of attack surface, and where the player works without it you should be able to
+decline it.
 
 ### The "sound signature"
 
@@ -419,6 +435,12 @@ thing from redistributing it.
 > analogue amplifier exactly like the others but lower two digital stages, which is why they measure
 > quieter at the jack. Smooth (`wm1a`) is also louder than Sony standard around 60–80 on every player, so start low.
 
+### Wampy stopped working in Sony's player
+
+Wampy switches itself off after three starts without Sony's player, and a start into Cinder counts as one.
+Set `badBoots` to 0 under `[wampy]` in `wampy/config.ini` on the player's drive, then restart into Sony's
+player. You don't need to install Wampy again.
+
 ### Audiobooks
 
 Tick **Audiobooks** and put each book in its own folder inside a `LEARNING` folder at the top of the
@@ -444,6 +466,10 @@ While this is on, the files in `LEARNING` are not shown among your songs, albums
 the shuffles leave them out. Untick it and **Update** and they are ordinary music again. Where you
 had got to is kept in `cinder_books.tsv` on the drive (see [`docs/TRACK_DATA.md`](docs/TRACK_DATA.md))
 and survives both.
+
+**Settings ▸ Library ▸ Audiobooks in Folders** shows the `LEARNING` folder in the Library's Folders too.
+*Play as audiobooks* opens the book's page and keeps your place, always in order. *Play as music* treats
+the files like any folder of songs, so Shuffle and Repeat apply.
 
 ### Choosing components without the GUI
 

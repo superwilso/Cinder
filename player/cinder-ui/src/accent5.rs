@@ -161,9 +161,9 @@ pub fn draw(
     } else {
         (27.0, 21.0)
     };
-    parts5::row_back(c, t, y, 84, true);
+    let row = parts5::row_back(c, t, y, 84, true);
     let room = (W as i32 - 2 * side - 44) as f32;
-    let st = sty(parts5::row_family(), Weight::SemiBold, tp, t.acc, 0.0);
+    let st = sty(parts5::row_family(), Weight::SemiBold, tp, row.acc, 0.0);
     text::draw(
         c,
         f,
@@ -172,7 +172,7 @@ pub fn draw(
         &fit(f, label, &st, room),
         &st,
     );
-    let st = sty(Family::Sans, Weight::Regular, sp, t.dim, 0.0);
+    let st = sty(Family::Sans, Weight::Regular, sp, row.dim, 0.0);
     text::draw(
         c,
         f,

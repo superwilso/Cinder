@@ -615,19 +615,43 @@ impl Db {
     /// and because the caller does `tracks(..).unwrap_or_default()` that surfaced as a tidy,
     /// entirely believable EMPTY LIBRARY rather than as an error.
     ///
-    /// `count(*)` over the track table walks the same b-tree the real queries do, so it fails in
-    /// exactly the cases they fail, and it materialises no rows.
+    /// The track tables themselves are read (`NOT INDEXED`): a plain `count(*)` is answered from
+    /// the smallest index, so a damaged table page passed it, the library came up empty, and the
+    /// empty store was then copied over the known-good one.
     pub fn health(&self) -> Result<i64> {
-        self.conn
-            .query_row("SELECT count(*) FROM object_body", [], |r| {
-                r.get::<_, i64>(0)
-            })
+        let count = |sql: &str| self.conn.query_row(sql, [], |r| r.get::<_, i64>(0));
+        let tracks = count("SELECT count(*) FROM object_body NOT INDEXED")?;
+        // What the track query joins to. A store without one of these is still a library.
+        for table in ["object_ext_int", "albums", "artists", "albumartists"] {
+            let has = format!("SELECT count(*) FROM sqlite_master WHERE name = '{table}'");
+            if count(&has)? != 0 {
+                count(&format!("SELECT count(*) FROM {table} NOT INDEXED"))?;
+            }
+        }
+        Ok(tracks)
+    }
+
+    /// How many songs the store holds, its tables proved readable first ([`Db::health`]).
+    /// 0 is a store with no music in it, as Sony leaves one when a rebuild is cut off.
+    pub fn songs(&self) -> Result<i64> {
+        self.health()?;
+        self.conn.query_row(
+            &format!("SELECT count(*) FROM object_body ob NOT INDEXED WHERE {TRACK_WHERE}"),
+            [],
+            |r| r.get(0),
+        )
     }
 
     /// What the library is BUILT FROM, as one number. See [`content_signature`].
     pub fn content_signature(&self) -> Result<u64> {
         content_signature_of(&self.conn)
     }
+}
+
+/// The store is held by its writer (a scan committing): a failed read says nothing about damage.
+pub fn busy(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    matches!(e.sqlite_error_code(), Some(DatabaseBusy | DatabaseLocked))
 }
 
 /// Fingerprint of the store's CONTENT, opened read-only at `path` — not of the file it lives in.
@@ -783,6 +807,26 @@ impl Db {
             Sort::Added => "ob.addedtime DESC, ob.title",
         };
         self.query_tracks(&format!("WHERE {TRACK_WHERE}"), order, [])
+    }
+
+    /// Every track's file, by `object_id`: [`Db::tracks`] without the tags, the joins and the
+    /// sort, for a caller that only maps ids to files.
+    pub fn paths(&self) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT ob.object_id, ob.filename, COALESCE(ob.parent_id,0) FROM object_body ob \
+             WHERE {TRACK_WHERE} ORDER BY ob.object_id"
+        ))?;
+        let mut rows = st.query([])?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next()? {
+            // As in `query_tracks`: a row that will not read costs that row alone.
+            let (Ok(base), Ok(parent)) = (text_at(r, 1), int_at(r, 2)) else {
+                continue;
+            };
+            let path = self.track_path(parent, &base).unwrap_or(base);
+            out.push((r.get(0)?, path));
+        }
+        Ok(out)
     }
 
     /// Resolve the now-playing metadata for the file PlayerService reports (PlayStatus.uri)
@@ -1413,6 +1457,17 @@ mod tests {
         Db::wrap(conn)
     }
 
+    #[test]
+    fn paths_are_the_tracks_files() {
+        let d = db();
+        let mut want: Vec<(i64, String)> = (d.tracks(Sort::Artist).unwrap().into_iter())
+            .map(|t| (t.object_id, t.filename))
+            .collect();
+        want.sort();
+        assert!(!want.is_empty());
+        assert_eq!(d.paths().unwrap(), want);
+    }
+
     /// ONE ODD TAG MUST NOT EMPTY THE LIBRARY. Sony's scanner stores whatever the tags said, and
     /// SQLite types values, not columns: a legacy-encoded tag arrives as TEXT that is not valid
     /// UTF-8, and a track number written "03/12" stays TEXT inside an INTEGER column because it
@@ -1749,6 +1804,70 @@ mod tests {
         assert_eq!(t[0].duration_raw, Some(272000));
         assert!(t[0].is_hires);
         assert_eq!(t[1].title, "Box of Stones");
+    }
+
+    /// A half-written page of the track table, the index beside it intact: the library cannot be
+    /// read, so `health` must say so (the shell restores its good copy on that, and otherwise
+    /// copies this store over it).
+    #[test]
+    fn health_sees_a_damaged_table_page() {
+        let path = std::env::temp_dir().join(format!("cinder-db-page-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE object_body (object_id INTEGER PRIMARY KEY, parent_id INTEGER, filename TEXT);
+             CREATE INDEX by_parent ON object_body(parent_id);
+             WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+             INSERT INTO object_body SELECT i, i % 40, printf('%060d.flac', i) FROM n;",
+        )
+        .unwrap();
+        // The table's root is an interior page; its right-most child is a leaf of rows.
+        let (root, page): (i64, i64) = c
+            .query_row(
+                "SELECT rootpage, (SELECT * FROM pragma_page_size) FROM sqlite_master WHERE name = 'object_body'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        drop(c);
+        let (root, page) = (root as usize, page as usize);
+        let mut b = std::fs::read(&path).unwrap();
+        let at = (root - 1) * page + 8;
+        let leaf = u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) as usize;
+        b[(leaf - 1) * page..leaf * page].fill(0xff);
+        std::fs::write(&path, b).unwrap();
+        let db = Db::open(path.to_str().unwrap()).unwrap();
+        assert!(db.health().is_err());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A store Sony is writing is not a damaged one: the shell copies its backup over a damaged one.
+    #[test]
+    fn a_store_being_written_is_busy_not_damaged() {
+        let path = std::env::temp_dir().join(format!("cinder-db-busy-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch("CREATE TABLE object_body (object_id INTEGER PRIMARY KEY);")
+            .unwrap();
+        let db = Db::open(path.to_str().unwrap()).unwrap();
+        db.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(busy(&db.health().unwrap_err()));
+        drop(writer);
+        assert!(!busy(&rusqlite::Error::QueryReturnedNoRows));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn songs_counts_music_and_not_the_folders_of_an_empty_store() {
+        let db = db();
+        assert!(db.songs().unwrap() > 0);
+        db.conn
+            .execute("DELETE FROM object_body WHERE media_type = 1", [])
+            .unwrap();
+        assert!(db.health().unwrap() > 0, "the folder rows stay");
+        assert_eq!(db.songs().unwrap(), 0);
     }
 
     /// `health()` must name the table the library is actually built from.

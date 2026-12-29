@@ -54,7 +54,7 @@ Consequences, all deliberate:
   `PlayPlaylist` / `ShufflePlaylist` work for both kinds unchanged.
 * Every write is a temp file + rename. This volume is exFAT on flash that gets unplugged.
 
-Code: `player/cinder-ffi/src/playlists.rs` (store), `user_playlist_rows` / `refresh_playlists`
+Code: `player/cinder-core/src/playlists.rs` (store), `user_playlist_rows` / `refresh_playlists`
 (merge into the UI's list), `add_track_to_playlist` (object id → path, via the DB).
 
 ## Edited on the player

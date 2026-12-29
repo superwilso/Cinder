@@ -546,6 +546,9 @@ pub fn block(
     name: &str,
     opacity: f32,
 ) {
+    if let Some(img) = crate::samples::cut(name, w.max(1) as usize, h.max(1) as usize) {
+        return draw_image(c, t, x0, y0, &img, opacity);
+    }
     let lut = ramp_lut(name);
     let bg = (t.bg.r(), t.bg.g(), t.bg.b());
     let op = opacity.clamp(0.0, 1.0);
@@ -826,9 +829,16 @@ pub fn grad_cache_max() -> usize {
 /// allocation abort (and therefore a reboot).
 pub fn gradient_image(t: &Theme, w: i32, h: i32, name: &str, opacity: f32) -> Image {
     let (w, h) = (w.max(1) as usize, h.max(1) as usize);
-    let lut = ramp_lut(name);
     let bg = (t.bg.r(), t.bg.g(), t.bg.b());
     let op = opacity.clamp(0.0, 1.0);
+    if let Some(mut img) = crate::samples::cut(name, w, h) {
+        let bg = [bg.0, bg.1, bg.2];
+        for px in img.rgb.as_chunks_mut::<3>().0 {
+            *px = std::array::from_fn(|i| lerp(bg[i], px[i], op));
+        }
+        return img;
+    }
+    let lut = ramp_lut(name);
     let inv_w = 1.0 / w as f32;
     let inv_h = 1.0 / h as f32;
     let mut row = vec![0u32; w];

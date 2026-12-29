@@ -43,7 +43,7 @@ impl Ui {
 
     /// Play book `i` from its `chapter` (an index into the book's chapters) and `ms` into it.
     /// Chapters the library has no file for are left out, as the player cannot play them.
-    fn play_book(&mut self, i: usize, chapter: usize, ms: i64) -> i32 {
+    pub(super) fn play_book(&mut self, i: usize, chapter: usize, ms: i64) -> i32 {
         let lib = self.snap.library.clone();
         let Some(b) = lib.books.get(i) else {
             return ACT_NONE;

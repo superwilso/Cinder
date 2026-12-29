@@ -362,11 +362,17 @@ void report_storage() {
     if (sd_card_present()) {
         const size_t len = std::strlen(buf);
         const char* sep = len ? ", " : "";
-        double used, total;
-        if (sd_card_mounted() && storage_usage("/contents_ext", &used, &total))
-            std::snprintf(buf + len, sizeof buf - len, "%sSD %.0f / %.0f GB", sep, used, total);
-        else
+        // As the card last answered; the push below asks it again, and sd_watch_tick reports a new
+        // answer. Asked here, a card being scanned held the render thread past its watchdog (#83).
+        int total = 0, free = 0;
+        cinder_card_space(&total, &free);
+        if (!sd_card_mounted())
             std::snprintf(buf + len, sizeof buf - len, "%sSD not mounted", sep);
+        else if (total > 0)
+            std::snprintf(buf + len, sizeof buf - len, "%sSD %.0f / %.0f GB", sep,
+                          (total - free) / 1024.0, total / 1024.0);
+        else
+            std::snprintf(buf + len, sizeof buf - len, "%sSD", sep);
     }
     if (buf[0]) cinder_set_storage(buf);
     // The Storage screen's bars read the same volumes. Pushed only from the Device screen's

@@ -260,6 +260,9 @@ fn handle(s: TcpStream, port: u16, token: &str) -> Result<(), String> {
                 Err(e) => return reply(&mut s, "400 Bad Request", "text/plain", &e),
             };
             // The live map goes over adb, so it needs no drive.
+            if !matches!(job.0, Job::LiveMap) && chosen_gone(&device::find_players()) {
+                return reply(&mut s, "409 Conflict", "text/plain", CHOSEN_GONE);
+            }
             let drive =
                 current_player().or_else(|| matches!(job.0, Job::LiveMap).then(PathBuf::new));
             let Some(target) = drive else {
@@ -378,7 +381,7 @@ fn options(mode: &str) -> Result<Vec<Comp>, String> {
                 catalogue::apply_saved(&mut comps, &conf);
             }
         }
-        "sound" => catalogue::apply_start(&mut comps, Start::Sound),
+        "basics" => catalogue::apply_start(&mut comps, Start::Basics),
         "everything" => catalogue::apply_start(&mut comps, Start::Everything),
         _ => catalogue::apply_start(&mut comps, Start::Cinder),
     }
@@ -403,6 +406,19 @@ fn current_player() -> Option<PathBuf> {
         Some(p) if found.contains(&p) => Some(p),
         _ => found.into_iter().next(),
     }
+}
+
+const CHOSEN_GONE: &str = "The player you chose is not connected any more, so nothing was done. \
+                           Check which player the page shows, then start again.";
+
+/// Is the player the person picked gone? It is forgotten then, so the next try is on the one the
+/// page shows. Without this a job went on to the other player, unsaid.
+fn chosen_gone(found: &[PathBuf]) -> bool {
+    CHOSEN
+        .lock()
+        .unwrap()
+        .take_if(|p| !found.contains(p))
+        .is_some()
 }
 
 fn run_job((job, _): (Job, Vec<Comp>), target: &Path) {
@@ -650,7 +666,7 @@ fn state_json(since: usize) -> String {
         format!(
             "{{\"survey\":{},\"present\":{},\"last\":{},\"when\":{},\"channel\":{},\"staged_version\":{},\
              \"running_version\":{},\"running_channel\":{},\"running_vs_this\":{},\"walkman_one\":{},\"advisory\":{},\
-             \"leftovers\":{},\"off\":{},\"once\":{},\"clear_pending\":{},\"latched\":{},\"w1_picks\":[{}]}}",
+             \"leftovers\":{},\"off\":{},\"once\":{},\"clear_pending\":{},\"latched\":{},\"choices\":{},\"w1_picks\":[{}]}}",
             esc(match crate::survey::state(p) {
                 crate::survey::State::NotRun => "notrun",
                 crate::survey::State::Failed(_) => "failed",
@@ -671,6 +687,7 @@ fn state_json(since: usize) -> String {
             st.once,
             st.clear_pending,
             st.latched,
+            st.conf.is_some(),
             {
                 // What a first install would take from Walkman One's settings, worked out on a
                 // throwaway catalogue: the page only reports it; `options` applies it.
@@ -807,6 +824,58 @@ mod tests {
             host: host.into(),
             body: String::new(),
         }
+    }
+
+    #[test]
+    fn a_job_is_not_moved_to_another_player() {
+        let (a, b) = (PathBuf::from("/a"), PathBuf::from("/b"));
+        assert!(!chosen_gone(std::slice::from_ref(&a)), "nothing was chosen");
+        *CHOSEN.lock().unwrap() = Some(b.clone());
+        assert!(!chosen_gone(&[a.clone(), b]));
+        assert!(chosen_gone(std::slice::from_ref(&a)), "unplugged: refused");
+        assert!(!chosen_gone(&[a]), "and then the one shown is used");
+
+        // And the Run button asks it: the answer to a job whose player is gone, over a real socket.
+        *CHOSEN.lock().unwrap() = Some(PathBuf::from("/no/such/player"));
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut page = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            page,
+            "POST /run?t=k HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 5\r\n\r\nclean"
+        )
+        .unwrap();
+        handle(l.accept().unwrap().0, port, "k").unwrap();
+        let mut answer = String::new();
+        page.read_to_string(&mut answer).unwrap();
+        assert!(answer.ends_with(CHOSEN_GONE), "{answer}");
+    }
+
+    #[test]
+    fn the_page_knows_when_the_saved_choices_are_gone() {
+        let root = std::env::temp_dir().join(format!("cinder_choices_{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("DevIcon.fil"), "").unwrap();
+        std::env::set_var("CINDER_PLAYER_ROOTS", &root);
+        let none = state_json(0);
+        std::fs::write(root.join("cinder_components.conf"), "# cut off\n").unwrap();
+        assert!(state_json(0).contains("\"choices\":false"));
+        std::fs::write(root.join("cinder_components.conf"), "CINDER_WIFI=1\n").unwrap();
+        let some = state_json(0);
+        std::env::remove_var("CINDER_PLAYER_ROOTS");
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(none.contains("\"choices\":false"), "{none}");
+        assert!(some.contains("\"choices\":true"), "{some}");
+        assert!(include_str!("page.html").contains("info().choices"));
+    }
+
+    /// v0.5's menus, not v0.4's: the page sends people to them.
+    #[test]
+    fn the_page_names_menus_that_are_there() {
+        let page = include_str!("page.html");
+        assert!(page.contains("Settings ▸ System ▸ Storage ▸ Use as USB storage"));
+        assert!(page.contains("Settings ▸ System ▸ Language"));
+        assert!(!page.contains("Settings ▸ Language"));
     }
 
     #[test]

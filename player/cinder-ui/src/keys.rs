@@ -228,6 +228,23 @@ pub fn all() -> Vec<Key> {
             ..key(k, "pictures", "text", Def::None)
         });
     }
+    // Pictures on every page but Now Playing, cut from a sheet.
+    for (k, help) in [
+        ("skin.page", "art at 0,0 480x160"),
+        ("skin.header", "art at 0,0 480x88 edge 8"),
+        ("skin.button", "art at 0,0 120x56 edge 12 on 0,56"),
+        ("skin.chip", "art at 0,0 120x48 edge 12 on 0,48"),
+        ("skin.shuffle", "art at 0,0 448x64 edge 16"),
+        ("skin.row", "art at 0,0 480x80 edge 8 on 0,80"),
+        ("skin.switch", "art at 0,0 52x30 on 0,30"),
+        ("skin.sheet", "art at 0,0 480x160 edge 16 tile"),
+        ("skin.return", "art at 0,0 480x80 edge 8"),
+    ] {
+        out.push(Key {
+            help: Some(help),
+            ..key(k, "pictures", "text", Def::None)
+        });
+    }
     for (k, words) in [
         ("np.bar", &["show", "hide"][..]),
         ("np.turn", &["none", "left"][..]),
@@ -615,6 +632,9 @@ mod tests {
         }
         if let Some(sheet) = k.key.strip_suffix(".cells") {
             return format!("{sheet} = art.png\n{}", one(&k.key, text_of(k)));
+        }
+        if k.key.starts_with("skin.") {
+            return format!("sheet.art = art.png\n{}", one(&k.key, text_of(k)));
         }
         one(&k.key, text_of(k))
     }

@@ -1053,6 +1053,73 @@ fn our_editable_playlist_beats_sonys_copy_of_it() {
     );
 }
 
+/// With Cinder's own index on, the songs and MTPDB's albums differ: a file Sony has not read was
+/// in Songs and on no album, and a deleted one stayed on its album.
+#[test]
+fn every_song_of_the_index_is_on_an_album() {
+    let db = fixture_db();
+    let mut songs = db.tracks(cinder_db::Sort::Title).unwrap();
+    let of = |songs: &[cinder_db::Track], album: &str| {
+        songs.iter().find(|t| t.album == album).unwrap().clone()
+    };
+    let mut new = of(&songs, "Last Smoke");
+    (new.object_id, new.album_id, new.title) = (900, Some(1 << 40), "Only the index".into());
+    let mut fresh = new.clone();
+    (fresh.object_id, fresh.album_id, fresh.album) = (901, Some(2 << 40), "Brand new".into());
+    // Files of their own, as the index's are.
+    new.filename = "/music/only.opus".into();
+    fresh.filename = "/music/fresh.opus".into();
+    let other = songs
+        .iter()
+        .find(|t| t.album != "Last Smoke")
+        .unwrap()
+        .album
+        .clone();
+    songs.retain(|t| t.album != other); // its files were deleted
+    songs.extend([new, fresh]);
+    let since = std::time::Instant::now();
+    let lib = cinder_core::library::build_from(&db, songs, since, None, false);
+    let albums: Vec<(&str, usize, u32)> = lib
+        .albums_flat()
+        .iter()
+        .map(|a| (a.name.as_str(), a.track_list.len(), a.tracks))
+        .collect();
+    assert_eq!(albums, [("Brand new", 1, 1), ("Last Smoke", 3, 3)]);
+}
+
+/// The index numbers a file Sony passed over above every id of that day, and Sony hands the same
+/// number out later: two songs, one id. And an album with only some of its files deleted keeps
+/// no count of the deleted ones.
+#[test]
+fn albums_go_by_the_file_not_the_id_and_count_what_they_list() {
+    let db = fixture_db();
+    let mut songs = db.tracks(cinder_db::Sort::Title).unwrap();
+    songs.retain(|t| t.title != "Box of Stones"); // one file of two on Last Smoke deleted
+    let mut new = songs
+        .iter()
+        .find(|t| t.album == "Harvest Moon")
+        .unwrap()
+        .clone();
+    (new.album_id, new.album) = (Some(1 << 40), "Brand new".into());
+    (new.title, new.filename) = ("Only the index".into(), "/music/new.opus".into());
+    songs.push(new); // ...with the id of the "Harvest Moon" song
+    let since = std::time::Instant::now();
+    let lib = cinder_core::library::build_from(&db, songs, since, None, false);
+    let albums: Vec<(&str, usize, u32)> = lib
+        .albums_flat()
+        .iter()
+        .map(|a| (a.name.as_str(), a.track_list.len(), a.tracks))
+        .collect();
+    assert_eq!(
+        albums,
+        [
+            ("Last Smoke", 1, 1),
+            ("Brand new", 1, 1),
+            ("Harvest Moon", 1, 1)
+        ]
+    );
+}
+
 #[test]
 fn build_library_from_db() {
     let db = fixture_db();

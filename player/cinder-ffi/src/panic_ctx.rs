@@ -154,10 +154,19 @@ pub(crate) fn screen_ord(s: cinder_ui::nav::Screen) -> u8 {
     }
 }
 
+static PANICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 1 once Rust has panicked, for the shell's fault handler (`cinder.h`).
+#[no_mangle]
+pub extern "C" fn cinder_panicked() -> libc::c_int {
+    PANICKED.load(std::sync::atomic::Ordering::SeqCst) as libc::c_int
+}
+
 pub(crate) fn install_panic_hook() {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         use std::sync::atomic::Ordering::Relaxed;
+        PANICKED.store(true, std::sync::atomic::Ordering::SeqCst);
         let name = SCREEN_NAMES
             .get(PANIC_SCREEN.load(Relaxed) as usize)
             .copied()

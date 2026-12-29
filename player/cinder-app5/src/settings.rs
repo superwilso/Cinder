@@ -7,7 +7,7 @@
 //! (`cinder-ffi/src/settings_io.rs`), or v0.4's default: a 0 here once meant a dark screen,
 //! Bluetooth off and the balance hard left.
 
-use cinder_core::settings::{read_settings, settings_mirror};
+use cinder_core::settings::{read_settings, read_text, settings_mirror};
 use std::collections::HashMap;
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -262,10 +262,10 @@ impl Save {
         use std::io::ErrorKind::NotFound;
         // If a boot used the mirror, a missing primary must not turn that whole file into
         // a single setting. Never overwrite an existing file we could not read.
-        let (body, missing) = match std::fs::read_to_string(&self.file) {
+        let (body, missing) = match read_text(&self.file) {
             Ok(b) => (b, false),
             Err(e) if e.kind() == NotFound => {
-                let saved = match mirror.map(std::fs::read_to_string).transpose() {
+                let saved = match mirror.map(read_text).transpose() {
                     Ok(b) => b.unwrap_or_default(),
                     Err(e) if e.kind() == NotFound => String::new(),
                     Err(e) => return Err(e),
@@ -285,7 +285,7 @@ impl Save {
             cinder_core::write_atomic(&self.file, &new)?;
         }
         if let Some(m) = mirror {
-            if std::fs::read_to_string(m).ok().as_deref() != Some(&new) {
+            if read_text(m).ok().as_deref() != Some(&new) {
                 // The setting is safe in the file itself. The next change writes the whole mirror.
                 if let Err(e) = cinder_core::write_atomic(m, &new) {
                     eprintln!("cinder-app5: {m} not written: {e}");
@@ -794,6 +794,25 @@ mod tests {
         set("brightness", "3").unwrap().write();
         save_again();
         assert_eq!(file(), "brightness=3\nkeep=you\nnew=5\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A comment saved in Windows' own letters, and a mark in front, stop neither reading nor saving.
+    #[test]
+    fn a_hand_edited_file_that_is_not_utf8_is_still_read_and_saved() {
+        let _turn = fresh();
+        let dir = std::env::temp_dir().join(format!("app5-ansi-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cinder_settings.conf");
+        std::fs::write(&path, b"\xEF\xBB\xBFbrightness=3\n").unwrap();
+        load(path.to_str().unwrap());
+        assert_eq!(num("brightness", 0), 3, "behind the mark");
+        std::fs::write(&path, b"brightness=4\n# r\xE9glages\n").unwrap();
+        load(path.to_str().unwrap());
+        assert_eq!(num("brightness", 0), 4);
+        set("new", "5").unwrap().write();
+        let now = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(now, "brightness=4\n# r\u{e9}glages\nnew=5\n");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -25,7 +25,7 @@ struct SlowCall {
 // `stall: loop pass` line names the source line the slowest one ends on, with this thread's own CPU
 // time over the pass (user + kernel: near zero means it waited, near the whole pass means it span).
 struct LoopTimer {
-    long long mark = 0, worst = 0, cpu_user = 0, cpu_sys = 0;
+    long long mark = 0, worst = 0, cpu_user = 0, cpu_sys = 0, rested = 0;
     int line = 0;
     static void cpu(long long* user, long long* sys) {
         struct rusage r;
@@ -33,7 +33,16 @@ struct LoopTimer {
         *user = r.ru_utime.tv_sec * 1000LL + r.ru_utime.tv_usec / 1000;
         *sys  = r.ru_stime.tv_sec * 1000LL + r.ru_stime.tv_usec / 1000;
     }
-    void start(long long now) { mark = now; worst = 0; line = 0; cpu(&cpu_user, &cpu_sys); }
+    void start(long long now) { mark = now; worst = 0; line = 0; rested = 0; cpu(&cpu_user, &cpu_sys); }
+    // The loop's own sleep is not a stall: `slept` of the `planned` it asked for is left out of the
+    // pass and of its stretches. Counted, every 50 ms rest of a lit, still screen was "slow", ten
+    // lines a second into the log (player, 12-28). Sleeping past `planned` still counts.
+    void rest(long long slept, long long planned) {
+        const long long r = slept < planned ? slept : planned;
+        mark += r;
+        rested += r;
+    }
+    long long busy(long long pass) const { return pass - rested; }
     void close(int at) {
         const long long t = now_ms();
         if (t - mark > worst) { worst = t - mark; line = at; }

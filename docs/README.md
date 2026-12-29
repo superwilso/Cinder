@@ -52,6 +52,7 @@ and where its open items went.
 |---|---|
 | [`DESIGN_GUIDE.md`](DESIGN_GUIDE.md) | **Designing for Cinder.** The one guide for anyone making a palette, a mockup or a style: the device, the three layers (palette, style, accent), the screen's bands, colour tokens, type roles, touch targets, gestures, glyphs, Now Playing's must-haves, performance limits, and how to contribute. |
 | [`PALETTES.md`](PALETTES.md) | Writing a palette: the colour keys, the readability rules the player enforces, and previewing one on a PC. |
+| [`THEME_PICTURES.md`](THEME_PICTURES.md) | What a v0.5 `theme.conf` can put on Now Playing: pictures, turning reels, buttons, sliders, letters from a picture, a visualiser and a list. |
 | [`SCREENSHOTS.md`](SCREENSHOTS.md) | Every screen in one gallery, rendered by `cinder-host`, plus the Windows installer. The README links here instead of carrying the tables. |
 | [`MONO.md`](MONO.md) | **Mono, and why Cinder stands on its own.** What Sound ▸ MONO does, the install option that puts it in Sony's sound service, its safety, and how it led to Cinder needing nothing else installed. |
 | [`COMPARE_cinder_sony.md`](COMPARE_cinder_sony.md) | **Cinder against Sony's firmware, in pictures:** what Cinder replaces, the effect chain by firmware, what Clear Bass does at the jack, what the effects cost the processor, and what Bluetooth costs during jack playback. Measured 2026-10-11 on one Walkman One player. |

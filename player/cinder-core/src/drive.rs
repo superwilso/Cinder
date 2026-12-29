@@ -934,10 +934,14 @@ fn move_or_copy(
         if !overwrite {
             return "412 Precondition Failed";
         }
+        // A file over a file is not removed first: the rename below replaces it in one step, so a
+        // copy that runs out of room leaves the old one.
         let gone = if to.is_dir() {
             fs::remove_dir_all(to)
-        } else {
+        } else if from.is_dir() {
             fs::remove_file(to)
+        } else {
+            Ok(())
         };
         if gone.is_err() {
             return "403 Forbidden";
@@ -1118,6 +1122,33 @@ mod usb_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_that_fails_leaves_the_song_it_was_to_replace() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cinder-drive-copy-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("new.flac"), dir.join("old.flac"));
+        fs::write(&to, b"old song").unwrap();
+        // A copy that cannot finish (a full drive on the player; here a source that cannot be read).
+        fs::write(&from, b"new").unwrap();
+        fs::set_permissions(&from, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&from).is_err() {
+            assert_eq!(
+                move_or_copy(false, &from, &to, true, false),
+                "403 Forbidden"
+            );
+            assert_eq!(fs::read(&to).unwrap(), b"old song");
+        }
+        // And one that can still replaces it.
+        fs::set_permissions(&from, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            move_or_copy(false, &from, &to, true, false),
+            "204 No Content"
+        );
+        assert_eq!(fs::read(&to).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     /// On the player's FAT drives `a.flac` and `A.flac` are one file, so a rename that only changes
     /// case finds its target "there": deleting that first deleted the song. Two names of one file

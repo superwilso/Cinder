@@ -330,6 +330,7 @@ static struct {
     int payload;
     int16_t pcm[AAC_FRAME_SAMPLES * 2];
     int fill;                /* bytes in pcm */
+    int refused;             /* the headphones refused the last rate asked for: cfg_rate still stands */
     int song_rate;           /* the PCM's rate, as Sony last asked for it; 0 before it has */
     int conv_for;            /* the song_rate `conv` is set up for; -1 = look again */
     resampler conv;          /* PCM to the link's rate, when the two differ */
@@ -370,6 +371,8 @@ static struct {
 
 static void* g_cb_copy[16];  /* libBtMw's table is 0x40 bytes: 16 slots */
 static cfg_cb_fn g_cfg_cb;   /* libBtMw's own codec-config callback (slot 4) */
+static void (*g_conn_cb)(int state, void* addr);                          /* slot 1: a link's state */
+static void (*g_result_cb)(void* addr, int refused, int freq, int chan);  /* slot 3: a new rate's answer */
 
 static void status(const char* s)
 {
@@ -378,6 +381,30 @@ static void status(const char* s)
     fchmod(fileno(f), 0644);
     fputs(s, f);
     fclose(f);
+}
+
+/* mtkbt writes the rate it asks for into its record of the link BEFORE the headphones answer
+ * (GavdpDecideConfig), and leaves it there when they refuse. The stream's start then hands that record
+ * on, so from the second play every codec config claims the refused rate. An encoder opened at it
+ * sends 44.1 kHz to headphones playing 48: too fast until their buffer is empty, then silence (#73).
+ * So a refusal is remembered, and the link keeps its rate until a request is accepted or the
+ * connection changes. */
+static void on_config_result(void* addr, int refused, int freq, int chan)
+{
+    pthread_mutex_lock(&g.lock);
+    g.refused = refused != 0;
+    const int rate = g.cfg_rate;
+    pthread_mutex_unlock(&g.lock);
+    if (refused && rate) logf_("the headphones refused a new rate: the link stays at %d Hz", rate);
+    g_result_cb(addr, refused, freq, chan);
+}
+
+static void on_connection(int state, void* addr)
+{
+    pthread_mutex_lock(&g.lock);
+    g.refused = 0;
+    pthread_mutex_unlock(&g.lock);
+    g_conn_cb(state, addr);
 }
 
 static void on_codec_config(void* addr, uint8_t* cfg)
@@ -389,6 +416,7 @@ static void on_codec_config(void* addr, uint8_t* cfg)
         memcpy(&max, cfg + AAC_RATE, 4);
         int rate = (freq & AAC_F48) ? 48000 : (freq & AAC_F44) ? 44100 : 0;
         pthread_mutex_lock(&g.lock);
+        if (g.refused && g.cfg_rate) rate = g.cfg_rate;
         g.cfg_rate = rate;
         g.cfg_max_rate = max;
         pthread_mutex_unlock(&g.lock);
@@ -421,7 +449,8 @@ static void on_codec_config(void* addr, uint8_t* cfg)
     g_cfg_cb(addr, cfg);
 }
 
-/* Puts on_codec_config in front of libBtMw's codec-config callback. Re-run on every activation:
+/* Puts on_codec_config in front of libBtMw's codec-config callback, and the two that say when to
+ * believe it in front of theirs. Re-run on every activation:
  * libBtMw registers its table again when Bluetooth is switched on. */
 static void swap_callbacks(void)
 {
@@ -431,6 +460,10 @@ static void swap_callbacks(void)
     g_cfg_cb = (cfg_cb_fn)g_cb_copy[4];
     if (!g_cfg_cb) return;
     g_cb_copy[4] = (void*)on_codec_config;
+    g_conn_cb = (void (*)(int, void*))g_cb_copy[1];
+    if (g_conn_cb) g_cb_copy[1] = (void*)on_connection;
+    g_result_cb = (void (*)(void*, int, int, int))g_cb_copy[3];
+    if (g_result_cb) g_cb_copy[3] = (void*)on_config_result;
     *real.callbacks = g_cb_copy;
     logf_("codec-config callback wrapped");
 }

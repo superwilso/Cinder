@@ -806,6 +806,13 @@ fn a_song_goes_into_a_playlist_and_search_finds_it() {
     u.tap(x, y);
     assert!(matches!(u.screen, Screen::Name(Naming::New(_))));
     assert_eq!(u.typing.typed.text, "Up Next");
+    // The offered name is in the listener's language.
+    let _zh = cinder_ui::i18n::enter(cinder_ui::i18n::Language::from_token("zh-CN"));
+    u.back();
+    draw(&mut u, &s);
+    let (x, y) = find(&u, UpHit::Save);
+    u.tap(x, y);
+    assert_eq!(u.typing.typed.text, "待播队列");
 }
 
 /// A drag on the seek bar shows where it would go and answers the ms; a decoded cover is drawn in
@@ -1315,10 +1322,10 @@ fn a_trial_uses_its_toolbar_at_once_and_respects_a_saved_one() {
     u.end_trial(false);
     draw(&mut u, &s);
     assert_eq!(u.tools, Tool::DEFAULT);
-    let _ = crate::settings::set("v5_toolbar", "sound,library");
+    let _ = crate::settings::set("v5_toolbar", "settings,library");
     u.try_theme(slot, false);
     draw(&mut u, &s);
-    assert_eq!(u.tools, [Tool::Sound, Tool::Library]);
+    assert_eq!(u.tools, [Tool::Settings, Tool::Library]);
     u.end_trial(false);
     draw(&mut u, &s);
 }
@@ -3024,4 +3031,204 @@ fn every_page_can_be_pinned_and_its_pin_opens_it() {
         u.go(to);
         assert_eq!(u.here(), None);
     }
+}
+
+/// A row or button half below the screen asked where nobody could read it, and the next tap on the
+/// same sliver did it: at Huge, two taps there reset every setting.
+#[test]
+fn what_asks_for_a_second_tap_is_brought_wholly_into_view() {
+    let _turn = crate::settings::fresh();
+    let mut lib = cinder_ui::Library::sample();
+    lib.prepare_order();
+    let song = lib.songs[0].object_id;
+    let s = Arc::new(Snapshot {
+        files: Arc::new(crate::backend::Files {
+            song: crate::backend::rows_of(&lib),
+            ..Default::default()
+        }),
+        library: Arc::new(lib),
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.size = Size::Huge;
+    // Wi-Fi adds the Updates row, which pushes the last one off the screen.
+    crate::wifi::reset();
+    crate::wifi::cinder_set_wifi_installed(1);
+
+    // Settings ▸ System: Reset settings, the last row, starts across the bottom edge.
+    u.screen = Screen::Settings(crate::prefs::Group::System);
+    draw(&mut u, &s);
+    let last_row = |u: &Ui| {
+        let kept = u.kept.as_ref().unwrap();
+        let (y, h) = kept.laid.row_y(kept.rows.len() - 1).unwrap();
+        let view = kept.laid.h - kept.laid.max_scroll(Size::Huge);
+        (y - u.page_scroll, y + h - u.page_scroll, view)
+    };
+    let (top, bottom, view) = last_row(&u);
+    assert!(
+        top < view && bottom > view,
+        "half on the screen: {top} {bottom} {view}"
+    );
+    u.tap(240, cinder_ui::canvas::H as i32 - 6);
+    assert!(u.sure.is_some(), "it asks");
+    draw(&mut u, &s);
+    let (top, bottom, view) = last_row(&u);
+    assert!(
+        top >= 0 && bottom <= view,
+        "the question shows: {top} {bottom} {view}"
+    );
+    crate::wifi::reset();
+
+    // Song info: Delete, with its lower part still to come.
+    let _ = crate::settings::set("delete_music", "1");
+    u.screen = Screen::Page(Kind::Info(song));
+    draw(&mut u, &s);
+    u.page_scroll = u.page_max() - 30;
+    let at = (44..800).rev().find(|&y| {
+        matches!(u.page_hit(240, y), Some(PageHit::Item(i)) if matches!(u.page.items[i], Item::Delete(_)))
+    });
+    u.tap(240, at.expect("the top of the button shows"));
+    assert!(u.del.is_some());
+    assert_eq!(u.page_scroll, u.page_max());
+}
+
+/// The pairing sheet does not scroll, and a name may be 248 bytes: Pair and Cancel were pushed off
+/// the screen.
+#[test]
+fn a_long_bluetooth_name_leaves_pair_and_cancel_on_the_screen() {
+    let _turn = crate::settings::fresh();
+    crate::bt::reset();
+    let name = std::ffi::CString::new("W".repeat(248)).unwrap();
+    unsafe { crate::bt::cinder_bt_prompt_set(1, name.as_ptr(), 42) };
+    let mut u = test_ui();
+    u.size = Size::Huge;
+    u.sheet = Some(Sheet::BtPrompt);
+    draw(&mut u, &Arc::new(Snapshot::default()));
+    let (rows, _) = crate::bt::prompt_rows(&crate::bt::prompt().unwrap());
+    let l = cinder_ui::set5::lay_tight(&u.fonts, &u.theme, u.size, &rows);
+    assert_eq!(cinder_ui::sheet5::rows_max_scroll(&l), 0, "all of it fits");
+
+    // Forget's question is under the name: the two have to fit on the screen together.
+    unsafe { crate::bt::cinder_bt_paired_add(name.as_ptr(), c"Speaker".as_ptr(), 0) };
+    u.sheet = None;
+    u.screen = Screen::Bt(crate::bt::Page::Forget);
+    draw(&mut u, &Arc::new(Snapshot::default()));
+    let k = u.kept.as_ref().unwrap();
+    let (_, h) = k.laid.row_y(0).unwrap();
+    let view = k.laid.h - k.laid.max_scroll(u.size);
+    assert!(h <= view, "the row is {h} high, the screen {view}");
+    crate::bt::reset();
+}
+
+/// The row to show is the one that asks now: not one that has just stopped asking, further up the
+/// page, which pulled the page back to it and left the new question off the screen.
+#[test]
+fn the_page_moves_to_the_question_that_is_asked_now() {
+    let _turn = crate::settings::fresh();
+    crate::bt::reset();
+    super::scene_tests::bt_devices();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.size = Size::Huge;
+    u.screen = Screen::Bt(crate::bt::Page::Forget);
+    let forget = |u: &mut Ui, at_end: bool| {
+        u.page_scroll = if at_end { u.set_max().unwrap() } else { 0 };
+        draw(u, &s);
+        let y = if at_end { 600 } else { 300 };
+        u.tap(240, y);
+        assert!(u.sure.is_some(), "it asks");
+        draw(u, &s);
+    };
+    forget(&mut u, false);
+    let first = u.asking;
+    forget(&mut u, true);
+    assert_ne!(u.asking, first);
+    assert_eq!(
+        u.page_scroll,
+        u.set_max().unwrap(),
+        "the page stays at the second question"
+    );
+    crate::bt::reset();
+}
+
+/// What a screen says, as drawn.
+fn words(u: &mut Ui, s: &Arc<Snapshot>) -> String {
+    u.canvas.track_text();
+    draw(u, s);
+    u.canvas.text_runs().join(" ")
+}
+
+#[test]
+fn an_empty_up_next_says_what_is_so_and_what_works() {
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot::default());
+    let mut u = test_ui();
+    u.screen = Screen::UpNext;
+    let said = words(&mut u, &s);
+    assert!(
+        said.contains("Up Next is empty."),
+        "no song is playing: {said}"
+    );
+    assert!(said.contains("Swipe a Library row to add it."), "{said}");
+    let _ = crate::settings::set("v5_row_swipe", "off");
+    let said = words(&mut u, &s);
+    assert!(!said.contains("Swipe"), "swipes are off: {said}");
+    assert!(said.contains("Add them from a song's … menu."), "{said}");
+}
+
+#[test]
+fn an_empty_library_says_how_to_fill_it() {
+    let _turn = crate::settings::fresh();
+    let s = Arc::new(Snapshot {
+        lib: crate::backend::LoadState::Ready,
+        ..Snapshot::default()
+    });
+    let mut u = test_ui();
+    u.screen = Screen::Library;
+    let said = words(&mut u, &s);
+    assert!(said.contains("No music yet"), "{said}");
+    assert!(said.contains("Copy music to the player"), "{said}");
+    // A list can be empty with music there: Genres, when no song has one.
+    let _ = crate::settings::set("v5_lib_layout", "tabs");
+    let _ = crate::settings::set("v5_lib_lists", "songs,genres");
+    let mut library = cinder_ui::Library::sample();
+    library.genres.clear();
+    let s = Arc::new(Snapshot {
+        library: Arc::new(library),
+        ..(*s).clone()
+    });
+    words(&mut u, &s);
+    u.lib.set_view(cinder_ui::lib5::View::Genres);
+    let said = words(&mut u, &s);
+    assert_eq!(u.lib.view, cinder_ui::lib5::View::Genres);
+    assert!(!said.contains("Copy music"), "there is music: {said}");
+}
+
+#[test]
+fn a_piece_the_listeners_accent_cannot_be_read_on_is_left_out() {
+    use cinder_ui::look::{import::Sheet, skin::Part, DataLook};
+    let _turn = crate::settings::fresh();
+    let body = "format = 2\npalette = paper\nsheet.art = art.png\nskin.row = art ink #000000";
+    let mut d = DataLook::parse("mine", body).unwrap();
+    // Light grey: the palette's accent reads on it, the listener's pale grey does not.
+    let px = vec![0xffd0_d0d0; 1600];
+    d.sheets[0].px = Some(Arc::new(Sheet { w: 40, h: 40, px }));
+    let mut looks = crate::looks::Looks::builtin();
+    looks.themes.push(d.clone());
+    looks.dressed = Some(d);
+    let s = Snapshot {
+        looks: Arc::new(looks),
+        ..Snapshot::default()
+    };
+    crate::settings::remember("v5_theme", "mine");
+    let row = || crate::prefs::chosen(&s).look.skins[Part::Row as usize].is_some();
+    assert!(row());
+    let paper = cinder_ui::palette::builtins()
+        .into_iter()
+        .find(|p| p.id == "paper")
+        .unwrap();
+    let pale = cinder_ui::accent5::grid(&paper.tokens)[6 * 8 + 7];
+    crate::settings::remember("v5_accent", &format!("#{pale:06x}"));
+    crate::settings::remember("v5_accent_over", "1");
+    assert!(!row());
 }

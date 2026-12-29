@@ -783,6 +783,10 @@ int system(const char* cmd) {
     // table back. A fake that records the call but leaves the world unchanged makes the app's own
     // check of its work always fail, which is worse than not faking it at all: the usb-msc exit
     // path would report "did NOT remount" on every run. Outside the lock above — fs_write takes it.
+    // Scripted: a hand-over refused because something holds /contents. Nothing moves.
+    long long busy = 0;
+    if (cmd && std::strstr(cmd, "cinder-msc on") && cinder_harness_scripted("cinder-msc on", &busy) && busy)
+        return (int)busy;
     if (cmd && std::strstr(cmd, "cinder-msc")) {
         if (std::strstr(cmd, " off"))     cinder_harness_fs_write("/proc/mounts", kMountsWithContents);
         else if (std::strstr(cmd, " on")) cinder_harness_fs_write("/proc/mounts", kMountsNoContents);
@@ -930,6 +934,7 @@ static int g_display_handle_cookie = 0;
 
 /// Current fake backlight level, for scenarios to assert on.
 int cinder_harness_display_backlight(void) { return (int)g_fake_bl_level; }
+void cinder_harness_display_backlight_start(int level) { g_fake_bl_level = (unsigned)level; }
 
 // ── the play position, hand-written because its answer is in its out-parameters ──────────────
 // The generated stubs return a scripted int and nothing else, which is exactly wrong here:
@@ -1079,6 +1084,10 @@ extern "C" int cinder_set_now_playing_uri(const char* uri, float progress, int p
     const long long ppm = progress >= 0.0f && progress <= 1.0f
         ? (long long)(progress * 1000000.0f + 0.5f) : -1000000;
     cinder_harness_record("cinder_set_now_playing_uri", ppm);
+    // How long the app lets this take: it may read a slow SD card under a lock.
+    const unsigned left = alarm(0);
+    alarm(left);
+    if (left > 0 && left <= 8) cinder_harness_record("now-playing:under-the-ipc-guard", left);
     long long scripted = 0;
     return cinder_harness_scripted("cinder_set_now_playing_uri", &scripted)
         ? (int)scripted : 0;

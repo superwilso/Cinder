@@ -242,10 +242,32 @@ fn dump(da: &[u8], out: &str, addr: u64, len: u64) -> Result<(), String> {
         "\nDone in {:.0} s. Restarting the player.",
         start.elapsed().as_secs_f64()
     );
-    mtk::reboot(&mut usb)?;
+    seal(out, &header, addr, len, hashes, || mtk::reboot(&mut usb))
+}
+
+/// The end of a dump that read everything. The manifest first: it alone holds the chip and eMMC ID a
+/// restore goes by, and a restart that failed left the backup without one.
+fn seal(
+    out: &str,
+    header: &[String],
+    addr: u64,
+    len: u64,
+    hashes: backup::Hashes,
+    restart: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     // Hashes of the bytes as received; verify then proves the file on disk holds the same.
-    backup::write_manifest(&manifest, &header, addr, len, &hashes.finish())?;
-    verify(out)
+    let written = backup::write_manifest(
+        &format!("{out}.manifest"),
+        header,
+        addr,
+        len,
+        &hashes.finish(),
+    );
+    // Restart either way: a full disk must not leave the player in download mode.
+    let restarted = restart();
+    written?;
+    verify(out)?;
+    restarted
 }
 
 /// Re-read a backup and check it against its manifest, or write a manifest for one that has
@@ -793,6 +815,38 @@ mod tests {
             Ok(())
         }
         fn flush(&mut self) {}
+    }
+
+    #[test]
+    fn a_dump_keeps_its_manifest_when_the_restart_fails() {
+        let out = std::env::temp_dir().join(format!("cinder_rescue_seal_{}", std::process::id()));
+        let out = out.to_str().unwrap();
+        std::fs::write(out, [7u8; 512]).unwrap();
+        let mut hashes = backup::Hashes::new(0x1000, 512);
+        hashes.feed(0x1000, &[7u8; 512]);
+        let header = ["emmc-cid 1 2 3 4".into()];
+        let r = seal(out, &header, 0x1000, 512, hashes, || {
+            Err("no restart".into())
+        });
+        let manifest = std::fs::read_to_string(format!("{out}.manifest"));
+        let _ = std::fs::remove_file(out);
+        let _ = std::fs::remove_file(format!("{out}.manifest"));
+        assert_eq!(r, Err("no restart".to_string()));
+        assert!(manifest.unwrap().contains("emmc-cid 1 2 3 4"));
+    }
+
+    #[test]
+    fn a_dump_restarts_the_player_when_the_manifest_cannot_be_written() {
+        // No such folder: the write fails, as it does on a full disk.
+        let out = std::env::temp_dir().join("cinder_rescue_no_such_dir/dump.bin");
+        let hashes = backup::Hashes::new(0x1000, 512);
+        let mut restarted = false;
+        let r = seal(out.to_str().unwrap(), &[], 0x1000, 512, hashes, || {
+            restarted = true;
+            Ok(())
+        });
+        assert!(r.unwrap_err().contains("dump.bin.manifest"));
+        assert!(restarted);
     }
 
     #[test]

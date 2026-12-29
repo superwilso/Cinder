@@ -39,6 +39,8 @@ int  cinder_usb_cable_mode(void);
 /* Put the "A computer is connected" question up (v0.5). It enters storage through the same act as
  * the Settings row; v0.4 never asks. */
 void cinder_ask_usb_storage(void);
+/* 1 once Rust has panicked. A flag read, for the shell's fault handler. */
+int  cinder_panicked(void);
 /* Unmap + tear down. */
 void cinder_render_shutdown(void);
 /* Load + apply persisted UI preferences (theme + visualiser + EQ + sound effects + volume) from
@@ -424,6 +426,8 @@ int  cinder_art_cache_start(void);
  * Sony's scanner touches /db/MTPDB.dat on every Scan(), even one that finds nothing, so the file's
  * stat moving is not evidence the library changed; this is. Read-only; safe from any thread. */
 unsigned long long cinder_db_content_signature(const char *path);
+/* Songs in the store at `path`, or -1 when it cannot be read whole. 0 = a store with no music. */
+long long cinder_db_songs(const char *path);
 /* Set now-playing from the track URI PlayerService reports (PlayStatus.uri): resolves
  * title/artist/codec/duration from the DB and derives elapsed/remaining from progress (0..1).
  * 0 = resolved, -1 = not found (falls back to filename), -2 = renderer not initialised. */
@@ -511,6 +515,8 @@ int cinder_dev_radio(int idx);
 int cinder_dev_fm(int on);
 /* 1 once after a scan changed the index (own_index on): reload the library. */
 int cinder_index_take_changed(void);
+/* 1 while a scan of the index runs (it holds files on the drive). */
+int cinder_index_busy(void);
 int  cinder_set_play_position(int cur_ms, int total_ms, int playing);
 /* Play (1) or pause (0) was just decided: the button changes now, not at the next position report. */
 void cinder_set_playing(int playing);
@@ -609,7 +615,12 @@ void cinder_set_device_temps(int cpu, int pmic, int abb);
 void cinder_set_device_cpu(int khz, int max_khz, int online, int total, const char *gov);
 /* /proc/meminfo total and available in kB, then the music volume total and free and the app-data
  * free, in MB. */
+/* It also asks the SD card for its space, on a thread of its own. */
 void cinder_set_device_storage(int mem_total_kb, int mem_avail_kb, int music_total_mb, int music_free_mb, int data_free_mb);
+/* The SD card's total and free MB as it last answered (0, 0 = none yet, or no card). The result
+ * changes when an answer does. Never ask the card from the render thread: one that is being
+ * scanned can take longer than the frame's 8 s (#83). */
+int cinder_card_space(int *total_mb, int *free_mb);
 /* Seconds since boot, and the kernel release string. */
 void cinder_set_device_system(int uptime_s, const char *kernel);
 /* Is Settings > Device the screen on display? The shell asks before doing the EXPENSIVE half of

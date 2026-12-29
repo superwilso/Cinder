@@ -127,6 +127,13 @@ pub fn rows(t: &DataLook) -> Vec<(Row, Option<Key>)> {
         if own && matches!(k, Cover | NightCover | NightNext) {
             continue;
         }
+        // A switch that does nothing is not shown: the Lyrics line lies over the cover, and a skin
+        // or a tape has none; Cover tint colours the page, which their pictures can hide.
+        if (k == Lyrics && cinder_ui::np5::no_page(&t.sizes))
+            || (k == Tint && cinder_ui::np5::no_tint(t))
+        {
+            continue;
+        }
         match k {
             NightCover => out.push((row("AT NIGHT", String::new(), Kind::Sec), None)),
             // Only the small cover leaves room for them.
@@ -313,5 +320,29 @@ mod tests {
         assert!(has(&c));
         choose(&c, Some(NightCover), 0);
         assert!(!has(&c));
+    }
+
+    /// A tape or a skin has no cover for the lyric line to lie over, so Adjust has no such row, and
+    /// no Cover tint where its pictures hide the page (there, on and off drew the same).
+    #[test]
+    fn a_skin_or_a_tape_offers_only_what_shows() {
+        let _turn = settings::fresh();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../cinder-ui/themes-bundle");
+        let builtins = cinder_ui::palette::builtins();
+        let decode = cinder_core::png_rgba::decode_png_rgba;
+        let themes = cinder_ui::look::read_folder(std::path::Path::new(root), &builtins, decode).0;
+        let has = |t: &DataLook, key| rows(t).iter().any(|(_, k)| *k == Some(key));
+        let c = DataLook::default();
+        assert!(has(&c, Lyrics) && has(&c, Tint));
+        for (id, tint) in [
+            ("cassette-clear", true),
+            ("cassette-upright", true),
+            ("cassette-deck", false),
+            ("winamp-ember", false),
+            ("winamp-pocket", false),
+        ] {
+            let t = themes.iter().find(|t| t.id == id).unwrap();
+            assert_eq!((has(t, Lyrics), has(t, Tint)), (false, tint), "{id}");
+        }
     }
 }

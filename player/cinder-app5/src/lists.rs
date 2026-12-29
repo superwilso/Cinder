@@ -70,7 +70,8 @@ pub fn apply(store: &mut Store, s: &mut Snapshot, e: Edit) -> String {
             s.playlists = Arc::new(merged(store, s, touched));
             // The row keeps the album the listener chose (`row` cannot know it).
             let mut rows = (*s.playlists).clone();
-            if let Some(p) = rows.iter_mut().find(|p| p.id == id && album != 0) {
+            let kept = done.is_ok() && album != 0;
+            if let Some(p) = rows.iter_mut().find(|p| p.id == id && kept) {
                 p.cover_album_id = album;
             }
             s.playlists = Arc::new(rows);

@@ -345,6 +345,10 @@ enum Slot {
 }
 
 /// The bundled fonts, in `FontSet::font_index`'s order. Opening one is a look at its table list.
+///
+/// JetBrains Mono is every character of the original without its ligatures and hinting, which nothing
+/// here reads (485 KB less): `pyftsubset IN --unicodes='*' --layout-features='' --no-hinting
+/// --name-IDs='*' --notdef-outline --output-file=OUT`.
 macro_rules! bundled {
     ($($n:literal)*) => {
         [$(LazyLock::new(|| {

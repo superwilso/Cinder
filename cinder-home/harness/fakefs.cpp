@@ -25,6 +25,7 @@
 #include <vector>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/types.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
@@ -292,6 +293,17 @@ extern "C" int stat(const char* path, struct stat* out) {
     const char* target = path;
     if (resolve(path, "r", redirected, (int)sizeof redirected)) target = redirected;
     return (int)syscall(SYS_newfstatat, AT_FDCWD, target, out, 0);
+}
+
+// statvfs, recorded with the volume it asks: the SD card must never be asked from the app's own
+// thread (#83). The answer is the PC's.
+extern "C" int statvfs(const char* path, struct statvfs* out) {
+    cinder_harness_record((std::string("statvfs:") + path).c_str(), 0);
+    const int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_PATH | O_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    const int rc = fstatvfs(fd, out);
+    close(fd);
+    return rc;
 }
 
 // ── the fopen override ───────────────────────────────────────────────────────────────────────

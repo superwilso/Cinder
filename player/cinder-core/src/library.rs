@@ -3,6 +3,7 @@
 //! v0.5 build the same `cinder_ui::Library` (docs/PLAN_v0.5.md, P3).
 
 use crate::{books, cue, series, shared, stats};
+use std::collections::{HashMap, HashSet};
 
 /// Build the browsable `Library` view-model from the library DB in a single pass over the
 /// tracks (+ the album list for accurate counts/order). Albums are grouped by artist; the
@@ -134,6 +135,28 @@ pub extern "C" fn cinder_index_take_changed() -> libc::c_int {
     INDEX_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed) as libc::c_int
 }
 
+/// 1 while a scan runs. It holds files on the drive, so a hand-over to a computer would be refused.
+#[no_mangle]
+pub extern "C" fn cinder_index_busy() -> libc::c_int {
+    INDEX_BUSY.load(std::sync::atomic::Ordering::Relaxed) as libc::c_int
+}
+
+/// Songs in the store at `path` (see `cinder_db::Db::songs`), or -1 when it cannot be read whole.
+/// The shell asks this of a copy before it takes the last good one's place. Here, so v0.4 and v0.5
+/// answer it alike.
+///
+/// # Safety
+/// `path` is NULL or a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn cinder_db_songs(path: *const libc::c_char) -> i64 {
+    if path.is_null() {
+        return -1;
+    }
+    let p = std::ffi::CStr::from_ptr(path).to_string_lossy();
+    let songs = cinder_db::Db::open(&p).and_then(|db| db.songs());
+    songs.unwrap_or(-1)
+}
+
 #[no_mangle]
 pub extern "C" fn cinder_set_own_index(on: libc::c_int) {
     OWN_INDEX.store(on != 0, std::sync::atomic::Ordering::Relaxed);
@@ -163,7 +186,7 @@ pub fn index_scan(db: Option<String>) -> bool {
             .map(|t| (t.filename.clone(), t.object_id))
             .collect();
         index_move();
-        let c = cinder_db::index::open(INDEX_PATH)?;
+        let c = cinder_db::index::open_for_scan(INDEX_PATH)?;
         let roots = INDEX_ROOTS.map(on_disk);
         let rep = cinder_db::index::scan(&c, &roots.each_ref().map(|r| r.as_str()), &ids)?;
         let (tr, al, ar) = cinder_db::index::counts(&c)?;
@@ -264,10 +287,84 @@ fn one_spelling(tracks: &mut [cinder_db::Track]) {
     }
 }
 
+/// Make MTPDB's album order list the songs the Library has. With Cinder's own index on
+/// ([`index_tracks`]) they differ: a file Sony's scanner has not read, or passed over, was in Songs and
+/// on no album, and a deleted file stayed on its album. A song only the index has joins the album of
+/// the same name by the same artist, else makes its own. Returns the albums that gained songs (to be
+/// put in order again) and those that lost some (to be counted again).
+///
+/// A song is its FILE here, not its id: the index numbers a file Sony never saw above every id of
+/// that day, and Sony hands the same number to a later file.
+fn same_songs(
+    order: &mut Vec<cinder_db::Track>,
+    tracks: &mut [cinder_db::Track],
+) -> (HashSet<i64>, HashSet<i64>) {
+    let key = |t: &cinder_db::Track| {
+        let who = match t.album_artist.as_str() {
+            "" => &t.artist,
+            a => a,
+        };
+        (who.to_string(), t.album.clone())
+    };
+    let have: HashSet<&str> = tracks.iter().map(|t| t.filename.as_str()).collect();
+    let (mut gained, mut lost) = (HashSet::new(), HashSet::new());
+    order.retain(|t| {
+        let keep = have.contains(t.filename.as_str());
+        if !keep {
+            lost.extend(t.album_id);
+        }
+        keep
+    });
+    let listed: HashSet<&str> = order.iter().map(|t| t.filename.as_str()).collect();
+    let new: Vec<bool> = tracks
+        .iter()
+        .map(|t| !listed.contains(t.filename.as_str()))
+        .collect();
+    if !new.contains(&true) {
+        return (gained, lost);
+    }
+    let albums: HashMap<_, _> = tracks
+        .iter()
+        .zip(&new)
+        .filter(|(_, &new)| !new)
+        .filter_map(|(t, _)| Some((key(t), t.album_id?)))
+        .collect();
+    for (t, _) in tracks.iter_mut().zip(new).filter(|(_, new)| *new) {
+        if t.album.is_empty() {
+            continue;
+        }
+        if let Some(&id) = albums.get(&key(t)) {
+            t.album_id = Some(id);
+        }
+        gained.extend(t.album_id);
+        order.push(t.clone());
+    }
+    (gained, lost)
+}
+
 /// [`build_library`], with the stats store read against the tracks while their paths are in hand
 /// — the store is keyed by path and the UI by object id, and this is the one place both exist.
 pub fn build_library_with(
     db: &cinder_db::Db,
+    stats: Option<&stats::Store>,
+    audiobooks: bool,
+) -> cinder_ui::Library {
+    // A FAILED QUERY SAYS SO. These three used to be `unwrap_or_default()`, which turned any error
+    // into an empty list and logged nothing — so a library that would not read looked exactly like a
+    // card with no music on it (reported 2026-09-13: `library loaded — 0 tracks`, no reason given).
+    let t_phase = std::time::Instant::now();
+    let tracks = db.tracks(cinder_db::Sort::Title).unwrap_or_else(|e| {
+        eprintln!("cinder-ffi: track query FAILED — {e} (the library will show no songs)");
+        Vec::new()
+    });
+    build_from(db, index_tracks(tracks), t_phase, stats, audiobooks)
+}
+
+/// [`build_library_with`] from a track list already read (`since`: when the read began).
+pub fn build_from(
+    db: &cinder_db::Db,
+    mut all_tracks: Vec<cinder_db::Track>,
+    since: std::time::Instant,
     stats: Option<&stats::Store>,
     audiobooks: bool,
 ) -> cinder_ui::Library {
@@ -299,23 +396,24 @@ pub fn build_library_with(
         ..song_row_of(t)
     };
 
-    let t_phase = std::time::Instant::now();
-    // A FAILED QUERY SAYS SO. These three used to be `unwrap_or_default()`, which turned any error
-    // into an empty list and logged nothing — so a library that would not read looked exactly like a
-    // card with no music on it (reported 2026-09-13: `library loaded — 0 tracks`, no reason given).
-    let all_tracks = db.tracks(cinder_db::Sort::Title).unwrap_or_else(|e| {
-        eprintln!("cinder-ffi: track query FAILED — {e} (the library will show no songs)");
-        Vec::new()
-    });
-    let mut all_tracks = index_tracks(all_tracks);
+    let t_phase = since;
     one_spelling(&mut all_tracks);
     // AUDIOBOOKS ARE NOT MUSIC. With the component on, everything under `LEARNING` goes to the
     // Audiobooks screen and is kept out of Songs, Albums, Artists, Folders and every shuffle built
     // from them. With it off (the installer's choice, `audiobooks_enabled`) nothing is set apart
     // and those files are music, as they were before the component existed.
-    let (book_tracks, tracks): (Vec<cinder_db::Track>, Vec<cinder_db::Track>) = all_tracks
+    let (book_tracks, mut tracks): (Vec<cinder_db::Track>, Vec<cinder_db::Track>) = all_tracks
         .into_iter()
         .partition(|t| audiobooks && books::is_audiobook(&t.filename));
+    let t_order = std::time::Instant::now();
+    let mut album_order_rows = db.tracks_album_order().unwrap_or_else(|e| {
+        eprintln!("cinder-ffi: album-order track query FAILED — {e} (albums will list no songs)");
+        Vec::new()
+    });
+    let ms_album_order = t_order.elapsed().as_millis();
+    album_order_rows.retain(|t| !(audiobooks && books::is_audiobook(&t.filename)));
+    // Before the second entries below, which are on their albums by another way.
+    let (gained, lost) = same_songs(&mut album_order_rows, &mut tracks);
     // SONGS FLINT STORED ONCE for two albums (`shared.rs`): each second entry joins the library
     // right after the file it plays, under its own album. Not in Folders: there is one file.
     let shared_extra = shared::tracks(&shared::read_all(), &tracks);
@@ -347,7 +445,7 @@ pub fn build_library_with(
             book_tracks.len()
         );
     }
-    let ms_tracks = t_phase.elapsed().as_millis();
+    let ms_tracks = t_phase.elapsed().as_millis() - ms_album_order;
     let track_stats = stats
         .map(|s| s.by_object_id(tracks.iter().map(|t| (t.object_id, t.filename.as_str()))))
         .unwrap_or_default();
@@ -428,27 +526,18 @@ pub fn build_library_with(
     // addedtime) and its release-year label (first track that resolves one) for the ORDER chip.
     let mut album_tracks: BTreeMap<i64, Vec<SongRow>> = BTreeMap::new();
     // The second entries go to their albums too, in their place by disc and track.
-    let mut shared_albums: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut unsorted = gained;
     for t in &shared_extra {
         if let Some(aid) = t.album_id {
             album_tracks.entry(aid).or_default().push(song_row(t));
-            shared_albums.insert(aid);
+            unsorted.insert(aid);
         }
     }
     let mut long_files: BTreeMap<i64, (String, i64)> = BTreeMap::new();
     let mut album_added: BTreeMap<i64, i64> = BTreeMap::new();
     let mut album_year: BTreeMap<i64, String> = BTreeMap::new();
     let t_phase = std::time::Instant::now();
-    let album_order_rows = db.tracks_album_order().unwrap_or_else(|e| {
-        eprintln!("cinder-ffi: album-order track query FAILED — {e} (albums will list no songs)");
-        Vec::new()
-    });
-    let ms_album_order = t_phase.elapsed().as_millis();
-    let t_phase = std::time::Instant::now();
-    for t in album_order_rows
-        .into_iter()
-        .filter(|t| !(audiobooks && books::is_audiobook(&t.filename)))
-    {
+    for t in album_order_rows {
         if let Some(aid) = t.album_id {
             let a = album_added.entry(aid).or_insert(0);
             if t.added > *a {
@@ -475,7 +564,7 @@ pub fn build_library_with(
         }
     }
 
-    for aid in &shared_albums {
+    for aid in &unsorted {
         if let Some(list) = album_tracks.get_mut(aid) {
             list.sort_by_key(|s| (s.disc, s.track));
         }
@@ -500,21 +589,34 @@ pub fn build_library_with(
             .filter(|id| !music.contains(id))
             .collect()
     };
+    // Every file of these was deleted, by Cinder's index.
+    let emptied: HashSet<i64> = lost
+        .iter()
+        .copied()
+        .filter(|id| !album_tracks.contains_key(id))
+        .collect();
     let mut album_rows: Vec<AlbumRow> = album_list
         .into_iter()
         .filter(|a| !book_only_albums.contains(&a.id))
+        .filter(|a| !emptied.contains(&a.id))
         .map(|a| {
             let trs = album_tracks.remove(&a.id).unwrap_or_default();
             let mut artist = album_artist.get(&a.id).cloned().unwrap_or_default();
             if artist.is_empty() && !trs.is_empty() {
                 artist = trs[0].artist.clone();
             }
+            // The DB's count still holds the files Cinder's index saw deleted.
+            let counted = if lost.contains(&a.id) {
+                0
+            } else {
+                a.track_count.max(0) as u32
+            };
             AlbumRow {
                 cue: Vec::new(),
                 artist,
                 year: album_year.get(&a.id).cloned().unwrap_or_default(),
                 // The DB's count, plus any second entries Flint listed here (`shared.rs`).
-                tracks: (a.track_count.max(0) as u32).max(trs.len() as u32),
+                tracks: counted.max(trs.len() as u32),
                 art: a.name.clone(),
                 added: album_added.get(&a.id).copied().unwrap_or(0),
                 track_list: trs,
@@ -732,6 +834,7 @@ pub fn build_library_with(
         ranks: Default::default(),
         folders,
         folder_roots,
+        book_folders: None,
         channels: Vec::new(),
         sensme_tracks: 0,
         // The App's layouts, applied by `set_library` like `ignore_the`.

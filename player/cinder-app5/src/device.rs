@@ -179,9 +179,10 @@ pub fn rows() -> Vec<Row> {
 }
 
 /// Settings ▸ System ▸ Storage: the player's and the card's use as bars, then what the music is
-/// made of by size. The card is read now (`/contents_ext`, as v0.4 does); the rest is the shell's.
+/// made of by size. The card's is its last answer: this runs while the page draws, and a card can
+/// take long to answer (`cinder_core::card`).
 pub fn storage_rows(s: &crate::backend::Snapshot) -> Vec<Row> {
-    let (sd_total, sd_free) = cinder_core::library::statvfs_mb("/contents_ext");
+    let (sd_total, sd_free) = cinder_core::card::space();
     let music = data().music;
     let bar = |label: &str, (total, free): (i32, i32)| Row {
         label: text(label).into(),
@@ -294,6 +295,8 @@ pub extern "C" fn cinder_set_device_storage(
     music_free_mb: libc::c_int,
     data_free_mb: libc::c_int,
 ) {
+    // The shell calls this whenever storage is reported, and every 2 s while a page shows it.
+    cinder_core::card::ask();
     let mut v = data();
     v.mem = (mem_total_kb, mem_avail_kb);
     v.music = (music_total_mb, music_free_mb);
@@ -458,6 +461,23 @@ mod tests {
             bar("Music by format"),
             ("FLAC 82, MP3 15, other 3 %".into(), vec![82, 15, 3])
         );
+    }
+
+    #[test]
+    fn the_storage_page_shows_the_cards_last_answer_and_never_asks_it() {
+        let _turn = crate::settings::fresh();
+        // Until it is the answer: another test's question may still be open.
+        let card = |mb: (i32, i32)| {
+            while cinder_core::card::space() != mb {
+                cinder_core::card::ask_with(move || mb);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            storage_rows(&Default::default())
+        };
+        let rows = card((244_384, 122_192));
+        let bar = rows.iter().find(|r| r.label == "SD card").expect("a bar");
+        assert!(matches!(&bar.kind, Kind::Bar(_, f) if *f == [50]));
+        assert!(card((0, 0)).iter().all(|r| r.label != "SD card"));
     }
 
     #[test]

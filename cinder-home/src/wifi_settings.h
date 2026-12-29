@@ -437,7 +437,7 @@ static void display_backlight_remember() {
         typedef void (*fnru)(void*, unsigned*);
         ((fnru)(*(void***)cli)[12])(cli, &cur);
     } catch (...) { return; }
-    if (cur > 0) {
+    if (cur >= DISPLAY_BL_DAY) {   // below it is Cinder's own, left from the last run: Night or dark
         g_disp_bl_saved = cur;
         char m[72];
         std::snprintf(m, sizeof m, "display: remembered service backlight level %u", cur);
@@ -450,8 +450,16 @@ static void display_backlight_remember() {
     static bool told = false;
     if (!told) {
         told = true;
-        clog_("display: could not read the service backlight level — day restores use the default");
+        clog_("display: the service holds no day level — day restores use the default");
     }
+}
+
+// The lit panel's level: what the service held before Cinder, else its day level. Also sent on the way
+// to stock: the service keeps its level over a restart, and a dark screen (0) or Night (1) left there
+// by a crash showed Sony's app on a black panel (#83).
+static void display_backlight_lit() {
+    display_backlight_remember();
+    display_backlight(g_disp_bl_saved ? g_disp_bl_saved : DISPLAY_BL_DAY);
 }
 
 static bool touch_panel_service(bool valid) {

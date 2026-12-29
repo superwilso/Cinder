@@ -86,6 +86,7 @@ pub mod rail5;
 pub mod receiver;
 pub mod retro_preview;
 pub mod rows5;
+pub mod samples;
 pub mod scale;
 pub mod scene;
 pub mod search;

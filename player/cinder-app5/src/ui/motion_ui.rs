@@ -92,7 +92,9 @@ impl Ui {
             .as_millis() as u32;
         cinder_ui::widgets::set_marquee_ms(ms);
         if let Some(wait) = cinder_ui::widgets::marquee_wait_ms() {
-            self.motion.slides_at = Some(ms.wrapping_add(wait));
+            // The earlier of the two: a frame of a few rows speaks only for the lines it drew.
+            let at = ms.wrapping_add(wait);
+            self.motion.slides_at = Some(self.motion.slides_at.map_or(at, |was| was.min(at)));
         }
         let due = self.motion.slides_at.is_some_and(|at| ms >= at);
         if due {

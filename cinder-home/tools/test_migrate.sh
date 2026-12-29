@@ -118,7 +118,9 @@ uninstall() {  # the uninstaller with /system, /data and /contents in the scratc
   PATH="$T/stub:$PATH" sh "$T/un.sh" > /dev/null 2>&1
 }
 fresh; old_install; echo "$OLD_CFG" > "$(APP)"; echo "$OLD_CFG" > "$(APP).real"; echo new > "$R/system/vendor/cinder/bin/cinder-home"
+mkdir -p "$R/contents"; echo version=0.5.0 > "$R/contents/cinder_running.txt"
 uninstall
+check "…the record of what runs is gone" "$([ -e "$R/contents/cinder_running.txt" ] && echo there || echo gone)" gone
 check "a backup naming the launcher: Sony's .appcfg is written instead" "$(cat "$(APP)")" "$STOCK_CFG"
 check "…readable by appmgr" "$(stat -c %a "$(APP)")" 755
 check "…Cinder's folder is gone" "$([ -e "$R/system/vendor/cinder" ] && echo there || echo gone)" gone

@@ -8,6 +8,7 @@
 // fragmented MP4 (#EXT-X-MAP names the init segment; mp4_init and mp4_audio turn it into ADTS).
 #ifndef CINDER_HLS_H
 #define CINDER_HLS_H
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -15,6 +16,21 @@
 #include <vector>
 
 namespace hls {
+
+// A station's list can arrive in pieces, and half of one gives half an address: read on until it ends.
+// `read(buf, n)` is radio_read's answer: bytes read, 0 = nothing yet, -1 = ended. `now` counts in
+// milliseconds. A list still not ended after 10 s (or past 64 KB) loses its unfinished last line.
+template <class Read, class Now>
+inline void whole_list(std::string& head, Read read, Now now) {
+    unsigned char b[4096];
+    const long long until = now() + 10000;
+    while (head.size() < 65536 && now() < until) {
+        const long n = (long)read(b, sizeof b);
+        if (n < 0) return;
+        head.append((const char*)b, (size_t)n);
+    }
+    head.resize(head.rfind('\n') + 1);   // npos + 1 = 0: not one whole line
+}
 
 // `ref` from the playlist at `base`: a full URL, a host-absolute "/path", or relative to the
 // playlist's directory (the playlist's own query string is not carried over).
@@ -104,9 +120,16 @@ inline Playlist parse(const std::string& body, const std::string& base) {
             }
         }
     }
-    if (p.target < 1) p.target = 1;
+    if (!(p.target >= 1)) p.target = 1;
+    if (p.target > 60) p.target = 60;  // the wait between looks is counted from it
     if (p.master && p.variant.empty() && p.problem.empty()) p.problem = "The station offers no audio-only stream";
     return p;
+}
+
+// A live list that has brought nothing new for `secs` belongs to a dead station (an encoder that
+// stopped while its server goes on handing out the last list). curl ends a plain stream the same way.
+inline bool gone_quiet(double secs, double target) {
+    return secs > std::max(60.0, 6 * std::min(target, 60.0));
 }
 
 // The audio in one segment, appended to `out`. MPEG-TS: the payload of the first PID whose PES is
@@ -303,7 +326,7 @@ inline Mp4 mp4_init(const unsigned char* b, size_t n) {
 // cannot follow adds what it could read before that point.
 inline void mp4_audio(const Mp4& m, const unsigned char* b, size_t n, std::vector<unsigned char>& out) {
     if (m.codec == 0) return;
-    size_t o = 0;
+    size_t o = 0, taken = 0;  // sample bytes sent on: never more than the segment holds
     while (o < n) {
         const unsigned char *moof, *at, *traf, *t, *trun, *mdat;
         size_t moof_n, traf_n, tn, trun_n, mdat_n;
@@ -337,7 +360,8 @@ inline void mp4_audio(const Mp4& m, const unsigned char* b, size_t n, std::vecto
                 if (k + each > trun_n) return;
                 size_t s = defsize;
                 if (f & 0x200) s = be(trun + k + ((f & 0x100) ? 4 : 0), 4);
-                if (!s || pos > n || s > n - pos) return;
+                if (!s || pos > n || s > n - pos || s > n - taken) return;
+                taken += s;
                 if (m.codec == 1) {
                     const size_t l = s + 7;
                     if (l > 0x1FFF) return;

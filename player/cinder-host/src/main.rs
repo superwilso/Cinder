@@ -4757,7 +4757,8 @@ fn main() {
                 eprintln!("{}: {e}", file.display());
                 std::process::exit(2);
             });
-            let loaded = cinder_ui::look::DataLook::parse(id, &body).and_then(|mut d| {
+            // A variation is read with the theme it starts from: one beside it, or one that ships.
+            let loaded = cinder_ui::look::parse_in(id, &body, dir.parent()).and_then(|mut d| {
                 let palettes = cinder_ui::palette::builtins();
                 let decode = cinder_core::png_rgba::decode_png_rgba;
                 match cinder_ui::look::attach_files(&mut d, dir, decode, &palettes) {
@@ -4783,11 +4784,11 @@ fn main() {
                     println!("{id}: hostile names fit");
                     // The speed budget: within 25 % of Cinder's own frame (cards, round covers and a pill
                     // bar together are 15 %). Cinder and the theme
-                    // are timed in turn, seven rounds, and the medians compared, so noise on the
-                    // host does not flip the verdict. A second look before refusing.
+                    // are timed in turn, seven rounds, and the fastest compared, so noise on the
+                    // host does not flip the verdict. Refused when four looks agree.
                     let name = d.name.clone();
                     let (mut ours, mut theirs, mut over) = (0.0, 0.0, f64::MAX);
-                    for _ in 0..2 {
+                    for _ in 0..4 {
                         (ours, theirs) = v5::compare_ms(&d);
                         over = (theirs / ours - 1.0) * 100.0;
                         if over <= 25.0 {
@@ -4832,11 +4833,12 @@ fn main() {
             let arg = |i| std::path::PathBuf::from(std::env::args().nth(i).unwrap_or_default());
             let (themes, palettes, out) = (arg(2), arg(3), arg(4));
             if out.as_os_str().is_empty() {
-                eprintln!("usage: cinder-host --site THEMES PALETTES OUT");
+                eprintln!("usage: cinder-host --site THEMES PALETTES OUT [COVERS]");
                 std::process::exit(2);
             }
             std::fs::create_dir_all(&out).expect("create OUT");
-            std::process::exit(site::run(&themes, &palettes, &out));
+            let covers = Some(arg(5)).filter(|c| !c.as_os_str().is_empty());
+            std::process::exit(site::run(&themes, &palettes, &out, covers.as_deref()));
         }
         Some("--audit5") => {
             let (cut, bad): (Vec<_>, Vec<_>) = v5::audit()

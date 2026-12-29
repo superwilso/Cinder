@@ -215,7 +215,8 @@ pub struct Import {
 }
 
 /// A `#` line is a comment only when it holds no tab: an artist's name may start with one, and both
-/// sides write names as they are. The header is the one comment that has a tab.
+/// sides write names as they are. The header is the one comment that has a tab: without it an empty
+/// list is not "everything was unliked", so no other comment may pass for it.
 pub fn parse_import(body: &str) -> Import {
     let mut import = Import {
         tracks: Vec::new(),
@@ -227,7 +228,7 @@ pub fn parse_import(body: &str) -> Import {
             Some((first, rest)) => (first, Some(rest)),
             None => (line, None),
         };
-        if first.trim_end() == HEADER || (rest.is_none() && line.starts_with(HEADER)) {
+        if first.trim_end() == HEADER && rest.is_some_and(|r| r.trim_start().starts_with("title")) {
             import.had_header = true;
             continue;
         }
@@ -326,18 +327,19 @@ pub fn import_keys(liked_paths: &[&str]) -> HashSet<String> {
         .collect()
 }
 
-/// The import beside `liked_path` as it lies there now: its path, when it was written and its size.
-/// The liked list keeps this of an import it holds (`liked::save_import`), so one that cannot be
-/// renamed is not applied again over what was liked since.
+/// The import beside `liked_path` as it lies there now: its path, when it was written and a hash of
+/// what it says. The liked list keeps this of an import it holds (`liked::save_import`), so one that
+/// cannot be renamed is not applied again over what was liked since. Both halves are needed: the next
+/// import can have the last one's time and length, and Flint writes the same list again when nothing
+/// changed, while the note of the last one is still in the list. The time is in FAT's steps of two
+/// seconds: a file just written has a finer one, which is gone after a restart.
 pub fn stamp(liked_path: &str) -> Option<String> {
     let path = import_path(liked_path);
-    let m = std::fs::metadata(&path).ok()?;
-    let at = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
-    Some(format!(
-        "{path}\t{}\t{}",
-        at.map_or(0, |d| d.as_secs()),
-        m.len()
-    ))
+    let at = std::fs::metadata(&path).ok()?.modified().ok()?;
+    let at = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let body = std::fs::read(&path).ok()?;
+    let hash = crate::art_cache::fnv(&body);
+    Some(format!("{path}\t{}\t{hash:016x}", at.as_secs() / 2))
 }
 
 /// The import beside `liked_path` is applied and saved.
@@ -553,6 +555,13 @@ mod tests {
         assert_eq!(flint.tracks, vec![("#1 Dads".into(), "So".into())]);
         assert_eq!((flint.had_header, flint.damaged), (true, 0));
         assert_eq!(parse_import("# artist\ttitle\nA\t\n").damaged, 1);
+        for other in [
+            "# artists listed below\n",
+            "# artist\n",
+            "# artists\ttitle\n",
+        ] {
+            assert!(!parse_import(other).had_header, "{other:?}");
+        }
     }
 
     #[test]

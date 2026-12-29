@@ -8,18 +8,24 @@ pub fn settings_mirror(p: &str) -> Option<&'static str> {
     (p == "/contents/cinder_settings.conf").then_some("/data/cinder/cinder_settings.conf")
 }
 
+/// A settings file as text. A person edits it, and an editor on Windows can put a mark in front or
+/// save a comment in its own letters: read as strict UTF-8, such a file was never saved again.
+pub fn read_text(p: &str) -> std::io::Result<String> {
+    Ok(crate::lyrics::decode(&std::fs::read(p)?))
+}
+
 /// The settings file, or its mirror when the file cannot be read. A good read refreshes the
 /// mirror, so a file edited over USB is what the next early boot sees.
 pub fn read_settings(p: &str, mirror: Option<&str>) -> std::io::Result<String> {
-    match (std::fs::read_to_string(p), mirror) {
+    match (read_text(p), mirror) {
         (Ok(body), Some(m)) => {
-            if std::fs::read_to_string(m).ok().as_deref() != Some(body.as_str()) {
+            if read_text(m).ok().as_deref() != Some(body.as_str()) {
                 let _ = crate::write_atomic(m, &body);
             }
             Ok(body)
         }
         (Err(e), Some(m)) => {
-            let body = std::fs::read_to_string(m)?;
+            let body = read_text(m)?;
             eprintln!("cinder-core: {p} could not be read ({e}); settings from {m}");
             Ok(body)
         }

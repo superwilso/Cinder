@@ -1,6 +1,7 @@
 //! A page's header: the way back, its title, and the clock, battery and radios at its right end.
 
 use super::*;
+use crate::look::skin::Part;
 
 /// The room the link icon, clock and battery keep at the header's right end (none under the top bar).
 pub fn clock_w(size: Size) -> i32 {
@@ -64,10 +65,26 @@ fn centred(wide: f32, left: f32, room: f32) -> f32 {
     ((W as f32 - wide) / 2.0).min(left + room - wide).max(left)
 }
 
+/// A header's ground: the page, then `skin.header`. The answer is the theme its words are written
+/// in.
+pub fn band(c: &mut Canvas, t: &Theme, y: i32, h: i32) -> Theme {
+    crate::look::clear_page(c, t, y, h);
+    let strip = (0, y, W as i32, h);
+    let Some(d) = crate::look::skin::draw(c, t, Part::Header, strip, false) else {
+        return *t;
+    };
+    let mut words = d.words(t);
+    // Its marks in the line's ink, where it names one.
+    if d.ink.is_some() {
+        words.acc = words.ink;
+    }
+    words
+}
+
 /// A page's header: the way back, and its name.
 pub fn header(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, words: &str) {
     let g = geo(size);
-    crate::look::clear_page(c, t, g.top, g.head_h);
+    let t = &band(c, t, g.top, g.head_h);
     icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, t.ink);
     title(c, t, f, size, words, BACK_W, 0);
 }
@@ -108,6 +125,8 @@ pub fn status(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, s: &Status) {
         let words = fit(f, crate::chrome::ipc_dead_text(), &st, ipc_dead_room(size));
         text::draw(c, f, (x + 8) as f32, (mid + 6) as f32, &words, &st);
     }
+    // The banner above is its own ground; the rest stands on the header.
+    let t = &crate::look::skin::words(t, Part::Header);
     // The clock and the battery stand on Now Playing's line, not the title's: going from one screen
     // to the other must not move them (owner, 12-22).
     let mid = g.top + crate::chrome::BAR5_H / 2;

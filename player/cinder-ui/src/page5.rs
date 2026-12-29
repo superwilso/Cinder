@@ -605,15 +605,16 @@ pub fn render<'a>(
     if let Some((rows, _)) = &l.above {
         crate::set5::draw_rows(c, t, f, p.size, p.above, rows, p.scroll, (tp, rt));
     } else if p.scroll < hero {
-        match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
+        let art = |c: &mut Canvas| match p.cover.filter(|i| i.w == hero as usize && i.h == i.w) {
             Some(img) => crate::art::rounded(c, (SIDE, sy(0), hero, hero), |c| {
                 crate::art::draw_image(c, t, SIDE, sy(0), img, t.art_op())
             }),
             None if p.smart => smart_tile(c, t, SIDE, sy(0), hero),
             None => lib5::cover(c, t, thumbs, p.album, p.art, SIDE, sy(0), hero),
-        }
-        if p.round {
-            lib5::round_corners(c, t.bg, SIDE, sy(0), hero);
+        };
+        match p.round {
+            true => lib5::round_cover(c, t.bg, (SIDE, sy(0), hero), art),
+            false => art(c),
         }
     }
     let tx = if p.bare { SIDE } else { text_x(p) };
@@ -674,8 +675,11 @@ pub fn render<'a>(
         if y + h - tp < h / 2 {
             continue;
         }
-        let state = [crate::parts5::Chip::Off, crate::parts5::Chip::On][chip.main as usize];
-        let ink = crate::parts5::chip(c, t, x, y, w, h, state);
+        // The main one is the Play bar, `skin.shuffle`'s as the Library's Shuffle is.
+        let ink = match chip.main {
+            true => crate::parts5::shuffle(c, t, x, y, w, h),
+            false => crate::parts5::chip(c, t, x, y, w, h, crate::parts5::Chip::Off),
+        };
         if let Some(icon) = chip.icon {
             let st = sty(Family::Sans, Weight::Bold, g.sub_px, ink, 0.0);
             let icon = (crate::set5::icon_of(icon), ink, 24);
@@ -772,6 +776,7 @@ fn item<'a>(
                 past: false,
                 bars: true,
                 gap: 12,
+                round: false,
             };
             crate::rows5::song_row(c, t, f, thumbs, size, &r);
         }
@@ -797,6 +802,7 @@ fn item<'a>(
                 past: false,
                 bars: false,
                 gap: 12,
+                round: false,
             };
             crate::rows5::song_row(c, t, f, thumbs, size, &r);
             if *del {
@@ -805,7 +811,7 @@ fn item<'a>(
             }
         }
         Item::Link(icon, name) => {
-            crate::parts5::row_back(c, t, y, h, false);
+            let t = &crate::parts5::row_back(c, t, y, h, false);
             let cy = (y + h / 2) as f32;
             crate::set5::glyph_px(c, *icon, (SIDE + 14) as f32, cy, 28.0, t.acc);
             let st = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
@@ -816,8 +822,14 @@ fn item<'a>(
             line(c);
         }
         Item::Tile(icon, name, sub) => {
-            crate::parts5::tile(c, (x0, y, w0, h), t.panel);
-            crate::parts5::tile_edge(c, (x0, y, w0, h), t.line, 1);
+            let t = &match crate::parts5::dressed_button(c, t, (x0, y, w0, h), false) {
+                Some(words) => words,
+                None => {
+                    crate::parts5::tile(c, (x0, y, w0, h), t.panel);
+                    crate::parts5::tile_edge(c, (x0, y, w0, h), t.line, 1);
+                    *t
+                }
+            };
             let (x, w) = (x0 + 16, (w0 - 32) as f32);
             crate::set5::glyph_px(c, *icon, (x + 15) as f32, (y + 32) as f32, 30.0, t.acc);
             let px = field_px(g);
@@ -829,7 +841,7 @@ fn item<'a>(
             text::draw(c, f, x as f32, base - px * 1.45, &name, &nst);
         }
         Item::Toggle(name, on) => {
-            crate::parts5::row_back(c, t, y, h, false);
+            let t = &crate::parts5::row_back(c, t, y, h, false);
             let tst = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);
             let base = (y + h / 2) as f32 + g.title_px * 0.35;
             text::draw(c, f, SIDE as f32, base, crate::i18n::text(name), &tst);
@@ -846,9 +858,12 @@ fn item<'a>(
             line(c);
         }
         Item::Album(id, name, sub) => {
-            crate::parts5::row_back(c, t, y, h, false);
+            let plain = t;
+            let t = &crate::parts5::row_back(c, t, y, h, false);
+            let mut sub_st = sub_st;
+            sub_st.color = t.dim;
             let cy = y + (h - g.cover) / 2;
-            lib5::cover(c, t, thumbs, *id, name, SIDE, cy, g.cover);
+            lib5::cover(c, plain, thumbs, *id, name, SIDE, cy, g.cover);
             let x = g.text_x() as f32;
             let w = (W as i32 - SIDE) as f32 - x;
             let st = sty(face, crate::look::row_weight(), g.title_px, t.ink, 0.0);

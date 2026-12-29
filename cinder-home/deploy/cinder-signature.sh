@@ -177,8 +177,10 @@ do_set() {
 
     remount_rw
 
-    # first ever patch: keep the pristine original so revert never depends on these tables
-    if [ ! -f "$BAK" ]; then
+    # first ever patch: keep the pristine original so revert never depends on these tables.
+    # A backup that is not whole (cut off mid-write by a full /system or a power off) is no backup:
+    # kept, it refused every later set for good.
+    if [ "$(bb md5sum "$BAK" 2>/dev/null | bb cut -d' ' -f1)" != "$MD5_STOCK" ]; then
         if [ "$cur" != "$MD5_STOCK" ]; then
             echo "signature: FAIL — no backup yet and the live library is not stock ($curname)."
             echo "signature:        Refusing to snapshot a modified library as 'stock'."

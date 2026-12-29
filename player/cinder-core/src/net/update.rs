@@ -203,10 +203,23 @@ fn place(from: &Path, drive: &Path, files: Vec<(String, String)>) -> Result<(), 
     Ok(())
 }
 
+/// The install's choices. Without them the install script takes its defaults, which takes Wi-Fi
+/// (and with it the next update), the languages and the other ticked options off the player.
+fn choices(path: &str) -> Result<String, String> {
+    let conf = std::fs::read_to_string(path).unwrap_or_default();
+    if !conf.lines().any(|l| l.starts_with("CINDER_")) {
+        return Err(cinder_ui::i18n::text(
+            "cinder_components.conf is missing: update from a computer this time",
+        )
+        .to_string());
+    }
+    Ok(conf)
+}
+
 /// Download release `tag`, check it, and stage it on the drive. `say` gets each step for the page.
 /// On Ok the drive holds NW_WM_FW.UPG and every file it installs; nothing has been flashed yet.
 pub fn update_stage(tag: &str, w1: bool, say: &mut dyn FnMut(&str)) -> Result<(), String> {
-    let conf = std::fs::read_to_string(COMPONENTS).unwrap_or_default();
+    let conf = choices(COMPONENTS)?;
     let channel = match component(&conf, "CINDER_CHANNEL").as_deref() {
         Some("dev") => "dev",
         _ => "stable",

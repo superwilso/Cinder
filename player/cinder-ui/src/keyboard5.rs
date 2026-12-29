@@ -79,13 +79,18 @@ pub fn draw(c: &mut Canvas, t: &Theme, f: &FontSet, size: Size, page: u8, shift:
             continue;
         };
         let accent = key == Key::Done || (key == Key::Shift && shift);
-        let (bg, ink) = match key {
+        let (bg, mut ink) = match key {
             _ if accent => (t.acc, t.acc_ink),
             Key::Char(_) => (t.panel, t.ink),
             _ => (t.line, t.ink),
         };
-        fill_rect(c, x, y, w, h, bg);
-        stroke_rect(c, x, y, w, h, if accent { t.acc } else { t.line }, 1);
+        match crate::parts5::dressed_button(c, t, (x, y, w, h), accent) {
+            Some(words) => ink = words.ink,
+            None => {
+                fill_rect(c, x, y, w, h, bg);
+                stroke_rect(c, x, y, w, h, if accent { t.acc } else { t.line }, 1);
+            }
+        }
         let mid = ((x + w / 2) as f32, (y + h / 2) as f32);
         let word = match key {
             Key::Shift => {

@@ -264,7 +264,8 @@ fn all_pages(
         let (page, returned, total) = ask(got)?;
         out.extend(page);
         got += returned;
-        if returned == 0 || got >= total || out.len() >= MAX_ENTRIES {
+        // A total of 0 is UPnP's "not counted": ask on until a page comes back empty.
+        if returned == 0 || (total > 0 && got >= total) || got >= MAX_ENTRIES {
             break;
         }
     }
@@ -680,6 +681,17 @@ mod tests {
         let v = browse(&server, "64").unwrap();
         assert_eq!(v.len(), 4);
         assert_eq!(t.join().unwrap(), ["0", "2"]);
+    }
+
+    #[test]
+    fn a_server_that_does_not_count_is_still_asked_to_the_end() {
+        let v = all_pages(|start| {
+            let n = if start < 4 { 2 } else { 0 };
+            let song = Entry::Song(song("s", "http://h/a.mp3"));
+            Ok((vec![song; n], n, 0))
+        })
+        .unwrap();
+        assert_eq!(v.len(), 4);
     }
 
     fn song(t: &str, url: &str) -> Song {

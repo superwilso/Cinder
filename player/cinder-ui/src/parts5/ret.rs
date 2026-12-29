@@ -19,6 +19,7 @@
 use crate::canvas::W;
 use crate::icons;
 use crate::lib5::{cover, geo, Geo, Playing, Thumbs};
+use crate::look::skin::{self, Part};
 use crate::np5::Size;
 use crate::slots::{put, Rect};
 use crate::text::{self, Family, FontSet, Weight};
@@ -283,14 +284,32 @@ pub(crate) fn draw(
     let l = lay(&fr);
     // Slim is the bottom of the box; the quarter above is the screen's own background.
     let top = y + geo(size).ret_h - fr.h;
-    fill_rect(c, 0, y, W as i32, top - y, t.bg);
+    if !skin::page(c, t, (0, y, W as i32, top - y)) {
+        fill_rect(c, 0, y, W as i32, top - y, t.bg);
+    }
     let y = top;
-    fill_rect(c, 0, y, W as i32, fr.h, t.panel);
-    fill_rect(c, 0, y, W as i32, 1, t.line);
+    let dressed = skin::dressed(Part::Return).then(|| {
+        // The rows that scrolled under it are cleared first: a piece may have see-through pixels.
+        crate::look::clear_page(c, t, y, fr.h);
+        skin::draw(c, t, Part::Return, (0, y, W as i32, fr.h), false)
+    });
+    // The chevron is in the line's ink where it names one, else the accent.
+    let mut chevron = t.acc;
+    let t = &match dressed.flatten() {
+        Some(d) => {
+            chevron = d.ink.unwrap_or(chevron);
+            d.words(t)
+        }
+        None => {
+            fill_rect(c, 0, y, W as i32, fr.h, t.panel);
+            fill_rect(c, 0, y, W as i32, 1, t.line);
+            *t
+        }
+    };
     let mid = y + fr.h / 2;
     let chev = g.ret_cover as f32 * 0.42;
     if let Some(x) = l.up {
-        icons::chevron_up(c, x as f32 + chev / 2.0, mid as f32, chev, t.acc);
+        icons::chevron_up(c, x as f32 + chev / 2.0, mid as f32, chev, chevron);
     }
     if let Some(x) = l.cover {
         let cy = mid - g.ret_cover / 2;

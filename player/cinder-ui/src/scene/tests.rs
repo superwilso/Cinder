@@ -445,3 +445,26 @@ fn play_shows_its_on_face_while_a_song_plays() {
     assert!(one("play", "0,0 4x4 on 4,0") == white);
     assert!(one("pause", "0,0 4x4 on 4,0") == red);
 }
+
+#[test]
+fn a_pixel_that_is_almost_solid_is_read_as_solid() {
+    let mut all = Vec::new();
+    sheets::key(&mut all, "s", "s.png").unwrap();
+    let decode = |_: &[u8]| {
+        let px = [
+            [1, 2, 3, 255],
+            [1, 2, 3, 254],
+            [1, 2, 3, 250],
+            [1, 2, 3, 249],
+            [0; 4],
+        ];
+        Ok((5, 1, px.concat()))
+    };
+    let mut errs = Vec::new();
+    sheets::load(&mut all, &|_, _| Ok(Vec::new()), decode, &mut errs);
+    assert!(errs.is_empty(), "{errs:?}");
+    let alpha: Vec<u32> = (sheets::pixels(&all, "s").unwrap().px.iter())
+        .map(|p| p >> 24)
+        .collect();
+    assert_eq!(alpha, [255, 255, 255, 249, 0]);
+}

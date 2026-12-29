@@ -368,6 +368,11 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
                 Flag("v5_folders", true, 0),
             ),
             (
+                "Audiobooks in Folders",
+                "Audiobooks keep your place; music follows Shuffle and Repeat",
+                Choice(crate::books::FOLDERS_KEY, crate::books::FOLDERS, 0, 0),
+            ),
+            (
                 "Ignore “The” when sorting",
                 "The Beatles under B",
                 Flag("ignore_the", false, 0),
@@ -549,7 +554,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
         // Shown once (`v5_intro`); Places ▸ Help ▸ First start opens it again.
         Group::Welcome => &[
             ("Size", "Change it any time in Settings", SizePick),
-            ("Theme", "", Theme),
+            ("Day or night", "", Theme),
             ("FOUR THINGS TO KNOW", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock", Tip),
@@ -580,7 +585,7 @@ pub(crate) fn lines(g: Group) -> &'static [Line] {
             ("GETTING AROUND", "", Sec),
             ("Back", "Swipe in from the left edge", Tip),
             ("Now Playing", "Tap the clock, or the bar at the foot", Tip),
-            ("Shelf", "Swipe up from the bottom edge", Tip),
+            ("Shelf", "Swipe up on Now Playing", Tip),
             ("Quick panel", "Pull down from the top edge", Tip),
             (
                 "Queue a song",
@@ -722,6 +727,8 @@ pub fn chosen(s: &Snapshot) -> crate::looks::Chosen {
         None if own => c.tokens = accent5::wear(&c.tokens, accent().tokens(false).acc),
         None => {}
     }
+    // After the accent: a theme's pieces must be readable in the listener's too.
+    cinder_ui::look::skin::readable_for(&mut c.look, &c.tokens);
     c
 }
 
@@ -823,33 +830,105 @@ fn art_rows(s: &Snapshot, id: &str) -> Vec<(Row, What)> {
     out
 }
 
+/// A tile's colours from the theme's or palette's `tokens`: by day, or in Night's own on the night
+/// page (`nights`).
+fn tile_look(tokens: cinder_ui::theme::Tokens, nights: bool) -> cinder_ui::theme::Theme {
+    let t = tokens.theme(nights, accent());
+    let quiet = settings::night() && !nights;
+    let t = if quiet {
+        cinder_ui::theme5::at_night(t)
+    } else {
+        t
+    };
+    let lit = settings::night_dim(t);
+    cinder_ui::theme::Theme {
+        // A day tile's background is a colour like any other here: it can be white.
+        bg: if quiet {
+            lit.scale_color(lit.bg)
+        } else {
+            lit.bg
+        },
+        // Not `dim_pct`: the tile's cover block would take the step twice.
+        dim_pct: 100,
+        ..lit
+    }
+}
+
+/// Theme `t`'s tile, under its own name.
+fn theme_mini(
+    l: &crate::looks::Looks,
+    t: &cinder_ui::look::DataLook,
+    nights: bool,
+) -> cinder_ui::theme5::Mini {
+    cinder_ui::theme5::Mini {
+        name: t.name.clone(),
+        look: tile_look(crate::looks::own_tokens(l, t).0, nights),
+        play: t.play,
+        sizes: t.sizes.clone(),
+        crop: t.np[0],
+        refused: false,
+        count: 1,
+    }
+}
+
+/// The themes in use: the day's, Night's and the one on trial.
+pub fn themes_used() -> Vec<String> {
+    [Some(theme_id()), kept_theme(false), kept_theme(true)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The theme that is kept for the day's page, or for Night's; none while Night has the day's.
+pub fn kept_theme(nights: bool) -> Option<String> {
+    if nights {
+        night_theme_id()
+    } else {
+        Some(day_theme_id())
+    }
+}
+
+/// The sheet of variations over a theme page (`nights`: Night's), for tile `k`: the family's name,
+/// its rows, and each of its tiles' theme by its place in the list.
+pub fn family_rows(s: &Snapshot, nights: bool, k: usize) -> Option<(String, Vec<Row>, Vec<usize>)> {
+    use cinder_ui::look;
+    let l = &s.looks;
+    let members = look::families(&l.themes).into_iter().nth(k)?;
+    let base = &l.themes[members[0]];
+    let kept = kept_theme(nights);
+    let tiles = members.iter().map(|&i| {
+        let t = &l.themes[i];
+        cinder_ui::theme5::Mini {
+            name: look::short_name(t, base).to_string(),
+            ..theme_mini(l, t, nights)
+        }
+    });
+    let sel = (members.iter())
+        .position(|&i| Some(&l.themes[i].id) == kept.as_ref())
+        .unwrap_or(usize::MAX);
+    let row = |label: &str, kind| Row {
+        label: label.to_string(),
+        sub: String::new(),
+        kind,
+    };
+    let rows = vec![
+        row(text("Tap one to try it for 15 seconds."), Kind::Note),
+        row("", Kind::Themes(tiles.collect(), sel)),
+    ];
+    Some((
+        look::group_name(&l.themes, &members).to_string(),
+        rows,
+        members,
+    ))
+}
+
 /// Look ▸ Theme, Theme at night and Colours: the tiles, what did not load, and where more come from.
 fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     use cinder_ui::theme5::{Mini, Swatch};
     let l = &s.looks;
     // The night page's tiles are in night's colours, every other in the day's.
     let nights = g == Group::ThemesNight;
-    let day = |tokens: cinder_ui::theme::Tokens| {
-        let t = tokens.theme(nights, accent());
-        let quiet = settings::night() && !nights;
-        let t = if quiet {
-            cinder_ui::theme5::at_night(t)
-        } else {
-            t
-        };
-        let lit = settings::night_dim(t);
-        cinder_ui::theme::Theme {
-            // A day tile's background is a colour like any other here: it can be white.
-            bg: if quiet {
-                lit.scale_color(lit.bg)
-            } else {
-                lit.bg
-            },
-            // Not `dim_pct`: the tile's cover block would take the step twice.
-            dim_pct: 100,
-            ..lit
-        }
-    };
+    let day = |tokens| tile_look(tokens, nights);
     let row = |label: &str, sub: String, kind| Row {
         label: text(label).to_string(),
         sub,
@@ -857,25 +936,36 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
     };
     let mut out = Vec::new();
     let mut acts = Vec::new();
-    if g != Group::Colours {
-        let mini = |t: &cinder_ui::look::DataLook| Mini {
-            name: t.name.clone(),
-            look: day(crate::looks::own_tokens(l, t).0),
-            play: t.play,
-            sizes: t.sizes.clone(),
-            crop: t.np[0],
-            refused: false,
-        };
-        let mut minis: Vec<Mini> = l.themes.iter().map(mini).collect();
+    if g != Group::Colours && l.more {
+        // They come a moment after the page (`Ui::ask_themes`): no tile to tap that then moves.
+        out.push(row("Loading…", String::new(), Kind::Note));
+        acts.push(Sec);
+    } else if g != Group::Colours {
+        // One tile a family (`look::families`): the variation in use, else the theme itself.
+        let families = cinder_ui::look::families(&l.themes);
         let at = |id: &str| l.themes.iter().position(|t| t.id == id);
+        let family = |i: usize| families.iter().position(|f| f.contains(&i));
+        let kept = kept_theme(nights);
+        let tile = |f: &Vec<usize>| {
+            let used = f.iter().find(|&&i| Some(&l.themes[i].id) == kept.as_ref());
+            Mini {
+                name: cinder_ui::look::group_name(&l.themes, f).to_string(),
+                count: f.len(),
+                ..theme_mini(l, &l.themes[*used.unwrap_or(&f[0])], nights)
+            }
+        };
+        let mut minis: Vec<Mini> = families.iter().map(tile).collect();
         let today = at(&day_theme_id()).unwrap_or(0);
         let sel = if nights {
-            let mut same = minis[today].clone();
-            same.name = text("Same").to_string();
+            let same = Mini {
+                name: text("Same").to_string(),
+                ..theme_mini(l, &l.themes[today], nights)
+            };
             minis.insert(0, same);
-            night_theme_id().map_or(0, |id| at(&id).map_or(0, |i| i + 1))
+            let night = night_theme_id().and_then(|id| family(at(&id)?));
+            night.map_or(0, |f| f + 1)
         } else {
-            today
+            family(today).unwrap_or(0)
         };
         minis.extend(l.refused.iter().map(|r| Mini {
             name: r.name.clone(),
@@ -884,6 +974,7 @@ fn looks_rows(g: Group, s: &Snapshot) -> (Vec<Row>, Vec<What>) {
             sizes: Default::default(),
             crop: false,
             refused: true,
+            count: 1,
         }));
         out.push(row("", String::new(), Kind::Themes(minis, sel)));
         acts.push(if nights { NightTile } else { ThemeTile });
@@ -1008,22 +1099,48 @@ pub fn colour_of(s: &Snapshot, k: usize) -> Option<String> {
 }
 
 /// The toolbar as chosen: 2 to 5 buttons. Where nothing (or junk) is kept, the theme's suggestion
-/// (`layout.<size>.toolbar = … places, library`), then Cinder's default.
+/// (`layout.<size>.toolbar = … places, library`), then Cinder's default. A bar with no button to
+/// Settings, where nothing else opens them either, has Places last: else Settings are out of reach.
 pub fn tools() -> Vec<Tool> {
     let kept: Vec<Tool> = settings::get("v5_toolbar")
         .unwrap_or_default()
         .split(',')
         .filter_map(Tool::from_token)
         .collect();
-    if (BUTTONS.0..=BUTTONS.1).contains(&kept.len()) {
+    with_way_out(if (BUTTONS.0..=BUTTONS.1).contains(&kept.len()) {
         kept
     } else {
         cinder_ui::np5::theme_tools().unwrap_or_else(|| Tool::DEFAULT.to_vec())
-    }
+    })
 }
 
+fn with_way_out(mut bar: Vec<Tool>) -> Vec<Tool> {
+    if !bar.iter().any(way_out) && !places_elsewhere() {
+        bar.pop();
+        bar.push(Tool::Places);
+    }
+    bar
+}
+
+/// A button that leads to Settings.
+fn way_out(t: &Tool) -> bool {
+    matches!(t, Tool::Places | Tool::Settings)
+}
+
+/// Places opens without the toolbar: the top bar's button, or a swipe on Now Playing.
+fn places_elsewhere() -> bool {
+    settings::flag("v5_top_bar", false)
+        || ["np_swipe_up", "np_swipe_down"]
+            .iter()
+            .any(|k| settings::get(k).as_deref() == Some("menu"))
+}
+
+/// Keeps what the bar will show: else turning the top bar on brought a taken-off button back.
 fn save_tools(tools: &[Tool]) -> Option<settings::Save> {
-    let words: Vec<&str> = tools.iter().map(|t| t.token()).collect();
+    let words: Vec<&str> = with_way_out(tools.to_vec())
+        .iter()
+        .map(|t| t.token())
+        .collect();
     settings::set("v5_toolbar", &words.join(","))
 }
 
@@ -1110,10 +1227,16 @@ fn theme() -> usize {
 /// What can be in slot `i` of the toolbar: the buttons there are, and which of them it holds now
 /// (one a theme put there that is not on the list stays until it is changed).
 pub fn slot(i: usize) -> Option<(Vec<Tool>, usize)> {
-    let now = *tools().get(i)?;
+    let bar = tools();
+    let now = *bar.get(i)?;
     let mut all = TOOLS.to_vec();
     if !all.contains(&now) {
         all.push(now);
+    }
+    // The only way out may move to another slot, not be replaced by something else.
+    let only = way_out(&now) && bar.iter().filter(|t| way_out(t)).count() == 1;
+    if only && !places_elsewhere() {
+        all.retain(|t| way_out(t) || bar.contains(t));
     }
     let sel = all.iter().position(|t| *t == now)?;
     Some((all, sel))
@@ -1156,7 +1279,8 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
     }
     if matches!(g, Group::Adjust | Group::AdjustNight) {
         let night = g == Group::AdjustNight;
-        return crate::adjust::rows(&adjusted(s, night))
+        let t = adjusted(s, night);
+        let mut out: Vec<(Row, What)> = crate::adjust::rows(&t)
             .into_iter()
             .map(|(r, k)| {
                 let what = match r.kind {
@@ -1165,7 +1289,10 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 };
                 (r, what)
             })
-            .unzip();
+            .collect();
+        // Under the note: a skin or a cassette is also picked where the worn theme is changed.
+        out.splice(1..1, art_rows(s, &t.id));
+        return out.into_iter().unzip();
     }
     let chosen = chosen(s);
     let mut out = Vec::new();
@@ -1192,6 +1319,7 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
             Open(Group::Database) => Kind::Nav(n_songs(s.library.songs.len())),
             Open(Group::Updates) if !crate::wifi::installed() => continue,
             Options if crate::about::options().is_none() => continue,
+            Choice(crate::books::FOLDERS_KEY, ..) if !crate::books::on() => continue,
             Open(Group::Updates) => Kind::Nav(crate::updates::summary()),
             Update => continue, // only `updates.rs` builds this row
             Open(Group::Viz) | VizStyle => Kind::Nav(crate::viz::current_name()),
@@ -1349,6 +1477,26 @@ pub fn rows(g: Group, s: &Snapshot, asking: Option<usize>) -> (Vec<Row>, Vec<Wha
                 None => sub = text("Hold a song and choose Add to Up Next or Play next").into(),
                 _ => {}
             },
+            // Help and Welcome, while Controls gives the swipe to something else. Not "add the
+            // button": the cassettes and the skins have no toolbar to hold it. The words are
+            // `np_swipe`'s: one it does not know is the Shelf.
+            (Tip, _)
+                if *label == "Shelf"
+                    && matches!(
+                        settings::get("np_swipe_up").as_deref(),
+                        Some(
+                            "upnext"
+                                | "library"
+                                | "menu"
+                                | "sound"
+                                | "eq"
+                                | "bluetooth"
+                                | "folders"
+                        )
+                    ) =>
+            {
+                sub = text("Set Swipe up on Now Playing to Shelf in Settings, Controls").into();
+            }
             (Tip, _) if *label == "Quick panel" && !settings::flag("v5_quick", true) => {
                 sub = text("Off. Turn it on in Settings, Controls").into();
             }
@@ -1396,7 +1544,9 @@ fn welcome_hero(s: &Snapshot) -> Row {
     let n = s.library.songs.len();
     use crate::backend::LoadState;
     let (label, sub) = match n {
-        0 if s.lib == LoadState::Loading => (text("Loading…").to_string(), ""),
+        0 if matches!(s.lib, LoadState::None | LoadState::Loading) => {
+            (text("Loading…").to_string(), "")
+        }
         0 if s.library.only_books() => (
             cinder_ui::audiobooks::n_books(s.library.books.len()),
             "Your audiobooks are in Places",
@@ -1602,6 +1752,13 @@ mod tests {
         let s = Snapshot::default();
         let (page, acts) = rows(Group::Welcome, &s, None);
         assert!(matches!(page[0].kind, Kind::Hero(_)));
+        // Nothing has asked for the library yet: it is not said to be empty.
+        assert_eq!(page[0].label, "Loading…");
+        // "Theme" is Look's word for something else; this choice is its "Day or night".
+        assert_eq!(
+            page[acts.iter().position(|a| *a == Theme).unwrap()].label,
+            "Day or night"
+        );
         assert_eq!(acts.last(), Some(&Start));
         choose(SizePick, 1, &s);
         assert_eq!(size(), cinder_ui::np5::Size::Huge);
@@ -1624,6 +1781,15 @@ mod tests {
         };
         let (page, _) = rows(Group::Help, &s, None);
         assert_eq!(page[0].label, "THE WAY BACK TO SONY");
+        // Only a swipe on Now Playing opens the Shelf, and Controls can give it to something else.
+        assert_eq!(sub("Shelf"), "Swipe up on Now Playing");
+        let _ = settings::set("np_swipe_up", "library");
+        let set_back = "Set Swipe up on Now Playing to Shelf in Settings, Controls";
+        assert_eq!(sub("Shelf"), set_back);
+        // The Welcome page, reopened from Help, says the same.
+        let (welcome, _) = rows(Group::Welcome, &s, None);
+        let shelf = welcome.iter().find(|r| r.label == "Shelf").unwrap();
+        assert_eq!(shelf.sub, set_back);
         assert_eq!(sub("Quick panel"), "Pull down from the top edge");
         let _ = settings::set("v5_quick", "0");
         assert_eq!(sub("Quick panel"), "Off. Turn it on in Settings, Controls");
@@ -1726,6 +1892,45 @@ mod tests {
         assert_eq!(tools(), Tool::DEFAULT, "one button is not a bar");
     }
 
+    /// Without Places or Settings on the bar nothing opened Settings again, so neither − nor a
+    /// slot's list takes the last of them off.
+    #[test]
+    fn the_toolbar_keeps_a_way_to_settings() {
+        let _turn = settings::fresh();
+        let s = Snapshot::default();
+        for _ in 0..3 {
+            choose(Tools, 0, &s);
+        }
+        assert!(tools().iter().any(way_out), "after −: {:?}", tools());
+        let before = tools();
+        let i = before.iter().position(way_out).unwrap();
+        for t in slot(i).unwrap().0 {
+            let _ = set_tool(i, t);
+            assert!(tools().iter().any(way_out), "{t:?}: {:?}", tools());
+            let _ = save_tools(&before);
+        }
+        assert!(slot(i).unwrap().0.contains(&Tool::Settings));
+
+        // What one − leaves on the bar is what is kept: the top bar coming on changes nothing.
+        let _ = settings::set("v5_toolbar", "library,upnext,bluetooth,places");
+        choose(Tools, 0, &s);
+        let shown = tools();
+        let _ = settings::set("v5_top_bar", "1");
+        assert_eq!(tools(), shown);
+        let _ = settings::set("v5_top_bar", "0");
+
+        // A bar kept without them, by an earlier version or by hand, is let out too.
+        let _ = settings::set("v5_toolbar", "library,upnext,bluetooth");
+        assert_eq!(tools(), [Tool::Library, Tool::UpNext, Tool::Places]);
+        // Where Places opens another way, the bar is the listener's.
+        for (key, v) in [("v5_top_bar", "1"), ("np_swipe_down", "menu")] {
+            let _ = settings::set(key, v);
+            assert_eq!(tools().last(), Some(&Tool::Bluetooth), "{key}");
+            assert!(slot(0).unwrap().0.contains(&Tool::Lyrics));
+            let _ = settings::set(key, "");
+        }
+    }
+
     /// Every setting is reached from one page only (the Quick panel and Power's menu repeat
     /// brightness and Bluetooth by design), and the ones that moved are where they belong.
     #[test]
@@ -1782,6 +1987,7 @@ mod tests {
             "dsd_native",
             "ignore_the",
             "v5_folders",
+            "v5_book_folders",
             "v5_row_swipe",
             "v5_bars",
             "v5_quick",

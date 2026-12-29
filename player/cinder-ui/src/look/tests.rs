@@ -254,10 +254,10 @@ fn the_folder_loads_what_is_good_and_names_what_is_not() {
         ("gone".into(), Err("permission denied".into())),
     ];
     for i in 0..MAX_THEMES {
-        dirs.push((format!("t{i:02}"), Ok(good.into())));
+        dirs.push((format!("t{i:03}"), Ok(good.into())));
     }
     let (ok, bad) = load_folder(dirs);
-    assert_eq!(ok.len(), MAX_THEMES, "the 33rd is refused");
+    assert_eq!(ok.len(), MAX_THEMES, "one more is refused");
     assert!(ok.iter().any(|d| d.id == "mine" && d.name == "Mine"));
     let why = |id: &str| {
         bad.iter()
@@ -273,7 +273,9 @@ fn the_folder_loads_what_is_good_and_names_what_is_not() {
         bad.iter().find(|r| r.id == "broken").unwrap().name,
         "Broken"
     );
-    assert!(why("t31").unwrap().contains("only the first 32"));
+    assert!(why(&format!("t{:03}", MAX_THEMES - 1))
+        .unwrap()
+        .contains("only the first"));
     let v = verdicts(&ok, &bad);
     assert!(
         v.contains("mine\tok\n") && v.contains("broken\tline 3: `row` wants"),
