@@ -303,6 +303,12 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
             Verdict::Differs,
             "NW-A30 series: installs for testing; the kernel and low-latency USB DAC options are skipped",
         ),
+        // Read off a 64 GB ZX300 on Walkman One, 2026-12-28. The installer also wants its board.
+        "NW-ZX300Series" => row(
+            "Model",
+            Verdict::Differs,
+            "NW-ZX300: installs for testing; what is made for the A50's board or goes into Sony's services is skipped",
+        ),
         "" => row("Model", Verdict::Unknown, "the survey did not read one"),
         other => row("Model", Verdict::Differs, format!("{other}: the installer refuses this model for now")),
     });
@@ -471,6 +477,9 @@ pub fn fit(f: &BTreeMap<String, String>) -> Vec<Row> {
         if a30 {
             "need the running player. FM: the A30 kernel gives the tuner's address to another part; \
              Cinder's FM option moves it back (not yet proven on an A30)"
+        } else if model == "NW-ZX300Series" {
+            "need the running player: the live map over adb (not part of this report). \
+             The ZX300 has no FM tuner, and the installer skips Wi-Fi here"
         } else {
             "need the running player: the live map over adb (not part of this report)"
         },
@@ -772,6 +781,8 @@ mod tests {
             differs,
             ["Model", "USB DAC, low latency", "Kernel (boot partition)"]
         );
+        f.insert("model_number".into(), "NW-ZX300Series".into());
+        assert!(fit(&f)[0].why.contains("installs for testing"));
         f.insert("model_number".into(), "NW-A40Series".into());
         assert!(fit(&f)[0].why.contains("refuses"));
         f.insert("cpu_hardware".into(), "MT8127".into());

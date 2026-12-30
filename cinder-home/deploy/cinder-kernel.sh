@@ -51,12 +51,20 @@ part() {
 # The kernel is built for the NW-A50's board (BBDMP5). An NW-A30 has its codec and I2C devices on
 # other buses (the NW-A36 survey, #68), and Walkman One gives both the same package key, so the
 # player says which it is here, at the only place the boot partition is written. Read as
-# install_cinderhome.sh's model-block does; no value at all is taken as an A50, as before.
+# install_cinderhome.sh's model-block does; no model number at all is taken as an A50, as before,
+# except on the ZX300's own board (BBDMP3), which is refused whatever the model number says.
+prop() {
+    "$BB" sed -n "s/^ro\.$1=//p" "${CINDER_BUILD_PROP:-/system/build.prop}" 2>/dev/null \
+        | "$BB" head -1 | "$BB" tr -cd 'A-Za-z0-9_-'
+}
 board_ok() {
-    m="$("$BB" sed -n 's/^ro\.model\.number=//p' "${CINDER_BUILD_PROP:-/system/build.prop}" 2>/dev/null \
-        | "$BB" head -1 | "$BB" tr -cd 'A-Za-z0-9-')"
-    case "$m" in NW-A50Series|'') return 0 ;; esac
-    say "this kernel is built for the NW-A50 series, and this player is an $m — nothing changed"
+    m="$(prop 'model\.number')"
+    b="$(prop 'product\.board')"
+    case "$m:$b" in
+        *:BBDMP3_linux) ;;
+        NW-A50Series:*|:*) return 0 ;;
+    esac
+    say "this kernel is built for the NW-A50 series, and this player is an ${m:-unknown model} (board ${b:-not read}) — nothing changed"
     return 1
 }
 

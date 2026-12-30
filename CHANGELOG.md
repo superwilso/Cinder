@@ -16,6 +16,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **NW-ZX300 on Walkman One, for testing.** The installer accepts it by model number and board, and leaves out what
+  is made for the A50's board or goes into Sony's services: the kernel, FM, Wi-Fi, the low-latency USB DAC, faster
+  start-up, AAC, SBC XQ, ATRAC and mono. The volume table stays the player's own. *Device-verified on one 64 GB
+  player, installed over adb; not with the installer, and not on stock firmware.*
+- **The ZX300's 4.4 mm jack.** Pulling its plug pauses, a 3.5 mm plug beside it changes nothing, and the linear
+  amplifier option leaves it alone. *Sound and the pause are device-verified; the rest is covered by tests.*
+- **Play DSD natively, switched off again, gives back what the player started with.** An A50 converts, as before; a
+  ZX300 that plays DSD natively by itself goes on doing so. *Device-verified on the 4.4 mm jack.*
+
 ## [0.5.0] — 2026-12-25
 
 - **USB storage that cannot start now says why**, such as while FM is recording: before, the screen only went back.

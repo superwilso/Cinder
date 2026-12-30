@@ -393,10 +393,11 @@ void report_storage() {
 // card, because unmounted is then the correct state and the exit path reports on its own.
 // Settings ▸ Playback ▸ Play DSD natively. Sony's A50 build converts every DSD file to PCM: its
 // sound service fixes `builtin_dsd_process_mode` at 2 when it starts, because DmpFeature says this
-// model has no native DSD. The service's runtime setter takes the key without that check, and the
-// single-ended jack also needs `se_hp_dsd_native_enabled` (analysis/RE_walkmanone_tunings.md
-// section 10). Measured 2026-11-12 on a stock A55: with both at 1 a DSD64 file opens Sony's DSD
-// output (`dsdenc`, DSD_U8) instead of S32_LE PCM on hw:0,4; with only the first it still
+// model has no native DSD. (A ZX300 starts with its stored setting instead: dsd_native.h.) The
+// service's runtime setter takes the key without that check, and the single-ended jack also needs
+// `se_hp_dsd_native_enabled` (analysis/RE_walkmanone_tunings.md section 10). Measured 2026-11-12 on
+// a stock A55: with both at 1 a DSD64 file opens Sony's DSD output (`dsdenc`, DSD_U8) instead of
+// S32_LE PCM on hw:0,4; with only the first it still
 // converts (the second key reads back 0 either way, so its read-back proves nothing); back at 2
 // and 0 it converts. Set once, it holds across track starts. Both go through the generic settings
 // channel,
@@ -419,4 +420,30 @@ static int sound_service_setting(const char* kv) {
     if (!f) return -1;
     alignas(8) unsigned char dummy[16] = {0};
     return f(dummy, std::string(kv));
+}
+
+// One of those settings read back as a number (GetParams, the same shape), or -1 where it cannot be.
+static int sound_service_number(const char* key) {
+    typedef int (*get_fn)(void* self, const std::string& key, std::string& out);
+    static get_fn f = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        if (void* h = dlopen("libSoundServiceSettingsDmp.so", RTLD_NOW))
+            f = (get_fn)dlsym(h, "_ZN3pst8services5sound20SoundServiceSettings9GetParamsERKNSt3__112basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEERS9_");
+    }
+    if (!f) return -1;
+    alignas(8) unsigned char dummy[16] = {0};
+    std::string v;
+    if (f(dummy, std::string(key), v) != 0 || v.empty() || v[0] < '0' || v[0] > '9') return -1;
+    return std::atoi(v.c_str());
+}
+
+// Does this player send DSD to the 3.5 mm jack as it is? Sony's own check, a static that reads
+// `persist.sys.sony.icx.sehp.dsd` (analysis/RE_dmp_feature.md). 1, 0, or -1 where it cannot be asked.
+static int se_jack_dsd_native() {
+    typedef bool (*fn)();
+    if (void* h = dlopen("libDmpFeature.so", RTLD_NOW))
+        if (fn f = (fn)dlsym(h, "_ZN3pst10dmpfeature10DmpFeature23IsFeaturedSeHpDsdNativeEv")) return f() ? 1 : 0;
+    return -1;
 }

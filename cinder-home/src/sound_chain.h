@@ -408,7 +408,7 @@ static void fx_verify_thunk() { fx_verify_fn(g_fx_verify_why); }
 // call that returns 0.
 static void apply_profile_if_switched(const char* why) {
     if (!cinder_take_profile_apply()) return;
-    static const char* const out[3] = { "the 3.5 mm jack", "Bluetooth", "USB-DAC" };
+    static const char* const out[3] = { "the headphone jack", "Bluetooth", "USB-DAC" };
     const int o = cinder_get_profile_output();
     char m[160];
     std::snprintf(m, sizeof m, "eq: %s -> now %s, the jack's curve %s", why,

@@ -90,6 +90,8 @@ static bool g_fake_rx_ldac_fault = false;
 static int g_fake_rx_handle_cookie = 0;
 static int g_fake_dmp_handle_cookie = 0;
 static bool fake_dmp_false() { return false; }
+static bool fake_dmp_true() { return true; }
+static int g_fake_sss_handle_cookie = 0;   // libSoundServiceSettingsDmp, for "sound_service_dsd_mode"
 
 // Per-thread role. 0 = not seen yet, RUNNING = executing app code, SLEEPING = parked with a wake
 // target registered, PASSIVE = the harness's own main thread, which waits out the run budget and
@@ -929,6 +931,20 @@ static void* fake_display_create(void) {
     return (void*)g_fake_display_obj;
 }
 
+// Sony's sound-service settings: the DSD mode a scenario gave it, and every setting sent to it.
+static int fake_sss_set(void*, const std::string& kv) {
+    Lock l; ensure();
+    trace_push(intern(("sound_setting:" + kv).c_str()), 0);
+    return 0;
+}
+static int fake_sss_get(void*, const std::string& key, std::string& out) {
+    Lock l; ensure();
+    out.clear();
+    for (const auto& kv : *g_state)
+        if (key == "builtin_dsd_process_mode" && kv.first == "sound_service_dsd_mode") out = std::to_string(kv.second);
+    return out.empty() ? -1 : 0;
+}
+
 // A distinct non-null cookie so dlsym can tell which library it is being asked about.
 static int g_display_handle_cookie = 0;
 
@@ -1175,7 +1191,10 @@ void* dlopen(const char* path, int) {
     // (Read g_state directly: cinder_harness_state_get takes the lock this function holds.)
     if (p == "libDmpFeature.so")
         for (const auto& kv : *g_state)
-            if (kv.first == "stock_dmp_feature" && kv.second) return (void*)&g_fake_dmp_handle_cookie;
+            if ((kv.first == "stock_dmp_feature" && kv.second) || kv.first == "se_jack_dsd") return (void*)&g_fake_dmp_handle_cookie;
+    if (p == "libSoundServiceSettingsDmp.so")
+        for (const auto& kv : *g_state)
+            if (kv.first == "sound_service_dsd_mode") return (void*)&g_fake_sss_handle_cookie;
     return nullptr;   // no Sony .so on a build machine — the optional-service paths degrade
 }
 
@@ -1192,8 +1211,16 @@ void* dlsym(void* h, const char* sym) {
         return (void*)&fake_rx_create;
     }
     if (h == (void*)&g_fake_dmp_handle_cookie &&
+        s == "_ZN3pst10dmpfeature10DmpFeature23IsFeaturedSeHpDsdNativeEv")   // the 3.5 mm jack's native DSD
+        for (const auto& kv : *g_state)
+            if (kv.first == "se_jack_dsd") return kv.second ? (void*)&fake_dmp_true : (void*)&fake_dmp_false;
+    if (h == (void*)&g_fake_dmp_handle_cookie &&
         s == "_ZN3pst10dmpfeature10DmpFeature22IsFeaturedSourceDirectEv") {
         return (void*)&fake_dmp_false;   // stock A50 1.02 (analysis/RE_dmp_feature.md)
+    }
+    if (h == (void*)&g_fake_sss_handle_cookie) {
+        if (s.find("SoundServiceSettings9SetParams") != std::string::npos) return (void*)&fake_sss_set;
+        if (s.find("SoundServiceSettings9GetParams") != std::string::npos) return (void*)&fake_sss_get;
     }
     return nullptr;
 }
