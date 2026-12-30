@@ -60,7 +60,13 @@ rm "$T/saved.img"
 check "no saved original: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
 check "no saved original: remove refuses" "$(run remove >/dev/null; echo $?)" 1
 check "...and Cinder's image stays" "$("$H" same "$T/dev" "$T/want.img"; echo $?)" 0
-cp "$T/sony.img" "$T/saved.img"; printf 'x' | dd of="$T/saved.img" bs=1 seek=5000 conv=notrunc 2>/dev/null
+# The image is random, so a fixed byte would sometimes change nothing: flip the one that is there.
+python3 - "$T/sony.img" "$T/saved.img" <<'EOF'
+import sys
+b = bytearray(open(sys.argv[1], "rb").read())
+b[5000] ^= 0xFF
+open(sys.argv[2], "wb").write(b)
+EOF
 check "a saved original that changed on the drive is not written back" "$(run remove >/dev/null; echo $?)" 1
 rm "$T/saved.img.sum"
 cp "$T/want.img" "$T/saved.img"
