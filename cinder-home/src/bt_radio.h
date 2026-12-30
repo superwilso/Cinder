@@ -48,6 +48,9 @@ static bool bt_radio_up(int st) { return st == 2 || st == 3; }
 // particular device", which is the only case where the zero-arg RequestLastDeviceConnection is the
 // right retry. Declared here because bt_reconnect_tick (above the definition) needs both.
 static std::vector<unsigned char> g_bt_target_addr;
+// The device the last ACCEPTED connect was for, so a tap can tell the search for its own device from
+// one for another. Empty = the zero-arg form, where the service picked. See bt_page_is_for.
+static std::vector<unsigned char> g_bt_page_addr;
 static int g_bt_zeroarg_fails = 0;   // consecutive zero-arg reconnects that produced no link
 static int bt_request_connection(const std::vector<unsigned char>& addr, const char* who);
 
@@ -166,6 +169,7 @@ static void bt_switch_on_rest() {
             std::snprintf(r, sizeof r, "bt: RequestLastDeviceConnection() rc=%d (%s)", rc,
                           rc == 1 ? "accepted" : "REJECTED — the ladder will try again");
             clog_(r);
+            if (rc == 1) g_bt_page_addr.clear();
             // …and accept the headphones' own attempt too. Costs no paging and blocks nothing.
             bt_connect_wait(true);
         }
