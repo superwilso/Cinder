@@ -68,6 +68,7 @@
 #include "bt_vol_watch.h" // volume steps the sink never answers (host-tested)
 #include "db_sig.h"   // has the library database moved? (host-tested)
 #include "jack_edge.h"
+#include "dsd_native.h"  // what the native DSD switch sends (host-tested)
 #include "usb_dac_cable.h" // when a pulled cable ends USB-DAC mode (host-tested)
 #include "usb_resume_gate.h" // when to run cinder-msc usb-resume (host-tested, #52)
 #include "fmrec.h"    // FM recording: the WAV writer both radio readers share (host-tested)

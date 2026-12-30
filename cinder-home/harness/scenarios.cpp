@@ -1402,6 +1402,40 @@ static void s_jack_linear_amp(void) {
     check(cinder_harness_count("cinder_codec_set_hp_amp_linear") >= 1, "the 3.5 mm jack gets the linear amp");
 }
 
+// ── the native DSD switch ────────────────────────────────────────────────────────────────────
+// Off after on gives back what the player started with (src/dsd_native.h): native on both jacks of a
+// ZX300 with Walkman One, converting on an A50. Off from the start sends nothing at all.
+static void dsd_switch(int start_mode, int start_se, bool turn_on) {
+    healthy_device();
+    cinder_harness_state_set("sound_service_dsd_mode", start_mode);
+    cinder_harness_state_set("se_jack_dsd", start_se);
+    if (turn_on) {
+        const long long on_then_off[] = {1, 1, 1, 0};   // one answer every 2 s, the last one kept
+        cinder_harness_script_seq("cinder_get_dsd_native", on_then_off, 4);
+    }
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+}
+static void s_dsd_off_zx300(void) {
+    dsd_switch(1, 1, true);
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=1"), 1, "on reaches the 3.5 mm jack, once");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1"), 2, "on and off both leave the mode native");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=2"), 0, "the 4.4 mm jack is never told to convert");
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 0, "and neither is the 3.5 mm jack");
+}
+static void s_dsd_off_a50(void) {
+    dsd_switch(2, 0, true);
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1"), 1, "on is native");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=2"), 1, "off converts again");
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 1, "and takes the 3.5 mm setting back");
+}
+static void s_dsd_untouched(void) {
+    dsd_switch(1, 1, false);
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1") +
+             cinder_harness_count("sound_setting:builtin_dsd_process_mode=2") +
+             cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 0, "nothing is sent");
+}
+
 // ── a PC is plugged in ───────────────────────────────────────────────────────────────────────
 // The USB-MSC handoff is the one path whose own header warns that getting the ordering wrong "eats
 // the user's library". This does not check the ordering — that is shell, and the launcher's own
@@ -4360,6 +4394,9 @@ static const Scenario kScenarios[] = {
     {"jack-btl-unplug",   s_jack_balanced_unplug,    "…and so does the 4.4 mm balanced plug of a ZX300"},
     {"jack-btl-stays",    s_jack_balanced_stays,     "a 3.5 mm unplug leaves the balanced jack and its amp alone"},
     {"jack-linear-amp",   s_jack_linear_amp,         "the linear amp option still works on the 3.5 mm jack"},
+    {"dsd-off-zx300",     s_dsd_off_zx300,           "native DSD off again leaves both jacks of a ZX300 as they started"},
+    {"dsd-off-a50",       s_dsd_off_a50,             "…and converts again on an A50"},
+    {"dsd-untouched",     s_dsd_untouched,           "native DSD never switched on sends Sony's service nothing"},
     {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},
