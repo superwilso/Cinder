@@ -1408,6 +1408,7 @@ cable is the aerial). Entering USB-DAC mode drops adb until it ends.
 | 61.5 | BT out and record | With Bluetooth headphones: BT out. If recording is installed: Record, wait, Record again | FM plays on the Bluetooth headphones (BT out filled); "● Recording 0:12" counts, and a file is written | Open |
 | 61.6 | USB-DAC ready | Places ▸ USB-DAC | "Ready", Output with Headphone jack chosen (Bluetooth when headphones are connected), Low latency only if llusbdac is installed, Start. Bluetooth with nothing connected opens Bluetooth | **Pass** 12-24: Ready, Headphone jack chosen, Low latency (the module is installed), Start; Bluetooth with nothing connected opened Bluetooth. |
 | 61.7 | USB-DAC plays | Start; play from a computer; Stop | The rate line ("96 kHz, 24 bit" or what the computer sends), the path, the running time counting each second, drops with low latency; sound in the headphones or on Bluetooth. Low latency refuses a change while on. Stop returns to Ready and adb comes back. The level bars stay flat (no live levels yet) | Open |
+| 61.8 | USB-DAC says what it plays | On the jack: Start, then play from a computer; change the rate on the computer; pause it. Again with Low latency on | "44.1 kHz, 24 bit" or what the computer is set to, within a second or two, on the page and on Now Playing; the new rate after the change; "Waiting for the computer" once the computer closes its output | Open |
 
 ## 62 — 2026-12-09 — v0.5: Folders and Audiobooks
 

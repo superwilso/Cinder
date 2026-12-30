@@ -638,7 +638,7 @@ void start_pump_ticker();   // full worker defined just before main(), after the
 // FAST foreground bring-up: open the framebuffer ONLY, so we can paint immediately and the
 // appmgr Foreground handshake completes promptly. No DB, no IPC here (those can be slow/block).
 bool gadget_in_dac_mode();   // defined with the USB-DAC block below
-static void llusbdac_publish();   // ditto
+static void llusbdac_publish(bool started = false);   // ditto
 static int bt_status();      // defined with the Bluetooth block below
 static bool bt_radio_up(int st);
 static void apply_pump_interval();  // defined with poll_now_playing — audio-pump rate for the current state
@@ -3111,7 +3111,8 @@ void* render_driver(void*) {
             // a missing listener keeps this poll running for display updates after audio opens,
             // without restarting the renderer. The Bluetooth bridge keeps polling for its capture.
             // It is throttled inside (200 ms bridging, 1 s otherwise).
-            if (cinder_get_usb_dac()) run_guarded("loop: USB-DAC status", 8, uac_poll_status);
+            if (!g_uac_low_latency && cinder_get_usb_dac())
+                run_guarded("loop: USB-DAC status", 8, uac_poll_status);
             if (cinder_get_usb_dac()) llusbdac_stats_tick();   // a /proc read, no Sony IPC
             // What A2DP actually agreed on. Called every frame but THROTTLED INSIDE (2 s, or at once
             // on a connect / codec write) — it is a synchronous IPC round trip, not a scalar read,

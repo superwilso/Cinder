@@ -2780,6 +2780,19 @@ static void s_usb_dac_unplugged_sleeps(void) {
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
 }
 
+// The listener reports the host's first format before the next status poll.
+static void s_usb_dac_tells_the_format(void) {
+    usb_dac_fixture();
+    cinder_harness_script("uac:from_ms", 25000);
+    cinder_harness_run();
+    check(cinder_harness_first_ms("cinder_set_usb_dac_format") >= 0,
+          "the page is told there is no stream yet");
+    const int n = cinder_harness_count("cinder_set_usb_dac_format");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", 0), 0, "…with a rate of 0");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 48000,
+             "and then what the computer sends");
+}
+
 static void s_usb_dac_poll_updates_format_without_listener(void) {
     usb_dac_fixture(false);
     cinder_harness_script("uac:add_listener_rc", -1);
@@ -2811,7 +2824,9 @@ static void ll_dac_fixture(void) {
 static void s_ll_dac_holds_stage1(void) {
     ll_dac_fixture();
     cinder_harness_run();
-    check(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc llusbdac") >= 1, "the module was loaded");
+    const auto loaded = cinder_harness_first_ms("system:/system/vendor/cinder/bin/cinder-msc llusbdac");
+    check(loaded >= 0, "the module was loaded");
+    check(cinder_harness_last_ms("Uac::GetStatus") < loaded, "Sony polling stops when the module takes over");
     check_eq(cinder_harness_count("Uac::Start"), 0, "Sony's renderer was not started");
     check(std::strncmp(power_state(), "mem", 3) != 0, "a computer streaming at low latency keeps the SoC out of stage 1");
 }
@@ -4407,6 +4422,7 @@ static const Scenario kScenarios[] = {
     {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
     {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
+    {"dac-format", s_usb_dac_tells_the_format, "…and the page is told what it streams"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
     {"dac-format-poll", s_usb_dac_poll_updates_format_without_listener, "the page keeps updating if Sony rejects its listener"},

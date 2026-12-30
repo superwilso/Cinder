@@ -141,6 +141,40 @@ mod tests {
     }
 
     #[test]
+    fn low_latency_uses_the_module_stream_until_stop() {
+        let _turn = crate::settings::fresh();
+        reset();
+        let mut u = ui();
+        u.screen = Screen::NowPlaying;
+        crate::viz::set_on(true);
+        cinder_set_usb_dac_low_latency(1, 1);
+        cinder_set_usb_dac(1);
+        u.set_live((cinder_ui::live::USB_DAC, true));
+        unsafe {
+            cinder_set_usb_dac_ll_stats(c"state=streaming rate=44100 bits=24".as_ptr());
+        }
+        cinder_set_usb_dac_format(0, 0, 0);
+        assert!(text_of(0).starts_with("44.1 kHz, 24 bit|"));
+        assert_eq!(format_now(), "44.1 kHz, 24 bit");
+        assert!(!u.viz_shown());
+        assert!(!u.tap_cover(240, 240));
+        unsafe {
+            cinder_set_usb_dac_ll_stats(c"state=idle rate=44100 bits=24".as_ptr());
+        }
+        assert!(format_now().is_empty());
+        cinder_set_usb_dac(0);
+        u.set_live((0, false));
+        assert!(u.viz_shown());
+        cinder_set_usb_dac_low_latency(1, 0);
+        choose(usbdac::Do::LowLatency, None);
+        cinder_set_usb_dac(1);
+        cinder_set_usb_dac_format(48000, 16, 2);
+        assert_eq!(format_now(), "48 kHz, 16 bit");
+        assert!(!text_of(0).contains("drops"));
+        reset();
+    }
+
+    #[test]
     fn bluetooth_opens_its_page_when_nothing_is_connected() {
         let _turn = crate::settings::fresh();
         crate::bt::reset();

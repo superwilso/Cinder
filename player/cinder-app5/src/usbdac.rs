@@ -27,6 +27,7 @@ struct Live {
     /// llusbdac is installed, and asked for.
     ll_avail: bool,
     ll: bool,
+    ll_loaded: bool,
     stats: Option<LlStats>,
 }
 
@@ -67,6 +68,7 @@ fn set_on(s: &mut Live, on: bool) {
     s.on = on;
     if !on {
         s.fmt = None;
+        s.stats = None;
         s.since = None;
     }
 }
@@ -99,9 +101,22 @@ fn to_bt(s: &Live) -> bool {
     !crate::bt::connected().is_empty() && !llusb(s)
 }
 
+pub fn low_latency_active() -> bool {
+    with(|s| s.on && s.ll_loaded)
+}
+
+fn stream_format(s: &Live) -> Option<(u32, u32, u32)> {
+    if !s.ll_loaded {
+        return s.fmt;
+    }
+    let stats = s.stats.as_ref()?;
+    (stats.state == "streaming" && stats.rate > 0 && stats.bits > 0)
+        .then_some((stats.rate, stats.bits, 2))
+}
+
 /// What the PC sends, or nothing while it sends nothing.
 pub fn format_now() -> String {
-    with(|s| s.fmt.map(format_line).unwrap_or_default())
+    with(|s| stream_format(s).map(format_line).unwrap_or_default())
 }
 
 fn format_line(fmt: (u32, u32, u32)) -> String {
@@ -125,9 +140,8 @@ fn panel(s: &Live) -> Panel {
             text("Plays your computer’s sound").to_string(),
         )
     } else {
-        let title = s
-            .fmt
-            .map_or(text("Waiting for the computer").to_string(), format_line);
+        let title =
+            stream_format(s).map_or(text("Waiting for the computer").to_string(), format_line);
         let sub = if to_bt(s) {
             format!(
                 "{} {}",
@@ -233,7 +247,8 @@ pub extern "C" fn cinder_set_usb_dac_format(
 pub extern "C" fn cinder_set_usb_dac_low_latency(avail: libc::c_int, loaded: libc::c_int) {
     change(|s| {
         s.ll_avail = avail != 0;
-        s.ll |= loaded != 0;
+        s.ll_loaded = loaded != 0;
+        s.ll |= s.ll_loaded;
     });
 }
 

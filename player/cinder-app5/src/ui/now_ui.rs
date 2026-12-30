@@ -350,7 +350,7 @@ impl Ui {
                 self.say(&sleep_words(next));
             }
             // A turned page draws no visualiser but the theme's own.
-            Do::Visualiser if self.live.0 != AIRPLAY => {
+            Do::Visualiser if self.viz_available() => {
                 self.cmds
                     .extend(crate::viz::set_on(!crate::viz::on()).map(Cmd::Save));
             }

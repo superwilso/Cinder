@@ -291,6 +291,10 @@ static bool g_uac_playing = false;
 // so g_uac_playing stays false. Set by llusbdac_stats_tick, cleared when DAC mode ends.
 static bool g_ll_streaming = false;
 
+// Low latency: the module is in and DAC mode is on, streaming or not. Sony's service is not asked then:
+// it has no stream to tell of.
+static bool g_uac_low_latency = false;
+
 // The host's current stream format word, as last seen by the RENDER THREAD's GetStatus poll.
 // 0 = kFormatNone = the PC is not streaming.
 //
@@ -324,6 +328,16 @@ static bool usb_dac_audible() {
     return g_uac_playing || g_ll_streaming || (g_uac_route == 1 && g_uac_host_fmt != 0);
 }
 static bool g_uac_want_jack = false;   // route fell back to the jack; waiting for the bridge to let go
+
+// Tell the USB-DAC page what the host sends, from a stream_info_t. Every read of one ends here: the
+// poll below stops at the first live stream, so a stream the listener opens first (all 13 starts in
+// the logs of an NW-ZX300, 2026-12-28 to 12-29) reached the jack with the page still waiting for it.
+// Guarded on the freq word looking like Hz: if it turns out to be an enum we have not decoded, the
+// page says it is waiting rather than printing "0.0 kHz". Channels are not in stream_info_t, so
+// nothing is claimed about them.
+static void uac_publish_format(const unsigned* si) {
+    cinder_set_usb_dac_format(si[0] && si[1] >= 8000 && si[1] <= 384000 ? si[1] : 0, si[2], 0);
+}
 
 // Returns false if the client could not be built; caller logs. Never throws out.
 static bool uac_render(bool start) {
@@ -367,6 +381,7 @@ static bool uac_render(bool start) {
                       si[0], si[1], si[2],
                       si[0] == 0 ? "  <-- kFormatNone: the host is not streaming yet" : "");
         clog_(m);
+        uac_publish_format(si);
         if (si[0] != 0) g_uac_playing = true;    // a real format: the render path is open
         return true;
     } catch (...) {
@@ -432,7 +447,7 @@ static void uac_listener_start() {
 static void uac_drain_format() {
     if (!g_uac_format_notify) return;
     g_uac_format_notify = 0;
-    if (cinder_get_usb_dac() == 0) return;          // left DAC mode in the meantime
+    if (g_uac_low_latency || cinder_get_usb_dac() == 0) return;          // left DAC mode in the meantime
     if (cinder_get_bt_route()) return;              // the bridge owns the capture PCM, not us
     clog_("usb-dac: host changed the stream format — (re)opening the render path");
     uac_render(true);
@@ -506,11 +521,7 @@ static void uac_poll_status() {
     g_uac_host_fmt  = (sig_atomic_t)si[0];          // publish for the bridge thread
     g_uac_host_freq = (sig_atomic_t)si[1];
     g_uac_host_bits = (sig_atomic_t)si[2];
-    // And publish it to the UI, so the USB-DAC panel reads out the real stream instead of a
-    // generic line. Guarded on the freq word looking like Hz: if it turns out to be an enum we
-    // have not decoded, the panel keeps its honest generic line rather than printing "0.0 KHZ".
-    // Channels are not in stream_info_t, so nothing is claimed about them.
-    cinder_set_usb_dac_format(si[0] && si[1] >= 8000 && si[1] <= 384000 ? si[1] : 0, si[2], 0);
+    uac_publish_format(si);
     if (bridging) {
         // Say what the host actually picked, once per change. The bridge acts on this, so when a
         // session comes out at the wrong pitch the log has to already contain the reason.
@@ -560,13 +571,14 @@ static void uac_poll_status() {
 // sat in `uac` while the UI read MASS STORAGE, and the only route back out was DAC-then-off.
 // llusbdac (the `llusbdac` component): tell the USB-DAC screen whether the module is installed and
 // whether it is in the kernel (only while low-latency DAC mode is on; release unloads it).
-static void llusbdac_publish() {
-    bool loaded = false;
+static void llusbdac_publish(bool started) {
+    bool loaded = started;
     if (FILE* m = std::fopen("/proc/modules", "r")) {
         char line[256];
         while (!loaded && std::fgets(line, sizeof line, m)) loaded = std::strncmp(line, "llusbdac ", 9) == 0;
         std::fclose(m);
     }
+    g_uac_low_latency = loaded && cinder_get_usb_dac();
     cinder_set_usb_dac_low_latency(
         ::access("/system/vendor/cinder/lib/modules/llusbdac.ko", R_OK) == 0 ? 1 : 0, loaded ? 1 : 0);
 }
