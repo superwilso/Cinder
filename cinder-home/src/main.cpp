@@ -3231,6 +3231,10 @@ void* render_driver(void*) {
             // The recheck lives inside the ~1 Hz housekeeping block, so a 300 ms interval only
             // means anything if the block itself runs more often — hence the g_house_due below,
             // which is cleared every pass and re-set here for as long as a recheck is outstanding.
+            if (!g_bt_pair_pending.empty()) {
+                g_house_due = true;
+                run_guarded("loop: BT pair when free", 6, bt_pair_tick);
+            }
             if (g_bt_paired_recheck_left > 0) g_house_due = true;
             if (g_bt_paired_recheck_left > 0 && now_ms() >= g_bt_paired_recheck_at) {
                 g_bt_paired_recheck_at = now_ms() + 300;
@@ -3243,6 +3247,9 @@ void* render_driver(void*) {
                     if (there) {
                         g_bt_paired_recheck_left = 0;
                         g_bt_pairing_addr.clear();
+                        // Ten seconds for the user's Connect, or the headphones' own, before the
+                        // ladder pages anyone: it took the radio 2 s after a pairing (2026-12-30).
+                        g_bt_ladder_hold_until = now_ms() + BT_RECONNECT_FIRST_S * 1000L;
                         // It is paired now, so it must stop offering "TAP TO PAIR" in the FOUND list.
                         flush_bt_found();
                         // GROUND TRUTH, beside the result byte that claimed it. This pairing really
@@ -3271,6 +3278,7 @@ void* render_driver(void*) {
                         // for a FAILED pairing too (its arguments are not decoded), so this branch
                         // is reached in ordinary use, not just in theory.
                         g_bt_pairing_addr.clear();
+                        g_bt_ladder_hold_until = 0;
                         char fm[224];
                         // RECEIVER MODE IS THE EXCEPTION. The peer there is a phone or PC pairing
                         // TO us, and this list did not gain it even for pairings that then streamed

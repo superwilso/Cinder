@@ -953,12 +953,16 @@ static void s_bt_waits_for_a_page_in_flight(void) {
 // asked, so every tap requested into the page, was refused, and nothing kept the device the user
 // wanted. The tap must hand its request to the ladder instead, which asks for THAT device once the
 // page ends. (Against the old tap path this fails its first check with five refused requests.)
+//
+// The tap now ends the page first (bt-tap-cancels-page). This is the radio that will not let go of
+// it: the wait is still there underneath, and it is the same wait.
 static void s_bt_tap_waits_for_the_page(void) {
     healthy_device();
     cinder_harness_bt_set_radio(1);
     cinder_harness_bt_add_paired("WH-1000XM4", 0x91);   // row 0
     cinder_harness_bt_add_paired("WONDERBOOM", 0x92);   // row 1, the one tapped
     cinder_harness_bt_page_until(40000);
+    cinder_harness_script("BtXmit::RequestCancelConnection", 0);
     cinder_harness_input_enable();
     cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
     cinder_harness_script("cinder_pending_bt_device", 1);
@@ -974,6 +978,108 @@ static void s_bt_tap_waits_for_the_page(void) {
           "the device was asked for within a few seconds of the page ending");
     check_eq(cinder_harness_arg("BtXmit::RequestConnection", 0), 1,
              "…and it was the device that was tapped");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+    check_range(cinder_harness_count("BtXmit::RequestCancelConnection"), 1, 3,
+                "a radio that keeps its page is not asked to drop it for ever");
+}
+
+// ── Connect and Pair go ahead of the player's own search ─────────────────────────────────────
+// 2026-12-30 on an NW-ZX300: one pair of headphones paired and switched off, a second pair being set
+// up. The ladder's page for the first held the radio for 42 s at a time. Pairing was refused for 23 s
+// (some 40 taps) until the page ended; two seconds later the ladder paged again, and Connect waited 63 s.
+static void bt_two_headphones(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("Switched off", 0x91);   // row 0, and the one the ladder asks for
+    cinder_harness_bt_set_away(0x91);
+    cinder_harness_input_enable();
+}
+
+static void s_bt_tap_cancels_the_page(void) {
+    bt_two_headphones();
+    cinder_harness_bt_add_paired("Here", 0x92);           // row 1, the one tapped
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 1);
+    for (int i = 0; i < 3; i++) cinder_harness_tap_at(20000 + i * 150, 240, 400);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 0, 20000), 1,
+             "the ladder was searching for the other headphones");
+    check_eq(cinder_harness_count("BtXmit::RequestCancelConnection"), 1, "the tap ended that search, once");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 20000, 23000), 1,
+             "the tapped device was asked for within 3 s, once");
+    check_eq(cinder_harness_arg("BtXmit::RequestConnection", 0), 1, "…and not refused");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+}
+
+// A repeat tap is ignored only while there is a page to wait for. Refused with nothing on the air, the
+// ladder asks again after 2 s and then backs off: a second tap must not sit that out.
+static void s_bt_tap_again_asks_again(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
+    cinder_harness_input_enable();
+    static const long long answers[] = {0, 0, 1};       // the first tap, the ladder's look, then yes
+    cinder_harness_script_seq("BtXmit::RequestConnection", answers, 3);
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_tap_at(5000, 240, 400);              // before the ladder's own first attempt
+    cinder_harness_tap_at(9000, 240, 400);
+    cinder_harness_set_budget_ms(20000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 4000, 8500), 2,
+             "the tap was refused, and so was the ladder's look after it");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 8500, 9500), 1, "the second tap asked at once");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+}
+
+// The page may be for the very device the user taps, switched on a moment ago. It will find it:
+// ending it would only start the search over.
+static void s_bt_tap_keeps_its_own_page(void) {
+    bt_two_headphones();
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("BtXmit::RequestLastDeviceConnection"), 1, "the ladder was searching for it");
+    check(cinder_harness_count_between("cinder_tap", 20000, 21000) >= 1, "the tap reached carry_out");
+    check_eq(cinder_harness_count("BtXmit::RequestCancelConnection"), 0, "its own search goes on");
+}
+
+static void s_bt_pair_cancels_the_page(void) {
+    bt_two_headphones();
+    cinder_harness_bt_set_pairable("New", 0x93);
+    static const long long taps[] = {31 /* CINDER_ACT_BT_SCAN_TOGGLE */, 32 /* CINDER_ACT_BT_PAIR_DEVICE */,
+                                     32, 32, 28 /* CINDER_ACT_BT_CONNECT_DEVICE */};
+    cinder_harness_script_seq("cinder_tap", taps, 5);
+    cinder_harness_script("cinder_pending_bt_device", 0);   // the found row, then the new paired row
+    // At 30 s the ladder looks again, finds the page still up and puts itself off by 5 s: without the
+    // hold it pages 1 s after the pairing below.
+    cinder_harness_state_set_at(28900, "bt_scanning", 1);
+    cinder_harness_tap_at(29000, 240, 400);
+    for (int i = 0; i < 3; i++) cinder_harness_tap_at(34000 + i * 150, 240, 400);
+    cinder_harness_tap_at(50000, 240, 400);
+    cinder_harness_set_budget_ms(57000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 0, 34000), 1,
+             "the ladder was searching for the other headphones");
+    check(cinder_harness_count_between("BtCommon::SetSearchMode", 29000, 30000) >= 1, "the scan started");
+    check_eq(cinder_harness_count_between("BtXmit::RequestCancelConnection", 34000, 35000), 1,
+             "Pair ended that search, once");
+    check_eq(cinder_harness_count_between("BtCommon::Pairing", 34000, 37000), 1, "Pairing went out within 3 s, once");
+    check_eq(cinder_harness_arg("BtCommon::Pairing", 0), 1, "…and was not refused");
+    const long long paired = cinder_harness_first_ms("BtCommon::Pairing");
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", paired, paired + 9000), 0,
+             "the ladder leaves the radio alone right after a pairing");
+    check(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", paired + 9000, 50000) >= 1,
+          "…and searches again later");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 50000, 53000), 1,
+             "Connect on the new device goes ahead of that search too");
     check(cinder_harness_bt_connected() == 1, "and it connected");
 }
 
@@ -4384,6 +4490,10 @@ static const Scenario kScenarios[] = {
     {"bt-idle-not-link",  s_bt_idle_radio_is_not_a_link, "GetBtStatus 3 with no peer is not a connection"},
     {"bt-page-in-flight", s_bt_waits_for_a_page_in_flight, "the ladder defers to a connect already on the air"},
     {"bt-tap-in-page",    s_bt_tap_waits_for_the_page, "a Devices tap during a page is asked for when it ends"},
+    {"bt-tap-cancels-page", s_bt_tap_cancels_the_page, "Connect ends the player's search for other headphones first"},
+    {"bt-tap-again",      s_bt_tap_again_asks_again, "a second tap asks at once when nothing is on the air"},
+    {"bt-tap-own-page",   s_bt_tap_keeps_its_own_page, "…but not the search for the device that was tapped"},
+    {"bt-pair-cancels-page", s_bt_pair_cancels_the_page, "Pair ends that search too, and it waits after a pairing"},
     {"bt-idle-poll",      s_bt_idle_poll_rate,       "the idle Bluetooth poll backs off"},
     {"async-library",     s_async_library,           "the boot library build on its own thread: frames go on, Sony calls wait"},
     {"async-library-never", s_async_library_never_opens, "…and a store that never opens does not hold the loop"},
