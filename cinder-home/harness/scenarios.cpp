@@ -2742,11 +2742,11 @@ static void s_rx_holds_stage1(void) {
 // A computer streams from 18 s. While it does, the SoC stays out of early suspend; once the session
 // is over, by the switch or by the cable, a dark player must reach it like any other idle one.
 static const char* const kDacOff = "system:/system/vendor/cinder/bin/cinder-msc dac-off";
-static void usb_dac_fixture(void) {
+static void usb_dac_fixture(bool script_stream = true) {
     suspend_fixture();
     cinder_harness_fs_write("/sys/class/power_supply/usb/online", "1\n");
     cinder_harness_input_enable();
-    cinder_harness_script("uac:freq", 48000);
+    if (script_stream) cinder_harness_script("uac:freq", 48000);
     cinder_harness_script("cinder_tap", 18 /* CINDER_ACT_USBDAC_LDAC */);
     cinder_harness_state_set("usb_dac", 0);
     cinder_harness_state_set_at(18000, "usb_dac", 1);
@@ -2778,6 +2778,25 @@ static void s_usb_dac_unplugged_sleeps(void) {
     check_eq(cinder_harness_count(kDacOff), 1, "the pulled cable ends the session, once");
     check_range(cinder_harness_first_ms(kDacOff), 49000, 53000, "ten seconds after it came out");
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
+}
+
+static void s_usb_dac_poll_updates_format_without_listener(void) {
+    usb_dac_fixture(false);
+    cinder_harness_script("uac:add_listener_rc", -1);
+    cinder_harness_state_set("uac:freq", 0);
+    cinder_harness_state_set_at(25000, "uac:freq", 44100);
+    cinder_harness_state_set_at(35000, "uac:freq", 96000);
+    cinder_harness_run();
+    check_eq(cinder_harness_arg("Uac::AddListener", 0), -1, "Sony rejected the format listener");
+    const int n = cinder_harness_count("cinder_set_usb_dac_format");
+    bool saw_first_rate = false;
+    for (int i = 0; i < n; i++)
+        if (cinder_harness_arg("cinder_set_usb_dac_format", i) == 44100) saw_first_rate = true;
+    check(saw_first_rate, "the first stream rate reaches the page");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 96000,
+             "a later rate change reaches the page");
+    check_eq(cinder_harness_count("Uac::Start"), 2,
+             "the display-only poll does not restart the open audio renderer");
 }
 
 // Low latency: llusbdac plays to the jack from the kernel, so Sony's renderer never starts and only
@@ -4390,6 +4409,7 @@ static const Scenario kScenarios[] = {
     {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
+    {"dac-format-poll", s_usb_dac_poll_updates_format_without_listener, "the page keeps updating if Sony rejects its listener"},
     {"ll-dac-holds-stage1", s_ll_dac_holds_stage1, "low-latency USB-DAC keeps the SoC awake while it streams"},
     {"ll-dac-idle-sleeps", s_ll_dac_idle_sleeps, "…and not once the computer goes quiet"},
     {"ll-dac-stop-sleeps", s_ll_dac_stopped_sleeps, "…nor once it is switched off"},

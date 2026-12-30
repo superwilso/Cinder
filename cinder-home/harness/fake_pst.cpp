@@ -339,9 +339,17 @@ struct FakeObj { Slot* vptr; };
 
 // USB-DAC: the stream the computer sends, as { format, freq, bits }. Nothing until a scenario
 // scripts `uac:freq`.
+long h_UacAddListener(void*, void*, void*, void*) {
+    long long rc = 0;
+    cinder_harness_scripted("uac:add_listener_rc", &rc);
+    cinder_harness_record("Uac::AddListener", rc);
+    return rc;
+}
+
 long h_UacStream(const char* name, void* out) {
     long long freq = 0;
-    cinder_harness_scripted("uac:freq", &freq);
+    if (!cinder_harness_scripted("uac:freq", &freq))
+        freq = cinder_harness_state_get("uac:freq", 0);
     cinder_harness_record(name, freq);
     if (out && freq) {
         unsigned* si = static_cast<unsigned*>(out);
@@ -384,6 +392,7 @@ void build() {
     g_vt_xmit[28]   = h_GetConnectRetryMode;
     g_vt_uac[3]     = h_UacGetStatus;
     g_vt_uac[4]     = h_UacStart;
+    g_vt_uac[6]     = h_UacAddListener;
     g_obj_common.vptr = g_vt_common;
     g_obj_xmit.vptr   = g_vt_xmit;
     g_obj_uac.vptr    = g_vt_uac;

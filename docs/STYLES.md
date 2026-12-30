@@ -150,7 +150,25 @@ Band heights, for `library.<big|huge>.…` under `size.`:
 
 A small change to a theme does not need a theme of its own. A **variation** is a theme folder whose
 `theme.conf` names another and says only what differs. Look ▸ Theme gives the two one tile, with the number of
-variations on it; a tap slides them up, and a tap on one tries it.
+variations on it. Tap the tile, then a variation to try it for 15 seconds. Choose **Keep** or **Go back**.
+
+**Small text and bigger covers in rc4.** With the bundled themes installed, open
+**Settings ▸ Look ▸ Theme**. These are the choices for [#78](https://github.com/superwilso/Cinder/issues/78).
+
+| To change | Tile | Variation |
+|---|---|---|
+| Text and rows below Big | Cinder | Tiny, Small or Medium |
+| Edge-to-edge cover at Big | Nocturne or Terminal | Big |
+| Smaller letters in those two themes | Nocturne or Terminal | Small |
+| Fewer buttons along the bottom | Big Art | Tidy |
+
+**Settings ▸ Size** still offers **Big** (130%) and **Huge** (150%). Start at Big to see the three
+smaller steps. Tiny, Small and Medium set `size.text` to 70, 80 and 90 per cent of the selected
+size. The numbers are relative to Big or Huge. Choosing Normal under Cinder restores the base
+theme. In the [theme editor](https://superwilso.github.io/cinder-themes/make/), start from a
+base theme, choose **Make a variation** and set **Letters ▸ Size text** from 70 to 100.
+Download the ZIP and copy the extracted theme folder into `cinder_themes`. A setting of 80
+writes `size.text = 80` in `theme.conf`.
 
 ```text
 format        = 2

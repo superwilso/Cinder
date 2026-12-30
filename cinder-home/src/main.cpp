@@ -3107,9 +3107,10 @@ void* render_driver(void*) {
             // render path actually opens.
             if (g_uac_format_notify) run_guarded("loop: USB-DAC format", 8, uac_drain_format);
             // …and the backstop, for a host that was already streaming when DAC mode was entered
-            // (no change, so no notify) or a listener that failed to register. Returns immediately
-            // once a real format has been opened, or when not in DAC mode — and is throttled inside
-            // (200 ms bridging, 1 s otherwise) for the frames where neither of those is true.
+            // (no change, so no notify) or a listener that failed to register. For jack playback,
+            // a missing listener keeps this poll running for display updates after audio opens,
+            // without restarting the renderer. The Bluetooth bridge keeps polling for its capture.
+            // It is throttled inside (200 ms bridging, 1 s otherwise).
             if (cinder_get_usb_dac()) run_guarded("loop: USB-DAC status", 8, uac_poll_status);
             if (cinder_get_usb_dac()) llusbdac_stats_tick();   // a /proc read, no Sony IPC
             // What A2DP actually agreed on. Called every frame but THROTTLED INSIDE (2 s, or at once

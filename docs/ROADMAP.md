@@ -7,48 +7,81 @@ you are taking, or report a result there.
 
 ## Now: v0.5.0, the next major release
 
-v0.5 is the app from here on: v0.5.0 release candidates are out, the final release follows once it has had some days of use. v0.4 gets fixes only. Big is the normal size. The core
-screens, receiver, media servers, 12 shared themes and the [theme editor](PLAN_v0.5.md#the-themes-site-t6t8)
-are built. The immediate work is reliable playback, settings and queue recovery, followed by the
-remaining screens and player tests.
+As of 30 December, [v0.5.0-rc4](https://github.com/superwilso/Cinder/releases/tag/v0.5.0-rc4)
+is the latest candidate. **v0.4.6 is still the stable release.** The next candidate is for fixes.
+The [feature map](PLAN_v0.5.md#feature-map-every-v04-feature-and-its-v05-home) covers the new app.
+Keep with next, Play for…, Moods, theme variations, Cassette and Winamp are already available.
+[Flint 0.3.0-rc1](https://github.com/superwilso/flint/releases/tag/v0.3.0-rc1) makes the Moods index
+without Python. Preview can still use chorus starts from SensMe.
 
-[Looking ahead](PLAN_v0.5.md#looking-ahead) covers selectable links between songs, *Play for…*
-to fit whole songs into a time budget, an optional private listening journal and offline mood and
-similar-song mixes analysed by Flint. Moods takes the place of [SensMe channels](PLAN_sensme_sync.md);
-Preview still uses the chorus starts in existing SensMe data.
-The [feature map](PLAN_v0.5.md#feature-map-every-v04-feature-and-its-v05-home) tracks each screen.
+**Before stable**, record the build and result in the [device checklist](DEVICE_CHECKLIST.md).
+A passing simulator run still leaves these questions for a player.
+
+| Test | What would settle it |
+|---|---|
+| Everyday listening (§72, 75.2–3) | Several days of playback, sleep and wake, including headphones, side keys and Night, without a freeze or lost place |
+| Upgrade and recovery (§74, 75.6–7) | A signed update from the player preserves language and font choices, settings, queue, Shelf and likes. Rehearse interruption and recovery on test media |
+| Storage and books (62.4–7, 75.14, 76.25–28) | After eject and rescan, Storage responds and the card's songs return. A book resumes in order after shuffled music and a restart |
+| Audio (34.6–7, 61.7, 76.27, 76.30–32) | Check USB-DAC stop, cable loss, reconnect and idle sleep on the A50. Listen through a pause, skip and repeat with the affected codecs |
+| Flint and display (72.29–30, 76.21–24) | Transfer and recover an index with a card missing. Check small text, bright covers and large theme collections on the player |
 
 ## Built, waiting for a test on a player
 
-Each has a row in [`DEVICE_CHECKLIST.md`](DEVICE_CHECKLIST.md) §41:
+Earlier experiments have their own checks in [§41](DEVICE_CHECKLIST.md).
 
 - **Low-latency USB DAC**, an installer option that fetches
   [cinder-llusbdac](https://github.com/superwilso/cinder-llusbdac) (zhangboyang's llusbdac, built
   for the NW-A50 kernel), and a Low latency switch on the USB-DAC screen.
 - **Bluetooth that sleeps and wakes:** the radio switches off after ten idle minutes and back on
   when the player is used (screen on or any button).
-- **Cinder's own FLAC playback** (`own_engine` in `cinder_advanced.conf`): FLAC decoded by Cinder
-  and played through Sony's sound service, so 32-bit FLAC works and Sony's effects stay. The next
-  steps after it, Cinder's own library index and an own Bluetooth stack, are in
-  [`PLAN_hardware_first.md`](PLAN_hardware_first.md).
+- **Cinder's own FLAC playback** (`own_engine` in `cinder_advanced.conf`) uses Sony's sound
+  service. Seeking and skipping have been timed on the jack. Check whether 32-bit files reach
+  the decoder and test switching from FLAC to another format (51.28). The experimental library
+  index and independent Bluetooth stack have a [separate plan](PLAN_hardware_first.md).
 - **Look and buttons:** swapping ⏮ and ⏭, and dragging a long Winamp title.
 
-## Also being built
+## Recovery
 
 - **A backup tool that can rescue a player stuck in a boot loop.** Built 2026-10-26 as
   `cinder-rescue` (`rescue/`, [`RECOVERY.md`](../RECOVERY.md) Step 3): back up, verify, and
   restore only the partitions a boot loop breaks, only to the player the backup came from. Backup
   and restore have run on one A55 under Windows. It ships with each release. Left: the help wanted below.
 
+## After v0.5.0
+
+This proposed order puts recovery first. Test each change separately so a failed trial can
+be reversed without losing a listener's library or settings.
+
+1. **Keep a way back.** Retain the v0.4 recovery build and test upgrade and downgrade before
+   removing the old screens and simulator. Keep shared settings and file readers covered by tests.
+2. **Back up the queue, place and Shelf.** Flint already recognises `cinder_state.conf`. Add the
+   player side, then test a round trip through USB. A damaged file or absent card must leave
+   the current queue safe. Restoring must never start playback.
+3. **Make browsing easier.** Test a whole sideways interface separately from themes that turn
+   Now Playing. Check touch, scrolling, Huge, return to portrait and Help on hardware.
+   Add [continue into the next folder](https://github.com/superwilso/Cinder/discussions/53)
+   as an option in Folders, off by default. Keep book playback separate and test the last folder,
+   Repeat and card removal.
+4. **Give listeners more control.** Test a switch for Cinder's FLAC player, initially off, with
+   mixed formats, seek, wake, Bluetooth and a battery comparison. For Installed options, prove
+   a signed reinstall preserves the last working set. Keep the [listening journal](PLAN_v0.5.md#c-new-listening-features--1423-days)
+   local and off by default, with separate controls to pause and erase it.
+5. **Improve tools and sync.** Test saving from the [settings editor](https://superwilso.github.io/cinder-themes/settings/)
+   to a physical drive and unplugging the cable (72.5). Let Flint open the editor.
+   For [automatic library care](PLAN_v0.5.md#automatic-library-care-while-charging), establish
+   charging status and exclude simultaneous transfers and rescans before enabling unattended work.
+
 ## Later
 
-- **Settings from a computer** (#66): the page is built (12-20, on the themes site). Left: a check on a player, and
-  opening it from Flint.
-- **Flint 0.3** ([`PLAN_redesign_2026-09.md`](archive/PLAN_redesign_2026-09.md) Part C): setup, convert-on-transfer,
-  copying, the palette preview; SensMe tags for M4A ([`PLAN_sensme_sync.md`](PLAN_sensme_sync.md)).
-- **The installer's window** (the same plan, Part D).
-- **The audio sources agree with each other** ([`PLAN_audio_unification.md`](PLAN_audio_unification.md), eight
-  gaps): mono and the visualiser on every source, one Now Playing, one volume scale.
+- **Sound and loudness.** Give every source the same rules for handing over playback and
+  deciding when the player can sleep. Test one transition at a time against the
+  [audio plan](PLAN_audio_unification.md). Explore a web editor for existing Headphone EQ files
+  and track and album loudness from Flint, with tags taking precedence and music files untouched.
+- **Experiments.** Measure missed short taps before changing the optional kernel. Test WPA3-only
+  networks on hardware. Try sending to an AirPlay speaker from a computer first. A browser
+  demo would need a sample library that works without access to a player's database.
+- **Other requests.** Podcasts, Subsonic and saved mixes have no release assigned.
+- **The installer's window** ([Part D](archive/PLAN_redesign_2026-09.md)).
 - **Three listening decisions** ([`PLAN_sound_2026-09-29.md`](PLAN_sound_2026-09-29.md)): the linear headphone amp,
   the WM1A volume curve as the default, and the "Experimental" label on DAC EQ.
 - **Generated files that keep themselves current** (screenshots, counts, the docs index), and signing the
@@ -100,7 +133,7 @@ ones. Read its safety rules first. Grouped by what each needs:
 - **Wi-Fi.** The MT8590 has a Wi-Fi radio and the player ships its firmware
   (`/system/etc/firmware/WIFI_RAM_CODE_8590`); Sony's kernel leaves out the driver and `cfg80211`.
   **It works:** built from Sony's own kernel source, an NW-A55 scanned, joined a WPA2 network and
-  downloaded at about 8 Mbit/s (2026-11-04). It is now the opt-in install option **Device ▸ Wi-Fi**
+  downloaded at about 8 Mbit/s (2026-11-04). The installer offers **Device ▸ Wi-Fi**
   with **Settings ▸ Wi-Fi**: clock sync, ListenBrainz, an update check, lyrics and album-art
   fetch, internet radio (MP3, AAC, HLS) and a phone remote with upload
   ([`wifi/README.md`](../wifi/README.md)). Open: WPA3 on a real WPA3 network, the battery cost,
@@ -110,7 +143,7 @@ ones. Read its safety rules first. Grouped by what each needs:
   its `stdout` output into the same path internet radio plays through (jack, or Bluetooth at
   44.1 kHz, which is AirPlay's own rate). AirPlay 1 built and answering on the player. AirPlay 2
   built (`wifi/build-airplay2.sh`: shairport-sync with nqptp started as root by the Wi-Fi helper
-  for ports 319/320, then dropping to the app's user); not yet tried from an iPhone.
+  for ports 319/320, then dropping to the app's user); check artwork and Bluetooth continuity from an iPhone on v0.5.
 - **Playing on network speakers.** Built: **Settings ▸ Wi-Fi ▸ Speakers** casts Up Next to any
   UPnP/DLNA media renderer (Sonos, network AV receivers, smart TVs, Kodi; SSDP, AVTransport,
   RenderingControl) and any Google Cast device (mDNS, Cast v2 over TLS, the Default Media
@@ -141,8 +174,11 @@ ones. Read its safety rules first. Grouped by what each needs:
   Results so far, licences and open questions:
   [`RESEARCH_other_repos_backup_2026-10.md`](RESEARCH_other_repos_backup_2026-10.md).
 
-**Other models** (ZX300, WM1A/Z, A40, A30): start from antiheroriot's ZX300 branch as a pull
-request. No code needed to help: if your player has adb (Walkman One turns it on), a map of it is
+**Other models.** The [ZX300 proposal](https://github.com/superwilso/Cinder/pull/86)
+covers Walkman One. Check the exact installer, both jacks, suspend and recovery on that model
+and repeat the A50 checks before expanding support. The [A36 reports](https://github.com/superwilso/Cinder/discussions/68)
+cover FM and Wi-Fi on v0.4.5-rc11. Retest reconnect, AirPlay over LDAC and the full Share the drive
+address on v0.5. For a new model such as the A40 or WM1A/Z, a map of the running player is
 the first step. `python3 tools/device_map/device_map.py` reads it over adb without changing
 anything, scrubs the serial number and addresses, and writes a folder to attach to an issue; the
 steps are in [cinder-sony-analysis](https://github.com/superwilso/cinder-sony-analysis#map-your-own-player--nw-a40-nw-a30-and-others).
