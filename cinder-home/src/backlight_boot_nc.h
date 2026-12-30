@@ -614,10 +614,15 @@ void nc_tick() {
     std::snprintf(applied, sizeof applied, "%s", bad ? "" : want);
 }
 
+// A balanced plug (NW-ZX300, 4.4 mm) has its own amplifier, S-Master BTL, on the same control. Writing
+// either of the other two there takes the sound away from that jack, so while it is in, or while the
+// control reads BTL, nothing is written. The choice waits for the 3.5 mm jack.
+static bool jack_balanced();   // with the jack state, below
 void hp_amp_tick() {
     static int last_want = 0;
     static int fails = 0;
     const int want = (cinder_get_adv_flags() >> 5) & 1;
+    if ((want || last_want) && (jack_balanced() || cinder_codec_get_hp_amp() == 2)) return;
     if (!want) {
         if (last_want && cinder_codec_set_hp_amp_linear(0) == 0)
             clog_("hp amp: S-Master restored (Sony's default)");
