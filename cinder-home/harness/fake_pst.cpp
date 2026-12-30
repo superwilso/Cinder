@@ -261,10 +261,31 @@ long h_Disconnect(void*, void*, void*, void*) {
 struct FakeObj { Slot* vptr; };
 
 // USB-DAC: the stream the computer sends, as { format, freq, bits }. Nothing until a scenario
-// scripts `uac:freq`.
+// scripts `uac:freq`, nor before `uac:from_ms`. The change is told to the listener ahead of the next
+// status read, as on the player.
+struct UacListener {
+    virtual ~UacListener() {}
+    virtual void OnChangedFormat(const unsigned& a, const unsigned (&b)[3]) = 0;
+};
+UacListener* g_uac_listener = nullptr;
+bool g_uac_told = false;
+
+long h_UacAddListener(void*, void* listener, void*, void*) {
+    cinder_harness_record("Uac::AddListener", 0);
+    g_uac_listener = static_cast<UacListener*>(listener);
+    return 0;
+}
 long h_UacStream(const char* name, void* out) {
-    long long freq = 0;
+    long long freq = 0, from = 0;
     cinder_harness_scripted("uac:freq", &freq);
+    if (cinder_harness_scripted("uac:from_ms", &from) && !g_uac_told) {
+        if (cinder_harness_now_ms() >= from && g_uac_listener) {
+            const unsigned a = 0, b[3] = { 1, (unsigned)freq, 24 };
+            g_uac_told = true;
+            g_uac_listener->OnChangedFormat(a, b);
+        }
+        freq = 0;
+    }
     cinder_harness_record(name, freq);
     if (out && freq) {
         unsigned* si = static_cast<unsigned*>(out);
@@ -303,6 +324,7 @@ void build() {
     g_vt_xmit[28]   = h_GetConnectRetryMode;
     g_vt_uac[3]     = h_UacGetStatus;
     g_vt_uac[4]     = h_UacStart;
+    g_vt_uac[6]     = h_UacAddListener;
     g_obj_common.vptr = g_vt_common;
     g_obj_xmit.vptr   = g_vt_xmit;
     g_obj_uac.vptr    = g_vt_uac;

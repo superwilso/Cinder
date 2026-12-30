@@ -2594,6 +2594,18 @@ static void s_usb_dac_unplugged_sleeps(void) {
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
 }
 
+// The computer starts to play after Start, which the listener hears before the poll does. The page has
+// to hear of it too: it said "Waiting for the computer" through a whole session.
+static void s_usb_dac_tells_the_format(void) {
+    usb_dac_fixture();
+    cinder_harness_script("uac:from_ms", 25000);
+    cinder_harness_run();
+    check(cinder_harness_first_ms("cinder_set_usb_dac_format") >= 0, "the page is told there is no stream yet");
+    const int n = cinder_harness_count("cinder_set_usb_dac_format");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", 0), 0, "…with a rate of 0");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 48000, "and then what the computer sends");
+}
+
 // Low latency: llusbdac plays to the jack from the kernel, so Sony's renderer never starts and only
 // the module's own line says that sound is playing.
 static const char* const kLlLine = "/proc/llusbdac";
@@ -4204,6 +4216,7 @@ static const Scenario kScenarios[] = {
     {"respawn-brings-up", s_respawn_brings_up, "a respawned cinder-home brings itself up unasked"},
     {"rx-holds-stage1", s_rx_holds_stage1, "receiver mode keeps the SoC out of early suspend (#64)"},
     {"dac-holds-stage1", s_usb_dac_holds_stage1, "so does a computer streaming over USB-DAC"},
+    {"dac-format", s_usb_dac_tells_the_format, "…and the page is told what it streams"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
     {"ll-dac-holds-stage1", s_ll_dac_holds_stage1, "low-latency USB-DAC keeps the SoC awake while it streams"},
