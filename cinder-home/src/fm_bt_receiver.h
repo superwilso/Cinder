@@ -421,14 +421,7 @@ static void rx_release_player() {
     // iPhone called the Walkman "not supported" — it found no sink to connect to. A clean entry
     // advertised AudioSink with scan 0x03. Zero-arg, slot 9 — between the device-proven 8
     // (RequestDisconnection) and 10 (RequestStartConnectWait); rc is logged, not trusted.
-    if (g_bt_xmit) {
-        enum { VIDX_RequestCancelConnection = 9 };
-        typedef int (*fn0)(void*);
-        int cc = ((fn0)bt_slot(g_bt_xmit, VIDX_RequestCancelConnection))(g_bt_xmit);
-        char c[80];
-        std::snprintf(c, sizeof c, "rx: RequestCancelConnection rc=%d (any headphone page)", cc);
-        clog_(c);
-    }
+    if (g_bt_xmit) bt_cancel_page("rx");
     worker::via(worker::kCall, [] {
         cinder_audio_release_sequence();
         int cp = cinder_audio_close_player();

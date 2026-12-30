@@ -953,12 +953,16 @@ static void s_bt_waits_for_a_page_in_flight(void) {
 // asked, so every tap requested into the page, was refused, and nothing kept the device the user
 // wanted. The tap must hand its request to the ladder instead, which asks for THAT device once the
 // page ends. (Against the old tap path this fails its first check with five refused requests.)
+//
+// The tap now ends the page first (bt-tap-cancels-page). This is the radio that will not let go of
+// it: the wait is still there underneath, and it is the same wait.
 static void s_bt_tap_waits_for_the_page(void) {
     healthy_device();
     cinder_harness_bt_set_radio(1);
     cinder_harness_bt_add_paired("WH-1000XM4", 0x91);   // row 0
     cinder_harness_bt_add_paired("WONDERBOOM", 0x92);   // row 1, the one tapped
     cinder_harness_bt_page_until(40000);
+    cinder_harness_script("BtXmit::RequestCancelConnection", 0);
     cinder_harness_input_enable();
     cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
     cinder_harness_script("cinder_pending_bt_device", 1);
@@ -974,6 +978,108 @@ static void s_bt_tap_waits_for_the_page(void) {
           "the device was asked for within a few seconds of the page ending");
     check_eq(cinder_harness_arg("BtXmit::RequestConnection", 0), 1,
              "…and it was the device that was tapped");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+    check_range(cinder_harness_count("BtXmit::RequestCancelConnection"), 1, 3,
+                "a radio that keeps its page is not asked to drop it for ever");
+}
+
+// ── Connect and Pair go ahead of the player's own search ─────────────────────────────────────
+// 2026-12-30 on an NW-ZX300: one pair of headphones paired and switched off, a second pair being set
+// up. The ladder's page for the first held the radio for 42 s at a time. Pairing was refused for 23 s
+// (some 40 taps) until the page ended; two seconds later the ladder paged again, and Connect waited 63 s.
+static void bt_two_headphones(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("Switched off", 0x91);   // row 0, and the one the ladder asks for
+    cinder_harness_bt_set_away(0x91);
+    cinder_harness_input_enable();
+}
+
+static void s_bt_tap_cancels_the_page(void) {
+    bt_two_headphones();
+    cinder_harness_bt_add_paired("Here", 0x92);           // row 1, the one tapped
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 1);
+    for (int i = 0; i < 3; i++) cinder_harness_tap_at(20000 + i * 150, 240, 400);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 0, 20000), 1,
+             "the ladder was searching for the other headphones");
+    check_eq(cinder_harness_count("BtXmit::RequestCancelConnection"), 1, "the tap ended that search, once");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 20000, 23000), 1,
+             "the tapped device was asked for within 3 s, once");
+    check_eq(cinder_harness_arg("BtXmit::RequestConnection", 0), 1, "…and not refused");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+}
+
+// A repeat tap is ignored only while there is a page to wait for. Refused with nothing on the air, the
+// ladder asks again after 2 s and then backs off: a second tap must not sit that out.
+static void s_bt_tap_again_asks_again(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("WH-1000XM4", 0x91);
+    cinder_harness_input_enable();
+    static const long long answers[] = {0, 0, 1};       // the first tap, the ladder's look, then yes
+    cinder_harness_script_seq("BtXmit::RequestConnection", answers, 3);
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_tap_at(5000, 240, 400);              // before the ladder's own first attempt
+    cinder_harness_tap_at(9000, 240, 400);
+    cinder_harness_set_budget_ms(20000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 4000, 8500), 2,
+             "the tap was refused, and so was the ladder's look after it");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 8500, 9500), 1, "the second tap asked at once");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+}
+
+// The page may be for the very device the user taps, switched on a moment ago. It will find it:
+// ending it would only start the search over.
+static void s_bt_tap_keeps_its_own_page(void) {
+    bt_two_headphones();
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("BtXmit::RequestLastDeviceConnection"), 1, "the ladder was searching for it");
+    check(cinder_harness_count_between("cinder_tap", 20000, 21000) >= 1, "the tap reached carry_out");
+    check_eq(cinder_harness_count("BtXmit::RequestCancelConnection"), 0, "its own search goes on");
+}
+
+static void s_bt_pair_cancels_the_page(void) {
+    bt_two_headphones();
+    cinder_harness_bt_set_pairable("New", 0x93);
+    static const long long taps[] = {31 /* CINDER_ACT_BT_SCAN_TOGGLE */, 32 /* CINDER_ACT_BT_PAIR_DEVICE */,
+                                     32, 32, 28 /* CINDER_ACT_BT_CONNECT_DEVICE */};
+    cinder_harness_script_seq("cinder_tap", taps, 5);
+    cinder_harness_script("cinder_pending_bt_device", 0);   // the found row, then the new paired row
+    // At 30 s the ladder looks again, finds the page still up and puts itself off by 5 s: without the
+    // hold it pages 1 s after the pairing below.
+    cinder_harness_state_set_at(28900, "bt_scanning", 1);
+    cinder_harness_tap_at(29000, 240, 400);
+    for (int i = 0; i < 3; i++) cinder_harness_tap_at(34000 + i * 150, 240, 400);
+    cinder_harness_tap_at(50000, 240, 400);
+    cinder_harness_set_budget_ms(57000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", 0, 34000), 1,
+             "the ladder was searching for the other headphones");
+    check(cinder_harness_count_between("BtCommon::SetSearchMode", 29000, 30000) >= 1, "the scan started");
+    check_eq(cinder_harness_count_between("BtXmit::RequestCancelConnection", 34000, 35000), 1,
+             "Pair ended that search, once");
+    check_eq(cinder_harness_count_between("BtCommon::Pairing", 34000, 37000), 1, "Pairing went out within 3 s, once");
+    check_eq(cinder_harness_arg("BtCommon::Pairing", 0), 1, "…and was not refused");
+    const long long paired = cinder_harness_first_ms("BtCommon::Pairing");
+    check_eq(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", paired, paired + 9000), 0,
+             "the ladder leaves the radio alone right after a pairing");
+    check(cinder_harness_count_between("BtXmit::RequestLastDeviceConnection", paired + 9000, 50000) >= 1,
+          "…and searches again later");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 50000, 53000), 1,
+             "Connect on the new device goes ahead of that search too");
     check(cinder_harness_bt_connected() == 1, "and it connected");
 }
 
@@ -1354,6 +1460,86 @@ static void s_jack_unplug(void) {
     check_range(at, 60000, 63000, "paused within a couple of seconds of the jack going low");
     check_eq(cinder_harness_count_between("cinder_audio_pause", 0, 59000), 0,
              "nothing paused it before the headphones came out");
+}
+
+// The balanced jack of a ZX300. Its unplug reads 3 on the switch, not 0, and before jack_edge.h knew
+// that the music played on into nothing.
+static void s_jack_balanced_unplug(void) {
+    healthy_device();
+    cinder_harness_script("cinder_audio_is_playing", 1);
+    cinder_harness_script("cinder_codec_get_jack_se", 0);
+    cinder_harness_script("cinder_codec_get_jack_btl", 1);   // read once at start; 3 needs no second answer
+    cinder_harness_script("cinder_codec_get_hp_amp", 2);
+    cinder_harness_fs_write("/sys/class/switch/cxd3778gf_h2w/state", "4\n");
+    cinder_harness_fs_write_at(60000, "/sys/class/switch/cxd3778gf_h2w/state", "3\n");
+    cinder_harness_set_budget_ms(120000);
+    cinder_harness_run();
+
+    check_range(cinder_harness_first_ms("cinder_audio_pause"), 60000, 63000,
+                "paused within a couple of seconds of the 4.4 mm plug coming out");
+}
+
+// A 3.5 mm plug pulled while the balanced one is in reads 0 on the shared switch. Nothing stops, and the
+// linear-amp option, on here, never writes the amplifier control the balanced jack is using.
+static void s_jack_balanced_stays(void) {
+    healthy_device();
+    cinder_harness_script("cinder_audio_is_playing", 1);
+    cinder_harness_script("cinder_get_adv_flags", 1 << 5);   // Linear headphone amplifier
+    cinder_harness_script("cinder_codec_get_jack_se", 1);
+    cinder_harness_script("cinder_codec_get_jack_btl", 1);
+    cinder_harness_script("cinder_codec_get_hp_amp", 2);
+    cinder_harness_fs_write("/sys/class/switch/cxd3778gf_h2w/state", "2\n");
+    cinder_harness_fs_write_at(60000, "/sys/class/switch/cxd3778gf_h2w/state", "0\n");
+    cinder_harness_set_budget_ms(120000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("cinder_audio_pause"), 0, "the balanced jack plays on");
+    check_eq(cinder_harness_count("cinder_codec_set_hp_amp_linear"), 0, "its amplifier is left alone");
+}
+
+// …and with an ordinary plug the same option still selects the linear amp, as on an A50.
+static void s_jack_linear_amp(void) {
+    healthy_device();
+    cinder_harness_script("cinder_get_adv_flags", 1 << 5);
+    cinder_harness_script("cinder_codec_get_jack_se", 1);
+    cinder_harness_script("cinder_codec_get_hp_amp", 1);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+    check(cinder_harness_count("cinder_codec_set_hp_amp_linear") >= 1, "the 3.5 mm jack gets the linear amp");
+}
+
+// ── the native DSD switch ────────────────────────────────────────────────────────────────────
+// Off after on gives back what the player started with (src/dsd_native.h): native on both jacks of a
+// ZX300 with Walkman One, converting on an A50. Off from the start sends nothing at all.
+static void dsd_switch(int start_mode, int start_se, bool turn_on) {
+    healthy_device();
+    cinder_harness_state_set("sound_service_dsd_mode", start_mode);
+    cinder_harness_state_set("se_jack_dsd", start_se);
+    if (turn_on) {
+        const long long on_then_off[] = {1, 1, 1, 0};   // one answer every 2 s, the last one kept
+        cinder_harness_script_seq("cinder_get_dsd_native", on_then_off, 4);
+    }
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+}
+static void s_dsd_off_zx300(void) {
+    dsd_switch(1, 1, true);
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=1"), 1, "on reaches the 3.5 mm jack, once");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1"), 2, "on and off both leave the mode native");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=2"), 0, "the 4.4 mm jack is never told to convert");
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 0, "and neither is the 3.5 mm jack");
+}
+static void s_dsd_off_a50(void) {
+    dsd_switch(2, 0, true);
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1"), 1, "on is native");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=2"), 1, "off converts again");
+    check_eq(cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 1, "and takes the 3.5 mm setting back");
+}
+static void s_dsd_untouched(void) {
+    dsd_switch(1, 1, false);
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1") +
+             cinder_harness_count("sound_setting:builtin_dsd_process_mode=2") +
+             cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 0, "nothing is sent");
 }
 
 // ── a PC is plugged in ───────────────────────────────────────────────────────────────────────
@@ -2556,11 +2742,11 @@ static void s_rx_holds_stage1(void) {
 // A computer streams from 18 s. While it does, the SoC stays out of early suspend; once the session
 // is over, by the switch or by the cable, a dark player must reach it like any other idle one.
 static const char* const kDacOff = "system:/system/vendor/cinder/bin/cinder-msc dac-off";
-static void usb_dac_fixture(void) {
+static void usb_dac_fixture(bool script_stream = true) {
     suspend_fixture();
     cinder_harness_fs_write("/sys/class/power_supply/usb/online", "1\n");
     cinder_harness_input_enable();
-    cinder_harness_script("uac:freq", 48000);
+    if (script_stream) cinder_harness_script("uac:freq", 48000);
     cinder_harness_script("cinder_tap", 18 /* CINDER_ACT_USBDAC_LDAC */);
     cinder_harness_state_set("usb_dac", 0);
     cinder_harness_state_set_at(18000, "usb_dac", 1);
@@ -2594,16 +2780,36 @@ static void s_usb_dac_unplugged_sleeps(void) {
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
 }
 
-// The computer starts to play after Start, which the listener hears before the poll does. The page has
-// to hear of it too: it said "Waiting for the computer" through a whole session.
+// The listener reports the host's first format before the next status poll.
 static void s_usb_dac_tells_the_format(void) {
     usb_dac_fixture();
     cinder_harness_script("uac:from_ms", 25000);
     cinder_harness_run();
-    check(cinder_harness_first_ms("cinder_set_usb_dac_format") >= 0, "the page is told there is no stream yet");
+    check(cinder_harness_first_ms("cinder_set_usb_dac_format") >= 0,
+          "the page is told there is no stream yet");
     const int n = cinder_harness_count("cinder_set_usb_dac_format");
     check_eq(cinder_harness_arg("cinder_set_usb_dac_format", 0), 0, "…with a rate of 0");
-    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 48000, "and then what the computer sends");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 48000,
+             "and then what the computer sends");
+}
+
+static void s_usb_dac_poll_updates_format_without_listener(void) {
+    usb_dac_fixture(false);
+    cinder_harness_script("uac:add_listener_rc", -1);
+    cinder_harness_state_set("uac:freq", 0);
+    cinder_harness_state_set_at(25000, "uac:freq", 44100);
+    cinder_harness_state_set_at(35000, "uac:freq", 96000);
+    cinder_harness_run();
+    check_eq(cinder_harness_arg("Uac::AddListener", 0), -1, "Sony rejected the format listener");
+    const int n = cinder_harness_count("cinder_set_usb_dac_format");
+    bool saw_first_rate = false;
+    for (int i = 0; i < n; i++)
+        if (cinder_harness_arg("cinder_set_usb_dac_format", i) == 44100) saw_first_rate = true;
+    check(saw_first_rate, "the first stream rate reaches the page");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 96000,
+             "a later rate change reaches the page");
+    check_eq(cinder_harness_count("Uac::Start"), 2,
+             "the display-only poll does not restart the open audio renderer");
 }
 
 // Low latency: llusbdac plays to the jack from the kernel, so Sony's renderer never starts and only
@@ -4219,6 +4425,7 @@ static const Scenario kScenarios[] = {
     {"dac-format", s_usb_dac_tells_the_format, "…and the page is told what it streams"},
     {"dac-stop-sleeps", s_usb_dac_stopped_sleeps, "…and switching USB-DAC off lets the player sleep again"},
     {"dac-unplug-sleeps", s_usb_dac_unplugged_sleeps, "…and so does pulling the cable without switching it off"},
+    {"dac-format-poll", s_usb_dac_poll_updates_format_without_listener, "the page keeps updating if Sony rejects its listener"},
     {"ll-dac-holds-stage1", s_ll_dac_holds_stage1, "low-latency USB-DAC keeps the SoC awake while it streams"},
     {"ll-dac-idle-sleeps", s_ll_dac_idle_sleeps, "…and not once the computer goes quiet"},
     {"ll-dac-stop-sleeps", s_ll_dac_stopped_sleeps, "…nor once it is switched off"},
@@ -4319,6 +4526,10 @@ static const Scenario kScenarios[] = {
     {"bt-idle-not-link",  s_bt_idle_radio_is_not_a_link, "GetBtStatus 3 with no peer is not a connection"},
     {"bt-page-in-flight", s_bt_waits_for_a_page_in_flight, "the ladder defers to a connect already on the air"},
     {"bt-tap-in-page",    s_bt_tap_waits_for_the_page, "a Devices tap during a page is asked for when it ends"},
+    {"bt-tap-cancels-page", s_bt_tap_cancels_the_page, "Connect ends the player's search for other headphones first"},
+    {"bt-tap-again",      s_bt_tap_again_asks_again, "a second tap asks at once when nothing is on the air"},
+    {"bt-tap-own-page",   s_bt_tap_keeps_its_own_page, "…but not the search for the device that was tapped"},
+    {"bt-pair-cancels-page", s_bt_pair_cancels_the_page, "Pair ends that search too, and it waits after a pairing"},
     {"bt-idle-poll",      s_bt_idle_poll_rate,       "the idle Bluetooth poll backs off"},
     {"async-library",     s_async_library,           "the boot library build on its own thread: frames go on, Sony calls wait"},
     {"async-library-never", s_async_library_never_opens, "…and a store that never opens does not hold the loop"},
@@ -4326,6 +4537,12 @@ static const Scenario kScenarios[] = {
     {"dark-playing",      s_dark_playing,            "panel dark, BT playing: the state the device lives in"},
     {"log-volume",        s_log_volume,              "the log is a flash write: keep it rare"},
     {"jack-unplug",       s_jack_unplug,             "headphones out mid-track pauses playback"},
+    {"jack-btl-unplug",   s_jack_balanced_unplug,    "…and so does the 4.4 mm balanced plug of a ZX300"},
+    {"jack-btl-stays",    s_jack_balanced_stays,     "a 3.5 mm unplug leaves the balanced jack and its amp alone"},
+    {"jack-linear-amp",   s_jack_linear_amp,         "the linear amp option still works on the 3.5 mm jack"},
+    {"dsd-off-zx300",     s_dsd_off_zx300,           "native DSD off again leaves both jacks of a ZX300 as they started"},
+    {"dsd-off-a50",       s_dsd_off_a50,             "…and converts again on an A50"},
+    {"dsd-untouched",     s_dsd_untouched,           "native DSD never switched on sends Sony's service nothing"},
     {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},

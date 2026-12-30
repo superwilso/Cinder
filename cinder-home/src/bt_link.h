@@ -550,6 +550,64 @@ static int bt_avsrc_status() {
 // target, and the ladder looks every second until the radio is free and then asks for it.
 static bool g_bt_user_pending = false;
 
+// ── THE USER GOES FIRST ─────────────────────────────────────────────────────────────────────────
+// A page for headphones that are switched off holds the radio for 42 s, and meanwhile the service
+// refuses every connect and every pairing. MEASURED 2026-12-30 on an NW-ZX300, one pair of headphones
+// paired and off, another being set up: Pairing came back with result byte 0 for 23 s, until the page
+// ended; the ladder paged again 2 s after the pairing, and a Connect tapped 21 s into that waited 63 s
+// more. So a tap ENDS a page for another device instead of waiting for it.
+//
+// Slot 9, zero-arg: the call BT Receiver mode makes for the same reason (rx_release_player, checklist
+// 21.9). The source still reads CONNECTING until the page is really down, so nothing is asked for
+// here; the ladder, or bt_pair_tick, asks once the radio is free. If it stays busy — in that log it was
+// for the length of two pages after one request, and why is not known — the cancel is sent again, a few
+// times only: after that the wait is what it was before.
+//
+// MEASURED the same day on that player: a Connect tapped 9 s into a page for the switched-off pair was
+// asked for 0.5 s after one cancel, and linked 3 s later. A pairing, an NFC tap, a page that will not
+// end, and any other model are DEVICE-UNVERIFIED (checklist 21.11).
+#define BT_PAGE_CANCEL_TRIES    3
+#define BT_PAGE_CANCEL_EVERY_MS 3000
+static int g_bt_cancels = 0;              // sent for the user's last tap
+static long long g_bt_cancel_next = 0;
+
+static void bt_cancel_page(const char* who) {
+    enum { VIDX_RequestCancelConnection = 9 };
+    try {
+        void* x = bt_xmit();
+        if (!x) return;
+        typedef int (*fn0)(void*);
+        const int rc = ((fn0)bt_slot(x, VIDX_RequestCancelConnection))(x);
+        char m[128];
+        std::snprintf(m, sizeof m, "%s: RequestCancelConnection rc=%d (any headphone page)", who, rc);
+        clog_(m);
+    } catch (...) { clog_("bt: RequestCancelConnection threw"); }
+}
+
+// The user wants the radio for something else than this page. `first` = this is their tap, not the
+// look that follows it.
+static void bt_end_page(const char* who, bool first) {
+    const long long now = now_ms();
+    if (first) { g_bt_cancels = 0; g_bt_cancel_next = 0; }
+    if (g_bt_cancels >= BT_PAGE_CANCEL_TRIES || now < g_bt_cancel_next) return;
+    g_bt_cancels++;
+    g_bt_cancel_next = now + BT_PAGE_CANCEL_EVERY_MS;
+    bt_cancel_page(who);
+}
+
+// Is the page on the air for `addr`? Then it finds the device as soon as that is switched on, and
+// ending it would only start over. The zero-arg connect does not say whom it pages, so its page
+// counts as `addr`'s only when nothing else is paired.
+static bool bt_page_is_for(const std::vector<unsigned char>& addr) {
+    if (!g_bt_page_addr.empty()) return g_bt_page_addr == addr;
+    return g_bt_paired.size() == 1 && g_bt_paired[0] == addr;
+}
+
+// The ladder pages nobody until then: a pairing the user started needs the radio, and so does what
+// comes right after it, a Connect or the headphones' own. A connect the user is waiting for goes ahead.
+#define BT_PAIR_HOLD_S 30
+static long long g_bt_ladder_hold_until = 0;
+
 // Called wherever the user asks for a link, so the retry stops being parked.
 static void bt_reconnect_rearm() {
     g_bt_user_disconnected = false;
@@ -679,6 +737,7 @@ static void bt_reconnect_tick() {
         return;
     }
     if (now < g_bt_reconnect_at) return;
+    if (now < g_bt_ladder_hold_until && !g_bt_user_pending) return;   // a pairing has the radio
     // GIVE UP EVENTUALLY. Every attempt pages, and paging is the most expensive thing this radio
     // does (~13.5% of a core). Headphones left in a drawer used to cost one page every 5 minutes
     // for the life of the battery, because the ladder capped its INTERVAL and never its count.
@@ -709,8 +768,11 @@ static void bt_reconnect_tick() {
         if (avsrc == BT_AVSRC_CONNECTING) {
             if (avsrc_busy_since == 0) avsrc_busy_since = now;
             if (now - avsrc_busy_since < BT_AVSRC_MAX_BUSY_MS) {
-                // The page times out in ~5-20 s. Look again in 5, or in 1 while a user is waiting on
-                // a tap, so the device they asked for is asked for the moment the radio is free.
+                // A page for a device that is switched off runs 42 s. Look again in 5, or in 1 while a
+                // user is waiting on a tap, so the device they asked for is asked for the moment the
+                // radio is free — and it is theirs, so a page for another device does not get to finish.
+                if (g_bt_user_pending && !bt_page_is_for(g_bt_target_addr))
+                    bt_end_page("bt-reconnect", false);
                 g_bt_reconnect_at = now + (g_bt_user_pending ? 1000 : 5000);
                 return;
             }
@@ -756,7 +818,7 @@ static void bt_reconnect_tick() {
             }
         } catch (...) { clog_("bt-reconnect: RequestLastDeviceConnection threw"); }
         if (rc != 1) g_bt_zeroarg_fails = BT_ZEROARG_GIVEUP;   // rejected: decisive
-        else         g_bt_zeroarg_fails++;
+        else         { g_bt_zeroarg_fails++; g_bt_page_addr.clear(); }
     }
     if (rc == 1) g_bt_user_pending = false;   // on the air now; the ordinary backoff takes over
 
@@ -1249,25 +1311,67 @@ static void flush_bt_prompt() {
     screen_auto_wake();
 }
 
-// Pair with a device the scan turned up (Devices ▸ a SCAN row).
-void apply_bt_pair_device() {
+// A pairing that waits for a page to end first (see THE USER GOES FIRST). Empty = none.
+static std::vector<unsigned char> g_bt_pair_pending;
+static long long g_bt_pair_look_at = 0;    // when bt_pair_tick looks next
+static long long g_bt_pair_ask_by  = 0;    // …and when it asks anyway
+
+static void bt_pair_send(const std::vector<unsigned char>& addr, const char* who) {
     enum { VIDX_Pairing = 7 };
-    int i = cinder_pending_bt_device();
-    // Index into the list the UI was SHOWN (g_bt_found_ui), not the raw scan list — they differ
-    // whenever an already-paired device was filtered out.
-    std::vector<unsigned char> addr;
-    if (i >= 0 && (size_t)i < g_bt_found_ui.size()) addr = g_bt_found_ui[(size_t)i];
-    if (addr.size() != 6) { clog_("bt-scan: pair for an unknown row"); return; }
-    g_bt_pairing_addr = addr;
+    g_bt_ladder_hold_until = now_ms() + BT_PAIR_HOLD_S * 1000L;
     try {
         void* c = bt_common();
         if (!c) return;
         typedef int (*fna)(void*, const std::vector<unsigned char>*);
         int rc = ((fna)bt_slot(c, VIDX_Pairing))(c, &addr);
         char m[96];
-        std::snprintf(m, sizeof m, "bt-scan: Pairing(row %d) rc=%d", i, rc);
+        std::snprintf(m, sizeof m, "%s rc=%d (1 = accepted)", who, rc);
         clog_(m);
-    } catch (...) { clog_("bt-scan: Pairing threw"); }
+    } catch (...) { clog_("bt: Pairing threw"); }
+}
+
+// Pair with `addr`: a scan row, or an NFC tap on headphones the player has never seen.
+static void bt_pair(const std::vector<unsigned char>& addr, const char* who) {
+    if (addr == g_bt_pair_pending) return;     // a repeat tap; it is already next
+    g_bt_pairing_addr = addr;
+    g_bt_pair_pending.clear();
+    g_bt_user_pending = false;                 // the newest tap is the one that counts
+    g_bt_ladder_hold_until = now_ms() + BT_PAIR_HOLD_S * 1000L;
+    if (bt_avsrc_status() != BT_AVSRC_CONNECTING) { bt_pair_send(addr, who); return; }
+    bt_end_page(who, true);
+    g_bt_pair_pending = addr;
+    g_bt_pair_look_at = now_ms() + 500;
+    g_bt_pair_ask_by  = now_ms() + BT_AVSRC_MAX_BUSY_MS;
+}
+
+// From the main loop, every pass while a pairing waits.
+static void bt_pair_tick() {
+    const long long now = now_ms();
+    // The wait for the new device to be listed starts with the pairing, not with the tap.
+    if (g_bt_paired_recheck_left > 0) g_bt_paired_recheck_at = now + 300;
+    if (now < g_bt_pair_look_at) return;
+    g_bt_pair_look_at = now + 500;
+    if (!cinder_get_bt_on()) { g_bt_pair_pending.clear(); return; }
+    if (bt_avsrc_status() == BT_AVSRC_CONNECTING && now < g_bt_pair_ask_by) {
+        bt_end_page("bt-scan", false);
+        return;
+    }
+    const std::vector<unsigned char> addr = g_bt_pair_pending;
+    g_bt_pair_pending.clear();
+    bt_pair_send(addr, "bt-scan: the radio is free, Pairing");
+}
+
+// Pair with a device the scan turned up (Devices ▸ a SCAN row).
+void apply_bt_pair_device() {
+    int i = cinder_pending_bt_device();
+    // Index into the list the UI was SHOWN (g_bt_found_ui), not the raw scan list — they differ
+    // whenever an already-paired device was filtered out.
+    std::vector<unsigned char> addr;
+    if (i >= 0 && (size_t)i < g_bt_found_ui.size()) addr = g_bt_found_ui[(size_t)i];
+    if (addr.size() != 6) { clog_("bt-scan: pair for an unknown row"); return; }
+    char who[48];
+    std::snprintf(who, sizeof who, "bt-scan: Pairing(row %d)", i);
+    bt_pair(addr, who);
 }
 
 // ── the codec that was actually NEGOTIATED ──────────────────────────────────────────────────────

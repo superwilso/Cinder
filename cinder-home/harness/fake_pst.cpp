@@ -172,6 +172,18 @@ long long g_page_until_ms = 0;
 
 bool paging() { return cinder_harness_now_ms() < g_page_until_ms; }
 
+// Paired headphones that are switched off (the last byte of the address). A connect to them is
+// accepted, puts a page on the air for 42 s (the snoop of 2026-09-30; the log of 2026-12-30 fits it)
+// and brings no link.
+int g_away_last = -1;
+const long long PAGE_MS = 42000;
+
+bool page_if_away(size_t idx) {
+    if (idx >= g_paired.size() || g_paired[idx].second.back() != g_away_last) return false;
+    g_page_until_ms = cinder_harness_now_ms() + PAGE_MS;
+    return true;
+}
+
 // Headphones that connect THEMSELVES at this virtual time (0 = never), if the radio is up by then —
 // the device's ordinary case after power-on, and the one link the app did not ask for.
 long long g_self_connect_ms = 0;
@@ -200,12 +212,19 @@ void connect_to(size_t idx) {
     g_peer_addr = g_paired[idx].second;
 }
 
-// slot 7 — zero-arg. The service picks the last device itself; the fake picks paired[0].
+// slot 7 — zero-arg. The service picks the last device itself; the fake picks paired[0], and stays
+// with that device when a new one is paired in front of it: on 2026-12-30 the connect after a pairing
+// did not reach the new headphones, which were on and waiting.
+std::vector<unsigned char> g_last_addr;
+size_t last_device() {
+    for (size_t i = 0; i < g_paired.size(); i++) if (g_paired[i].second == g_last_addr) return i;
+    return 0;
+}
 long h_ConnectLast(void*, void*, void*, void*) {
     const bool refused = connect_refused();
     cinder_harness_record("BtXmit::RequestLastDeviceConnection", refused ? 0 : 1);
     if (refused) return 0;
-    connect_to(0);
+    if (!page_if_away(last_device())) connect_to(last_device());
     return 1;
 }
 
@@ -218,10 +237,68 @@ long h_RequestConnection(void*, void* pa, void*, void*) {
     if (addr)
         for (size_t i = 0; i < g_paired.size(); i++)
             if (g_paired[i].second == *addr) { which = (long long)i; break; }
-    const bool refused = connect_refused();
+    long long accept = 1;   // script it to 0 for a refusal with nothing on the air
+    cinder_harness_scripted("BtXmit::RequestConnection", &accept);
+    const bool refused = connect_refused() || !accept;
     cinder_harness_record("BtXmit::RequestConnection", refused ? -2 : which);
     if (refused) return 0;
-    if (which >= 0) connect_to((size_t)which);
+    if (which >= 0 && !page_if_away((size_t)which)) connect_to((size_t)which);
+    return 1;
+}
+
+// slot 9 — ends the page, 300 ms later: the source still reads CONNECTING right after the call.
+// Script it to 0 for a radio that will not let go of the page.
+long h_CancelConnection(void*, void*, void*, void*) {
+    long long scripted = 1;
+    cinder_harness_scripted("BtXmit::RequestCancelConnection", &scripted);
+    cinder_harness_record("BtXmit::RequestCancelConnection", paging() ? 1 : 0);
+    const long long end = cinder_harness_now_ms() + 300;
+    if (scripted && paging() && g_page_until_ms > end) g_page_until_ms = end;
+    return (long)scripted;
+}
+
+// ── pairing ──────────────────────────────────────────────────────────────────────────────────
+// The app's listener, as AddListener gets it: a raw pointer to an object with the vtable of
+// CinderBtListener. Slot 4 is OnNotifyPairingComplete, slot 6 OnNotifySearchedDevice.
+void* g_listener = nullptr;
+
+long h_AddListener(void*, void* listener, void*, void*) {
+    cinder_harness_record("BtCommon::AddListener", 0);
+    g_listener = listener;
+    return 0;
+}
+
+// Headphones in pairing mode, found by a search and not paired yet.
+std::string g_pairable_name;
+std::vector<unsigned char> g_pairable_addr;
+
+long h_SetSearchMode(void*, void* p, void*, void*) {
+    const bool on = p && *reinterpret_cast<const bool*>(p);
+    cinder_harness_record("BtCommon::SetSearchMode", on ? 1 : 0);
+    if (on && g_listener && !g_pairable_addr.empty()) {
+        typedef void (*fn)(void*, const std::vector<unsigned char>*, const unsigned*, const std::string*);
+        const unsigned cod = 0x240404;
+        ((fn)(*reinterpret_cast<void***>(g_listener))[6])(g_listener, &g_pairable_addr, &cod, &g_pairable_name);
+    }
+    return 1;
+}
+
+// slot 7 — always accepted; the answer comes through the listener. While a page is on the air it is
+// refused with result byte 0, else the device joins the paired list with result byte 1. Both bytes
+// were seen on 2026-12-30: 0 for every Pairing during the page, 1 for the one after it.
+long h_Pairing(void*, void* pa, void*, void*) {
+    const std::vector<unsigned char>& addr = *reinterpret_cast<const std::vector<unsigned char>*>(pa);
+    const unsigned char ok = !paging() && addr == g_pairable_addr;
+    cinder_harness_record("BtCommon::Pairing", ok);
+    if (ok) {
+        if (!g_paired.empty()) g_last_addr = g_paired[last_device()].second;
+        g_paired.insert(g_paired.begin(), std::make_pair(g_pairable_name, addr));
+        g_pairable_addr.clear();
+    }
+    if (g_listener) {
+        typedef void (*fn)(void*, const std::vector<unsigned char>*, const unsigned char*, const void*);
+        ((fn)(*reinterpret_cast<void***>(g_listener))[4])(g_listener, &addr, &ok, nullptr);
+    }
     return 1;
 }
 
@@ -271,13 +348,17 @@ UacListener* g_uac_listener = nullptr;
 bool g_uac_told = false;
 
 long h_UacAddListener(void*, void* listener, void*, void*) {
-    cinder_harness_record("Uac::AddListener", 0);
-    g_uac_listener = static_cast<UacListener*>(listener);
-    return 0;
+    long long rc = 0;
+    cinder_harness_scripted("uac:add_listener_rc", &rc);
+    cinder_harness_record("Uac::AddListener", rc);
+    g_uac_listener = rc == 0 ? static_cast<UacListener*>(listener) : nullptr;
+    return rc;
 }
+
 long h_UacStream(const char* name, void* out) {
     long long freq = 0, from = 0;
-    cinder_harness_scripted("uac:freq", &freq);
+    if (!cinder_harness_scripted("uac:freq", &freq))
+        freq = cinder_harness_state_get("uac:freq", 0);
     if (cinder_harness_scripted("uac:from_ms", &from) && !g_uac_told) {
         if (cinder_harness_now_ms() >= from && g_uac_listener) {
             const unsigned a = 0, b[3] = { 1, (unsigned)freq, 24 };
@@ -314,12 +395,16 @@ void build() {
     fill<SVC_UAC>(g_vt_uac, std::make_index_sequence<NSLOT>());
     g_vt_common[3]  = h_GetBtStatus;
     g_vt_common[4]  = h_SetRfOnOff;
+    g_vt_common[7]  = h_Pairing;
+    g_vt_common[14] = h_SetSearchMode;
     g_vt_common[20] = h_GetPairedDeviceInfo;
+    g_vt_common[30] = h_AddListener;
     g_vt_xmit[3]    = h_GetAvSrcConnectionStatus;
     g_vt_xmit[5]    = h_GetConnectInformation;
     g_vt_xmit[6]    = h_RequestConnection;      // addressed — NOT the same call as slot 7
     g_vt_xmit[7]    = h_ConnectLast;            // zero-arg
     g_vt_xmit[8]    = h_Disconnect;
+    g_vt_xmit[9]    = h_CancelConnection;
     g_vt_xmit[27]   = h_SetConnectRetryMode;
     g_vt_xmit[28]   = h_GetConnectRetryMode;
     g_vt_uac[3]     = h_UacGetStatus;
@@ -412,6 +497,7 @@ void _ZN3pst8services12mediascanner12MediaScanner6CancelEv(void*) {
 void cinder_harness_bt_reset(void) {
     g_radio_on = false; g_connected = false; g_retry_mode = false; g_page_until_ms = 0; g_self_connect_ms = 0; g_disconnect_lag_ms = 0; g_drop_at_ms = 0;
     g_peer_name.clear(); g_peer_addr.clear(); g_paired.clear();
+    g_away_last = -1; g_last_addr.clear(); g_listener = nullptr; g_pairable_name.clear(); g_pairable_addr.clear();
 }
 
 void cinder_harness_bt_set_radio(int on) { g_radio_on = on != 0; }
@@ -431,10 +517,17 @@ void cinder_harness_bt_disconnect_lag(long long ms) { g_disconnect_lag_ms = ms; 
 
 // Add a device to the radio's pairing table. `addr_last` is the final byte of a synthetic
 // 00:00:5E:00:53:xx address (RFC 7042 documentation range), so two fixtures are distinguishable.
+static std::vector<unsigned char> fixture_addr(int addr_last) {
+    const unsigned char a[6] = {0x00, 0x00, 0x5E, 0x00, 0x53, (unsigned char)addr_last};
+    return std::vector<unsigned char>(a, a + 6);
+}
 void cinder_harness_bt_add_paired(const char* name, int addr_last) {
-    unsigned char a[6] = {0x00, 0x00, 0x5E, 0x00, 0x53, (unsigned char)addr_last};
-    g_paired.push_back(std::make_pair(std::string(name ? name : ""),
-                                      std::vector<unsigned char>(a, a + 6)));
+    g_paired.push_back(std::make_pair(std::string(name ? name : ""), fixture_addr(addr_last)));
+}
+void cinder_harness_bt_set_away(int addr_last) { g_away_last = addr_last; }
+void cinder_harness_bt_set_pairable(const char* name, int addr_last) {
+    g_pairable_name = name ? name : "";
+    g_pairable_addr = fixture_addr(addr_last);
 }
 
 int cinder_harness_bt_connected(void) { return g_connected ? 1 : 0; }

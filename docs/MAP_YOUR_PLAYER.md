@@ -1,13 +1,13 @@
 # Map your player
 
-For anyone with a Sony Walkman Cinder does not run on yet (NW-A40 series, ZX300, WM1A/Z) who
+For anyone with a Sony Walkman Cinder does not run on yet (NW-A40 series, WM1A/Z) who
 would like to help. You do one thing; the maintainer works from what it produces. Nothing is
 installed, and the player is not changed.
 
 **Do not install Cinder on these players**, only survey them. The installer reads the player's
 model from `ro.model.number` in `/system/build.prop` and stops, changing nothing, on anything but an
-NW-A50 or NW-A30 series player. An NW-A30 series player on Walkman One installs for testing: see the
-README's player table.
+NW-A50 or NW-A30 series player or an NW-ZX300. An NW-A30 series player or a ZX300 on Walkman One
+installs for testing: see the README's player table.
 
 ## What you do
 
@@ -57,8 +57,10 @@ collection as `tools/device_map/device_map.py`, with the same scrubbing and leak
 - The model gate: Walkman One gives every model the WM1A's key, so the key cannot tell them
   apart. `ro.model.number` can (`NW-A50Series`, `NW-A30Series`; found by the NW-A36 survey, #68).
   `install_cinderhome.sh` reads it before any write (`cinder-home/tools/test_model.sh`), and
-  `cinder-kernel.sh` reads it again before it writes the boot partition. No value at all is taken
-  as an A50, as before.
+  `cinder-kernel.sh` reads it again before it writes the boot partition. Both also read
+  `ro.product.board`: `BBDMP3_linux` is the ZX300's and is never taken as another player, and a ZX300
+  needs that one or Walkman One's `BBDMP2_linux`. No model number at all is taken as an A50 on any
+  other board, as before.
 - Only the two keys Cinder already packages are supported; the installer refuses any other and shows it. A stock A30-series player needs a
   package sealed for its own key; Wampy says its stock firmware is unusable, so Walkman One is the
   route.

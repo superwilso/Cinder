@@ -195,3 +195,17 @@ a headphone deliberately powered on inside the window.
    power-on-to-audio time against the old ladder.
 4. `GetRssi` with a device connected, then the UI line.
 5. Findings go into `analysis/G_bt_nfc/RE_findings.md`, next to the listener work.
+
+## Checks for an independent Bluetooth stack
+
+Keep these experiments separate from Sony's reconnect and pairing path.
+
+- **Sending.** Test backpressure in `wifi/bt/hci_stp.c` and `cinder-home/tools/btbridge.c`.
+  Simulate a full seven-packet window and check bounded retries, ordering and shutdown.
+  Count failed writes in a ten-minute LDAC run before estimating the effect on playback.
+- **Receiving.** With an independent LDAC receiver, compare negotiated media MTUs of 672 and
+  895 bytes. Log the actual packet sizes, drop count and buffer fill over time. Check clock
+  drift before changing the buffer policy. This experiment cannot explain an AAC stall
+  in the current iPhone receiver.
+- **Vendor events.** Count HCI event 0xff over a minute and establish who consumes it before
+  considering any filtering.

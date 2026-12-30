@@ -79,6 +79,15 @@ cp "$T/sony.img" "$T/dev"
 printf 'ro.product.board=BBDMP2_linux\nro.model.number=NW-A30Series\n' > "$T/build.prop"  # the NW-A36 survey (#68)
 check "an NW-A30: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
 check "...and Sony's image stays" "$("$H" same "$T/dev" "$T/sony.img"; echo $?)" 0
+zx() {  # zx <name> <build.prop text> — the install refuses and the partition is as it was
+    printf "%b" "$2" > "$T/build.prop"
+    check "$1: install refuses" "$(run install "$T/zImage" >/dev/null; echo $?)" 1
+    check "...and Sony's image stays" "$("$H" same "$T/dev" "$T/sony.img"; echo $?)" 0
+}
+zx "a ZX300" 'ro.product.board=BBDMP3_linux\nro.model.number=NW-ZX300Series\n'
+zx "a ZX300 on Walkman One" 'ro.product.board=BBDMP2_linux\nro.model.number=NW-ZX300Series\n'
+zx "a ZX300's board with an A50's name" 'ro.product.board=BBDMP3_linux\nro.model.number=NW-A50Series\n'
+zx "a ZX300's board and no model number" 'ro.product.board=BBDMP3_linux\n'
 printf 'ro.model.number=NW-A50Series\n' > "$T/build.prop"
 check "an NW-A50 by name: install goes ahead" "$(run install "$T/zImage" >/dev/null; echo $?)" 0
 

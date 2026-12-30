@@ -16,6 +16,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **NW-ZX300 on Walkman One, for testing.** The installer accepts it by model number and board, and leaves out what
+  is made for the A50's board or goes into Sony's services: the kernel, FM, Wi-Fi, the low-latency USB DAC, faster
+  start-up, AAC, SBC XQ, ATRAC and mono. The volume table stays the player's own. *Device-verified on one 64 GB
+  player, installed over adb; not with the installer, and not on stock firmware.*
+- **The ZX300's 4.4 mm jack.** Pulling its plug pauses, a 3.5 mm plug beside it changes nothing, and the linear
+  amplifier option leaves it alone. *Sound and the pause are device-verified; the rest is covered by tests.*
+- **Play DSD natively, switched off again, gives back what the player started with.** An A50 converts, as before; a
+  ZX300 that plays DSD natively by itself goes on doing so. *Device-verified on the 4.4 mm jack.*
+
 ## [0.5.0] — 2026-12-25
 
 - **USB storage that cannot start now says why**, such as while FM is recording: before, the screen only went back.
@@ -50,9 +59,10 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   restart, and nothing put it back. Day also returns to full after a restart in Night. *Covered by tests;
   device-unverified.*
 - **Audiobooks are in the Library's Folders**
-  ([#76](https://github.com/superwilso/Cinder/issues/76)). Settings ▸ Library ▸ Audiobooks in Folders: *Play as
-  audiobooks*, how it starts, opens the book's page, in order and with your place kept; *Play as music* plays the
-  files like any folder, with Shuffle and Repeat; *Off* leaves them out. *Covered by tests; device-unverified.*
+  ([#76](https://github.com/superwilso/Cinder/issues/76)). Under Settings ▸ Library ▸ Audiobooks in Folders,
+  *Play as audiobooks* opens each book in order and keeps your place. *Play as music* follows Shuffle and Repeat.
+  *Off* hides books from Folders. With no saved choice, rc4 starts at *Off*. The next build defaults to
+  *Play as audiobooks*. *Library entry verified on a player. Folder playback tested on the host.*
 - **A new install has most options on:** Wi-Fi, AAC over Bluetooth, mono and soundscapes, search, audiobooks,
   previews, ATRAC and FM recording. Untick any, or start from *Only the basics*. The faster kernel, faster start-up,
   low-latency USB DAC and SBC XQ stay off unless ticked. An Update changes none of your choices. *Covered by tests;
@@ -236,10 +246,11 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   *Device-unverified.*
 - **A theme can set how large text is.** `size.text = 80` draws every screen at 80 % of the size picked on the
   player (70 to 100), and rows get lower with it, down to what a finger can hit. *Device-verified.*
-- **Five text sizes again.** The themes Cinder Tiny, Cinder Small and Cinder Medium come with the installer; with Big
-  and Huge they cover the sizes v0.4 had ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
-- **The big cover is back, as themes.** Nocturne Big and Terminal Big, both in the bundle, draw the cover from
-  edge to edge ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-unverified.*
+- **Three smaller text sizes** join Big and Huge ([#78](https://github.com/superwilso/Cinder/issues/78)).
+  With Size set to Big, open Settings ▸ Look ▸ Theme ▸ Cinder and try Tiny, Small or Medium.
+  [How variations work](docs/STYLES.md#variations-of-a-theme-v05). *Verified on the player in Now Playing at Big by day.*
+- **The big cover is back.** Choose Big under Nocturne or Terminal in the bundled themes
+  ([#78](https://github.com/superwilso/Cinder/issues/78)). *Edge-to-edge covers verified on the player at Big by day.*
 - **Big Art with fewer buttons in the bottom bar.** The theme Big Art Tidy, in the bundle, has Shuffle and Repeat
   beside the play buttons and the heart beside the title
   ([#78](https://github.com/superwilso/Cinder/issues/78)). *Device-verified.*
@@ -2040,8 +2051,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 Releases 0.1.0 to 0.3.22: [`docs/CHANGELOG-0.1-0.3.md`](docs/CHANGELOG-0.1-0.3.md).
 
-[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.5.0-rc1...HEAD
-[0.5.0]: https://github.com/superwilso/Cinder/compare/v0.4.6...v0.5.0-rc1
+[Unreleased]: https://github.com/superwilso/Cinder/compare/v0.5.0-rc4...HEAD
+[0.5.0]: https://github.com/superwilso/Cinder/compare/v0.4.6...v0.5.0-rc4
 [0.4.6]: https://github.com/superwilso/Cinder/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/superwilso/Cinder/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/superwilso/Cinder/compare/v0.4.3...v0.4.4

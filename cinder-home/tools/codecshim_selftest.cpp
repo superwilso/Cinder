@@ -4,7 +4,7 @@
 // The shim's open/ioctl/close are redirected to an in-memory control device holding the controls
 // it names, so each check can say which control was written with what. The rules pinned here are
 // the ones a wrong edit would make silently: the amp switch never writes item 2 (the balanced
-// output this model does not have), the gain switch is the SE control and not the two BTL-wired
+// output, which Sony's side selects), the gain switch is the SE control and not the two BTL-wired
 // ones beside it, every control is addressed by NAME with numid 0, and no fd is left open.
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -30,6 +30,8 @@ std::vector<Ctl> g_ctls = {
     { "headphone smaster gain mode", true, { "normal", "high" }, 0, 0 },
     { "headphone smaster btl gain mode", true, { "normal", "high" }, 0, 0 },
     { "headphone amp", true, { "normal", "smaster-se", "smaster-btl" }, 1, 0 },
+    { "jack status se", true, { "none", "3pin", "4pin", "5pin", "antenna" }, 0, 0 },
+    { "jack status btl", true, { "none", "btl" }, 1, 0 },
     { "master volume", false, {}, 40, 0 },
     { "l balance volume", false, {}, 0, 0 },
     { "r balance volume", false, {}, 0, 0 },
@@ -113,6 +115,12 @@ int main() {
     cinder_codec_set_hp_amp_linear(0);
     eq("S-Master is item 1", ctl("headphone amp").value, 1);
     eq("…and reads back as not linear", cinder_codec_get_hp_amp_linear(), 0);
+
+    ctl("headphone amp").value = 2;   // what a ZX300 reads with its 4.4 mm jack in use
+    eq("the balanced amp reads as itself", cinder_codec_get_hp_amp(), 2);
+    eq("…and not as linear", cinder_codec_get_hp_amp_linear(), 0);
+    eq("the balanced jack is its own control", cinder_codec_get_jack_btl(), 1);
+    eq("…apart from the 3.5 mm one", cinder_codec_get_jack_se(), 0);
 
     std::printf("the SE gain switch\n");
     cinder_codec_set_gain_mode(5);

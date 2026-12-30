@@ -301,7 +301,7 @@ function connect() {
     out.push(el("div", {class: "looking", role: "status"}, el("span", {class: "dot"}), "Looking for the player…"));
   }
   out.push(el("h2", {}, "A different Walkman?"),
-    el("p", {}, "NW-A30, A40, ZX300 or WM1: Cinder does not run on it yet, but you can help it get there. ",
+    el("p", {}, "NW-A40 or WM1: Cinder does not run on it yet, but you can help it get there. On an NW-A30 or ZX300 it installs for testing, with Walkman One only. ",
       el("button", {class: "back", type: "button", style: "margin:0;color:var(--acc)", onclick: () => go("survey")}, "Survey your player →")));
   return out;
 }

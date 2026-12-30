@@ -98,6 +98,9 @@ int cinder_codec_get_playback_latency(void);
  * transducer on the end of this amplifier", which is a property of the hardware, not of whatever
  * a service last cached. */
 int cinder_codec_get_jack_se(void);
+/* The balanced 4.4 mm jack of the NW-ZX300 and NW-WM1 (`jack status btl`): 1 = a plug is in, 0 = not,
+ * -1 = no such control. */
+int cinder_codec_get_jack_btl(void);
 
 /* The codec's own master volume, 0..120 — the number every UI volume step ultimately moves.
  * Reading it is free; writing it changes how loud the device is, so a caller that writes it during
@@ -118,7 +121,9 @@ int cinder_codec_set_balance(int l_att, int r_att);
  * The CXD3778GF has two. `headphone amp` item 1 `smaster-se` is S-Master, the class-D stage Sony
  * ships and never changes. Item 0 `normal` powers up the chip's conventional LINEAR amplifier
  * (BLK_ON1 0x00 -> 0xF0) and shuts the class-D off (HPOUT2_CTRL1 0x0F -> 0x00). Item 2
- * `smaster-btl` is the balanced stage, which this model does not have wired, and is never written.
+ * `smaster-btl` is the balanced stage: not wired on the NW-A50, and what drives the 4.4 mm jack of a
+ * ZX300 (read there 2026-12-28 with Sony's player). Sony's side selects it; Cinder never writes it,
+ * and must not write either of the others while it is selected: that switches the balanced jack off.
  *
  * Measured 2026-09-08 into a PC line input (analysis/RE_headphone_amp_modes.md): linear is 2.85 dB
  * louder at the same volume, about half the THD, and flat where S-Master tilts 0.6 dB toward the
@@ -127,7 +132,9 @@ int cinder_codec_set_balance(int l_att, int r_att);
  * and Sony's wired-headphone service references the control next to its jack-insert handling, so
  * a caller must re-assert it rather than set it once.
  *
- * 1 = linear, 0 = S-Master (either S-Master item), -1 = unavailable. */
+ * cinder_codec_get_hp_amp: the item itself, 0..2, or -1.
+ * cinder_codec_get_hp_amp_linear: 1 = linear, 0 = S-Master (either S-Master item), -1 = unavailable. */
+int cinder_codec_get_hp_amp(void);
 int cinder_codec_get_hp_amp_linear(void);
 /* Select the linear amp (linear != 0) or S-Master SE. Returns 0 = applied, -1 = failed. */
 int cinder_codec_set_hp_amp_linear(int linear);

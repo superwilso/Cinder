@@ -40,6 +40,7 @@ static int bt_request_connection(const std::vector<unsigned char>& addr, const c
         std::snprintf(m, sizeof m, "%s: RequestConnection rc=%d (%s)", who, rc,
                       rc == 1 ? "accepted" : "REJECTED — nothing will reach the air for this one");
         clog_(m);
+        if (rc == 1) g_bt_page_addr = addr;
     } catch (...) { clog_("bt: RequestConnection threw"); }
     return rc;
 }
@@ -47,18 +48,24 @@ static int bt_request_connection(const std::vector<unsigned char>& addr, const c
 // A connect the USER asked for: a Devices row, or an NFC tap on bonded headphones. It never asks into
 // a page already on the air (the ladder's rule, which these paths lacked) and never drops a refusal:
 // either way the device becomes the ladder's target, asked for as soon as the radio is free. See
-// bt_connect_when_free for the 2026-09-15 log that found this.
+// bt_connect_when_free for the 2026-09-15 log that found this. A page for ANOTHER device is ended, not
+// waited for (THE USER GOES FIRST, bt_link.h).
 static void bt_user_connect(const std::vector<unsigned char>& addr, const char* who) {
-    const bool again = g_bt_user_pending && addr == g_bt_target_addr;
+    const bool busy = bt_avsrc_status() == BT_AVSRC_CONNECTING;
+    // A repeat tap while the page is still up says nothing new, and must not put off the look that is
+    // due. With the radio idle it asks again, at once: the ladder may be backing off from a refusal.
+    if (busy && g_bt_user_pending && addr == g_bt_target_addr) return;
     bt_reconnect_rearm();   // an explicit connect re-arms the retry
+    g_bt_pair_pending.clear();
     char m[160];
-    if (bt_avsrc_status() == BT_AVSRC_CONNECTING) {
+    if (busy) {
+        const bool own = bt_page_is_for(addr);
+        if (!own) bt_end_page(who, true);
         bt_connect_when_free(addr);
-        if (!again) {       // a repeat tap on the same device says nothing new
-            std::snprintf(m, sizeof m, "%s: a connect is already on the air — asking for this "
-                          "device the moment it ends", who);
-            clog_(m);
-        }
+        if (!own) g_bt_reconnect_at = now_ms() + 500;   // a cancelled page is soon gone
+        std::snprintf(m, sizeof m, "%s: a connect is already on the air%s — asking for this "
+                      "device the moment it ends", who, own ? "" : " for another, ending it");
+        clog_(m);
     } else if (bt_request_connection(addr, who) != 1) {
         bt_connect_when_free(addr);
         std::snprintf(m, sizeof m, "%s: refused — asking again once the radio is free", who);
@@ -85,7 +92,7 @@ static void bt_user_connect(const std::vector<unsigned char>& addr, const char* 
 //   bonded, not linked -> RequestConnection. This is the common case and the one that was broken.
 //   unknown            -> Pairing, then connect once the link key shows up (see the recheck loop).
 static void nfc_service_tap() {
-    enum { VIDX_Pairing = 7, VIDX_RequestDisconnection = 8 };
+    enum { VIDX_RequestDisconnection = 8 };
     std::vector<unsigned char> addr;
     std::string name;
     nfc_take_tap(addr, name);
@@ -174,16 +181,8 @@ static void nfc_service_tap() {
     // Genuinely new. Pair, and remember to connect once the link key appears — pairing alone leaves
     // you bonded and silent, which is not what someone who just tapped their headphones wanted.
     bt_reconnect_rearm();
-    g_bt_pairing_addr = addr;
     nfc_set_connect_after_pair(addr);
-    try {
-        void* c = bt_common();
-        if (!c) return;
-        typedef int (*fna)(void*, const std::vector<unsigned char>*);
-        int rc = ((fna)bt_slot(c, VIDX_Pairing))(c, &addr);
-        std::snprintf(m, sizeof m, "nfc: Pairing rc=%d (1 = accepted)", rc);
-        clog_(m);
-    } catch (...) { clog_("nfc: Pairing threw"); }
+    bt_pair(addr, "nfc: Pairing");
     // Same recheck the scan flow uses: the callback runs ahead of the pairing table, so poll for
     // the side effect rather than trusting the return.
     // 300 ms x 20 rather than 700 ms x 8: the same ~6 s of patience, but the connect that follows a

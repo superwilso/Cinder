@@ -263,18 +263,22 @@ void fm_release_capture() {
 // lost its antenna. That is logged rather than acted on: FM going quiet is self-evident on the
 // screen, and stopping the tuner from here would fight the FM screen's own power button.
 const char* const JACK_SWITCH = "/sys/class/switch/cxd3778gf_h2w/state";
-static int g_jack_last = -1;   // -1 = not yet observed
+static int g_jack_sw = -1;     // the switch as last read
+static int g_jack_last = -1;   // the route (jack_edge.h): 0 empty, 1 3.5 mm, 2 balanced; -1 = not yet observed
+static bool jack_balanced() { return g_jack_last == CINDER_JACK_BTL; }
 
 // The plug TYPE without asking every second: it can only change with the jack switch, so it is read for
 // 3 s after a switch edge (the driver settles it after its debounce) and kept otherwise. Never waits for
 // the driver (driver_read.h): until a new answer lands, this is the old one.
 static DriverRead g_jack_type{cinder_codec_get_jack_se};
+static DriverRead g_jack_btl{cinder_codec_get_jack_btl};   // the balanced jack, asked with it
 static int jack_se_cached() {
     static int seen_jack = -2;
     static long long reread_until = 0;
     const long long t = now_ms();
-    if (g_jack_last != seen_jack) { seen_jack = g_jack_last; reread_until = t + 3000; }
+    if (g_jack_sw != seen_jack) { seen_jack = g_jack_sw; reread_until = t + 3000; }
     if (g_jack_type.last() < 0 || t < reread_until) g_jack_type.ask();
+    if (t < reread_until) g_jack_btl.ask();   // not on -1: a player without the control stays there
     return g_jack_type.last();
 }
 
@@ -351,6 +355,21 @@ static void nc_probe_tick(int jse, bool jack_changed) {
     }
 }
 
+// Which amplifier Sony's side put on the balanced jack, once, 4 s after the plug went in: Cinder never
+// selects it, so a log that says anything but 2 is why that jack is silent. Read off this thread.
+static DriverRead g_jack_amp{cinder_codec_get_hp_amp};
+static void balanced_amp_note(bool plugged_in) {
+    static int due = 0;
+    if (plugged_in) due = 5;
+    if (due == 0 || (--due > 0 && !jack_balanced())) return;
+    if (due == 1) g_jack_amp.ask();
+    if (due != 0 || !jack_balanced()) return;
+    char m[96];
+    std::snprintf(m, sizeof m, "jack: balanced plug, headphone amp item %d (2 = smaster-btl%s)", g_jack_amp.last(),
+                  g_jack_amp.last() == 2 ? "" : ": this jack may be SILENT");
+    clog_(m);
+}
+
 void jack_watch_tick() {
     // The FM screen's aerial note. It used to be told only when the radio was switched ON, and the
     // UI starts from "no aerial" — so with the cable in and the radio off (the state you scan in),
@@ -361,15 +380,22 @@ void jack_watch_tick() {
         g_antenna_last = ant;
         cinder_fm_report_antenna(ant);
     }
-    int now = read_int_file(JACK_SWITCH);
-    if (now < 0) return;                       // no such node on this unit: feature simply absent
+    const int sw = read_int_file(JACK_SWITCH);
+    if (sw < 0) return;                        // no such node on this unit: feature simply absent
+    const bool moved = g_jack_sw >= 0 && g_jack_sw != sw;
+    g_jack_sw = sw;
+    const int jse = jack_se_cached();
+    const int now = cinder_jack_route(sw, jse, g_jack_btl.last());
+    nc_probe_tick(jse, moved);
+    if (now < 0) return;                       // the balanced plug is out and the other jack not read yet
     const int prev = g_jack_last;
     g_jack_last = now;
-    nc_probe_tick(jack_se_cached(), prev >= 0 && prev != now);
+    balanced_amp_note(prev != now && now == CINDER_JACK_BTL);
     if (prev < 0) {                            // first read of the boot: seed only, never act
         char m[96];
         std::snprintf(m, sizeof m, "jack: %s at startup (state=%d)",
-                      now ? "headphones present" : "nothing in the jack", now);
+                      now == CINDER_JACK_BTL ? "balanced headphones present"
+                                             : now ? "headphones present" : "nothing in the jack", sw);
         clog_(m);
         return;
     }
@@ -405,7 +431,8 @@ void jack_watch_tick() {
     // a second.
     // Line out ends at any edge of the jack: the next thing plugged in may be earphones. The UI
     // lowers its level to a safe one and this writes it, before the resync below reads the mixer.
-    if (prev != now) {
+    if (moved || prev != now) {
+        if (prev != now && now == CINDER_JACK_BTL) clog_("jack: balanced headphones in (4.4 mm)");
         if (cinder_line_out_jack_change()) {
             clog_("jack: line out off (the plug changed), volume lowered");
             g_vol_line_out_off = true;
@@ -414,7 +441,7 @@ void jack_watch_tick() {
     }
 
     if (!cinder_jack_should_pause(prev, now)) return;   // see src/jack_edge.h
-    clog_("jack: headphones UNPLUGGED");
+    clog_(prev == CINDER_JACK_BTL ? "jack: balanced headphones UNPLUGGED" : "jack: headphones UNPLUGGED");
     if (g_fm_on) clog_("jack: the FM aerial is that cable — reception is gone until it is back");
     if (g_playing) {
         clog_("jack: pausing playback");

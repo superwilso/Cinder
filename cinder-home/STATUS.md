@@ -1,7 +1,19 @@
 # Cinder — status & flash/verify guide
 
 Newest first: each dated block below is what changed then. The full audit was 2026-07-26; later
-blocks are deltas on top of it. Last updated 2026-12-26.
+blocks are deltas on top of it. Last updated 2026-12-30.
+
+> ## 2026-12-30 — v0.5.0-rc4 and changes since
+>
+> - **Stable remains v0.4.6.** On an A55 running rc4 dev with Audiobooks installed, the Library
+>   name menu opens Audiobooks even with Folders off. With no stored choice, rc4 defaults
+>   to Off for Audiobooks in Folders. Main defaults to Play as audiobooks. Playback and
+>   resume with a populated book still need a device check.
+> - **Theme variations** on rc4 dev include three smaller Cinder sizes, Nocturne and Terminal
+>   big covers and Big Art Tidy. [Player instructions](../docs/STYLES.md#variations-of-a-theme-v05).
+> - **After rc4**, main includes USB-DAC sleep and cable handling, SBC timing and the Repeat one
+>   ReplayGain fix. A50 checks are outstanding in [34.6–7 and 76.30–32](../docs/DEVICE_CHECKLIST.md).
+>   See the [roadmap](../docs/ROADMAP.md) for the release checks and later work.
 
 > ## 2026-12-26 — v0.5 is what releases carry
 >

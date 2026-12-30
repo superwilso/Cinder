@@ -32,11 +32,12 @@ const char kStandbyCtl[] = "standby";
 const char kSeGainCtl[]  = "headphone smaster se gain mode";
 const char kLatencyCtl[] = "playback latency";
 const char kJackSeCtl[]  = "jack status se";
+const char kJackBtlCtl[] = "jack status btl";
 const char kMasterVolCtl[] = "master volume";
 const char kBalanceLCtl[] = "l balance volume";
 const char kBalanceRCtl[] = "r balance volume";
 // Which amplifier drives the jack. Items: 0 normal (linear), 1 smaster-se (Sony's), 2 smaster-btl
-// (balanced, not wired on this model — never written).
+// (balanced: the 4.4 mm jack of a ZX300, not wired on an A50 — never written).
 const char kHpAmpCtl[] = "headphone amp";
 
 // Fill in an element id that addresses a mixer control by name. numid stays 0 so the kernel
@@ -121,6 +122,7 @@ int cinder_codec_get_gain_mode(void)            { return get_enum(kSeGainCtl); }
 int cinder_codec_set_gain_mode(int high)        { return set_enum(kSeGainCtl, high != 0 ? 1 : 0); }
 int cinder_codec_get_playback_latency(void)     { return get_enum(kLatencyCtl); }
 int cinder_codec_get_jack_se(void)              { return get_enum(kJackSeCtl); }
+int cinder_codec_get_jack_btl(void)             { return get_enum(kJackBtlCtl); }
 int cinder_codec_get_master_volume(void)        { return get_int(kMasterVolCtl); }
 int cinder_codec_set_master_volume(int v)       { return set_int(kMasterVolCtl, v); }
 int cinder_codec_set_balance(int l_att, int r_att) {
@@ -128,8 +130,9 @@ int cinder_codec_set_balance(int l_att, int r_att) {
     const int r = set_int(kBalanceRCtl, r_att);
     return (l == 0 && r == 0) ? 0 : -1;
 }
+int cinder_codec_get_hp_amp(void)               { return get_enum(kHpAmpCtl); }
 int cinder_codec_get_hp_amp_linear(void) {
-    const int item = get_enum(kHpAmpCtl);
+    const int item = cinder_codec_get_hp_amp();
     return item < 0 ? -1 : (item == 0 ? 1 : 0);
 }
 int cinder_codec_set_hp_amp_linear(int linear)  { return set_enum(kHpAmpCtl, linear != 0 ? 0 : 1); }

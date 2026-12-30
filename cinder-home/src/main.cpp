@@ -68,6 +68,7 @@
 #include "bt_vol_watch.h" // volume steps the sink never answers (host-tested)
 #include "db_sig.h"   // has the library database moved? (host-tested)
 #include "jack_edge.h"
+#include "dsd_native.h"  // what the native DSD switch sends (host-tested)
 #include "usb_dac_cable.h" // when a pulled cable ends USB-DAC mode (host-tested)
 #include "usb_resume_gate.h" // when to run cinder-msc usb-resume (host-tested, #52)
 #include "fmrec.h"    // FM recording: the WAV writer both radio readers share (host-tested)
@@ -3106,10 +3107,12 @@ void* render_driver(void*) {
             // render path actually opens.
             if (g_uac_format_notify) run_guarded("loop: USB-DAC format", 8, uac_drain_format);
             // …and the backstop, for a host that was already streaming when DAC mode was entered
-            // (no change, so no notify) or a listener that failed to register. Returns immediately
-            // once a real format has been opened, or when not in DAC mode — and is throttled inside
-            // (200 ms bridging, 1 s otherwise) for the frames where neither of those is true.
-            if (!g_uac_low_latency && cinder_get_usb_dac()) run_guarded("loop: USB-DAC status", 8, uac_poll_status);
+            // (no change, so no notify) or a listener that failed to register. For jack playback,
+            // a missing listener keeps this poll running for display updates after audio opens,
+            // without restarting the renderer. The Bluetooth bridge keeps polling for its capture.
+            // It is throttled inside (200 ms bridging, 1 s otherwise).
+            if (!g_uac_low_latency && cinder_get_usb_dac())
+                run_guarded("loop: USB-DAC status", 8, uac_poll_status);
             if (cinder_get_usb_dac()) llusbdac_stats_tick();   // a /proc read, no Sony IPC
             // What A2DP actually agreed on. Called every frame but THROTTLED INSIDE (2 s, or at once
             // on a connect / codec write) — it is a synchronous IPC round trip, not a scalar read,
@@ -3230,6 +3233,10 @@ void* render_driver(void*) {
             // The recheck lives inside the ~1 Hz housekeeping block, so a 300 ms interval only
             // means anything if the block itself runs more often — hence the g_house_due below,
             // which is cleared every pass and re-set here for as long as a recheck is outstanding.
+            if (!g_bt_pair_pending.empty()) {
+                g_house_due = true;
+                run_guarded("loop: BT pair when free", 6, bt_pair_tick);
+            }
             if (g_bt_paired_recheck_left > 0) g_house_due = true;
             if (g_bt_paired_recheck_left > 0 && now_ms() >= g_bt_paired_recheck_at) {
                 g_bt_paired_recheck_at = now_ms() + 300;
@@ -3242,6 +3249,9 @@ void* render_driver(void*) {
                     if (there) {
                         g_bt_paired_recheck_left = 0;
                         g_bt_pairing_addr.clear();
+                        // Ten seconds for the user's Connect, or the headphones' own, before the
+                        // ladder pages anyone: it took the radio 2 s after a pairing (2026-12-30).
+                        g_bt_ladder_hold_until = now_ms() + BT_RECONNECT_FIRST_S * 1000L;
                         // It is paired now, so it must stop offering "TAP TO PAIR" in the FOUND list.
                         flush_bt_found();
                         // GROUND TRUTH, beside the result byte that claimed it. This pairing really
@@ -3270,6 +3280,7 @@ void* render_driver(void*) {
                         // for a FAILED pairing too (its arguments are not decoded), so this branch
                         // is reached in ordinary use, not just in theory.
                         g_bt_pairing_addr.clear();
+                        g_bt_ladder_hold_until = 0;
                         char fm[224];
                         // RECEIVER MODE IS THE EXCEPTION. The peer there is a phone or PC pairing
                         // TO us, and this list did not gain it even for pairings that then streamed

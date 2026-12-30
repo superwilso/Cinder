@@ -1,6 +1,8 @@
 # Cinder v0.5.0: a new app on today's shell
 
-> **State (2026-12-23)** · In development. [Looking ahead](#looking-ahead) sets the order, [What is left](#what-is-left) tracks remaining work and the [feature map](#feature-map-every-v04-feature-and-its-v05-home) compares individual screens.
+> **30 December 2026.** v0.5.0-rc4 is public. Use the [roadmap](ROADMAP.md) for release checks
+> and the order after stable, [What is left](#what-is-left) for outstanding tests and the
+> [feature map](#feature-map-every-v04-feature-and-its-v05-home) to find a screen.
 
 **Where it stands**
 
@@ -15,15 +17,13 @@
 | P7 Switch-over | code, docs and build switched 12-25 in the simulator. Left: the gates in [E](#d-screen-and-player-checks-then-e-switch-over--58-days) on a player, then the release |
 
 v0.5 is what `cinder-home/build.sh` builds. `CINDER_APP=4` builds v0.4 for a last fix release, into
-`dist/v4-<channel>`. v0.5 is not released yet, and v0.4 gets fixes only.
+`dist/v4-<channel>`. v0.4.6 is the current stable version.
 
-**Size (owner 2026-11-30, after the first look on the player):** v0.4's 130 % text is v0.5's 100 %,
-as the Size sheet board already said: **Big, the default, is text 130 %** (built first at about
-105 %, which looked small on the player) and **Huge is 150 %**, for anyone who wants more or needs
-it. Big keeps the full-width cover; Huge keeps the inset one (the full width takes too much room
-there). Compact stays under Advanced. **Changed 12-01 (owner): the cover is whole by default.** At Big it
-is 480 × 480 and the title (30/18 px), time bar, play row (88 px) and toolbar (76 px) give way; at
-Huge it is 328, as before. Crop is the other choice under Look ▸ Cover, with the earlier layout. New boards "Size v2" on the canvas; the build follows them.
+**Size in rc4.** Big (130%) and Huge (150%) are the global choices. For smaller text and
+rows, start at Big and use [Cinder's variations](STYLES.md#variations-of-a-theme-v05).
+Nocturne and Terminal each have a Big variation for the cover. That choice is independent
+of the global Size setting.
+
 **Changed 12-13 (owner): Big matches the stock player's letters or is a little larger, and Huge is a
 step up from that.** Measured on 480 × 800 captures of Walkman One, whose app has the same
 text-size code and font files as stock 1.02 (it changes row heights and gaps only): rows are SST 26 px
@@ -222,11 +222,13 @@ Decided 2026-12-02 (the "Themes v2 · the full plan" board):
 | Now Playing's switches (12-03) | Theme keys with the theme's own value; the listener's change is kept per theme in Adjust. Built 12-03 |
 
 ### The themes site (T6–T8)
-Planned 2026-12-02. [cinder-themes](https://github.com/superwilso/cinder-themes) becomes a site on GitHub
-Pages for themes and palettes: a gallery, an editor, and a way to submit. Cinder's own README and docs stay
-on GitHub. The pages go on the design canvas for the owner's comments before they are built (drawn 12-14).
+[Cinder Themes](https://superwilso.github.io/cinder-themes/) is live on GitHub Pages.
+On 30 December the published [editor](https://superwilso.github.io/cinder-themes/make/)
+exported a Cinder variation with the chosen text size. Variation, Winamp, Library and
+rotation tests passed with the published WebAssembly build. Check phones, Safari and
+Firefox separately. See [variations](STYLES.md#variations-of-a-theme-v05) for the steps.
 
-Static HTML that the repo's CI generates, as it writes `GALLERY.md` today. There is no web framework.
+The [site repository](https://github.com/superwilso/cinder-themes) generates static HTML.
 
 **Three separate things (owner 12-14).** Nothing on the site needs Flint, and Cinder needs neither:
 - **Cinder** loads any theme folder in `/contents/cinder_themes`, however it got there.
@@ -372,12 +374,10 @@ Rules for this work:
 
 ## Looking ahead
 
-The next milestone combines the remaining P5 screens with three new ways to listen and a choice
-of where linked songs stay together. Keep the current shell and the v0.4 recovery path. Work through
-A–E in order, revisiting the estimate after the first six sessions. Allow **32–51 engineering days**
-before extra time waiting for hardware or a release soak. These are estimates, with the largest
-uncertainty in offline music analysis. [Completed steps](archive/PLAN_v0.5_done_steps.md) cover
-the earlier layout and theme work.
+The A–E sections record the original sequence and estimates from December. The estimates
+include work already in rc4. Use D and E for the remaining hardware and recovery checks.
+Keep v0.5.0 to fixes. The journal, Installed options and automatic library care follow stable.
+[Completed steps](archive/PLAN_v0.5_done_steps.md) cover earlier layout and theme work.
 
 **Audit baseline, 15 December.** Cinder `317ff80`, Flint `4e40990` and cinder-themes `b6be778`.
 The player, installer, rescue and Flint suites passed before these changes. The host matched 498
@@ -554,7 +554,7 @@ by stable identity. Reject cycles and conflicting neighbours. Feed resolved runs
 for every shuffle mode. Test reorder, deletion, relaunch, rescan and rollback.
 *First piece built 12-20:* hold-a-song sheet row with scope choice, `glue.rs` (joins by path in `glue5.conf`),
 runs fed to `deal_glued` in every mode, brackets in Up Next and on pages, tests for each case above.
-Left: the join tap and hint in the playlist editor, brackets in the Library song list and search.
+The playlist editor join tap and Library brackets followed on 12-21 (72.18). Check Search separately.
 
 Open *Play for…* from Places or a collection (session 9). Pick 15, 30, 60 minutes or a custom
 duration and choose the current collection, library, forgotten or unplayed music, or a mood when
@@ -565,7 +565,8 @@ regenerate or save it without disturbing playback. Park the current queue on the
 starting the new one. Test exact fits, a single oversized run, cancellation and restoration.
 *Built 12-21* (`play_for.rs`, `ui/play_for_ui.rs`, `playfor5.rs`). The From row can use a playing mood, and *Mood* under it opens the six in a sheet (12-23).
 
-**Listening journal · 3–5 days.** An optional, local history, off by default (session 10).
+**Listening journal · after v0.5.0.** An optional, local history, off by default (session 10).
+Remember the selected view across restarts.
 Count actual listens and time once, excluding Preview and duplicate playback events. Group sessions
 after 30 minutes of inactivity. Keep at most 10,000 events with 64-bit timestamps. Offer the last
 7 days, 30 days or all retained history, top artists and albums, and reopen a session as a playlist.
@@ -664,8 +665,8 @@ on the device. Record any agreed exception beside the check it changes.
 
 **E · P7.** Rehearse upgrade, interruption, rollback and recovery on a populated player. Compare
 settings, playlists, Shelf, resume and library before and after. Keep the dev escape route through
-RC testing. Once the gates pass, update the default build, installer, release script, changelog and
-help together. Keep v0.4 on fixes and v0.5 private until P7.
+RC testing. The default build switched on 12-25. Check the installer, signed update, release
+script, changelog and help together before promoting a candidate to stable.
 
 **Settings from a computer (#66), built 12-20.** `cinder-ui/src/settings_keys.rs` is the one list of settings for both
 versions; `cinder-host --site` writes it as `settings.json` for the page on the themes site. Tests hold it to the
@@ -678,7 +679,7 @@ additional player models and power work. Evaluate each against offline usefulnes
 and recovery cost before scheduling it.
 
 ## What is left
-On 12-22, `cinder-app5` has **9** stubbed shell calls, down from 31 on 12-20, 41 before AirPlay
+On 12-30, `cinder-app5` has **9** stubbed shell calls, down from 31 on 12-20, 41 before AirPlay
 and 128 on 12-02. Preview's 19 calls and the Bluetooth debug log's two were built 12-21. The old
 SensMe channels switch (`cinder_set_sensme_enabled`) stays a stub on purpose: Moods replaces it. Use `python3 tools/gen_app5_stubs.py --check` to
 verify the generated list in `player/cinder-app5/src/stubs.rs`. Count screens and device
@@ -687,13 +688,13 @@ checks separately from shell calls.
 | Area | Missing in v0.5 |
 |---|---|
 | First start and Help | rows 59.1–3 and 59.5 passed. Finish the cable-out check for the charging sign (#71, 59.4) |
-| Sizes | the choice sheets grow at Huge since 12-21; check them on the player. Also check theme adjustments. Skins and tapes come after v0.5.0 |
+| Sizes | Cassette, Winamp and theme variations are in rc4. Finish the smaller text and bright cover checks at 76.21 and 76.24 |
 | Now Playing | nothing left: the DLNA title was built 12-21 with Play to this player (`play_to.rs`, `live.rs`). AirPlay (sender's song, cover, clock) was built 12-16 (`airplay.rs`, checklist 71.5). FM, USB-DAC, internet radio and speakers were built 12-13. The visualiser was built 12-08 |
 | Wi-Fi | nothing left to build. Accounts from the phone page were built 12-23 (72.61); linking a real account is untested. Fetch missing lyrics and album art were built 12-21 (72.23). Share the drive and Play to this player were built 12-21 (DEVICE_CHECKLIST 72.11, 72.14); phone uploads 12-20 (71.6b). Phone library, queue and likes are built (71.6a). Send plays is built (71.7). Internet time, time zone and Updates are built (51.98–99); the AirPlay switch, status and phone playback controls 12-16. Networks (join, forget, Join at start) were built 12-08, internet radio and speakers 12-13 (DEVICE_CHECKLIST 65.17 to 65.20), media servers 12-14 (49.10 to 49.16) |
 | FM, USB-DAC, BT receiver | hand tests. Line out was built 12-07, FM and USB-DAC 12-09, the receiver 12-14 |
 | Sound | nothing left: Remember for this song was built 12-21 (72.16). Presets, Compare, fine volume, DAC EQ, volume curve, headphone EQ, crossfeed, noise cancelling and Soundscapes were built 12-13 (DEVICE_CHECKLIST 65) |
 | Device | Installed options: every option changeable on the player, installed over Wi-Fi with the update download (owner's choice 12-21; comes after v0.5.0, decided 12-23). The Bluetooth debug log and the Base row were built 12-21; the battery readings were already there. Device, Storage, the clock, the alarm, Language, Reset and boot to stock are built (12-02 to 12-08) |
-| Library | audiobook Speed and Moods need player tests; the journal comes after v0.5.0. Moods also needs a Flint release that makes the index without Python. Built 12-21: Play for… (72.27), Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
+| Library | Check books on a populated player (62.4–7, 75.14, 76.28). Speed is a feasibility test (62.8). Flint v0.3.0-rc1 makes the Moods index without Python. USB transfer and recovery remain open (72.29–30). Built 12-21: Play for… (72.27), Preview (72.13), your own artist photos (72.17), the editor join tap and Library list brackets (72.18), CUE tracks (72.19), a picture as a playlist cover (72.20), likes import (72.21); legacy SensMe is dropped for Moods. Shuffle by and Delete music were built 12-07 and 12-08, Folders and Audiobooks 12-09 |
 | Gestures | Test the new gestures on the player (DEVICE_CHECKLIST 69). Holds on whole items, Shelf music pins, Shuffle and a page's "+", night row removal, the live row slide, swipe choices and the A–Z letter popup were built 12-15. Tap a timed lyric to seek was built 12-15 |
 
 ## Phases
@@ -834,8 +835,8 @@ CUE rows. Design coverage and implementation are tracked separately below.
 | Track information | Song info page, for any song | Song info; albums, artists and playlists have their own info (12-06) | done for songs; P3 for the rest | merge (new page) |
 | Rating, liked, delete (opt-in) | Song info page | same | built 12-08: delete on Song info and Album info (not yet on a player) | keep |
 | Settings ▸ Ignore "The", database, delete music | Settings ▸ Library | same | partial (12-07): Database page built (counts, Rebuild, songs on the player and the card); Rebuild is v0.4's Database tap (the same rescan), so no separate "Check for changes"; delete music built 12-08 | keep |
-| SensMe (opt-in) | Places list, if on | same | missing | keep legacy tags and chorus points alongside optional offline analysis |
-| Audiobooks (opt-in) | Places list, if on. A book opens on a page like an album's: Resume, bookmarks, its chapters, sleep at chapter end, speed if a test shows it can be done | a book page like an album’s | built 12-09 except Speed (DEVICE_CHECKLIST 62) | keep, grown (owner 12-01) |
+| SensMe (opt-in) | Moods in Places | Offline mixes from Flint | replaced | Preview still reads legacy chorus starts |
+| Audiobooks (component) | Library name menu or Places, also in Folders when enabled | Book page with Resume, bookmarks, chapters and sleep at chapter end | Library entry verified on rc4. Audiobooks in Folders defaults to Off in rc4 and Play as audiobooks on main when unset | Keep the separate music option. Test Speed before offering it |
 | Preview (opt-in) | Places list, if on | setup and playing controls | built 12-21 (72.13) | keep |
 
 ### Up Next
@@ -874,7 +875,7 @@ uses the cover tap, swipe and hold. Pick rows use equal columns of 56 px chips.
 
 | v0.4 | v0.5 home | Live player | v0.5 built | Decision |
 |---|---|---|---|---|
-| Big view, big bar, big icons; Display ▸ Text size | Size sheet: Big (stock's letters), Huge (about 18 % more), Compact under Advanced | same | Big and Huge built. The sheet grows from 80 to 92 px per row. Check on the player. | merge: one choice sets text, rows, bar and icons |
+| Big view, big bar, big icons and text size | Settings ▸ Size for Big or Huge | Look ▸ Theme ▸ Cinder for Tiny, Small and Medium | rc4, 76.21 partly checked | Keep extra steps in themes |
 | Display: palette, accent, night (auto, from, until), volume HUD | Look (palettes and the accent under Colours; the volume HUD in Adjust) | same | done | keep |
 | Brightness | Look's first row, and the quick panel | same | done | keep (owner 11-30: easy to reach) |
 | Sleep timer row | song sheet and quick panel | cut | — | cut: both are closer than Settings |
@@ -916,8 +917,8 @@ They are built in waves: G1–G5 first, then G6–G9 and P1–P6.
 |---|---|---|
 | L1 | Keep with next and brackets drawn. Add scope and unlink choices | built 12-20: Keep with next on the song sheet, scopes, Unlink, brackets in Up Next and pages. 12-21: editor join tap, Library song list brackets, the Up Next menu |
 | L2 | Play for… from Places or a collection, proposed | built 12-21 (72.27): one page, both ways in, closest list always shown, Save, the old queue on the Shelf. The playing mood can be used in *From*. *Mood* there opens the six in a sheet (12-23, 72.60) |
-| L3 | Listening journal, proposed | planned, opt-in |
-| L4 | Moods and similar songs, selected | Flint, transfer and native v0.5 pages built 12-21. Hardware checks 72.29–72.30 pending |
+| L3 | Listening journal | planned after stable, opt-in |
+| L4 | Moods and similar songs | Built. 72.29 partly passed on the player. Check transfer and recovery with Flint at 72.29–30 |
 
 ## Checks
 - **Moving code:**

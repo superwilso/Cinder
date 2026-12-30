@@ -179,6 +179,11 @@ void cinder_harness_bt_drop_at(long long ms);
 // RequestDisconnection takes `ms` to drop the link; reads in between still name the peer.
 void cinder_harness_bt_disconnect_lag(long long ms);
 void cinder_harness_bt_add_paired(const char* name, int addr_last);
+// Paired headphones that are switched off: a connect to them is accepted, pages for 42 s and finds
+// nobody. RequestCancelConnection ends the page (script it to 0 for a radio that will not).
+void cinder_harness_bt_set_away(int addr_last);
+// Headphones in pairing mode: a search finds them, and Pairing adds them unless a page is on the air.
+void cinder_harness_bt_set_pairable(const char* name, int addr_last);
 int  cinder_harness_bt_connected(void);
 int  cinder_harness_bt_radio_on(void);
 // The receiver fake is opt-in; ordinary scenarios retain the missing-library path.
