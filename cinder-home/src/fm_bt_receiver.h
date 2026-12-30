@@ -282,7 +282,7 @@ void apply_usb_dac() {
             clog_(lm);
             g_uac_playing = false;
             g_uac_route = -1;
-            llusbdac_publish();
+            llusbdac_publish(lr == 0);
         } else if (on) {
             if (cinder_get_bt_route()) {
                 // Headphones connected: bridge the capture to them. The bridge owns the capture PCM
@@ -327,7 +327,7 @@ void apply_usb_dac() {
         // The host's stream is over, however the switch back went. Left set, this counted as sound
         // playing for the rest of the boot (audible_now): no codec standby, no early suspend, no
         // idle power-off.
-        g_uac_playing = g_ll_streaming = false;
+        g_uac_playing = g_ll_streaming = g_uac_low_latency = false;
         int ri = cinder_audio_init("cinder");
         cinder_resume_rearm();   // ▶ hands the Up Next list back to the re-opened player
         char rm[96];

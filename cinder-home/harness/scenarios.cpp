@@ -2606,7 +2606,9 @@ static void ll_dac_fixture(void) {
 static void s_ll_dac_holds_stage1(void) {
     ll_dac_fixture();
     cinder_harness_run();
-    check(cinder_harness_count("system:/system/vendor/cinder/bin/cinder-msc llusbdac") >= 1, "the module was loaded");
+    const auto loaded = cinder_harness_first_ms("system:/system/vendor/cinder/bin/cinder-msc llusbdac");
+    check(loaded >= 0, "the module was loaded");
+    check(cinder_harness_last_ms("Uac::GetStatus") < loaded, "Sony polling stops when the module takes over");
     check_eq(cinder_harness_count("Uac::Start"), 0, "Sony's renderer was not started");
     check(std::strncmp(power_state(), "mem", 3) != 0, "a computer streaming at low latency keeps the SoC out of stage 1");
 }

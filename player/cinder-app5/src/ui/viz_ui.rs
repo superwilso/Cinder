@@ -55,12 +55,20 @@ impl Default for VizUi {
 }
 
 impl Ui {
+    pub(super) fn viz_available(&self) -> bool {
+        use cinder_ui::live::{AIRPLAY, USB_DAC};
+        match self.live.0 {
+            AIRPLAY => false,
+            USB_DAC => !crate::usbdac::low_latency_active(),
+            _ => true,
+        }
+    }
+
     /// Is the visualiser on the glass? Now Playing, not locked, switched on, and no sheet over it
     /// but the chooser's own.
     pub(super) fn viz_shown(&self) -> bool {
         self.screen == Screen::NowPlaying
-            // No local samples while receiving AirPlay. Keep the sender's artwork visible.
-            && self.live.0 != cinder_ui::live::AIRPLAY
+            && self.viz_available()
             && !self.locked
             && matches!(self.sheet, None | Some(Sheet::Viz))
             && viz::on()
@@ -108,7 +116,7 @@ impl Ui {
 
     /// A tap that is the cover's: show the visualiser in its place, or the cover again.
     pub(super) fn tap_cover(&mut self, x: i32, y: i32) -> bool {
-        if self.live.0 == cinder_ui::live::AIRPLAY
+        if !self.viz_available()
             || self.screen != Screen::NowPlaying
             || !at::cover_hit(self.np(), viz::on(), x, y)
         {
