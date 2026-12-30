@@ -107,6 +107,24 @@ check "…and the log says so" "$(grep -c '^WARN: llusbdac' "$R/out")" 1
 fresh; place good ""; module 0 good
 check "unticked: it goes" "$(have)" none
 
+echo "the folders under lib, as root's umask 077 makes them"
+mode() { stat -c %a "$R/system/vendor/cinder/$1" 2>/dev/null; }
+fresh; mkdir -p "$R/contents"; printf good > "$R/contents/llusbdac.ko"; (umask 077; module 1 good)
+check "the module block leaves both open to uid 100" "$(mode lib) $(mode lib/modules)" "755 755"
+fresh; mkdir -p "$R/contents"; (umask 077; place good ""; chmod 755 "$R/system/vendor/cinder/lib/modules"; module 1 good)
+check "…and opens a lib that an earlier install left closed" "$(mode lib) $(mode lib/modules)" "755 755"
+# Every place that makes one, whatever its component: the mkdir and the chmod after it, run as they are.
+sites=$(grep -c 'mkdir -p "\$VENDOR/lib/' "$HERE/deploy/install_cinderhome.sh"); open=0
+for n in $(seq "$sites"); do
+  fresh
+  { echo "VENDOR=$R/system/vendor/cinder"
+    grep -A1 'mkdir -p "\$VENDOR/lib/' "$HERE/deploy/install_cinderhome.sh" | grep -v '^--$' \
+      | sed -n "$((2*n-1)),$((2*n))p" | sed 's#"\$BB" #command #g'; } > "$T/run.sh"
+  (umask 077; sh "$T/run.sh")
+  [ "$(mode lib) $(stat -c %a "$R"/system/vendor/cinder/lib/*)" = "755 755" ] && open=$((open+1))
+done
+check "every block that makes a folder there does the same" "$open of $sites" "6 of 6"
+
 echo "the uninstaller"
 uninstall() {  # the uninstaller with /system, /data and /contents in the scratch root
   mkdir -p "$R/data" "$R/contents" "$R/xbin"
