@@ -58,7 +58,8 @@ it has run on hardware (*device-verified*). Per-feature state: [`cinder-home/STA
 |---|---|---|
 |NW-A50| Stock, Walkman One and Wampy| **Supported.** Cinder will install over the top of any combination of the three. Specific tested version are 1.02 stock and 3.02 W1. See ([Walkman One](#walkman-one)) for any quirks.
 |NW-A30 series (A35, A36, A37)| Walkman One | **Testing (pre-release).** An NW-A35 and an NW-A36 owner have installed it; on the A36, FM and Wi-Fi work ([#68](../../discussions/68)). The installer leaves out the two parts built for the A50's board (the faster kernel and the low-latency USB DAC) and adds a fix that lets the FM tuner register. Please send the install log. Stock A30 firmware uses another package key, so the installer only reaches an A30 that runs Walkman One.
-|A40, ZX300, WM1A/Z, DMP-Z1| Any | **Unsupported.** The installer stops before it changes anything. Run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#help-wanted)).
+|NW-ZX300 | Walkman One | **Testing.** Runs on one 64 GB player, installed over adb: screen, touch, buttons, both jacks, native DSD, USB-DAC and early suspend work. Bluetooth pairs and plays, but Connect waits while an earlier request is still on the air (63 s in the one log read). Suspend to RAM has not been tried. The installer leaves out the kernel, FM (it has no tuner), Wi-Fi, the low-latency USB DAC and everything that goes into Sony's services, and keeps the player's own volume table. A stock ZX300 uses another package key, so the installer only reaches one that runs Walkman One. Please send the install log.
+|A40, WM1A/Z, DMP-Z1| Any | **Unsupported.** The installer stops before it changes anything. Run **Survey this player** instead (read-only, see [`docs/MAP_YOUR_PLAYER.md`](docs/MAP_YOUR_PLAYER.md)) and open an issue with the result. See ([Help Wanted](#help-wanted)).
 
 A [device report](../../issues/new/choose) for a row marked "should work" or "not tried" helps,
 whether it works or not.
@@ -70,6 +71,8 @@ mind trying test builds, please [open an issue](../../issues/new/choose) and say
 
 - **An NW-A30 series player** (A35, A36, A37) on Walkman One. It installs and runs; more reports
   of what does and does not work are needed.
+- **An NW-ZX300** on Walkman One. It has run on one player; a first install with the installer, and
+  the 3.5 mm jack beside a 4.4 mm plug, are what most need a report.
 - **An NW-A40 series player** (A45, A46, A47). Cinder does not install on it yet: run **Survey this
   player** and attach the result.
 - **A Mac.** The macOS installer is experimental: an update, with and without a microSD card, is

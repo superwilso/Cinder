@@ -148,7 +148,7 @@ anything, scrubs the serial number and addresses, and writes a folder to attach 
 steps are in [cinder-sony-analysis](https://github.com/superwilso/cinder-sony-analysis#map-your-own-player--nw-a40-nw-a30-and-others).
 The harness then boots Cinder's shell on it and lists every path Cinder expects that your model
 does not have. The installer reads the player's model: it installs on the A50 series and, for testing, the A30
-series on Walkman One, and stops on any other before it changes anything.
+series and the ZX300 on Walkman One, and stops on any other before it changes anything.
 
 **Translations:** [`LOCALIZATION.md`](LOCALIZATION.md) has the workflow. Every translation has to
 draw from the bundled fonts; a test checks it.
