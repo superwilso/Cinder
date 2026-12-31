@@ -16,6 +16,8 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-25
+
 - **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that
   was waiting for the radio is dropped when Receiver mode starts, and all three are refused while it is on. Switching
   Bluetooth on just before it no longer connects the last headphones into it. *Covered by tests; device-unverified.*
@@ -33,8 +35,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   amplifier option leaves it alone. *Sound and the pause are device-verified; the rest is covered by tests.*
 - **Play DSD natively, switched off again, gives back what the player started with.** An A50 converts, as before; a
   ZX300 that plays DSD natively by itself goes on doing so. *Device-verified on the 4.4 mm jack.*
-
-## [0.5.0] — 2026-12-25
 
 - **USB storage that cannot start now says why**, such as while FM is recording: before, the screen only went back.
   *Covered by tests; device-unverified.*
