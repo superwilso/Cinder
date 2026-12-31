@@ -16,6 +16,13 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vinyl processor: Standard now does something, and each character is the one named.** Cinder sent
+  the list position as Sony's preset number. Preset 0, "Standard", has every part of the effect
+  switched off, and "Surface Noise" had no noise in it. Cinder now sends the four presets Sony's own
+  player sends. *Read from the player's preset file and Sony's app; not yet heard on a player.*
+
 ## [0.5.0] — 2026-12-25
 
 - **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that

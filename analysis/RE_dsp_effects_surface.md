@@ -21,12 +21,19 @@ Recovered 2026-08-17. Method, in order of confidence:
 Order is catalogue order. The "stock had" column is a real value read off the device, and in both
 cases it is the LAST or near-last member, which is decent evidence the list is complete.
 
-| enum | values (0-based) | stock had |
+**The Vinylizer type is a preset row, not a list position (read 2026-12-31, stock A50 1.02).**
+`Vinylizer::LoadEffectParam` (libSoundServiceFw) loads rows 0 to 19 of
+`/system/vendor/sony/etc/effector_params/vinylcoeff.csv` into a map keyed by the row number, and
+`SetParam` uses the number sent as that key. Row 0 has all five blocks off. HgrmMediaPlayerApp keeps
+a `QMap` of its choices `{4:4, 5:9, 6:10, 7:11, 8:12}`; rows 9 to 12 have the block sets all /
+arm + cartridge / turntable + cartridge / stylus + surface noise + cartridge.
+
+| enum | values (0-based unless said) | stock had |
 |---|---|---|
 | `VptMode` | Studio, Club, Concert Hall, Matrix | **1** (Club) |
 | `DcPhaseFilterType` | Type A LOW, Type A STANDARD, Type A HIGH, Type B LOW, Type B STANDARD, Type B HIGH | **5** (Type B HIGH) |
 | `DseeHxCustomMode` | Standard, Female Vocal, Male Vocal, Percussion, Strings | — |
-| `SetVinylizerType(unsigned)` | Standard, Turntable Resonance, Arm Resonance, Surface Noise | — |
+| `SetVinylizerType(unsigned)` | **not 0-based**: 9 Standard, 11 Turntable Resonance, 10 Arm Resonance, 12 Surface Noise (see below) | **7** |
 | `ToneType` | BASS, MIDDLE, TREBLE | — |
 | `Eq6BandPreset` | Bright, Excited, Mellow, Relaxed, Vocal, Custom 1, Custom 2 | — |
 | `UserPresetNo` | Custom 1, Custom 2 | — |

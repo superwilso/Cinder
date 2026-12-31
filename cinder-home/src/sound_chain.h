@@ -26,6 +26,16 @@ static bool g_eq_have = false;
 void fx_cache_drop() { g_fx_have = false; g_eq_have = false; }
 static bool direct_by_hand();
 
+// Sony's number for Cinder's Vinyl character (Standard, Turntable, Arm Resonance, Surface Noise).
+// The service loads the row of vinylcoeff.csv with that number, and row 0 has every block off, so
+// the list position is never sent. Rows 9 to 12 are what Sony's own player sends (its table in
+// HgrmMediaPlayerApp, read 2026-12-31; stock A50 1.02).
+static int vinyl_row() {
+    static const int row[4] = { 9, 11, 10, 12 };
+    const int i = cinder_get_vinyl_type();
+    return row[i >= 0 && i < 4 ? i : 0];
+}
+
 // True if slot `i` changed (and records the new value). Slots are private to each apply_* below.
 static inline bool fx_dirty(int i, int val) {
     if (!g_fx_have || g_fx_last[i] != val) { g_fx_last[i] = val; return true; }
@@ -289,9 +299,8 @@ void apply_sound_fn() {
     }
     cinder_effects_set_tone_system(cb > 0 ? CINDER_TONE_SYS_EQ6
                                    : ((af >> 4) & 1) ? CINDER_TONE_SYS_TONE : CINDER_TONE_SYS_EQ10);
-    // Sent unconditionally: the device read back Vinylizer type=7, which is not a member of the
-    // four-value enum at all, because nothing had ever set it.
-    if (fx_dirty(S_VINYLTYPE, cinder_get_vinyl_type())) cinder_effects_set_vinylizer_type(cinder_get_vinyl_type());
+    // Sent unconditionally, like the VPT room, so switching Vinyl on later gets the shown character.
+    if (fx_dirty(S_VINYLTYPE, vinyl_row())) cinder_effects_set_vinylizer_type(vinyl_row());
     if (fx_dirty(S_SRCDIRECT, (af >> 0) & 1)) cinder_effects_set_source_direct((af >> 0) & 1);
     if (fx_dirty(S_NORM, (f >> 4) & 1)) cinder_effects_set_dynamic_normalizer((f >> 4) & 1);
     if (fx_dirty(S_CLEARAUDIO, (f >> 5) & 1)) {
@@ -376,7 +385,7 @@ static void fx_verify_fn(const char* why) {
     chk("dseecustom", (af >> 3) & 1, cinder_effects_is_dsee_hx_custom());
     chk("dseemode",   cinder_get_dsee_mode(), cinder_effects_get_dsee_hx_mode());
     chk("tone",       (af >> 4) & 1, cinder_effects_is_tone_on());
-    chk("vinyltype",  cinder_get_vinyl_type(), cinder_effects_get_vinylizer_type());
+    chk("vinyltype",  vinyl_row(), cinder_effects_get_vinylizer_type());
     chk("eqsel",      cb > 0 ? CINDER_TONE_SYS_EQ6
                       : ((af >> 4) & 1) ? CINDER_TONE_SYS_TONE : CINDER_TONE_SYS_EQ10,
                       cinder_effects_get_select_using_eq());

@@ -2141,6 +2141,25 @@ static void s_dsp_reconcile_no_settings(void) {
 // owner's Sound page said DIRECT MODE: BYPASSED all day while VPT, Clear Bass and the EQ played. So
 // there Direct is made by switching everything off. Two scenarios: stock, and a player with the
 // feature (direct-sony), where Sony's own bypass is used and the effects are left as the user set them.
+// ── Vinyl character (owner, 2026-12-31: "never heard any difference") ──────────────────────────
+// Sony's type number is a row of vinylcoeff.csv and row 0 has every block off, so the list position
+// must never be sent. Rows 9 to 12 are what Sony's own player sends.
+static void vinyl_run(int character, int row) {
+    healthy_device();
+    cinder_harness_script("cinder_get_sound_flags", 2);   // Vinyl on
+    cinder_harness_script("cinder_get_vinyl_type", character);
+    cinder_harness_set_budget_ms(20000);
+    cinder_harness_run();
+    const int n = cinder_harness_count("cinder_effects_set_vinylizer_type");
+    check(n >= 1, "the Vinyl character is sent");
+    check_eq(n ? cinder_harness_arg("cinder_effects_set_vinylizer_type", n - 1) : -1, row,
+             "…as Sony's preset row, not the list position");
+}
+static void s_vinyl_standard(void)  { vinyl_run(0, 9); }
+static void s_vinyl_turntable(void) { vinyl_run(1, 11); }
+static void s_vinyl_arm(void)       { vinyl_run(2, 10); }
+static void s_vinyl_noise(void)     { vinyl_run(3, 12); }
+
 static void direct_run(bool stock) {
     healthy_device();
     if (stock) cinder_harness_state_set("stock_dmp_feature", 1);
@@ -4809,6 +4828,10 @@ static const Scenario kScenarios[] = {
     {"search-off",        s_search_off_by_default,   "library search stays off without the installer's flag"},
     {"search-on",         s_search_on_with_flag,     "…and turns on, once, when the flag is there"},
     {"dsp-reconcile",     s_dsp_reconcile_no_settings, "the DSP is reconciled even with no settings file"},
+    {"vinyl-standard",    s_vinyl_standard,  "Vinyl ▸ Standard sends Sony's row 9, not 0 (all off)"},
+    {"vinyl-turntable",   s_vinyl_turntable, "…Turntable sends row 11"},
+    {"vinyl-arm",         s_vinyl_arm,       "…Arm Resonance sends row 10"},
+    {"vinyl-noise",       s_vinyl_noise,     "…Surface Noise sends row 12"},
     {"direct-by-hand",    s_direct_without_source_direct, "Direct switches every effect off where Sony has no Source Direct"},
     {"direct-sony",       s_direct_with_source_direct, "…and uses Sony's bypass where there is one"},
     {"stock-backlight",   s_boot_to_stock_lights_the_panel, "Boot to stock gives Sony a lit panel back, also from Night"},
