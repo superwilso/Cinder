@@ -186,6 +186,9 @@ void cinder_harness_bt_set_away(int addr_last);
 void cinder_harness_bt_set_pairable(const char* name, int addr_last);
 int  cinder_harness_bt_connected(void);
 int  cinder_harness_bt_radio_on(void);
+// An NFC reader (opt-in, else libNfcService is missing), and a tap at `ms` on the headphones whose
+// address ends in `addr_last`.
+void cinder_harness_nfc_tap_at(long long ms, int addr_last);
 // The receiver fake is opt-in; ordinary scenarios retain the missing-library path.
 void cinder_harness_rx_service_enable(int enabled);
 void cinder_harness_rx_setter_results(int aac, int ldac);

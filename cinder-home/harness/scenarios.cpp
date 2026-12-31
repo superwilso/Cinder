@@ -1083,6 +1083,147 @@ static void s_bt_pair_cancels_the_page(void) {
     check(cinder_harness_bt_connected() == 1, "and it connected");
 }
 
+// ── receiver mode drops what was still waiting for the radio ─────────────────────────────────
+// A radio that will not let go of its page (cancel scripted 0) holds a Pair or a Connect queued
+// while the player switches to Bluetooth receiver mode.
+static void rx_queued_fixture(void) {
+    bt_two_headphones();
+    cinder_harness_bt_set_pairable("New", 0x93);
+    cinder_harness_script("BtXmit::RequestCancelConnection", 0);
+    cinder_harness_rx_service_enable(1);
+    cinder_harness_state_set("rx_on", 0);
+    cinder_harness_set_budget_ms(100000);
+}
+static void queue_a_pair(void) {
+    static const long long taps[] = {31 /* CINDER_ACT_BT_SCAN_TOGGLE */, 32 /* CINDER_ACT_BT_PAIR_DEVICE */};
+    cinder_harness_script_seq("cinder_tap", taps, 2);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_state_set_at(28900, "bt_scanning", 1);
+    cinder_harness_tap_at(29000, 240, 400);
+    cinder_harness_tap_at(30000, 240, 400);
+}
+static void check_nothing_went_out(void) {
+    check_eq(cinder_harness_count("BtCommon::Pairing"), 0, "the queued Pairing never went out");
+    check_eq(cinder_harness_count("BtXmit::RequestConnection"), 0, "nor any connect to a named device");
+}
+
+static void s_rx_drops_queued_pair(void) {
+    rx_queued_fixture();
+    queue_a_pair();
+    cinder_harness_state_set_at(32000, "rx_on", 1);
+    cinder_harness_state_set_at(80000, "rx_on", 0);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("BtXmit::RequestCancelConnection", 30000, 31000) >= 1,
+          "the Pair was queued behind the page");
+    check(cinder_harness_count("rx:RequestStartConnectWait") >= 1, "receiver mode was entered");
+    check_nothing_went_out();
+}
+
+static void s_rx_drops_queued_nfc(void) {
+    rx_queued_fixture();
+    cinder_harness_nfc_tap_at(30000, 0x93);
+    cinder_harness_state_set_at(32000, "rx_on", 1);
+    cinder_harness_state_set_at(80000, "rx_on", 0);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("BtXmit::RequestCancelConnection", 30000, 31000) >= 1,
+          "the tap's Pair was queued behind the page");
+    check(cinder_harness_count("rx:RequestStartConnectWait") >= 1, "receiver mode was entered");
+    check_nothing_went_out();
+}
+
+// Row 1's Connect is queued, then the role changes twice over. The ladder may search again
+// afterwards; it must not ask for row 1.
+static void s_rx_drops_queued_connect(void) {
+    rx_queued_fixture();
+    cinder_harness_bt_add_paired("Here", 0x92);
+    cinder_harness_script("cinder_tap", 28 /* CINDER_ACT_BT_CONNECT_DEVICE */);
+    cinder_harness_script("cinder_pending_bt_device", 1);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_state_set_at(22000, "rx_on", 1);
+    cinder_harness_state_set_at(30000, "rx_on", 0);
+    cinder_harness_state_set_at(36000, "rx_on", 1);
+    cinder_harness_state_set_at(70000, "rx_on", 0);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("cinder_tap", 20000, 21000) >= 1, "the tap reached carry_out");
+    check_eq(cinder_harness_count("rx:RequestStartConnectWait") >= 2, 1, "receiver mode was entered twice");
+    check_eq(cinder_harness_count("BtXmit::RequestConnection"), 0, "the queued connect was never replayed");
+}
+
+// Asked for DURING receiver mode: refused, not queued. Asked for after it: works as ever.
+static void s_rx_refuses_pair_and_connect(void) {
+    healthy_device();
+    cinder_harness_bt_set_radio(1);
+    cinder_harness_bt_add_paired("Here", 0x92);
+    cinder_harness_bt_set_away(0x92);                     // off until receiver mode is over
+    cinder_harness_bt_set_pairable("New", 0x93);
+    cinder_harness_input_enable();
+    cinder_harness_rx_service_enable(1);
+    cinder_harness_state_set("rx_on", 0);
+    cinder_harness_state_set_at(5000, "rx_on", 1);
+    static const long long taps[] = {28 /* connect */, 31 /* scan */, 32 /* pair */,
+                                     31, 32, 28};
+    cinder_harness_script_seq("cinder_tap", taps, 6);
+    cinder_harness_script("cinder_pending_bt_device", 0);
+    cinder_harness_tap_at(15000, 240, 400);
+    cinder_harness_state_set_at(15900, "bt_scanning", 1);
+    cinder_harness_tap_at(16000, 240, 400);
+    cinder_harness_tap_at(17000, 240, 400);
+    cinder_harness_nfc_tap_at(20000, 0x93);
+    cinder_harness_state_set_at(30000, "rx_on", 0);
+    cinder_harness_state_set_at(89900, "bt_scanning", 1);
+    cinder_harness_tap_at(90000, 240, 400);
+    cinder_harness_tap_at(91000, 240, 400);
+    cinder_harness_tap_at(100000, 240, 400);
+    cinder_harness_set_budget_ms(110000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("cinder_tap", 15000, 18000) >= 3, 1, "the taps reached carry_out");
+    check_eq(cinder_harness_count_between("BtXmit::RequestConnection", 0, 30000), 0, "no connect in receiver mode");
+    check_eq(cinder_harness_count_between("BtCommon::Pairing", 0, 30000), 0, "no pairing in receiver mode");
+    check_eq(cinder_harness_count_between("BtCommon::Pairing", 90000, 100000), 1, "Pair works afterwards");
+    check(cinder_harness_count_between("BtXmit::RequestConnection", 100000, 105000) >= 1, "so does Connect");
+    check(cinder_harness_bt_connected() == 1, "and it connected");
+}
+
+// The switch turned on just before receiver mode: the connect that follows the radio up is not made.
+// The radio is scripted never to report up, so that connect is due when bt_up_tick's 3 s run out.
+static void s_rx_radio_up_does_not_connect(void) {
+    healthy_device();
+    cinder_harness_bt_add_paired("Here", 0x92);
+    cinder_harness_script("BtCommon::GetBtStatus", 7);
+    cinder_harness_input_enable();
+    cinder_harness_rx_service_enable(1);
+    cinder_harness_state_set("rx_on", 0);
+    cinder_harness_state_set("bt_on", 0);
+    cinder_harness_script("cinder_tap", 26 /* CINDER_ACT_BT_TOGGLE */);
+    cinder_harness_state_set_at(20000, "bt_on", 1);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_state_set_at(20500, "rx_on", 1);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+
+    check(cinder_harness_count("BtCommon::SetRfOnOff") >= 1, "the switch powered the radio");
+    check_range(cinder_harness_first_ms("rx:RequestStartConnectWait"), 20500, 23000,
+                "receiver mode was entered before the radio's time ran out");
+    check_eq(cinder_harness_count("BtXmit::RequestLastDeviceConnection"), 0, "no connect to the last headphones");
+}
+
+// The radio off and on again drops a queued Pair (bt_pair_tick; true before receiver mode's drop).
+static void s_bt_radio_cycle_drops_pair(void) {
+    rx_queued_fixture();
+    queue_a_pair();
+    cinder_harness_state_set_at(32000, "bt_on", 0);
+    cinder_harness_state_set_at(36000, "bt_on", 1);
+    cinder_harness_run();
+
+    check(cinder_harness_count_between("BtXmit::RequestCancelConnection", 30000, 31000) >= 1,
+          "the Pair was queued behind the page");
+    check_eq(cinder_harness_count("BtCommon::Pairing"), 0, "it did not survive the radio");
+}
+
 // ── the switch off and straight back on ──────────────────────────────────────────────────────
 // 2026-09-16 on the device: headphones connected, Bluetooth switched off and on 0.6 s apart. Nothing
 // re-read the peer in between — the name was still set, so the steady-state throttle skipped the
@@ -1540,6 +1681,66 @@ static void s_dsd_untouched(void) {
     check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=1") +
              cinder_harness_count("sound_setting:builtin_dsd_process_mode=2") +
              cinder_harness_count("sound_setting:se_hp_dsd_native_enabled=0"), 0, "nothing is sent");
+}
+
+// A service with one write failing. `start` is the player's own mode and 3.5 mm answer (an A50: 2, 0;
+// a ZX300: 1, 1); `sw` is the switch, one answer every 2 s, the last one kept.
+static void dsd_partial(int start_mode, int start_se, int fail_mode, int fail_se,
+                        const long long* sw, int n) {
+    healthy_device();
+    cinder_harness_state_set("sound_service_dsd_mode", start_mode);
+    cinder_harness_state_set("sound_service_dsd_se", start_se);
+    cinder_harness_state_set("se_jack_dsd", start_se);
+    cinder_harness_state_set("sss_fail_mode", fail_mode);
+    cinder_harness_state_set("sss_fail_se", fail_se);
+    cinder_harness_script_seq("cinder_get_dsd_native", sw, n);
+    cinder_harness_set_budget_ms(30000);
+    cinder_harness_run();
+}
+static void dsd_ends(int mode, int se, const char* what) {
+    check_eq((int)cinder_harness_state_get("sound_service_dsd_mode", -1), mode, what);
+    check_eq((int)cinder_harness_state_get("sound_service_dsd_se", -1), se, "...and the 3.5 mm setting");
+}
+static const long long DSD_ON_OFF[] = {1, 1, 1, 0};
+static const long long DSD_OFF_AT_ONCE[] = {1, 0};
+static const long long DSD_TOGGLES[] = {1, 0, 1, 0, 1, 0};
+// Each A50 case has one write fail once (or for good), then the switch goes off.
+static void s_dsd_se_fails(void) {
+    dsd_partial(2, 0, 0, 1, DSD_ON_OFF, 4);
+    dsd_ends(2, 0, "3.5 mm write failed once: off still gives the A50's converting mode back");
+}
+static void s_dsd_mode_fails(void) {
+    dsd_partial(2, 0, 1, 0, DSD_ON_OFF, 4);
+    dsd_ends(2, 0, "mode write failed once: off converts");
+}
+static void s_dsd_off_in_retry(void) {
+    dsd_partial(2, 0, 0, 1, DSD_OFF_AT_ONCE, 2);
+    dsd_ends(2, 0, "off right after a half-done on puts the mode back");
+    dsd_partial(2, 0, 1, 0, DSD_OFF_AT_ONCE, 2);
+    dsd_ends(2, 0, "...and after the other half");
+}
+// On, then off with the 3.5 mm write failing, then on again before the retry: on has to go again.
+static void s_dsd_off_half(void) {
+    static const long long sw[] = {1, 0, 1};
+    dsd_partial(2, 0, 0, 2, sw, 3);
+    dsd_ends(1, 1, "on, half an off, on ends native");
+}
+static void s_dsd_both_fail(void) {
+    dsd_partial(2, 0, -1, -1, DSD_ON_OFF, 4);
+    dsd_ends(2, 0, "nothing lands, nothing changes");
+    check_eq(cinder_harness_count("sound_setting:builtin_dsd_process_mode=2"), 0, "and off sends nothing");
+}
+static void s_dsd_toggles(void) {
+    dsd_partial(2, 0, 0, 0, DSD_TOGGLES, 6);
+    dsd_ends(2, 0, "A50 after three rounds");
+    dsd_partial(1, 1, 0, 0, DSD_TOGGLES, 6);
+    dsd_ends(1, 1, "ZX300 after three rounds");
+}
+static void s_dsd_zx300_fails(void) {
+    dsd_partial(1, 1, 0, 1, DSD_ON_OFF, 4);
+    dsd_ends(1, 1, "ZX300, 3.5 mm write failed once");
+    dsd_partial(1, 1, 1, 0, DSD_OFF_AT_ONCE, 2);
+    dsd_ends(1, 1, "ZX300, off right after the mode write failed");
 }
 
 // ── a PC is plugged in ───────────────────────────────────────────────────────────────────────
@@ -2844,6 +3045,36 @@ static void s_ll_dac_stopped_sleeps(void) {
     check(cinder_harness_count(kDacOff) >= 1, "left with the switch");
     check(std::strncmp(power_state(), "mem", 3) == 0, "the dark player then reaches stage 1");
 }
+// Standard, then low latency, then standard again, with Sony refusing the listener: each mode opens
+// its own path, and the status poll (stopped under low latency) comes back for the rate.
+static void s_usb_dac_changes_mode(void) {
+    usb_dac_fixture(false);
+    static const long long low[] = {0, 1, 0};           // asked once per engage
+    cinder_harness_script_seq("cinder_get_usb_dac_low_latency", low, 3);
+    cinder_harness_script("uac:add_listener_rc", -1);
+    cinder_harness_state_set("uac:freq", 48000);
+    static const long long flips[] = {30000, 40000, 50000, 60000};
+    for (int i = 0; i < 4; i++) {
+        // The switch and its action in the same instant, or the status poll sees the new state first.
+        cinder_harness_state_set_at(flips[i], "usb_dac", i & 1);
+        cinder_harness_tap_at(flips[i], 360, 396);
+    }
+    cinder_harness_state_set_at(70000, "uac:freq", 96000);
+    cinder_harness_set_budget_ms(80000);
+    cinder_harness_run();
+
+    static const char* const kLoad = "system:/system/vendor/cinder/bin/cinder-msc llusbdac";
+    check(cinder_harness_count_between("Uac::Start", 18000, 30000) >= 1, "standard: Sony's renderer");
+    check_eq(cinder_harness_count_between(kLoad, 40000, 50000), 1, "low latency: the module");
+    // (The status poll may start the renderer in the frame between the fake's switch and its action.)
+    check_eq(cinder_harness_count_between("Uac::Start", cinder_harness_last_ms(kLoad), 50000), 0, "…and no renderer after it");
+    check_eq(cinder_harness_count_between("Uac::GetStatus", 42000, 50000), 0, "…nor any polling");
+    check(cinder_harness_count_between("Uac::Start", 60000, 80000) >= 1, "standard again: the renderer");
+    check_eq(cinder_harness_count_between(kLoad, 60000, 80000), 0, "…not the module");
+    const int n = cinder_harness_count("cinder_set_usb_dac_format");
+    check_eq(cinder_harness_arg("cinder_set_usb_dac_format", n - 1), 96000, "a later rate still reaches the page");
+}
+
 // The computer's sound goes to Bluetooth headphones: Cinder's own bridge has the stream.
 static void s_bt_dac_holds_stage1(void) {
     usb_dac_fixture();
@@ -4429,6 +4660,7 @@ static const Scenario kScenarios[] = {
     {"ll-dac-holds-stage1", s_ll_dac_holds_stage1, "low-latency USB-DAC keeps the SoC awake while it streams"},
     {"ll-dac-idle-sleeps", s_ll_dac_idle_sleeps, "…and not once the computer goes quiet"},
     {"ll-dac-stop-sleeps", s_ll_dac_stopped_sleeps, "…nor once it is switched off"},
+    {"dac-mode-change",   s_usb_dac_changes_mode, "USB-DAC standard, low latency and back"},
     {"bt-dac-holds-stage1", s_bt_dac_holds_stage1, "USB-DAC to Bluetooth keeps the SoC awake while it streams"},
     {"dac-comes-back", s_usb_dac_comes_back, "…and a computer plugged in again gets its sound card back"},
     {"ipc-dead-restarts", s_ipc_dead_restarts, "a dead Sony IPC restarts Cinder once"},
@@ -4530,6 +4762,12 @@ static const Scenario kScenarios[] = {
     {"bt-tap-again",      s_bt_tap_again_asks_again, "a second tap asks at once when nothing is on the air"},
     {"bt-tap-own-page",   s_bt_tap_keeps_its_own_page, "…but not the search for the device that was tapped"},
     {"bt-pair-cancels-page", s_bt_pair_cancels_the_page, "Pair ends that search too, and it waits after a pairing"},
+    {"rx-drops-pair",     s_rx_drops_queued_pair,    "a queued Pair does not fire in receiver mode"},
+    {"rx-drops-nfc",      s_rx_drops_queued_nfc,     "…nor does a queued NFC tap"},
+    {"rx-drops-connect",  s_rx_drops_queued_connect, "a queued Connect is not replayed after receiver mode"},
+    {"rx-refuses-pair",   s_rx_refuses_pair_and_connect, "Pair, Connect and a tap are refused in receiver mode, and work after"},
+    {"rx-radio-up",       s_rx_radio_up_does_not_connect, "…nor does the connect that follows switching the radio on"},
+    {"bt-pair-radio-cycle", s_bt_radio_cycle_drops_pair, "the radio off and on drops a queued Pair"},
     {"bt-idle-poll",      s_bt_idle_poll_rate,       "the idle Bluetooth poll backs off"},
     {"async-library",     s_async_library,           "the boot library build on its own thread: frames go on, Sony calls wait"},
     {"async-library-never", s_async_library_never_opens, "…and a store that never opens does not hold the loop"},
@@ -4543,6 +4781,13 @@ static const Scenario kScenarios[] = {
     {"dsd-off-zx300",     s_dsd_off_zx300,           "native DSD off again leaves both jacks of a ZX300 as they started"},
     {"dsd-off-a50",       s_dsd_off_a50,             "…and converts again on an A50"},
     {"dsd-untouched",     s_dsd_untouched,           "native DSD never switched on sends Sony's service nothing"},
+    {"dsd-se-fails",      s_dsd_se_fails,            "a half-done on does not become the state off restores"},
+    {"dsd-mode-fails",    s_dsd_mode_fails,          "…nor does the other half"},
+    {"dsd-off-in-retry",  s_dsd_off_in_retry,        "off before the retry still undoes what landed"},
+    {"dsd-off-half",      s_dsd_off_half,            "on again after half an off is sent again"},
+    {"dsd-both-fail",     s_dsd_both_fail,           "nothing landed: off has nothing to undo"},
+    {"dsd-toggles",       s_dsd_toggles,             "repeated toggles end as the player started"},
+    {"dsd-zx300-fails",   s_dsd_zx300_fails,         "a ZX300 keeps both jacks native through a failed write"},
     {"bug-report",        s_bug_report,              "About's row saves a report off the screen's thread"},
     {"usb-msc",           s_usb_msc,                 "a PC appearing hands over the volume, once"},
     {"msc-cycle",         s_msc_cycle,               "cable in and out: the whole mass-storage round trip"},

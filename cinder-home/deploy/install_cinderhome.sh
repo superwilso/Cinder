@@ -332,8 +332,9 @@ fi
 # `ro.model.number` as the player's own: NW-A50Series on an A55, NW-A30Series on an A36 (the first
 # A30 survey, #68). The A30 runs Cinder for testing without the two parts built for the A50's board:
 # the `kernel` option (its I2C layout differs: the codec sits on bus 2) and `llusbdac` (made for
-# the A50's USB setup). Anything else is refused before a single write. A missing value is read as
-# an A50, which is what every install before this check did, unless the board is the ZX300's own.
+# the A50's USB setup). Anything else is refused before a single write. An A50 is the model number
+# NW-A50Series on BBDMP5 (stock) or BBDMP2 (Walkman One, analysis/RE_walkmanone_extract.md); both
+# have to be read and agree, so an unread or contradictory player gets nothing built for the A50.
 #
 # THE ZX300, for testing. MEASURED 2026-12-28 on one 64 GB ZX300 with Walkman One: model number
 # `NW-ZX300Series`, board BBDMP2, a kernel configured for BBDMP3. A stock ZX300 has not been read;
@@ -345,14 +346,23 @@ BOARD="$("$BB" sed -n 's/^ro\.product\.board=//p' /system/build.prop 2>/dev/null
 case "$MODEL_NUMBER:$BOARD" in
     NW-ZX300Series:BBDMP3_linux|NW-ZX300Series:BBDMP2_linux) MODEL=zx300 ;;
     *:BBDMP3_linux) MODEL=other ;;
-    NW-A50Series:*|:*) MODEL=a50 ;;
+    NW-A50Series:BBDMP5_linux|NW-A50Series:BBDMP2_linux) MODEL=a50 ;;
     NW-A30Series:*) MODEL=a30 ;;
     *) MODEL=other ;;
 esac
+# The board's own number, which Sony's kernel reads from the circuit board at boot (its updater's too),
+# so other firmware cannot change it: an A40 can run a port of the A50's. 0 on an A50 (measured) and an
+# A30; 1 a ZX300, 2 an A40, 4 a WM1 by Sony's kernel source. Only a number that says "not an A50" counts:
+# one that is not there (-1 or no file) leaves the names above to decide.
+BOARD_ID="$("$BB" cat /sys/module/icx_pm_helper/parameters/icx_bid2 2>/dev/null)"
+case "$MODEL:$BOARD_ID" in
+    a50:|a50:0|a50:-1) ;;
+    a50:*) MODEL=other ;;
+esac
 # <<< model-block
-echo "model: $MODEL (${MODEL_NUMBER:-ro.model.number not read: taken as an NW-A50}, board ${BOARD:-not read})"
+echo "model: $MODEL (${MODEL_NUMBER:-ro.model.number not read}, board ${BOARD:-not read}, board number ${BOARD_ID:-not read})"
 if [ "$MODEL" = other ]; then
-    echo "ERROR: this is an ${MODEL_NUMBER:-unknown model} (board ${BOARD:-not read}). Cinder installs on the NW-A50 series, and on"
+    echo "ERROR: this is an ${MODEL_NUMBER:-unknown model} (board ${BOARD:-not read}, number ${BOARD_ID:-not read}). Cinder installs on the NW-A50 series, and on"
     echo "       the NW-A30 series and the NW-ZX300 for testing; nothing on this player was changed."
     sync; cleanup_mounts
     echo "== install ABORTED (player model not supported yet); nothing changed. =="

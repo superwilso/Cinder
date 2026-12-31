@@ -10,7 +10,7 @@
 // started with. Sending the A50's 2 and 0 there would convert DSD until the next restart, which
 // Sony's own player would not have done.
 //
-// `start` is the mode, read just before the first send. After a crash it can be Cinder's own 1 from
+// `start` is the mode, read before anything has been written. After a crash it can be Cinder's own 1 from
 // before; on an A50 that still converts, because its jack needs the second setting too (measured,
 // DEVICE_CHECKLIST 44.3).
 //
@@ -20,14 +20,25 @@
 #pragma once
 
 struct CinderDsdNative {
-    int sent = -1;      // the switch as last sent, -1 = nothing sent since this process started
+    int sent = -1;      // the switch as last sent whole, -1 = none, or only half of one
     int start = -1;     // the mode the service had before the first send, -1 = not read
     int se_start = -1;  // Sony's 3.5 mm answer: 1 = native, 0 = not, -1 = not read
 
-    // Is there anything to send? Nothing goes out until the switch has been on once.
-    bool due(int want) const { return want != sent && !(sent < 0 && !want); }
-    // Is the starting state still to be read? Only before the first send: after it, the mode is ours.
-    bool ask_start() const { return sent < 0; }
+    bool wrote = false;   // a write has landed, so the service no longer holds what it started with
+
+    // Is there anything to send? Nothing goes out until the switch has been on, or a write landed.
+    bool due(int want) const { return want != sent && (want || wrote); }
+    // Is the starting state still to be read? Only until a write lands: after it, the mode is ours.
+    bool ask_start() const { return !wrote; }
+    // The two writes' results, 0 = done; `se_sent` is what se(want) gave, -1 = that one was skipped.
+    // Half a send leaves neither state in place, so `sent` is forgotten and either way goes again.
+    void done(int want, int a, int se_sent, int b)
+    {
+        const bool mode_ok = a == 0, se_ok = se_sent >= 0 && b == 0;
+        if (mode_ok && (se_sent < 0 || se_ok)) sent = want;
+        else if (mode_ok || se_ok) sent = -1;
+        wrote = wrote || mode_ok || se_ok;
+    }
     // The mode to send. An unread or odd starting value counts as an A50's: convert.
     int mode(int want) const { return want || start == 1 ? 1 : 2; }
     // The 3.5 mm setting to send, or -1 for nothing. Off sends 0 only where the jack was not native

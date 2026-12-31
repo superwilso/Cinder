@@ -39,7 +39,7 @@ int main()
     d.start = 0;
     check(d.mode(0) == 2, "an odd value is never sent back");
 
-    d.sent = 1;
+    d.done(1, 0, 1, 0);
     check(!d.due(1), "sent once, not every 2 s");
     check(d.due(0), "off after on is sent");
     check(!d.ask_start(), "after a send the mode is Cinder's own, so it is not read again");

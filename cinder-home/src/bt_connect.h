@@ -18,6 +18,7 @@
 // a refusal should; the ladder does.
 static int bt_request_connection(const std::vector<unsigned char>& addr, const char* who) {
     enum { VIDX_RequestConnection = 6 };
+    if (g_rx_active) { clog_("bt: receiver mode is on — not connecting"); return -1; }
     // Remember WHICH device this was for, so the retry ladder can keep asking for the same one.
     g_bt_target_addr = addr;
     // An inquiry running under a connect is the radio doing two jobs at once, and discovery is the
@@ -51,6 +52,7 @@ static int bt_request_connection(const std::vector<unsigned char>& addr, const c
 // bt_connect_when_free for the 2026-09-15 log that found this. A page for ANOTHER device is ended, not
 // waited for (THE USER GOES FIRST, bt_link.h).
 static void bt_user_connect(const std::vector<unsigned char>& addr, const char* who) {
+    if (g_rx_active) { clog_("bt: receiver mode is on — not connecting"); return; }
     const bool busy = bt_avsrc_status() == BT_AVSRC_CONNECTING;
     // A repeat tap while the page is still up says nothing new, and must not put off the look that is
     // due. With the radio idle it asks again, at once: the ladder may be backing off from a refusal.
@@ -97,6 +99,7 @@ static void nfc_service_tap() {
     std::string name;
     nfc_take_tap(addr, name);
     if (addr.size() != 6) { clog_("nfc: tap with no usable address"); return; }
+    if (g_rx_active) { clog_("nfc: receiver mode is on — tap ignored"); return; }
     char m[192];
 
     // A TAP IS A RACE AGAINST THE USER'S PATIENCE, so pay for reads only when they can change the

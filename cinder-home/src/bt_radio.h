@@ -145,6 +145,9 @@ static void bt_up_tick() {
 
 // Switching on, with the radio up: the codec, then the connect.
 static void bt_switch_on_rest() {
+    // Receiver mode was switched on while the radio was still coming up: no connect, and no
+    // transmit codec over the receiver's settings.
+    if (g_rx_active) return;
     // Codec BEFORE the connect, not after: A2DP negotiates the codec during connection setup, so a
     // preference applied to an already-established link doesn't take until the next one.
     apply_bt_codec();

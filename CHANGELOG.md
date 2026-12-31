@@ -16,6 +16,15 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+- **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that
+  was waiting for the radio is dropped when Receiver mode starts, and all three are refused while it is on. Switching
+  Bluetooth on just before it no longer connects the last headphones into it. *Covered by tests; device-unverified.*
+- **A player whose model cannot be read is no longer taken for an NW-A50.** The installer, the faster kernel and the
+  survey want both the model number and the board to say A50; otherwise nothing is changed. They also read the
+  number Sony's kernel takes from the circuit board, so A50 firmware on another player is refused. Taking Cinder's
+  kernel out again works on any player. *Covered by tests; device-unverified.*
+- **Play DSD natively, switched off after the sound service took only half of the switch, gives back what the player
+  started with.** *Covered by tests; device-unverified.*
 - **NW-ZX300 on Walkman One, for testing.** The installer accepts it by model number and board, and leaves out what
   is made for the A50's board or goes into Sony's services: the kernel, FM, Wi-Fi, the low-latency USB DAC, faster
   start-up, AAC, SBC XQ, ATRAC and mono. The volume table stays the player's own. *Device-verified on one 64 GB

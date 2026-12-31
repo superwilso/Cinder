@@ -143,7 +143,7 @@ static void dsd_native_tick(long long now) {
     std::snprintf(m, sizeof m, "sound: native DSD %s (settings rc %d %d; mode %d, %d at start; 3.5 mm %d, %d at start)",
                   want ? "on" : "off, as the player started", a, b, dsd.mode(want), dsd.start, se, dsd.se_start);
     clog_(m);
-    if (a == 0 && b == 0) dsd.sent = want;   // otherwise the service is not up yet: again in 2 s
+    dsd.done(want, a, se, b);   // not whole: the service is not up yet, again in 2 s
 }
 
 static void sd_watch_tick(long long now) {

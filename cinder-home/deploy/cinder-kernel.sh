@@ -50,9 +50,10 @@ part() {
 
 # The kernel is built for the NW-A50's board (BBDMP5). An NW-A30 has its codec and I2C devices on
 # other buses (the NW-A36 survey, #68), and Walkman One gives both the same package key, so the
-# player says which it is here, at the only place the boot partition is written. Read as
-# install_cinderhome.sh's model-block does; no model number at all is taken as an A50, as before,
-# except on the ZX300's own board (BBDMP3), which is refused whatever the model number says.
+# player says which it is here, at the only place Cinder's kernel is written. Read as
+# install_cinderhome.sh's model-block does: an A50 is the model number NW-A50Series on BBDMP5 (stock)
+# or BBDMP2 (Walkman One). Anything unread or contradictory is refused. `remove` does not ask: the
+# way back to Sony's kernel is open to whatever player Cinder's is on.
 prop() {
     "$BB" sed -n "s/^ro\.$1=//p" "${CINDER_BUILD_PROP:-/system/build.prop}" 2>/dev/null \
         | "$BB" head -1 | "$BB" tr -cd 'A-Za-z0-9_-'
@@ -60,11 +61,13 @@ prop() {
 board_ok() {
     m="$(prop 'model\.number')"
     b="$(prop 'product\.board')"
-    case "$m:$b" in
-        *:BBDMP3_linux) ;;
-        NW-A50Series:*|:*) return 0 ;;
+    # The board's own number: 0 on an A50, and firmware cannot change it (install_cinderhome.sh).
+    n="$("$BB" cat "${CINDER_BOARD_ID:-/sys/module/icx_pm_helper/parameters/icx_bid2}" 2>/dev/null)"
+    case "$m:$b:${n:-0}" in
+        NW-A50Series:BBDMP5_linux:0|NW-A50Series:BBDMP2_linux:0) return 0 ;;
+        NW-A50Series:BBDMP5_linux:-1|NW-A50Series:BBDMP2_linux:-1) return 0 ;;
     esac
-    say "this kernel is built for the NW-A50 series, and this player is an ${m:-unknown model} (board ${b:-not read}) — nothing changed"
+    say "this kernel is built for the NW-A50 series, and this player is not known to be one: model ${m:-not read}, board ${b:-not read}, number ${n:-not read} — nothing changed"
     return 1
 }
 

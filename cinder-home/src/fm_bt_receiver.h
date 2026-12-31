@@ -616,6 +616,7 @@ void apply_receiver(bool wait = false) {
     }
     if (on) {
         g_rx_active = true;   // FIRST: the reconnect ladder stands aside from here on
+        bt_drop_queued();
         clog_("rx: entering receiver mode");
         // Tells the bt-aac library this is the receiver, before SetAAC reaches it: until a phone
         // connects the stack reports no role at all, and without this the library sent the

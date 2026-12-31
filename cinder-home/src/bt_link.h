@@ -1330,8 +1330,24 @@ static void bt_pair_send(const std::vector<unsigned char>& addr, const char* who
     } catch (...) { clog_("bt: Pairing threw"); }
 }
 
+// Receiver mode takes the radio: whatever was still waiting for it is dropped, or it would go out
+// into receiver mode (a Pair) or after leaving it (a Connect). A phone pairing TO the player does
+// not come through here.
+static void bt_drop_queued() {
+    g_bt_pair_pending.clear();          // a Pair waiting for a page to end
+    nfc_set_connect_after_pair({});     // a tap's connect, waiting for its pairing
+    g_bt_ladder_hold_until = 0;
+    if (g_bt_user_pending) {            // a Connect waiting for the radio
+        g_bt_user_pending = false;
+        g_bt_target_addr.clear();
+        g_bt_reconnect_at = 0;          // the ladder starts over, as after any drop
+        g_bt_reconnect_wait_s = 0;
+    }
+}
+
 // Pair with `addr`: a scan row, or an NFC tap on headphones the player has never seen.
 static void bt_pair(const std::vector<unsigned char>& addr, const char* who) {
+    if (g_rx_active) { clog_("bt: receiver mode is on — not pairing"); return; }
     if (addr == g_bt_pair_pending) return;     // a repeat tap; it is already next
     g_bt_pairing_addr = addr;
     g_bt_pair_pending.clear();

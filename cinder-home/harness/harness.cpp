@@ -472,8 +472,36 @@ void cinder_harness_state_set_at(long long at_ms, const char* key, long long val
     g_state_at->push_back(s);
 }
 
+// ── NFC ──────────────────────────────────────────────────────────────────────────────────────
+// Just enough of NfcService: it opens, starts and hands a tap to the app's listener (slot 2,
+// OnBluetoothOob). The record is read as bt_nfc.cpp reads it: address vector at +0, name at +0x1c.
+static long long g_nfc_tap_ms = 0;   // 0 = no reader in this scenario, -1 = tap delivered
+static int       g_nfc_tap_addr = 0;
+static void*     g_nfc_app_listener = nullptr;
+static int  fake_nfc_ok(void*) { return 0; }
+static int  fake_nfc_listen(void*, void* l, const std::string*) { g_nfc_app_listener = l; return 0; }
+static void* fake_nfc_create(void) {
+    static void* vt[16];
+    static void* obj[1] = { vt };
+    for (int i = 0; i < 16; i++) vt[i] = (void*)&fake_nfc_ok;
+    vt[10] = (void*)&fake_nfc_listen;
+    return obj;
+}
+void cinder_harness_nfc_tap_at(long long ms, int addr_last) { g_nfc_tap_ms = ms; g_nfc_tap_addr = addr_last; }
+static void nfc_due(long long now) {
+    if (g_nfc_tap_ms <= 0 || now < g_nfc_tap_ms || !g_nfc_app_listener) return;
+    g_nfc_tap_ms = -1;
+    alignas(16) static unsigned char rec[0x1c + sizeof(std::string)];
+    const unsigned char a[6] = {0x00, 0x00, 0x5E, 0x00, 0x53, (unsigned char)g_nfc_tap_addr};
+    new (rec) std::vector<unsigned char>(a, a + 6);
+    new (rec + 0x1c) std::string("tag");
+    typedef void (*fn)(void*, const void*);
+    ((fn)(*static_cast<void***>(g_nfc_app_listener))[2])(g_nfc_app_listener, rec);
+}
+
 // Clock lock held.
 void cinder_harness_state_due(long long now) {
+    nfc_due(now);
     if (!g_state_at) return;
     for (size_t i = 0; i < g_state_at->size();) {
         const StateAt& s = (*g_state_at)[i];
@@ -515,6 +543,8 @@ void cinder_harness_reset(void) {
     g_last_move_real = 0;
     g_started_real = 0;
     g_fake_rx_enabled = false;
+    g_nfc_tap_ms = 0;
+    g_nfc_app_listener = nullptr;
     g_fake_rx_aac_result = g_fake_rx_ldac_result = true;
     g_fake_rx_sink_status = 1;
     g_fake_rx_wait_status = 2;
@@ -932,9 +962,25 @@ static void* fake_display_create(void) {
 }
 
 // Sony's sound-service settings: the DSD mode a scenario gave it, and every setting sent to it.
+// It remembers: a mode that is written is the mode read back. "sss_fail_mode" / "sss_fail_se" are
+// bit masks of the writes of that setting that fail, changing nothing (1 the first, 2 the second,
+// -1 all of them).
 static int fake_sss_set(void*, const std::string& kv) {
     Lock l; ensure();
     trace_push(intern(("sound_setting:" + kv).c_str()), 0);
+    const bool mode = kv.compare(0, 8, "builtin_") == 0;
+    const char* fail = mode ? "sss_fail_mode" : "sss_fail_se";
+    for (auto& s : *g_state)
+        if (s.first == fail) {
+            const bool failed = s.second & 1;
+            s.second >>= 1;
+            if (failed) return -1;
+        }
+    const long long v = std::atoi(kv.c_str() + kv.find('=') + 1);
+    const std::string key = mode ? "sound_service_dsd_mode" : "sound_service_dsd_se";
+    for (auto& s : *g_state)
+        if (s.first == key) { s.second = v; return 0; }
+    g_state->push_back(std::make_pair(key, v));
     return 0;
 }
 static int fake_sss_get(void*, const std::string& key, std::string& out) {
@@ -1185,6 +1231,7 @@ void* dlopen(const char* path, int) {
     // Only this one is faked; every other Sony .so still returns null so the optional-service
     // paths keep being exercised in their degraded form, which is what they are here to prove.
     if (p == "libDisplayService.so") return (void*)&g_display_handle_cookie;
+    if (p == "libNfcService.so" && g_nfc_tap_ms) return (void*)&g_nfc_tap_ms;
     if (p == "libBtPlayerService.so" && g_fake_rx_enabled) return (void*)&g_fake_rx_handle_cookie;
     // Stock's DmpFeature, only for a scenario that asks: the default keeps "anything that fails
     // reads as yes", so every other scenario still sees a player with every feature.
@@ -1206,6 +1253,8 @@ void* dlsym(void* h, const char* sym) {
         s == "_ZN3pst8services27DisplayServiceClientFactory14CreateInstanceEv") {
         return (void*)&fake_display_create;
     }
+    if (h == (void*)&g_nfc_tap_ms && s == "_ZN3pst8services23NfcServiceClientFactory14CreateInstanceEv")
+        return (void*)&fake_nfc_create;
     if (h == (void*)&g_fake_rx_handle_cookie &&
         s == "_ZN3pst8services28BtPlayerServiceClientFactory14CreateInstanceEv") {
         return (void*)&fake_rx_create;

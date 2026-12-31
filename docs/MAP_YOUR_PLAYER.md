@@ -59,8 +59,9 @@ collection as `tools/device_map/device_map.py`, with the same scrubbing and leak
   `install_cinderhome.sh` reads it before any write (`cinder-home/tools/test_model.sh`), and
   `cinder-kernel.sh` reads it again before it writes the boot partition. Both also read
   `ro.product.board`: `BBDMP3_linux` is the ZX300's and is never taken as another player, and a ZX300
-  needs that one or Walkman One's `BBDMP2_linux`. No model number at all is taken as an A50 on any
-  other board, as before.
+  needs that one or Walkman One's `BBDMP2_linux`. An A50 is `NW-A50Series` on `BBDMP5_linux` or
+  `BBDMP2_linux`; a model number or board that is missing or does not agree is refused, and so is
+  a board number (`/sys/module/icx_pm_helper/parameters/icx_bid2`) other than an A50's 0.
 - Only the two keys Cinder already packages are supported; the installer refuses any other and shows it. A stock A30-series player needs a
   package sealed for its own key; Wampy says its stock firmware is unusable, so Walkman One is the
   route.
