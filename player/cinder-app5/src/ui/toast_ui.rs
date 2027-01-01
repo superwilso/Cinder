@@ -70,9 +70,9 @@ impl Ui {
             && self.toast.undo
             && sheet5::toast_action_hit(self.toast_bot(), x, y);
         if hit {
-            // Undo: Up Next as it was, the song playing on.
+            // Undo: the newest change to Up Next, the song playing on.
             self.toast.on = None;
-            self.q().undo_kept();
+            self.q().undo();
         }
         hit
     }

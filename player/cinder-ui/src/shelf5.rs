@@ -22,6 +22,8 @@ const HINT: i32 = 60;
 const COVER: i32 = 64;
 /// The button at a set-aside row's end.
 const ACT: i32 = 60;
+/// The room a kept list's pin takes from its name.
+const KEPT_W: i32 = 28;
 /// A pin's width.
 pub const PIN_W: i32 = (W as i32 - 2 * SIDE - 2 * GAP) / 3;
 const EDIT_W: i32 = 92;
@@ -62,6 +64,8 @@ pub struct Carry<'a> {
     pub sub: &'a str,
     pub album: i64,
     pub art: &'a str,
+    /// Kept: a small pin beside its name.
+    pub kept: bool,
 }
 
 pub enum Face<'a> {
@@ -230,7 +234,12 @@ pub fn render(c: &mut Canvas, t: &Theme, f: &FontSet, thumbs: &Thumbs, size: Siz
         let tx = SIDE + COVER + 14;
         let ax = W as i32 - 16 - ACT;
         let w = (ax - 12 - tx) as f32;
-        let name = fit(f, r.title, &name_st, w);
+        let room = if r.kept { w - KEPT_W as f32 } else { w };
+        let name = fit(f, r.title, &name_st, room);
+        if r.kept {
+            let cy = mid as f32 - 5.0 - name_px * 0.35;
+            icons::pin(c, (ax - 12 - KEPT_W / 2) as f32, cy, 22.0, t.acc);
+        }
         text::draw(c, f, tx as f32, (mid - 5) as f32, &name, &name_st);
         let sub = fit(f, r.sub, &sub_st, w);
         let base = mid as f32 + sub_px + 5.0;
@@ -390,6 +399,7 @@ pub fn sample() -> Shelf<'static> {
         sub,
         album: 0,
         art,
+        kept: false,
     };
     let pin = |title, sub, face| Pin { title, sub, face };
     Shelf {
@@ -460,6 +470,7 @@ mod tests {
                     for edit in [false, true] {
                         let mut s = sample();
                         s.carry.truncate(carry);
+                        s.carry.iter_mut().take(2).for_each(|c| c.kept = true);
                         if pins == PINS {
                             s.pins.push(Pin {
                                 title: "Sound",

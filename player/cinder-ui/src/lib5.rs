@@ -858,11 +858,10 @@ pub enum LibHit {
     Menu,
 }
 
-/// The chips' words: Shuffle, then (word, caption) for Sort and Filter.
-fn chip_words(st: &State) -> [(&'static str, &'static str); 3] {
+/// The chips' words: (word, caption) for Sort and Filter.
+fn chip_words(st: &State) -> [(&'static str, &'static str); 2] {
     let sorts = st.view.sorts();
     [
-        (crate::i18n::text("Shuffle"), ""),
         (
             sort_word(sorts[st.sort.min(sorts.len() - 1)].0, st.desc),
             crate::i18n::text("SORT"),
@@ -972,6 +971,57 @@ fn shuffle_count(view: View, n: usize) -> Option<String> {
         View::Folders | View::Books | View::Genres => return None,
         View::Recent => n_songs(n),
     })
+}
+
+/// What `name`'s Shuffle button says: what it will do, and at its right how much of it, where
+/// both fit.
+struct ShuffleLabel {
+    words: String,
+    bold: text::TextStyle,
+    /// From the button's left edge.
+    count: Option<(f32, String)>,
+    small: text::TextStyle,
+}
+
+fn shuffle_label(
+    f: &FontSet,
+    st: &State,
+    g: &Geo,
+    w: i32,
+    n: usize,
+    ink: embedded_graphics::pixelcolor::Rgb888,
+) -> ShuffleLabel {
+    let mut bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
+    let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
+    let words = match st.view {
+        View::Folders => crate::i18n::text("Shuffle"),
+        v => chrome::shuffle_words(v, n).0,
+    };
+    let word_x = 20.0 + g.chip_icon + 10.0;
+    let end = (w - 20) as f32;
+    // Beside the + long words step down in size, as a header's do, before they lose their end.
+    let max = (w - 8) as f32 - word_x;
+    while bold.size > g.chip_px * 0.8 && text::measure(f, words, &bold) > max {
+        bold.size -= 1.0;
+    }
+    let words = fit(f, words, &bold, max);
+    let room = end - word_x - text::measure(f, &words, &bold) - 10.0;
+    // A genre's songs are counted as songs.
+    let of = if st.song_rows() { View::Songs } else { st.view };
+    // Where the words leave no room for "12 songs", the number alone; then nothing.
+    let count = shuffle_count(of, n).and_then(|long| {
+        [long, crate::song_lists::group_thousands(n)]
+            .into_iter()
+            .map(|s| (text::measure(f, &s, &small), s))
+            .find(|(sw, _)| *sw <= room)
+            .map(|(sw, s)| (end - sw, s))
+    });
+    ShuffleLabel {
+        words,
+        bold,
+        count,
+        small,
+    }
 }
 
 /// "12 songs".
@@ -1835,7 +1885,7 @@ pub fn render(
         let (mx, my) = (x + w / 2, cy + g.chip_h / 2);
         match what {
             LibHit::Sort | LibHit::Filter => {
-                let (wd, cp) = words[1 + (what == LibHit::Filter) as usize];
+                let (wd, cp) = words[(what == LibHit::Filter) as usize];
                 let on = what == LibHit::Filter && st.filters() > 0;
                 let word = text::TextStyle {
                     color: if on { on_chip.acc } else { ink },
@@ -1872,24 +1922,14 @@ pub fn render(
             ink,
         );
         let base = my + g.chip_px * 0.35;
-        let bold = sty(Family::Sans, Weight::Bold, g.chip_px, ink, 0.0);
-        let word_x = (SIDE + 20) as f32 + g.chip_icon + 10.0;
-        text::draw(c, f, word_x, base, words[0].0, &bold);
         // "New smart playlist" is a row, not a playlist.
         let new =
             st.view == View::Playlists && rows.iter().any(|&i| src.playlists[i].id == NEW_LIST);
-        let count = rows.len() - new as usize;
-        // A genre's songs are counted as songs.
-        let of = if st.song_rows() { View::Songs } else { st.view };
-        if let Some(mut n) = shuffle_count(of, count) {
-            let small = sty(Family::Mono, Weight::Regular, g.chip_px * 0.75, ink, 0.0);
-            let at = |n: &str| (sx + sw - 20) as f32 - text::measure(f, n, &small);
-            // Beside the + the words can be too wide at Huge: the number alone, then.
-            if at(&n) < word_x + text::measure(f, words[0].0, &bold) + 10.0 {
-                n = crate::song_lists::group_thousands(count);
-            }
-            let nx = at(&n);
-            text::draw(c, f, nx, base, &n, &small);
+        let label = shuffle_label(f, st, g, sw, rows.len() - new as usize, ink);
+        let word_x = (SIDE + 20) as f32 + g.chip_icon + 10.0;
+        text::draw(c, f, word_x, base, &label.words, &label.bold);
+        if let Some((nx, n)) = label.count {
+            text::draw(c, f, sx as f32 + nx, base, &n, &label.small);
         }
     }
 
@@ -1901,25 +1941,36 @@ pub fn render(
     crate::parts5::return_bar(c, t, f, src.thumbs, size, top, now);
 
     // The header last, over the chips on their way up: the view's name with its caret (the picker).
+    let name = heading(lib, st);
     if picking {
         let words = crate::ui_format!("{n} selected", n = src.picked.len());
         header(c, t, f, size, &words);
-    } else if let Some(name) = crate::folders5::title(lib, st).filter(|_| st.view == View::Folders)
-    {
-        // Inside a folder the header names it and Back goes up.
+    } else if has_back(st) || (st.view == View::Folders && st.folder.is_some()) {
         header(c, t, f, size, name);
-    } else if has_back(st) {
-        let genre = lib.genres.iter().find(|g| Some(g.id) == st.genre);
-        let name = genre.filter(|_| st.view == View::Genres);
-        header(c, t, f, size, name.map_or(st.view.name(), |g| &g.name));
     } else {
         let t = &header::band(c, t, g.top, g.head_h);
-        let end = title(c, t, f, size, st.view.name(), SIDE, g.caret as i32 + 10);
+        let end = title(c, t, f, size, name, SIDE, g.caret as i32 + 10);
         let mid = (g.top + g.head_h / 2) as f32;
         icons::chevron_down(c, end + 10.0 + g.caret / 2.0, mid, g.caret, t.acc);
     }
     let rule = (top - g.gap()).max(g.chips_top()) - 1;
     fill_rect(c, 0, rule, W as i32, 1, t.line);
+}
+
+/// What the Library's header calls the list on show: a folder or genre by its own name, the
+/// front page by the Library's.
+pub fn heading<'a>(lib: &'a Library, st: &State) -> &'a str {
+    if front_page(st) {
+        return crate::i18n::text("Library");
+    }
+    match crate::folders5::title(lib, st) {
+        Some(folder) if st.view == View::Folders => folder,
+        _ => {
+            let genre = lib.genres.iter().find(|g| Some(g.id) == st.genre);
+            let genre = genre.filter(|_| st.view == View::Genres);
+            genre.map_or(st.view.name(), |g| &g.name)
+        }
+    }
 }
 
 /// The A–Z rail or scroll bar, around a scroll.
@@ -1991,6 +2042,47 @@ pub fn return_hit(size: Size, x: i32) -> LibHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `name`'s Shuffle button says what it does, all of it, inside itself, beside the + too.
+    #[test]
+    fn the_shuffle_words_fit_the_button() {
+        use crate::i18n::Language;
+        let f = FontSet::load();
+        let ink = Theme::day().ink;
+        for tag in ["en", "zh-CN"] {
+            let _l = crate::i18n::enter(Language::from_token(tag));
+            for (size, view, search) in [Size::Big, Size::Huge].into_iter().flat_map(|size| {
+                use View::*;
+                [Songs, Albums, Artists, Playlists, Folders, Genres, Recent]
+                    .into_iter()
+                    .flat_map(move |v| [(size, v, false), (size, v, true)])
+            }) {
+                let st = State {
+                    view,
+                    search,
+                    ..State::default()
+                };
+                let w = low_cells(&st)[0].1;
+                let l = shuffle_label(&f, &st, geo(size), w, 123_456, ink);
+                let words = crate::i18n::text(match view {
+                    View::Songs => "Shuffle all songs",
+                    View::Albums => "Shuffle by album",
+                    View::Artists => "Shuffle by artist",
+                    View::Playlists => "Shuffle a playlist",
+                    _ => "Shuffle",
+                });
+                let at = format!("{tag} {size:?} {view:?} {search}");
+                assert_eq!(l.words, words, "{at}");
+                assert_eq!(words.is_ascii(), tag == "en", "{at}");
+                let end = 20.0 + geo(size).chip_icon + 10.0 + text::measure(&f, &l.words, &l.bold);
+                assert!(end <= (w - 8) as f32, "{at}: {end} of {w}");
+                if let Some((x, n)) = &l.count {
+                    assert!(*x >= end + 9.9, "{at}: {n} over the words");
+                    assert!(x + text::measure(&f, n, &l.small) <= w as f32, "{at}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_genres_list_with_music_and_no_genre_says_so() {

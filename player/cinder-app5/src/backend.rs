@@ -902,6 +902,7 @@ fn apply(s: &mut Snapshot, own: &mut Own, c: Cmd) -> bool {
             }
             let mut q = own.queue.lock().unwrap();
             q.src = src.filter(|_| !saved.list.is_empty());
+            q.keep = q.src.is_some() && crate::shelf::keeps(&shelf);
             q.parked = parked;
             if can_save {
                 q.shelf_rev += 1;
@@ -1265,6 +1266,25 @@ fn a_restored_one_file_album_is_at_its_track() {
     let log = std::fs::read_to_string(dir.join("log")).unwrap();
     assert!(log.contains("\tTwo\t"), "{log}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A restart: the playing list is still a kept one, and so are the cards.
+#[test]
+fn a_restored_list_is_still_kept() {
+    let _turn = crate::settings::fresh();
+    let mut own = Own::new(channel().0, Default::default());
+    let mut s = Snapshot {
+        files: Arc::new(Files {
+            path: (1..=3).map(|i| (i, format!("/m/{i}"))).collect(),
+            ..Default::default()
+        }),
+        ..Snapshot::default()
+    };
+    let shelf = "now=album|1|A\nkept=1\n\nplace=artist|B\nkept=1\nctx=3\nidx=0\n";
+    let restore = Cmd::Resume("ctx=1,2".into(), String::new(), shelf.into());
+    apply(&mut s, &mut own, restore);
+    let q = own.queue.lock().unwrap();
+    assert!(q.keep && q.parked[0].keep);
 }
 
 /// A play the full drive refused is still written after USB storage, which opens the log again.

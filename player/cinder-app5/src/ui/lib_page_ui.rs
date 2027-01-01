@@ -236,24 +236,31 @@ impl Ui {
         self.set_view(to);
     }
 
-    /// The Shuffle of the page on show. Arranged pages do what their bar says: whole albums, an
-    /// artist at a time, one playlist.
+    /// The Shuffle of the page on show does what its button says, in every layout: whole albums,
+    /// an artist at a time, one playlist, or songs.
     pub(super) fn shuffle_page(&mut self) -> i32 {
+        use cinder_ui::shuffle::ShuffleBy;
         if self.in_audiobooks() {
             self.say(cinder_ui::i18n::text("An audiobook plays in order"));
             return ACT_NONE;
         }
         let lib = self.snap.library.clone();
-        let arranged = self.lib.choice.now().arrange() != Arrange::Name;
-        let mut ids: Vec<i64> = if lib5::front_page(&self.lib) {
+        let front = lib5::front_page(&self.lib);
+        let mut ids: Vec<i64> = if front {
             lib.songs.iter().map(|s| s.object_id).collect()
         } else {
             self.selection()
         };
+        // Spread is a deal of songs too, so a page of songs keeps it.
+        let songs = match self.q().by {
+            ShuffleBy::Spread => ShuffleBy::Spread,
+            _ => ShuffleBy::Songs,
+        };
+        // Folders and the genre list follow "Shuffle by".
         let by = match self.lib.view {
-            _ if !arranged || lib5::front_page(&self.lib) => None,
-            View::Albums => Some(cinder_ui::shuffle::ShuffleBy::Albums),
-            View::Artists => Some(cinder_ui::shuffle::ShuffleBy::Artists),
+            _ if front || self.lib.song_rows() => Some(songs),
+            View::Albums => Some(ShuffleBy::Albums),
+            View::Artists => Some(ShuffleBy::Artists),
             View::Playlists => {
                 // One of them: the first of the rows, dealt.
                 let mut rows: Vec<i64> = self.lists.order.rows.iter().map(|&i| i as i64).collect();
@@ -346,11 +353,15 @@ impl Ui {
 mod tests {
     use super::*;
     use crate::ui::tests::{draw, test_ui};
+    use cinder_ui::shuffle::ShuffleBy;
 
     /// The arranged page as `layout` has it, open on the Library.
     fn arranged(layout: &str) -> (Ui, Arc<Snapshot>) {
+        on(layout, Arc::new(crate::ui::scene_tests::snapshot()))
+    }
+
+    fn on(layout: &str, s: Arc<Snapshot>) -> (Ui, Arc<Snapshot>) {
         let _ = crate::settings::set("v5_lib_layout", layout);
-        let s = Arc::new(crate::ui::scene_tests::snapshot());
         let mut u = test_ui();
         draw(&mut u, &s);
         u.go(Screen::Library);
@@ -467,6 +478,91 @@ mod tests {
             .len();
         albums.dedup();
         assert_eq!(albums.len(), n, "an album's songs stand together");
+    }
+
+    /// 200 albums of three songs, by two artists, each album's songs far apart in title order.
+    fn albums_of_three() -> Arc<Snapshot> {
+        use cinder_ui::model::{AlbumRow, ArtistGroup, SongRow};
+        let by = |album: i64| if album % 2 == 0 { "A" } else { "B" };
+        let song = |id: i64| SongRow {
+            object_id: id,
+            title: format!("{id:04}"),
+            artist: by((id - 1) % 200 + 1).into(),
+            album_id: (id - 1) % 200 + 1,
+            disc: 1,
+            track: ((id - 1) / 200) as i32 + 1,
+            ..Default::default()
+        };
+        let album = |a: i64| AlbumRow {
+            name: format!("{a:04}"),
+            artist: by(a).into(),
+            album_id: a,
+            tracks: 3,
+            track_list: [a, a + 200, a + 400].map(song).into(),
+            year: String::new(),
+            art: String::new(),
+            added: 0,
+            cue: Vec::new(),
+        };
+        let mut lib = cinder_ui::Library::sample();
+        lib.songs = (1..=600).map(song).collect();
+        lib.album_groups = ["A", "B"]
+            .map(|name| ArtistGroup {
+                artist: name.into(),
+                albums: (1..=200).filter(|&a| by(a) == name).map(album).collect(),
+            })
+            .into();
+        lib.prepare_order();
+        let path = (1..=600).map(|id| (id, format!("/music/{id}"))).collect();
+        Arc::new(Snapshot {
+            library: Arc::new(lib),
+            files: Arc::new(crate::backend::Files {
+                path,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
+    /// Tap Shuffle on `view` of `layout` with "Shuffle by" on `by`: the list it started. The
+    /// setting is left as it was.
+    fn shuffled_by_button(layout: &str, view: View, by: ShuffleBy) -> Vec<i64> {
+        let (mut u, s) = on(layout, albums_of_three());
+        if !lib5::front_page(&u.lib) {
+            u.set_view(view);
+            draw(&mut u, &s);
+        }
+        u.q().by = by;
+        tap_on(&mut u, &s, LibHit::Shuffle);
+        let q = u.q();
+        assert_eq!(q.by, by, "{layout} {view:?}");
+        assert_eq!(q.list.len(), 600, "{layout} {view:?}");
+        q.list.clone()
+    }
+
+    /// Each album's three songs together and in order.
+    fn whole_albums(ids: &[i64]) -> bool {
+        let next = |w: &[i64; 3]| w[1] == w[0] + 200 && w[2] == w[1] + 200;
+        ids.as_chunks::<3>().0.iter().all(next)
+    }
+
+    /// The Library left alone deals what its button says, not what "Shuffle by" says.
+    #[test]
+    fn name_shuffles_what_its_page_says() {
+        let _turn = crate::settings::fresh();
+        let ids = shuffled_by_button("name", View::Albums, ShuffleBy::Songs);
+        assert!(whole_albums(&ids));
+        for layout in ["name", "front"] {
+            let ids = shuffled_by_button(layout, View::Songs, ShuffleBy::Albums);
+            assert!(!whole_albums(&ids), "{layout}");
+        }
+        // Spread is a deal of songs: never three by one artist running.
+        let ids = shuffled_by_button("name", View::Songs, ShuffleBy::Spread);
+        let odd = |id: &i64| (id - 1) % 2;
+        let run = ids
+            .windows(3)
+            .find(|w| odd(&w[0]) == odd(&w[1]) && odd(&w[1]) == odd(&w[2]));
+        assert_eq!(run, None);
     }
 
     /// On the Lists page a grip takes the list with it, and the rest of the row does not.

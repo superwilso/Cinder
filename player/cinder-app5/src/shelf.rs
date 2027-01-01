@@ -544,9 +544,21 @@ pub fn follow(
 pub struct Parked {
     pub place: Place,
     pub saved: Saved,
+    /// Never pushed out by newer lists.
+    pub keep: bool,
     /// Only when files are missing. Editing a different list while the card is
     /// out must not replace these songs' original numbers or path keys with zeros.
     pub original: Option<std::sync::Arc<str>>,
+}
+
+/// A kept list's line, in its block or, for the playing list, in the first. The resume reader
+/// passes over it.
+const KEPT: &str = "kept=1";
+
+/// The playing list is a kept one.
+pub fn keeps(body: &str) -> bool {
+    let first = body.split("\n\n").next();
+    first.is_some_and(|b| b.lines().any(|l| l == KEPT))
 }
 
 /// The file: what list is playing, then the lists set aside, newest first.
@@ -557,14 +569,24 @@ pub fn encode(q: &Queue) -> String {
         Some(p) => format!("now={}\n", p.line()),
         None => "now=\n".to_string(),
     };
+    let kept = |keep: bool| {
+        if keep {
+            format!("{KEPT}\n")
+        } else {
+            String::new()
+        }
+    };
+    out += &kept(q.keep);
     for p in &q.parked {
         if let Some(block) = &p.original {
             out.push('\n');
             out.push_str(block.trim_end_matches('\n'));
             out.push('\n');
+            out += &kept(p.keep);
             continue;
         }
-        out += &format!("\nplace={}\n{}", p.place.line(), p.saved.encode());
+        let (place, keep) = (p.place.line(), kept(p.keep));
+        out += &format!("\nplace={place}\n{keep}{}", p.saved.encode());
         q.file_keys.append(&mut out, &p.saved.list, &[]);
     }
     out
@@ -580,10 +602,16 @@ pub fn decode(body: &str, paths: &resume::paths::Reader<'_>) -> (Option<Place>, 
     let parked = blocks.filter_map(|b| {
         let place = value(b, "place=")?;
         let saved = paths.read(b, "");
-        let original = (!paths.complete(&saved.list)).then(|| b.into());
+        let keep = b.lines().any(|l| l == KEPT);
+        // Held without the line: `encode` writes it, once, as the card is now.
+        let original = (!paths.complete(&saved.list)).then(|| {
+            let lines = b.lines().filter(|l| *l != KEPT);
+            lines.collect::<Vec<_>>().join("\n").into()
+        });
         (!saved.list.is_empty()).then_some(Parked {
             place,
             saved,
+            keep,
             original,
         })
     });
@@ -798,5 +826,54 @@ mod tests {
         let (now, parked) = decode(&body, &paths);
         assert_eq!((now, parked), (q.src.clone(), q.parked));
         assert_eq!(decode("junk", &paths), (None, vec![]));
+    }
+
+    /// `kept=1` in a list's block and in the first for the playing one, once, with and without
+    /// missing files.
+    #[test]
+    fn the_file_keeps_what_is_kept() {
+        let files = |ids: &[i64]| Files {
+            path: ids.iter().map(|i| (*i, format!("/m/{i}"))).collect(),
+            ..Default::default()
+        };
+        let all = files(&[1, 2, 3, 4, 5]);
+        let mut q = Queue::default();
+        q.play_from(Some(Place::Album(3, "A".into())), &[1, 2, 3], 1, &all);
+        q.play_from(Some(Place::Artist("B".into())), &[4, 5], 0, &all);
+        let plain = encode(&q);
+        assert!(!plain.contains("kept") && !keeps(&plain), "as before");
+        assert!(q.set_keep(0, true));
+        q.keep = true;
+        let body = encode(&q);
+        assert_eq!(
+            body,
+            "now=artist|B\nkept=1\n\nplace=album|3|A\nkept=1\nctx=1,2,3\nidx=1\ntrack=2\npos=0\n"
+        );
+        assert!(keeps(&body));
+        let reader = resume::paths::Reader::new(&all);
+        let (now, parked) = decode(&body, &reader);
+        assert_eq!((now, &parked), (q.src.clone(), &q.parked));
+        // The reading code of the build before this: the place's line, then resume's reader.
+        let block = body.split("\n\n").nth(1).unwrap();
+        let line = block.lines().find_map(|l| l.strip_prefix("place="));
+        assert_eq!(line.and_then(Place::parse), Some(q.parked[0].place.clone()));
+        assert_eq!(reader.read(block, ""), q.parked[0].saved);
+        let first = body.split("\n\n").next().unwrap();
+        let line = first.lines().find_map(|l| l.strip_prefix("now="));
+        assert_eq!(line.and_then(Place::parse), q.src.clone());
+        // Files missing: the block is written back as it was read, with the line once.
+        let few = files(&[1]);
+        let reader = resume::paths::Reader::new(&few);
+        let mut away = Queue::default();
+        (away.src, away.parked) = decode(&body, &reader);
+        away.keep = keeps(&body);
+        assert!(away.parked[0].original.is_some() && away.parked[0].keep);
+        assert_eq!(encode(&away).matches(KEPT).count(), 2);
+        let (_, again) = decode(&encode(&away), &reader);
+        assert_eq!(again, away.parked);
+        assert!(away.set_keep(0, false));
+        let off = encode(&away);
+        assert_eq!(off.matches(KEPT).count(), 1, "the playing list's alone");
+        assert!(off.contains("ctx=1,2,3\nidx=1\ntrack=2\npos=0\n"));
     }
 }

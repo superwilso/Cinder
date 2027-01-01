@@ -17,6 +17,8 @@ pub(super) struct Held {
     list: Option<Place>,
     /// `name` is an artist's: the sheet may offer to hide or show their own photo.
     artist: bool,
+    /// The Carry on card it is.
+    carry: Option<crate::shelf::Parked>,
 }
 
 /// What a row of the item sheet does.
@@ -29,6 +31,8 @@ enum Does {
     AddTo,
     Open,
     Photo,
+    /// Keep, or Stop keeping, a Carry on card.
+    Keep,
 }
 
 /// The item sheet's rows, in order.
@@ -49,6 +53,7 @@ fn icon(word: &str) -> cinder_ui::kit::Icon {
         "folder" => i::folder,
         "clock" => i::clock,
         "person" => i::person,
+        "pin" => i::pin,
         "close" => i::close,
         _ => i::queue,
     }
@@ -65,13 +70,38 @@ fn photo_row(item: &Held) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// Whether the row suits a Carry on card. Only a list with a page of its own opens, and a book
+/// is not shuffled. Every row but Open needs songs that are here.
+fn suits(does: Does, item: &Held, card: &crate::shelf::Parked) -> bool {
+    match does {
+        Does::Open => matches!(
+            card.place,
+            Place::Album(..)
+                | Place::Artist(_)
+                | Place::Playlist(..)
+                | Place::Folder(_)
+                | Place::Book(_)
+                | Place::Mix(_)
+                | Place::View(_)
+                | Place::Liked
+        ),
+        Does::Shuffle if matches!(card.place, Place::Book(_)) => false,
+        _ => !item.ids.is_empty(),
+    }
+}
+
 /// The rows shown, each with what it does: its words and icon are translated here.
 fn rows_of(item: &Held) -> Vec<(Does, &'static str, &'static str)> {
     let photo = photo_row(item).map(|(w, i)| (Does::Photo, w, i));
-    ROWS.iter()
-        .map(|&(r, w, i)| (r, cinder_ui::i18n::text(w), i))
-        .chain(photo)
-        .collect()
+    let keep = item.carry.as_ref().map(|c| {
+        let word = if c.keep { "Stop keeping" } else { "Keep" };
+        (Does::Keep, cinder_ui::i18n::text(word), "pin")
+    });
+    let rows = ROWS
+        .iter()
+        .filter(|r| item.carry.as_ref().is_none_or(|c| suits(r.0, item, c)))
+        .map(|&(r, w, i)| (r, cinder_ui::i18n::text(w), i));
+    keep.into_iter().chain(rows).chain(photo).collect()
 }
 
 impl Ui {
@@ -105,6 +135,51 @@ impl Ui {
         self.sheet = Some(Sheet::Item);
         self.dirty = true;
         true
+    }
+
+    /// Holding a Carry on card: Keep, and what a list's sheet does.
+    pub(super) fn hold_carry(&mut self, x: i32, y: i32) -> bool {
+        let cinder_ui::shelf5::ShelfHit::Carry(i) = self.shelf_hit(x, y) else {
+            return false;
+        };
+        let Some(card) = self.q().parked.get(i).cloned() else {
+            return false;
+        };
+        let here = |id: &i64| self.snap.files.path.contains_key(id);
+        let place = card.place.clone();
+        let named = matches!(
+            place,
+            Place::Album(..) | Place::Artist(_) | Place::Playlist(..)
+        );
+        self.item = Held {
+            ids: card.saved.list.iter().copied().filter(here).collect(),
+            name: place.name(&self.snap),
+            list: named.then(|| place.clone()),
+            pin: Some(place),
+            carry: Some(card),
+            ..Held::default()
+        };
+        self.sheet = Some(Sheet::Item);
+        self.dirty = true;
+        true
+    }
+
+    /// Keep or stop keeping the card the sheet is of, and back to the Shelf.
+    fn toggle_keep(&mut self) {
+        self.sheet = Some(Sheet::Shelf);
+        let Some(card) = self.item.carry.take() else {
+            return;
+        };
+        let full = {
+            let mut q = self.q();
+            let at = (q.parked.iter()).position(|p| p.place == card.place && p.saved == card.saved);
+            at.is_some_and(|i| !q.set_keep(i, !card.keep))
+        };
+        if full {
+            self.say(cinder_ui::i18n::text(
+                "Two lists can be kept: stop keeping one first",
+            ));
+        }
     }
 
     /// The songs a collection row, grid cover or album line under (x, y) stands for, and its name.
@@ -169,6 +244,7 @@ impl Ui {
                 pin: None,
                 list: Some(place),
                 artist: self.screen == Screen::Library && self.lib.view == View::Artists,
+                carry: None,
             };
             self.sheet = Some(Sheet::Item);
             return true;
@@ -216,9 +292,15 @@ impl Ui {
                 self.queued(&ids, row == Does::Next, label);
             }
             Does::Shuffle => {
-                self.q().deal_ids(&mut ids, self.source().as_ref());
-                return self.play(&ids, 0);
+                // A card's songs are its own list's, not the screen's under the Shelf.
+                let place = match self.item.carry.take() {
+                    Some(card) => Some(card.place),
+                    None => self.source(),
+                };
+                self.q().deal_ids(&mut ids, place.as_ref());
+                return self.play_at(place, &ids, 0, &self.snap.clone());
             }
+            Does::Keep => self.toggle_keep(),
             Does::PlayFor => {
                 let from = (self.item.name.clone(), self.item.list.take(), ids);
                 // From the Shelf, Back comes back to it, as after Open.

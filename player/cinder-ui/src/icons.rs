@@ -543,6 +543,40 @@ pub fn plus(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     polyline(c, cx, cy, s, col, w, &[(5.0, 12.0), (19.0, 12.0)]);
 }
 
+/// Undo: an arrow that comes round and points back to the left.
+pub fn undo(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    polyline(c, cx, cy, s, col, w, &[(9.0, 4.5), (4.0, 9.5), (9.0, 14.5)]);
+    // The shaft, then half a ring down and back.
+    let bend = (0..=10).map(|i| {
+        let a = (i as f32 / 10.0 - 0.5) * std::f32::consts::PI;
+        (14.5 + 5.0 * a.cos(), 14.5 + 5.0 * a.sin())
+    });
+    let path: Vec<(f32, f32)> = std::iter::once((4.0, 9.5))
+        .chain(bend)
+        .chain(std::iter::once((11.0, 19.5)))
+        .collect();
+    polyline(c, cx, cy, s, col, w, &path);
+}
+
+/// A pushpin: a kept list.
+pub fn pin(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
+    let s = crate::scale::icon(s);
+    let w = stroke_w(s);
+    polyline(c, cx, cy, s, col, w, &[(8.0, 3.5), (16.0, 3.5)]);
+    let body = [
+        (9.5, 3.5),
+        (9.5, 10.0),
+        (6.5, 14.5),
+        (17.5, 14.5),
+        (14.5, 10.0),
+        (14.5, 3.5),
+    ];
+    polyline(c, cx, cy, s, col, w, &body);
+    polyline(c, cx, cy, s, col, w, &[(12.0, 14.5), (12.0, 21.0)]);
+}
+
 /// A magnifier — "search": a ring and a handle, stroked at the same weight as every other icon.
 pub fn search(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Rgb888) {
     let s = crate::scale::icon(s);

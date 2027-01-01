@@ -276,6 +276,17 @@ pub extern "C" fn cinder_scrub_to(x: libc::c_int, y: libc::c_int) -> libc::c_int
     target as libc::c_int
 }
 
+/// Holding a side key to seek is v0.5's: 0 makes the shell skip on the press, as before.
+#[no_mangle]
+pub extern "C" fn cinder_hold_seek(_delta_ms: libc::c_int) -> libc::c_int {
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_hold_seek_end(_seek: libc::c_int) -> libc::c_int {
+    -1
+}
+
 /// Finish a drag-to-seek. Returns the target ms the shell should SeekTime to, or -1 if no scrub
 /// was active. Clears the scrub so position updates resume; the bar keeps showing the target
 /// until the service reports a position (which it does within ~1 s of the seek landing).

@@ -62,6 +62,7 @@
 #include "volume_tools.h"
 #include "wall_clock_log.h"  // the time of day in the log, for tools/daylog.py (host-tested)
 #include "frame_budget.h"
+#include "hold_seek.h"
 #include "bt_edge.h"
 #include "bt_poll.h"   // how often to ask the radio anything (host-tested)
 #include "bt_switch.h" // radio-vs-switch reconcile (host-tested)
@@ -4623,6 +4624,8 @@ void* render_driver(void*) {
             if (socsusp::g_ram_released && now_ms() - socsusp::g_ram_at_ms < socsusp::kResumeWatchMs
                 && left > 100) left = 100;
         }
+        // A held FF or REW is a deadline too, lit or dark (hold_seek.h): no event marks its steps.
+        left = cinder_clamp_budget(left, cinder_hold_seek_deadline(&g_hold_seek), now_ms());
         if (left < 1) left = 1;
 #ifdef CINDER_DEV
         const long long slept_from = now_ms();

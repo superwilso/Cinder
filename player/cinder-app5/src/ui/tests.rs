@@ -2096,7 +2096,7 @@ fn tapping_the_playing_song_does_not_restart_it() {
     let idx = u.q().idx;
     assert_eq!((u.q().list.clone(), idx), (vec![1, 2, 3], 1));
     assert!(u.toast.on.is_none() && u.q().shelf_rev > rev);
-    assert!(!u.q().undo_kept(), "once");
+    assert!(!u.q().can_undo(), "once");
     assert_eq!(u.q().list, [1, 2, 3]);
     u.snap = Arc::new(Snapshot {
         playing: false,
@@ -3251,4 +3251,86 @@ fn a_piece_the_listeners_accent_cannot_be_read_on_is_left_out() {
     crate::settings::remember("v5_accent", &format!("#{pale:06x}"));
     crate::settings::remember("v5_accent_over", "1");
     assert!(!row());
+}
+
+/// Holding a Carry on card: Keep, a pin on it, Stop keeping; a third is refused in a toast.
+#[test]
+fn a_held_carry_card_is_kept_and_a_third_refused() {
+    use crate::shelf::Place;
+    let _turn = crate::settings::fresh();
+    let files = crate::backend::Files {
+        path: (1..=12).map(|i| (i, format!("/m/{i}"))).collect(),
+        ..Default::default()
+    };
+    let mut u = test_ui();
+    u.snap = Arc::new(Snapshot {
+        files: Arc::new(files),
+        ..Snapshot::default()
+    });
+    for n in 0..4 {
+        let place = Place::Album(n, format!("A{n}"));
+        let files = u.snap.files.clone();
+        u.q()
+            .play_from(Some(place), &[n * 3 + 1, n * 3 + 2], 0, &files);
+    }
+    u.sheet = Some(Sheet::Shelf);
+    // The y of card `i`'s row.
+    let card = |u: &Ui, i: usize| {
+        (0..800)
+            .find(|&y| u.shelf_hit(100, y) == cinder_ui::shelf5::ShelfHit::Carry(i))
+            .expect("a card")
+    };
+    let keep_row = |u: &mut Ui, i: usize| {
+        let y = card(u, i);
+        assert_eq!(u.hold(100, y), Some(ACT_NONE));
+        assert_eq!(u.sheet, Some(Sheet::Item));
+        // Keep is the first of seven rows: it, and an album's six.
+        let y = (0..800)
+            .find(|&y| sheet5::song_actions_hit(u.size, 7, y) == SheetHit::Item(0))
+            .expect("the first row");
+        u.tap_item(y + 2);
+        assert_eq!(u.sheet, Some(Sheet::Shelf), "back to the Shelf");
+    };
+    let kept = |u: &Ui| u.q().parked.iter().map(|p| p.keep).collect::<Vec<_>>();
+    keep_row(&mut u, 0);
+    keep_row(&mut u, 1);
+    assert_eq!(kept(&u), [true, true, false]);
+    keep_row(&mut u, 2);
+    assert_eq!(kept(&u), [true, true, false]);
+    assert_eq!(
+        u.toast.on.as_ref().map(|t| t.0.as_str()),
+        Some("Two lists can be kept: stop keeping one first")
+    );
+    keep_row(&mut u, 0);
+    assert_eq!(kept(&u), [false, true, false]);
+    // Not while editing.
+    let y = card(&u, 1);
+    u.shelf_edit = true;
+    assert_eq!(u.hold(440, y), None);
+}
+
+/// Pinning Now Playing pins the book it plays, not the moment; music still pins the moment.
+#[test]
+fn now_playing_pins_an_audiobook_as_the_book() {
+    use crate::shelf::Place;
+    let _turn = crate::settings::fresh();
+    let mut u = test_ui();
+    u.screen = Screen::NowPlaying;
+    u.snap = Arc::new(Snapshot {
+        now_id: Some(3),
+        ..Snapshot::default()
+    });
+    assert!(matches!(u.here(), Some(Place::Moment(3, _))));
+    let book = Place::Book("/contents/Books/Dune".into());
+    u.q().src = Some(book.clone());
+    assert_eq!(u.here(), Some(book.clone()));
+    // The dashed New card names the book, and a tap on the Shelf does not lock up.
+    u.sheet = Some(Sheet::Shelf);
+    let (x, y) = (0..800)
+        .flat_map(|y| [(70, y), (240, y), (400, y)])
+        .find(|&(x, y)| u.shelf_hit(x, y) == cinder_ui::shelf5::ShelfHit::New)
+        .expect("the New card");
+    assert_eq!(book.name(&u.snap), "Dune");
+    u.tap_shelf(x, y);
+    assert_eq!(crate::shelf::pins(), [book]);
 }

@@ -187,3 +187,40 @@ fn way_out_worker() {
 fn every_shipped_theme_leads_out_of_now_playing() {
     in_child("ui::now_tests::way_out_worker");
 }
+
+/// A held side key (`hold_seek.h`): the bar runs from where the song is, stays inside it, and the
+/// release gives the place once, unless the song has changed.
+#[test]
+fn a_held_key_moves_the_bar_and_lands_once() {
+    let mut s = snapshot();
+    (s.playing, s.pos_ms) = (false, 10_000);
+    let mut u = crate::ui::tests::test_ui();
+    assert!(u.hold_seek(&s, 0));
+    assert_eq!(
+        (u.scrub, u.hold_seek_end(&s, true)),
+        (None, -1),
+        "a tap moves nothing"
+    );
+    let at = |ms: i32| Some(ms as f32 / s.total_ms as f32);
+    assert!(u.hold_seek(&s, 0));
+    assert!(u.hold_seek(&s, 1_000));
+    assert_eq!(u.scrub, at(11_000));
+    assert!(u.hold_seek(&s, -30_000));
+    assert_eq!(u.scrub, at(0));
+    assert!(u.hold_seek(&s, 999_000));
+    assert_eq!(u.scrub, at(s.total_ms - 2000));
+    assert_eq!(u.hold_seek_end(&s, true), s.total_ms - 2000);
+    assert_eq!((u.scrub, u.hold_seek_end(&s, true)), (None, -1), "once");
+    assert!(u.hold_seek(&s, 0) && u.hold_seek(&s, 1_000));
+    assert_eq!(u.hold_seek_end(&s, false), -1, "given up");
+    // Another song under the key: no more moving, and nowhere to seek.
+    assert!(u.hold_seek(&s, 0) && u.hold_seek(&s, 1_000));
+    let mut next = snapshot();
+    next.now_id = s.now_id.map(|id| id + 1);
+    assert!(!u.hold_seek(&next, 1_000));
+    assert_eq!(u.hold_seek_end(&next, true), -1);
+    next.total_ms = 0;
+    assert!(!u.hold_seek(&next, 0), "a length unknown");
+    next.now_id = None;
+    assert!(!u.hold_seek(&next, 0), "no song");
+}

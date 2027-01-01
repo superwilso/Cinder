@@ -7,7 +7,7 @@ use cinder_ui::shelf5::{self, ShelfHit, PIN_W};
 
 /// What is on the Shelf, in words the sheet borrows.
 struct Words {
-    carry: Vec<(String, String, i64, String)>,
+    carry: Vec<(String, String, i64, String, bool)>,
     pins: Vec<(String, String, Face)>,
     here: Option<String>,
 }
@@ -27,7 +27,7 @@ fn words(s: &Snapshot, q: &Queue, here: Option<Place>) -> Words {
             sub = format!("{sub}, {}", r.title);
         }
         let (album, art) = song.map_or((0, String::new()), |r| (r.album_id, r.art.clone()));
-        (p.place.name(s), sub, album, art)
+        (p.place.name(s), sub, album, art, p.keep)
     });
     let pinned = shelf::pins();
     // A moment is a new pin every time: the song plays on.
@@ -58,6 +58,7 @@ impl Words {
             sub: &c.1,
             album: c.2,
             art: &c.3,
+            kept: c.4,
         });
         let pins = self.pins.iter().enumerate().map(|(i, p)| shelf5::Pin {
             title: &p.0,
@@ -101,7 +102,14 @@ impl Ui {
     /// half typed, a playlist's unsaved rules, the drives with the computer.
     pub(super) fn here(&self) -> Option<Place> {
         let place = match &self.screen {
-            Screen::NowPlaying => Place::Moment(self.snap.now_id?, self.snap.now_ms() as i32),
+            Screen::NowPlaying => {
+                let id = self.snap.now_id?;
+                // A book is come back to at its latest place, not at this moment.
+                match self.q().src.clone() {
+                    Some(book @ Place::Book(_)) => book,
+                    _ => Place::Moment(id, self.snap.now_ms() as i32),
+                }
+            }
             Screen::UpNext => Place::UpNext,
             Screen::Lyrics => Place::Lyrics,
             Screen::Bt(bt::Page::Receiver) => Place::Spot(Spot::Receiver),
@@ -192,7 +200,9 @@ impl Ui {
     }
 
     pub(super) fn shelf_hit(&self, x: i32, y: i32) -> ShelfHit {
-        let w = words(&self.snap, &self.q(), self.here());
+        // Before the queue is locked: `here` locks it too.
+        let here = self.here();
+        let w = words(&self.snap, &self.q(), here);
         let sheet = w.sheet(&self.snap, &self.asked, self.shelf_edit);
         shelf5::hit(self.size, &sheet, x, y)
     }

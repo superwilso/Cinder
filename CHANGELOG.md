@@ -22,6 +22,20 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   the list position as Sony's preset number. Preset 0, "Standard", has every part of the effect
   switched off, and "Surface Noise" had no noise in it. Cinder now sends the four presets Sony's own
   player sends. *Read from the player's preset file and Sony's app; not yet heard on a player.*
+- **Shuffle on Albums plays whole albums again.** In the usual Library layout it mixed single songs. Songs shuffles
+  songs, Artists goes an artist at a time, and the button says which. *Covered by tests; device-unverified.*
+- **The words beside the back arrow on an album or artist page say where it goes** (#92). *Covered by tests;
+  device-unverified.*
+
+### Added
+
+- **Hold ◁ or ▷ to go back or forward in a song** (#93). The time moves on the seek bar while you hold, and the song
+  goes there when you let go. A short press still skips, now as you let go. *Covered by tests; device-unverified.*
+- **Undo on the Up Next page**, for the last ten changes. It still works after the song changes. *Covered by tests;
+  device-unverified.*
+- **Keep a list in the Shelf's Carry on** (#94). Hold its card and tap Keep: it stays, with all its songs and your
+  latest place, until it has played out. Two can be kept. Pinning Now Playing in an audiobook now pins the book.
+  *Covered by tests; device-unverified.*
 
 ## [0.5.0] — 2026-12-25
 

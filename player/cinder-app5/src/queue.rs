@@ -20,30 +20,13 @@ const HISTORY_MAX: usize = 200;
 const LEAD_MS: i32 = 2_500;
 /// A list's last song is worth setting aside once this much of it was heard.
 const ASIDE_MS: i32 = 30_000;
+/// Lists that can be kept, the playing one among them: one place stays for what was played last.
+const KEPT_MAX: usize = 2;
 
 /// `NowPlaying::repeat`'s values, in the button's order: off, all, album, one.
 pub const REPEAT_ONE: u8 = 1;
 pub const REPEAT_ALL: u8 = 2;
 pub const REPEAT_ALBUM: u8 = cinder_ui::now_playing::REPEAT_ALBUM;
-
-/// Up Next as it was before the playing song was tapped in another list.
-struct Before {
-    list: Vec<i64>,
-    idx: usize,
-    unshuffled: Option<Vec<i64>>,
-    glue: String,
-    src: Option<Place>,
-    parked: Vec<Parked>,
-}
-
-/// Up Next as it stood before an add, a removal or a move, for the queue note's Undo.
-pub struct Snap {
-    list: Vec<i64>,
-    idx: usize,
-    unshuffled: Option<Vec<i64>>,
-    glue: String,
-    armed: bool,
-}
 
 #[derive(Default)]
 pub struct Queue {
@@ -66,7 +49,9 @@ pub struct Queue {
     from: Option<(usize, i64)>,
     /// The lists set aside, the last one first.
     pub parked: Vec<Parked>,
-    /// Bumped when `src` or `parked` change.
+    /// The playing list is a kept one: set aside, it comes back as kept.
+    pub keep: bool,
+    /// Bumped when `src`, `keep` or `parked` change.
     pub shelf_rev: u64,
     /// The `rev` of a restored list that lost songs: their card is out, or a file is gone. While
     /// it is still the current one the saved list and place stay as they are on disk.
@@ -83,8 +68,9 @@ pub struct Queue {
     armed: bool,
     /// See [`Queue::take_kept`].
     kept: bool,
-    /// What the last kept tap replaced, for [`Queue::undo_kept`].
-    undo: Option<Box<Before>>,
+    /// The changes that can be taken back, the newest last (`queue/undo.rs`).
+    undos: std::collections::VecDeque<undo::State>,
+    pushes: u64,
     owed: bool,
     flush: bool,
     refused: bool,
@@ -120,6 +106,11 @@ fn sum(ids: &[i64]) -> (usize, i64) {
         ids.iter()
             .fold(0, |a: i64, id| a.wrapping_add(id.wrapping_mul(*id))),
     )
+}
+
+/// A list with no name of its own: two of them are not the same list.
+fn adhoc(p: &Place) -> bool {
+    matches!(p, Place::UpNext | Place::Search)
 }
 
 impl Queue {
@@ -204,6 +195,7 @@ impl Queue {
             return true;
         }
         if !self.kept {
+            self.forget_undo();
             self.push_history(list[at]);
         }
         self.list = list;
@@ -236,15 +228,9 @@ impl Queue {
         files: &Files,
     ) -> (bool, Option<Place>) {
         let new = place.clone().unwrap_or(Place::UpNext);
-        let aside = self.aside(&new);
-        let before = Before {
-            list: self.list.clone(),
-            idx: self.idx,
-            unshuffled: self.unshuffled.clone(),
-            glue: self.glue.clone(),
-            src: self.src.clone(),
-            parked: self.parked.clone(),
-        };
+        let same = self.same_list(&new, ids);
+        let aside = self.aside(&new, ids);
+        let before = self.state();
         // A Play for… list plays in the order its page shows, whatever Shuffle says: the flag is
         // held off for the call (so nothing is dealt or kept to put back) and set as it was.
         let hold = self.shuffle
@@ -258,9 +244,11 @@ impl Queue {
         if !ok {
             return (false, None);
         }
-        self.undo = self.kept.then(|| Box::new(before));
-        let aside = self.set_aside(aside, place);
+        let aside = self.set_aside(aside, place, same);
         self.from = Some(sum(ids));
+        if self.kept {
+            self.remember(before);
+        }
         (true, aside)
     }
 
@@ -281,54 +269,36 @@ impl Queue {
         self.start_at(ms);
     }
 
-    /// The toast's Undo after a kept tap: Up Next and the Shelf as they were, the song playing on.
-    /// False once the song has changed, or nothing was kept.
-    pub fn undo_kept(&mut self) -> bool {
-        let Some(b) = self.undo.take() else {
-            return false;
-        };
-        if b.list.get(b.idx).copied() != self.now() {
-            return false;
-        }
-        (self.list, self.idx, self.unshuffled, self.glue) = (b.list, b.idx, b.unshuffled, b.glue);
-        (self.src, self.from, self.parked) = (b.src, None, b.parked);
-        self.shelf_rev += 1;
-        self.changed();
-        true
+    /// `new`, started with `ids`, is the list already playing. A kept list with no name is only
+    /// that with the same songs: another would take its place.
+    fn same_list(&self, new: &Place, ids: &[i64]) -> bool {
+        let old = self.src.as_ref().unwrap_or(&Place::UpNext);
+        old.same(new) && !(self.keep && adhoc(old) && self.from != Some(sum(ids)))
     }
 
-    pub fn snap(&self) -> Snap {
-        Snap {
-            list: self.list.clone(),
-            idx: self.idx,
-            unshuffled: self.unshuffled.clone(),
-            glue: self.glue.clone(),
-            armed: self.armed,
-        }
-    }
-
-    /// Put Up Next back as `s` had it. False (nothing changed) once another song is playing.
-    pub fn put_back(&mut self, s: Snap) -> bool {
-        if !s.list.is_empty() && s.list.get(s.idx).copied() != self.now() {
-            return false;
-        }
-        (self.list, self.idx, self.unshuffled) = (s.list, s.idx, s.unshuffled);
-        (self.glue, self.armed) = (s.glue, s.armed);
-        self.changed();
-        true
+    /// `p` is the playing list's own card: `carry` found only part of it, and the whole one waits.
+    fn twin(&self, p: &Parked) -> bool {
+        self.src.as_ref().is_some_and(|s| s.same(&p.place))
+            && (!adhoc(&p.place) || self.list.iter().all(|id| p.saved.list.contains(id)))
     }
 
     /// The list playing, to set aside for `new`: None when there is nothing left of it to lose, or
-    /// it is the same list again.
-    fn aside(&self, new: &Place) -> Option<Parked> {
+    /// it is the same list again. A kept one goes back even with new lists not set aside.
+    fn aside(&self, new: &Place, ids: &[i64]) -> Option<Parked> {
         let place = self.src.clone().unwrap_or(Place::UpNext);
         let left = !self.next().is_empty() || self.pos_ms >= ASIDE_MS;
         let now = self.now()?;
-        if self.no_park || !left || place.same(new) {
+        if (self.no_park && !self.keep) || !left || self.same_list(new, ids) {
             return None;
+        }
+        // The whole list stays on the Shelf, not the part that played.
+        // ponytail: with its old place; the part's own would need both lists matched.
+        if let Some(whole) = self.parked.iter().find(|p| self.twin(p)) {
+            return Some(whole.clone());
         }
         Some(Parked {
             place,
+            keep: self.keep,
             original: None,
             saved: crate::resume::Saved {
                 list: self.list.clone(),
@@ -343,27 +313,63 @@ impl Queue {
     }
 
     /// `place` plays now and `aside` waits on the Shelf: one list a place, [`CARRY`] in all.
-    fn set_aside(&mut self, aside: Option<Parked>, place: Option<Place>) -> Option<Place> {
-        // The list playing is on the Shelf as well only when `carry` found part of it: the whole
-        // one stays there, not the part.
-        // ponytail: with its old place; the part's own would need both lists matched.
-        let whole = self
-            .src
-            .as_ref()
-            .and_then(|s| self.parked.iter().position(|p| p.place.same(s)));
-        let aside = match (aside, whole) {
-            (Some(_), Some(k)) => Some(self.parked.remove(k)),
-            (aside, _) => aside,
+    /// `same`: it is the list that was playing, and stays kept or not.
+    fn set_aside(
+        &mut self,
+        aside: Option<Parked>,
+        place: Option<Place>,
+        same: bool,
+    ) -> Option<Place> {
+        // The same album or playlist started again is still the kept one.
+        let keep = match &place {
+            _ if same => self.keep,
+            Some(g) => !adhoc(g) && self.parked.iter().any(|p| p.keep && g.same(&p.place)),
+            None => false,
         };
         let gone = [aside.as_ref().map(|a| a.place.clone()), place.clone()];
-        self.parked
-            .retain(|p| !gone.iter().flatten().any(|g| g.same(&p.place)));
-        (self.src, self.from) = (place, None);
+        // A kept list with no name stays beside a newer one.
+        self.parked.retain(|p| {
+            let named = gone.iter().flatten().any(|g| g.same(&p.place));
+            aside.as_ref() != Some(p) && !(named && !(p.keep && adhoc(&p.place)))
+        });
+        (self.src, self.from, self.keep) = (place, None, keep);
         let name = aside.as_ref().map(|a| a.place.clone());
         self.parked.splice(0..0, aside);
-        self.parked.truncate(CARRY);
+        self.trim();
         self.shelf_rev += 1;
         name
+    }
+
+    /// The oldest list that is not kept drops out.
+    fn trim(&mut self) {
+        while self.parked.len() > CARRY {
+            let i = self.parked.iter().rposition(|p| !p.keep);
+            self.parked.remove(i.unwrap_or(CARRY));
+        }
+    }
+
+    /// How many lists are kept, the playing one among them.
+    fn kept_lists(&self) -> usize {
+        let cards = self.parked.iter().filter(|p| p.keep).count();
+        let own = self.keep && !self.parked.iter().any(|p| p.keep && self.twin(p));
+        cards + usize::from(own)
+    }
+
+    /// Keep card `i`, or stop. False: two are kept already.
+    pub fn set_keep(&mut self, i: usize, on: bool) -> bool {
+        let Some(p) = self.parked.get(i) else {
+            return true;
+        };
+        let twin = self.twin(p);
+        if on && !p.keep && !(twin && self.keep) && self.kept_lists() >= KEPT_MAX {
+            return false;
+        }
+        self.parked[i].keep = on;
+        if twin {
+            self.keep = on;
+        }
+        self.shelf_rev += 1;
+        true
     }
 
     /// Carry on with list `i` of the ones set aside, from its song and its place in it. The list
@@ -392,24 +398,31 @@ impl Queue {
         };
         // The rest of a cleared list is its own song alone: nothing of it is lost.
         let same = self.next().is_empty() && self.now().is_some_and(|n| s.list.contains(&n));
-        let aside = self.aside(&place).filter(|_| !same);
+        let aside = self.aside(&place, &[]).filter(|a| !same && *a != whole);
+        self.forget_undo();
         self.push_history(song);
         (self.list, self.idx) = (s.list, s.idx);
         (self.unshuffled, self.glue) = (s.unshuffled, s.glue);
         self.start_list(files);
         self.start_at(s.pos_ms);
-        self.set_aside(aside, Some(place));
+        self.parked.remove(i);
+        self.set_aside(aside, Some(place), false);
+        self.keep = whole.keep;
         if part {
             // Some of it is not here (its card is out): what is here plays, and the Shelf keeps it all.
             self.parked.insert(self.parked.len().min(1), whole);
-            self.parked.truncate(CARRY);
+            self.trim();
         }
         !self.pending.is_empty()
     }
 
     pub fn drop_parked(&mut self, i: usize) {
         if i < self.parked.len() {
-            self.parked.remove(i);
+            let p = self.parked.remove(i);
+            // Taken off by hand: the playing part of it is not kept either.
+            if self.twin(&p) {
+                self.keep = false;
+            }
             self.shelf_rev += 1;
         }
     }
@@ -484,12 +497,14 @@ impl Queue {
         if ids.is_empty() {
             return;
         }
+        let was = self.state();
         if self.list.is_empty() {
             self.list = ids.to_vec();
             self.idx = 0;
-            (self.src, self.shelf_rev) = (None, self.shelf_rev + 1);
+            (self.src, self.keep, self.shelf_rev) = (None, false, self.shelf_rev + 1);
             self.armed = true;
             self.rev += 1;
+            self.remember(was);
             return;
         }
         let (now, at) = (self.now(), (self.idx + 1).min(self.list.len()));
@@ -505,6 +520,7 @@ impl Queue {
         let at = if next { at } else { self.list.len() };
         self.list.splice(at..at, ids.iter().copied());
         self.changed();
+        self.remember(was);
     }
 
     /// ▶ with a list nobody started: play it.
@@ -518,6 +534,7 @@ impl Queue {
         if i >= self.list.len() {
             return None;
         }
+        let was = self.state();
         let gone = self.list[i];
         // Which copy of its song this is: that copy leaves the un-shuffled order too.
         let copy = self.list[..i].iter().filter(|x| **x == gone).count();
@@ -529,6 +546,7 @@ impl Queue {
             }
         }
         self.changed();
+        self.remember(was);
         Some(gone)
     }
 
@@ -539,20 +557,24 @@ impl Queue {
         if from == to || from >= n || to >= n {
             return;
         }
+        let was = self.state();
         let id = self.list.remove(base + from);
         self.list.insert(base + to, id);
         self.changed();
+        self.remember(was);
     }
 
     /// Drop everything still to come; the playing song finishes.
     pub fn clear(&mut self) {
         if !self.next().is_empty() {
+            let was = self.state();
             // Clear can be undone: the list waits on the Shelf, and what is left is made by hand.
-            let aside = self.aside(&Place::Search);
-            self.set_aside(aside, None);
+            let aside = self.aside(&Place::Search, &[]);
+            self.set_aside(aside, None, false);
             self.list.truncate(self.idx + 1);
             self.unshuffled = None;
             self.changed();
+            self.remember(was);
         }
     }
 
@@ -628,7 +650,7 @@ impl Queue {
             None if self.list.is_empty() => {
                 self.list = vec![id];
                 self.idx = 0;
-                (self.src, self.shelf_rev) = (None, self.shelf_rev + 1);
+                (self.src, self.keep, self.shelf_rev) = (None, false, self.shelf_rev + 1);
             }
             None => {}
         }
@@ -798,6 +820,7 @@ impl Queue {
 
     /// What was playing before the restart. Nothing starts: the first ▶ does.
     pub fn restore(&mut self, s: crate::resume::Saved) {
+        self.forget_undo();
         (self.refill_at, self.from) = (None, None);
         self.resume = !s.list.is_empty();
         (self.list, self.idx, self.hist) = (s.list, s.idx, s.hist);
@@ -872,8 +895,11 @@ impl Queue {
 }
 
 mod dealing;
+#[cfg(test)]
+mod keep_tests;
 mod paused;
 pub mod renumber;
+mod undo;
 mod window;
 
 #[cfg(test)]
@@ -1290,28 +1316,5 @@ mod tests {
         let mut all = q.list.clone();
         all.sort();
         assert_eq!(all, [1, 3, 4, 5, 8]);
-    }
-
-    /// The toast's Undo: the album back as Up Next and on no Shelf, the song never restaged.
-    #[test]
-    fn undo_puts_the_list_back_and_plays_on() {
-        let f = files(9);
-        let album = |n: i64| Place::Album(n, String::new());
-        let mut q = Queue::default();
-        q.play_from(Some(album(1)), &[1, 2, 3], 1, &f);
-        q.position(40_000, 200_000, true, &f, &[]);
-        assert!(!q.undo_kept(), "nothing kept yet");
-        q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
-        let pending = q.pending.clone();
-        assert!(q.undo_kept());
-        assert_eq!((q.list.as_slice(), q.idx), (&[1, 2, 3][..], 1));
-        assert_eq!((q.src.clone(), q.parked.len()), (Some(album(1)), 0));
-        assert_eq!((q.take_seek(), q.pos_ms, &q.pending), (0, 40_000, &pending));
-        assert!(!q.undo_kept(), "once");
-        // The song moved on since: Undo does nothing.
-        q.play_from(Some(album(2)), &[7, 2, 8, 9], 1, &f);
-        q.play_from(Some(album(2)), &[7, 2, 8, 9], 2, &f);
-        assert!(!q.undo_kept());
-        assert_eq!(q.now(), Some(8));
     }
 }

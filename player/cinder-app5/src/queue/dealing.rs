@@ -8,6 +8,7 @@ impl Queue {
     /// last, so nothing is cut and nothing heard comes straight back); off puts the order back.
     pub fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
+        self.forget_undo();
         self.rev += 1;
         if self.shuffle {
             self.deal();
@@ -71,6 +72,7 @@ impl Queue {
         if self.next().len() < 2 {
             return false;
         }
+        let was = self.state();
         if self.unshuffled.is_none() {
             self.unshuffled = Some(self.list.clone());
         }
@@ -86,6 +88,7 @@ impl Queue {
         self.by = by;
         self.list.extend(rest);
         self.changed();
+        self.remember(was);
         true
     }
 

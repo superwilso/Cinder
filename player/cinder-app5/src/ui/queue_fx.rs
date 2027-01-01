@@ -2,7 +2,6 @@
 //! where (with Undo), and the return bar counts what Up Next gained since it was opened.
 
 use super::*;
-use crate::queue::Snap;
 use cinder_ui::swipe5::{self, Kind};
 
 /// How long the card stays: long enough to reach Undo.
@@ -25,7 +24,8 @@ pub(super) struct Note {
     title: String,
     sub: String,
     at: Instant,
-    undo: Snap,
+    /// This change can be taken back: Undo takes the queue's newest.
+    undo: bool,
     /// The count before this change, which Undo puts back.
     badge: u32,
 }
@@ -121,9 +121,9 @@ impl Ui {
         if ids.is_empty() {
             return;
         }
-        let (snap, k) = {
+        let (was, k) = {
             let q = self.q();
-            (q.snap(), q.list.len().saturating_sub(q.idx).max(1))
+            (q.undo_pushes(), q.list.len().saturating_sub(q.idx).max(1))
         };
         self.q().insert(ids, next);
         let title = label.unwrap_or_else(|| match ids {
@@ -137,7 +137,8 @@ impl Ui {
         if self.screen != Screen::UpNext {
             self.fx.badge += ids.len() as u32;
         }
-        self.note(title, where_text(next, ids.len(), k), snap, before);
+        let undo = self.q().undo_pushes() != was;
+        self.note(title, where_text(next, ids.len(), k), undo, before);
     }
 
     /// An Up Next row's swipe: right plays it next, left takes it out.
@@ -146,7 +147,7 @@ impl Ui {
             return;
         };
         self.fx.slide = None;
-        let snap = self.q().snap();
+        let was = self.q().undo_pushes();
         let sub = if right {
             self.q().shift(k, 0);
             cinder_ui::i18n::text("Playing next")
@@ -158,10 +159,11 @@ impl Ui {
             .snap
             .song(id)
             .map_or(String::new(), |s| s.title.clone());
-        self.note(title, sub.to_string(), snap, self.fx.badge);
+        let undo = self.q().undo_pushes() != was;
+        self.note(title, sub.to_string(), undo, self.fx.badge);
     }
 
-    fn note(&mut self, title: String, sub: String, undo: Snap, badge: u32) {
+    fn note(&mut self, title: String, sub: String, undo: bool, badge: u32) {
         self.toast.on = None;
         let at = Instant::now();
         self.fx.note = Some(Note {
@@ -181,13 +183,16 @@ impl Ui {
         Some((&n.title, &n.sub))
     }
 
-    /// A tap on the card's Undo: Up Next as it was.
+    /// A tap on the card's Undo: the newest change is taken back.
     pub(super) fn note_undo(&mut self, x: i32, y: i32) -> bool {
         if self.fx.note.is_none() || !swipe5::note_hit(self.toast_bot(), x, y) {
             return false;
         }
         if let Some(n) = self.fx.note.take() {
-            self.q().put_back(n.undo);
+            // A swipe that moved nothing has nothing of its own to take back.
+            if n.undo {
+                self.q().undo();
+            }
             self.fx.badge = n.badge;
         }
         self.dirty = true;
@@ -399,13 +404,49 @@ mod tests {
     }
 
     #[test]
-    fn undo_does_nothing_once_the_song_has_changed() {
+    fn undo_keeps_the_song_that_came_on_since() {
         let mut u = up_next(&[1, 2, 3]);
         u.queued(&[9], false, None);
         u.q().idx = 1;
         let bot = u.toast_bot();
         assert!(u.note_undo(400, bot - 32));
-        assert_eq!(u.q().list, [1, 2, 3, 9], "left as it is");
+        let got = {
+            let q = u.q();
+            (q.list.clone(), q.now())
+        };
+        assert_eq!(got, (vec![1, 2, 3], Some(2)));
+        // A swipe that moved nothing: its Undo takes back no older change.
+        u.queued(&[9], false, None);
+        u.up_swiped(0, true);
+        assert!(u.note_undo(400, bot - 32));
+        assert_eq!(u.q().list, [1, 2, 3, 9]);
+    }
+
+    /// The page's own Undo, at both sizes: nothing to take back, a tap does nothing.
+    #[test]
+    fn the_up_next_button_takes_back_and_says_so() {
+        let _turn = crate::settings::fresh();
+        for size in [Size::Big, Size::Huge] {
+            let mut u = up_next(&[1, 2, 3]);
+            u.size = size;
+            u.screen = Screen::UpNext;
+            let button = |u: &Ui| {
+                (0..200)
+                    .flat_map(|y| (0..480).map(move |x| (x, y)))
+                    .find(|&(x, y)| u.up_hit(x, y) == Some(UpHit::Undo))
+            };
+            assert_eq!(button(&u), None, "greyed");
+            u.queued(&[9], false, None);
+            let (x, y) = button(&u).expect("lit");
+            u.tap(x, y);
+            let list = u.q().list.clone();
+            assert_eq!(list, [1, 2, 3], "{size:?}");
+            assert_eq!(u.toast.on.as_ref().map(|t| t.0.as_str()), Some("Undone"));
+            assert!(u.fx.note.is_none());
+            u.toast.on = None;
+            u.tap(x, y);
+            assert!(u.toast.on.is_none(), "nothing left: the tap does nothing");
+        }
     }
 
     #[test]

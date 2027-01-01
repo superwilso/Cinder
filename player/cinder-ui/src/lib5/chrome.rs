@@ -41,7 +41,7 @@ fn mid(p: &Part) -> (f32, f32) {
 }
 
 /// What the Shuffle bar says: what it will do, and how much of it.
-fn shuffle_words(view: View, n: usize) -> (&'static str, String) {
+pub(super) fn shuffle_words(view: View, n: usize) -> (&'static str, String) {
     let text = crate::i18n::text;
     // Genres are counted on their own cards; the bar has no number for them.
     let count = || super::shuffle_count(view, n).unwrap_or_default();

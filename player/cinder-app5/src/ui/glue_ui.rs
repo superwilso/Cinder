@@ -119,7 +119,9 @@ impl Ui {
     /// a few lookups, and a playlist's glue only for the lists in play.
     pub(super) fn refresh_joins(&mut self) {
         let s = self.snap.clone();
-        let (src, here) = (self.q().src.clone(), self.here());
+        // One at a time: `here` locks the queue too.
+        let src = self.q().src.clone();
+        let here = self.here();
         let mixed = self.play_for_list();
         let lists: Vec<i64> = [&src, &here, &self.source(), &mixed]
             .into_iter()

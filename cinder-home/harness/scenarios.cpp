@@ -2562,6 +2562,134 @@ static void update_tap(int act, int automatic, int checks, int stages) {
 static void s_update_check(void)   { update_tap(69 /* CINDER_ACT_WIFI_UPDATE_CHECK */, 0, 1, 0); }
 static void s_update_install(void) { update_tap(74 /* CINDER_ACT_WIFI_UPDATE_INSTALL */, 1, 0, 1); }
 
+// ── FF / REW held: hold to seek (hold_seek.h) ──────────────────────────────────────────────────
+// The FFI says whether the song can be moved about in (cinder_hold_seek) and where the release
+// lands (cinder_hold_seek_end); what is checked here is what the shell does with the key.
+static void hold_keys(void) {
+    healthy_device();
+    cinder_harness_input_enable();
+    cinder_harness_script("cinder_hold_seek", 1);
+    cinder_harness_script("cinder_hold_seek_end", 90000);
+}
+
+static void s_hold_seek_tap(void) {
+    hold_keys();
+    static const long long acts[] = {2, 3};                 // CINDER_ACT_NEXT, then _PREV
+    cinder_harness_script_seq("cinder_input", acts, 2);
+    cinder_harness_key_at(30000, 106, 1);
+    cinder_harness_key_at(30300, 106, 0);
+    cinder_harness_key_at(34000, 105, 1);
+    cinder_harness_key_at(34060, 105, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count_between("cinder_input", 30000, 30290), 0, "a press does nothing yet");
+    check_eq(cinder_harness_count("cinder_input"), 2, "each tap is one skip, on its release");
+    check_eq(cinder_harness_count("cinder_audio_next_track"), 1, "▷ skipped");
+    check_eq(cinder_harness_count("cinder_audio_prev_track"), 1, "◁ skipped");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 0, "and nothing was sought");
+}
+
+// With the screen off: the loop sleeps a second at a time, and must still wake for each step.
+static void s_hold_seek_hold(void) {
+    hold_keys();
+    cinder_harness_key_at(25000, 116, 1);                   // Power: screen off
+    cinder_harness_key_at(25100, 116, 0);
+    cinder_harness_key_at(30000, 105, 1);
+    cinder_harness_key_at(33000, 105, 0);
+    static const long long acts[] = {10 /* CINDER_ACT_SLEEP */, 0};
+    cinder_harness_script_seq("cinder_input", acts, 2);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    const int moves = cinder_harness_count_between("cinder_hold_seek", 30400, 33000);
+    std::printf("  .... %d steps in the 2.5 s after a hold began\n", moves);
+    check(moves >= 18 && moves <= 22, "the bar moves every 120 ms, screen off");
+    const int n = cinder_harness_count("cinder_hold_seek");
+    check(n > 0 && cinder_harness_arg("cinder_hold_seek", n - 1) <= -2000, "backwards, and faster");
+    check_eq(cinder_harness_count_between("cinder_render_tick", 30000, 33500), 0, "the screen stays off");
+    check_eq(cinder_harness_count("cinder_hold_seek_end"), 1, "the release ends it");
+    check_eq(cinder_harness_arg("cinder_hold_seek_end", 0), 1, "…with a seek");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 1, "one seek");
+    check_eq(cinder_harness_arg("cinder_audio_seek_ms", 0), 90000, "…to where the bar got");
+    check_eq(cinder_harness_count("cinder_input"), 1, "and no skip (the one call is Power's)");
+    check_eq(cinder_harness_count("cinder_audio_prev_track"), 0, "no PrevTrack either");
+}
+
+// The kernel's auto-repeat, on a unit that has it.
+static void s_hold_seek_repeat(void) {
+    hold_keys();
+    cinder_harness_script("cinder_input", 2 /* CINDER_ACT_NEXT */);
+    cinder_harness_key_at(30000, 106, 1);
+    for (int t = 30100; t < 30400; t += 40) cinder_harness_key_at(t, 106, 2);
+    cinder_harness_key_at(30400, 106, 0);
+    cinder_harness_key_at(34000, 106, 1);
+    for (int t = 34250; t < 36000; t += 40) cinder_harness_key_at(t, 106, 2);
+    cinder_harness_key_at(36000, 106, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("cinder_input"), 1, "repeats skip nothing: one tap, one skip");
+    check(cinder_harness_count_between("cinder_hold_seek", 34400, 34650) >= 1,
+          "repeats do not restart the clock");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 1, "the hold sought once");
+}
+
+// FM has the sound: the key acts on the press, as it did.
+static void s_hold_seek_fm(void) {
+    hold_keys();
+    cinder_harness_script("cinder_tap", 40 /* CINDER_ACT_FM_POWER */);
+    cinder_harness_script("cinder_fm_playing", 1);
+    cinder_harness_tap_at(20000, 240, 400);
+    cinder_harness_key_at(30000, 106, 1);
+    cinder_harness_key_at(32000, 106, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("cinder_tuner_start"), 1, "FM came on");
+    check_eq(cinder_harness_count_between("cinder_input", 30000, 30100), 1, "the press acted at once");
+    check_eq(cinder_harness_count("cinder_input"), 1, "and the release did nothing");
+    check_eq(cinder_harness_count("cinder_hold_seek"), 0, "nothing was asked to seek");
+}
+
+// What ends a hold with neither a skip nor a seek: Hold slid on, a song that changed, a key that
+// never came back up.
+static void s_hold_seek_ends(void) {
+    hold_keys();
+    cinder_harness_key_at(30000, 106, 1);
+    cinder_harness_key_at(31000, 35, 1);                    // Hold on, key still down
+    cinder_harness_key_at(31500, 106, 0);
+    cinder_harness_key_at(32000, 35, 0);
+    cinder_harness_key_at(50000, 105, 1);                   // never released
+    cinder_harness_set_budget_ms(130000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("cinder_input"), 0, "no skip");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 0, "no seek");
+    check_eq(cinder_harness_count_between("cinder_hold_seek", 31100, 40000), 0, "Hold ended it");
+    check_eq(cinder_harness_count("cinder_hold_seek_end"), 2, "each was ended once");
+    check(cinder_harness_arg("cinder_hold_seek_end", 0) == 0
+              && cinder_harness_arg("cinder_hold_seek_end", 1) == 0, "…leaving the song where it was");
+    check(cinder_harness_count_between("cinder_hold_seek", 105000, 110000) > 0, "a minute is still a hold");
+    check_eq(cinder_harness_count_between("cinder_hold_seek", 110100, 130000), 0, "past it, given up");
+}
+
+static void s_hold_seek_song_changed(void) {
+    hold_keys();
+    static const long long can[] = {1, 1, 0};
+    cinder_harness_script_seq("cinder_hold_seek", can, 3);
+    cinder_harness_key_at(30000, 106, 1);
+    cinder_harness_key_at(33000, 106, 0);
+    cinder_harness_set_budget_ms(40000);
+    cinder_harness_run();
+
+    check_eq(cinder_harness_count("cinder_hold_seek"), 3, "asked, moved once, told no");
+    check_eq(cinder_harness_count("cinder_input"), 0, "no skip");
+    check_eq(cinder_harness_count("cinder_audio_seek_ms"), 0, "no seek");
+    check_eq(cinder_harness_count("cinder_hold_seek_end"), 1, "ended once");
+    check_eq(cinder_harness_arg("cinder_hold_seek_end", 0), 0, "without seeking");
+}
+
 // ── ▷ and ◁ inside a file with a CUE sheet ─────────────────────────────────────────────────────
 // One file holding a whole album: the FFI answers cinder_cue_skip with where the next (or earlier)
 // CUE track starts, and the shell SEEKS there instead of asking PlayerService for another file.
@@ -4848,6 +4976,12 @@ static const Scenario kScenarios[] = {
     {"rapid-skip",        s_rapid_skip,              "skipping faster than PlayerService answers must not wedge the UI"},
     {"rapid-skip-touch",  s_rapid_skip_touch,        "the same burst from the glass, where the panel keeps streaming"},
     {"cue-skip",          s_cue_skip,                "▷/◁ inside a CUE file seek to its tracks instead of skipping"},
+    {"hold-seek-tap",     s_hold_seek_tap,           "a tapped FF or REW skips once, on its release"},
+    {"hold-seek-hold",    s_hold_seek_hold,          "a held one moves the bar and seeks once, screen off"},
+    {"hold-seek-repeat",  s_hold_seek_repeat,        "the kernel's key repeats skip nothing and restart nothing"},
+    {"hold-seek-fm",      s_hold_seek_fm,            "under FM the keys act on the press"},
+    {"hold-seek-ends",    s_hold_seek_ends,          "Hold, or a key that never comes up, ends a hold quietly"},
+    {"hold-seek-changed", s_hold_seek_song_changed,  "a song changing under a hold drops it"},
     {"update-check",      s_update_check,            "Check now asks GitHub with automatic checks off"},
     {"update-install",    s_update_install,          "an install fetches the offered release and looks for no other"},
     {"contents-orphan",   s_contents_orphan,         "/contents unmounted by something that is not us is taken back"},

@@ -482,6 +482,13 @@ int  cinder_scrub_to(int x, int y);
  * down: it is scrolling the page. The slider has not changed; the contact is the shell's again. */
 #define CINDER_SCRUB_LET_GO (-2)
 int  cinder_scrub_end(void);
+/* A side key held (cinder-home/src/hold_seek.h): the seek bar's preview, moved by hand.
+ * cinder_hold_seek(0) asks whether the song can be moved about in (1), and remembers which it is;
+ * nothing moves. Then each call moves the preview by delta_ms, within the song. 0: it cannot, or
+ * the song has changed. cinder_hold_seek_end ends it: with `seek`, the ms to hand to
+ * cinder_audio_seek_ms, as cinder_scrub_end's; else, or with nothing moved, -1. v0.4 answers 0. */
+int  cinder_hold_seek(int delta_ms);
+int  cinder_hold_seek_end(int seek);
 /* Action produced by a SETTINGS-SLIDER drag (0 = none). Call after every cinder_scrub_to() and
  * after cinder_scrub_end(), and carry out whatever it returns.
  *

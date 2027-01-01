@@ -100,7 +100,8 @@ impl Queue {
         // Worked out from the old ids: made again from the new library, or not worth keeping.
         self.keys.clear();
         self.glue.clear();
-        (self.again, self.undo) = (None, None);
+        self.again = None;
+        self.forget_undo();
         // What a start without the card found is still not the list to save.
         let short = self.short == Some(self.rev);
         self.rev += 1;
@@ -146,6 +147,7 @@ mod tests {
         q.src = Some(Place::Album(30, "Three".into()));
         q.parked = vec![Parked {
             place: Place::Moment(1, 5),
+            keep: false,
             original: None,
             saved: Saved {
                 list: vec![4, 1],
@@ -179,6 +181,7 @@ mod tests {
         let mut q = Queue::default();
         q.parked.push(Parked {
             place: Place::UpNext,
+            keep: false,
             original: Some("place=upnext\nctx=7,8\nidx=2\n".into()),
             saved: Saved {
                 list: vec![0, 0],

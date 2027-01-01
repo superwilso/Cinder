@@ -349,6 +349,7 @@ fn a_row_s_ground_never_covers_what_stands_on_it() {
             now_joined: false,
             again: false,
             swipe: false,
+            undo: true,
         };
         let mut c = Canvas::new();
         crate::up5::render(&mut c, &t, &f, &none, &find, &up, &now);

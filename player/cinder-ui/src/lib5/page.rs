@@ -363,7 +363,7 @@ pub(crate) fn bottom(st: &State) -> Vec<Option<View>> {
 
 /// The Sort and Filter words of the tools line, as drawn: (caption, value).
 pub(crate) fn tool_words(st: &State) -> [(&'static str, &'static str); 2] {
-    let [_, sort, filter] = chip_words(st);
+    let [sort, filter] = chip_words(st);
     [
         (crate::i18n::text("Sort"), sort.0),
         (crate::i18n::text("Filter"), filter.0),

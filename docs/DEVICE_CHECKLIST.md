@@ -1844,3 +1844,13 @@ later one was started, played a song and gave 77.15; every other result is from 
 | # | Test | Do | Expect | Fail means |
 |---|---|---|---|---|
 | 78.1 | **Each Vinyl character is heard** — DEVICE-UNVERIFIED | Headphones on the jack, ClearAudio+ and Direct off, a quiet acoustic track. Sound ▸ Vinyl on, then in Advanced go through Standard, Turntable, Arm Resonance, Surface Noise | Each differs from Vinyl off; Surface Noise adds crackle and hiss. The log's `fx-verify` line shows no `vinyltype` difference | No difference at all: note whether ClearAudio+ was on, and repeat row 26.5's `isproc` check for Vinyl |
+
+## 79 — 2027-01-01 — Shuffle by page, Undo, Keep, hold to seek
+
+| # | Test | Do | Expect | Fail means |
+|---|---|---|---|---|
+| 79.1 | **Shuffle does what its page says** — DEVICE-UNVERIFIED | Library ▸ Albums ▸ Shuffle, then look at Up Next; the same on Songs | Albums: each album whole and in order. Songs: single songs mixed | `shuffle_page()` in `lib_page_ui.rs` |
+| 79.2 | **Undo on Up Next** — DEVICE-UNVERIFIED | Add, move and remove songs, then tap Undo until it is grey. Clear, let the song change, Undo | Each change comes back, and the music never stops or restarts | `queue/undo.rs` |
+| 79.3 | **Hold ◁ ▷** — DEVICE-UNVERIFIED | In a song, tap each key, then hold each for 3 seconds; again with the screen off | A tap skips as you let go. A hold moves the time, and the song goes there once, without skipping | `hold_seek.h`; the log says what the keys sent |
+| 79.4 | **Keep on the Shelf** — DEVICE-UNVERIFIED | Shelf ▸ hold a Carry on card ▸ Keep. Play four other albums, restart, carry on with it | It is still there with its pin mark, all its songs and the last place | `shelf5.conf` should hold `kept=1` |
+| 79.5 | **The back arrow's words** — DEVICE-UNVERIFIED | Open an album from Now Playing, from Albums and from an artist | The words name the page the arrow opens | `back_words()` in `page_ui.rs` |

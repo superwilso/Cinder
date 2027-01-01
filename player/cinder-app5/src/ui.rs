@@ -336,6 +336,8 @@ pub struct Ui {
     vol_at: Option<Instant>,
     /// The seek bar in the finger's hand, 0..1.
     scrub: Option<f32>,
+    /// A side key held (`hold_seek`): the song it moves in, and where to, once it has moved.
+    held_seek: Option<(i64, Option<i32>)>,
     /// The covers asked for, so each is asked for once.
     asked: [Option<Want>; SLOTS],
     /// The Shelf is being edited.
@@ -416,6 +418,7 @@ impl Ui {
             searching: false,
             vol_at: None,
             scrub: None,
+            held_seek: None,
             asked: [None; SLOTS],
             shelf_edit: false,
             trial: Default::default(),
@@ -757,9 +760,12 @@ impl Ui {
         start: usize,
         s: &Snapshot,
     ) -> i32 {
+        let changed;
         let (ok, aside, kept) = {
             let mut q = self.q();
+            let was = q.undo_pushes();
             let (ok, aside) = q.play_from(place, ids, start, &s.files);
+            changed = q.undo_pushes() != was;
             let kept = q.take_kept();
             // A live source has the output, so the paused song is started again, at its place.
             let restart = ok && kept && self.live.0 != 0;
@@ -780,7 +786,7 @@ impl Ui {
                 ),
             };
             self.say(&said);
-            self.toast.undo = true;
+            self.toast.undo = changed;
         }
         match (ok, kept) {
             // The playing song, tapped: it plays on (a paused one plays), the list is edited in.
@@ -1182,6 +1188,39 @@ impl Ui {
         }
         let total = self.snap.total_ms as f32;
         self.scrub.take().map_or(-1, |at| (at * total) as i32)
+    }
+
+    /// A side key held: 0 asks whether this song can be moved about in, and remembers it; after
+    /// that the ms to move the bar by. False: it cannot, or the song changed.
+    pub fn hold_seek(&mut self, s: &Snapshot, delta: i32) -> bool {
+        let song = s.now_id.filter(|_| s.total_ms > 0);
+        if delta == 0 {
+            self.held_seek = song.map(|id| (id, None));
+            return song.is_some();
+        }
+        let Some((id, at)) = self.held_seek.filter(|h| Some(h.0) == song) else {
+            return false;
+        };
+        // Short of the end: seeking onto it would skip.
+        let last = (s.total_ms - 2000).max(0);
+        let to = (at.unwrap_or(s.now_ms() as i32) + delta).clamp(0, last);
+        self.held_seek = Some((id, Some(to)));
+        self.scrub = Some(to as f32 / s.total_ms as f32);
+        self.dirty = true;
+        true
+    }
+
+    /// The key let go (`seek`), or the hold given up: where to, in ms, or -1.
+    pub fn hold_seek_end(&mut self, s: &Snapshot, seek: bool) -> i32 {
+        let Some((id, Some(to))) = self.held_seek.take() else {
+            return -1;
+        };
+        (self.scrub, self.dirty) = (None, true);
+        if seek && s.now_id == Some(id) {
+            to
+        } else {
+            -1
+        }
     }
 
     /// Swapped affects additions only. Off leaves all queue rows still, including at night.

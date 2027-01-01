@@ -690,6 +690,7 @@ fn up_next(id: &str, t: &Theme, f: &FontSet, np: &NowPlaying, size: np5::Size, b
         now_joined: false,
         again: false,
         swipe: true,
+        undo: true,
     };
     save("history", &u);
     u.scroll = u.home();

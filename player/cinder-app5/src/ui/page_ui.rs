@@ -49,10 +49,59 @@ impl Ui {
                 }
                 self.page.update(kind, s);
             }
+            // Not what the page is, which its own title says: where its arrow goes.
+            if matches!(kind, Kind::Album(..) | Kind::Artist(_)) {
+                let back = self.back_words();
+                self.page.head = back;
+            }
             let label = self.delete_label();
             self.page.set_delete(label);
             let max = self.page_max();
             self.page_scroll = self.page_scroll.clamp(0, max);
+        }
+    }
+
+    /// The name of the screen Back leads to, for an album's or artist's header.
+    fn back_words(&self) -> String {
+        use crate::shelf::Place;
+        use cinder_ui::i18n::text;
+        let to = self
+            .trail
+            .last()
+            .map_or(&Screen::NowPlaying, |left| &left.0);
+        match to {
+            Screen::NowPlaying => text("Now Playing").into(),
+            Screen::Library => lib5::heading(&self.snap.library, &self.lib).into(),
+            Screen::UpNext => text("Up Next").into(),
+            Screen::Search => text("Search").into(),
+            Screen::Page(kind) => match kind {
+                Kind::Album(id, name) => Place::Album(*id, name.clone()).name(&self.snap),
+                Kind::Artist(name) => Place::Artist(name.clone()).name(&self.snap),
+                Kind::Info(_) => text("Song info").into(),
+                Kind::AlbumInfo(..) => text("Album info").into(),
+                Kind::ArtistInfo(_) => text("Artist info").into(),
+                Kind::PlaylistInfo(_) => text("Playlist info").into(),
+                Kind::Playlist(id) => {
+                    let smart = self.snap.playlists.iter().any(|p| p.id == *id && p.smart);
+                    text(if smart { "Smart playlist" } else { "Playlist" }).into()
+                }
+                Kind::Book(_) => text("Audiobook").into(),
+                Kind::PlayFor => text("Play for…").into(),
+                Kind::Moods => text("Moods").into(),
+                Kind::Mix(mix) => mix.title().into(),
+            },
+            Screen::EditList(id) => super::up_ui::list_name(&self.snap, *id),
+            Screen::Settings(g) => crate::prefs::title(*g).into(),
+            Screen::Rules => crate::smart::title().into(),
+            Screen::Bt(p) => crate::bt::title(*p).into(),
+            Screen::Wifi(p) => crate::wifi::title(*p).into(),
+            Screen::Sound(p) => crate::sound::title(*p).into(),
+            Screen::Lyrics => text("Lyrics").into(),
+            Screen::Fm => text("FM radio").into(),
+            Screen::UsbDac => text("USB-DAC").into(),
+            Screen::Books => crate::books::title().into(),
+            // Passed through, with no name of their own.
+            Screen::Usb | Screen::Name(_) => text("Back").into(),
         }
     }
 
@@ -240,5 +289,47 @@ mod tests {
         u.screen = Screen::Page(Kind::Artist(name));
         draw(&mut u, &s);
         assert!(u.page.songs.is_empty(), "the old library's songs");
+    }
+
+    /// An album's or artist's header says where Back goes, and Back goes there.
+    #[test]
+    fn the_words_by_the_arrow_say_where_it_leads() {
+        let _turn = crate::settings::fresh();
+        let s = Arc::new(crate::ui::scene_tests::snapshot());
+        let mut u = test_ui();
+        let a = s.library.albums_flat()[0];
+        let album = Screen::Page(Kind::Album(a.album_id, a.art.clone()));
+        let info = Screen::Page(Kind::Info(s.library.songs[0].object_id));
+        let artist = Screen::Page(Kind::Artist(a.artist.clone()));
+        let genre = s.library.genres[0].clone();
+        let head = |u: &mut Ui, way: &[&Screen], words: &str| {
+            u.go(Screen::NowPlaying);
+            for to in way {
+                u.go((*to).clone());
+                draw(u, &s);
+            }
+            assert_eq!(u.page.head, words, "{way:?}");
+            u.back();
+            draw(u, &s);
+            let before = way.len().checked_sub(2).map(|i| way[i]);
+            assert_eq!(&u.screen, before.unwrap_or(&Screen::NowPlaying));
+        };
+        head(&mut u, &[&info, &album], "Song info");
+        head(&mut u, &[&artist], "Now Playing");
+        head(&mut u, &[&artist, &album], &a.artist);
+        head(&mut u, &[&album, &artist], &a.name);
+        head(&mut u, &[&Screen::Search, &album], "Search");
+        head(&mut u, &[&Screen::UpNext, &album], "Up Next");
+        for (view, words) in [(View::Albums, "Albums"), (View::Songs, "Songs")] {
+            u.lib.set_view(view);
+            head(&mut u, &[&Screen::Library, &album], words);
+        }
+        u.lib.set_view(View::Genres);
+        u.lib.genre = Some(genre.id);
+        u.go(Screen::NowPlaying);
+        u.screen = Screen::Library;
+        u.go(album.clone());
+        draw(&mut u, &s);
+        assert_eq!(u.page.head, genre.name);
     }
 }

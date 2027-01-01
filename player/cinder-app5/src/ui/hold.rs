@@ -13,7 +13,7 @@ impl Ui {
             return None;
         }
         if self.sheet == Some(Sheet::Shelf) && !self.shelf_edit {
-            return self.hold_pin(x, y).then_some(ACT_NONE);
+            return (self.hold_pin(x, y) || self.hold_carry(x, y)).then_some(ACT_NONE);
         }
         if self.sheet.is_some() {
             return None;

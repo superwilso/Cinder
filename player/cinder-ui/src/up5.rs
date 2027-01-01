@@ -26,6 +26,9 @@ fn chip_h(size: Size) -> i32 {
 /// The handle's and the cross's strips at a row's ends.
 const GRIP_W: i32 = 52;
 const CROSS_W: i32 = 64;
+/// Huge's Undo in the header: a finger's square.
+const UNDO_W: i32 = 56;
+const UNDO_PX: f32 = 30.0;
 
 /// The playlist editor's hint under its songs (the 12-03 canvas board's words, in v0.5's terms).
 const HINT: &str =
@@ -58,6 +61,8 @@ pub struct Up<'a> {
     pub again: bool,
     /// Settings let a swipe across a Library row add it: the empty queue says so.
     pub swipe: bool,
+    /// A change to Up Next can be taken back.
+    pub undo: bool,
 }
 
 /// A row in the finger's hand: where it came from, where it would land, the finger's y and where
@@ -83,6 +88,8 @@ pub enum UpHit {
     /// A playlist's Add songs chip.
     AddSongs,
     ClearHistory,
+    /// Take back the last change: a chip, at Huge an icon in the header.
+    Undo,
     /// The playing row.
     Now,
     /// Rows of `next`: the song, its cross, its handle.
@@ -276,34 +283,50 @@ fn chips(u: &Up) -> Vec<(String, UpHit, bool)> {
         (true, 1) => text("Clear 1 song?"),
         (true, n) => crate::ui_format!("Clear {n} songs?", n = n),
     };
-    vec![
+    let mut out = vec![
         (text("Mix"), UpHit::Mix, n > 1),
         (text("Save"), UpHit::Save, u.now.is_some()),
         (clear, UpHit::Clear, n > 0),
-    ]
+    ];
+    // An icon, no word. Huge's row has no room for it: it is in the header.
+    if u.size == Size::Big {
+        out.push((String::new(), UpHit::Undo, u.undo));
+    }
+    out
 }
 
-/// Each chip's (x, w), measured with the fonts.
+/// Huge's Undo (x, y, w, h): at the header's right, left of the clock where it has one.
+fn undo_box(size: Size) -> (i32, i32, i32, i32) {
+    let g = lib5::geo(size);
+    let x = W as i32 - lib5::clock_w(size) - UNDO_W;
+    let y = (g.top + (g.head_h - UNDO_W) / 2).max(0);
+    (x, y, UNDO_W, UNDO_W)
+}
+
+/// Each chip's (x, w), measured with the fonts. One with no word is a square, for its icon.
 fn chip_rects(f: &FontSet, t: &Theme, u: &Up) -> Vec<(i32, i32)> {
     let st = chip_style(t, u.size);
-    let words: Vec<i32> = chips(u)
+    let words: Vec<Option<i32>> = chips(u)
         .iter()
-        .map(|c| text::measure(f, &c.0, &st).ceil() as i32)
+        .map(|c| (!c.0.is_empty()).then(|| text::measure(f, &c.0, &st).ceil() as i32))
         .collect();
-    // 40 px of padding a chip, less when the row would not fit; four playlist chips at Huge
-    // take 12 px margins and 4 px gaps as well.
+    let square = chip_h(u.size);
+    // 40 px of padding a worded chip, less when the row would not fit; four playlist chips at
+    // Huge take 12 px margins and 4 px gaps as well.
     let n = words.len().max(1) as i32;
-    let sum: i32 = words.iter().sum();
-    let (side, gap) = match (W as i32 - 2 * SIDE - 8 * (n - 1) - sum) / n {
+    let worded = words.iter().flatten().count().max(1) as i32;
+    let sum: i32 = words.iter().map(|w| w.unwrap_or(square)).sum();
+    let (side, gap) = match (W as i32 - 2 * SIDE - 8 * (n - 1) - sum) / worded {
         p if p >= 12 => (SIDE, 8),
         _ => (12, 4),
     };
-    let pad = ((W as i32 - 2 * side - gap * (n - 1) - sum) / n).clamp(8, 40);
+    let pad = ((W as i32 - 2 * side - gap * (n - 1) - sum) / worded).clamp(8, 40);
     let mut x = side;
     let mut out = Vec::new();
     for w in words {
-        out.push((x, pad + w));
-        x += pad + w + gap;
+        let w = w.map_or(square, |w| pad + w);
+        out.push((x, w));
+        x += w + gap;
     }
     out
 }
@@ -337,6 +360,12 @@ pub fn hit(f: &FontSet, t: &Theme, u: &Up, x: i32, y: i32) -> Option<UpHit> {
             Slot::Heard(k) => Some(UpHit::Heard(k)),
             _ => None,
         };
+    }
+    if u.list.is_none() && u.size == Size::Huge {
+        let (bx, by, w, h) = undo_box(u.size);
+        if (bx..bx + w).contains(&x) && (by..by + h).contains(&y) {
+            return u.undo.then_some(UpHit::Undo);
+        }
     }
     if y >= chips_top(u.size) {
         let rects = chip_rects(f, t, u);
@@ -520,15 +549,49 @@ pub fn render<'a>(
     // The header and the chips cover what scrolled under them.
     crate::look::clear_page(c, t, g.top, lt - g.top);
     let words = u.list.unwrap_or(crate::i18n::text("Up Next"));
-    lib5::header(c, t, f, u.size, words);
     let cy = chips_top(u.size);
-    // How much there is, where the chips leave room.
+    // How much there is: two short lines.
     let st = sty(Family::Mono, Weight::Regular, 17.0, t.dim, 0.0);
-    let end = chip_rects(f, t, u).last().map_or(SIDE, |r| r.0 + r.1);
-    for (i, s) in u.left.split("  ").enumerate() {
-        if ((W as i32 - SIDE - end - 8) as f32) > text::measure(f, s, &st) {
-            let y = (cy + 24 + i as i32 * 22) as f32;
-            right(c, f, (W as i32 - SIDE) as f32, y, s, &st);
+    let left = u.left.split("  ").filter(|s| !s.is_empty());
+    match (u.list, u.size) {
+        // Big's Undo chip took their room: at the header's right, clear of the title.
+        (None, Size::Big) => {
+            let head = lib5::band(c, t, g.top, g.head_h);
+            icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, head.ink);
+            let end = lib5::title(c, &head, f, u.size, words, lib5::BACK_W, 0);
+            let xr = (W as i32 - lib5::clock_w(u.size).max(SIDE)) as f32;
+            let st = sty(Family::Mono, Weight::Regular, 17.0, head.dim, 0.0);
+            let lines: Vec<&str> = left.collect();
+            let first = g.top + g.head_h / 2 + 6 - (lines.len() as i32 - 1) * 11;
+            for (i, s) in lines.iter().enumerate() {
+                let st = crate::widgets::shrink(f, s, &st, xr - end - 8.0);
+                if xr - end - 8.0 >= text::measure(f, s, &st) {
+                    right(c, f, xr, (first + i as i32 * 22) as f32, s, &st);
+                }
+            }
+        }
+        // Where the chips leave room.
+        _ => {
+            match u.list {
+                Some(_) => {
+                    lib5::header(c, t, f, u.size, words);
+                }
+                None => {
+                    let head = lib5::band(c, t, g.top, g.head_h);
+                    icons::back(c, 32.0, (g.top + g.head_h / 2) as f32, 26.0, head.ink);
+                    lib5::title(c, &head, f, u.size, words, lib5::BACK_W, UNDO_W);
+                    let (x, y, w, h) = undo_box(u.size);
+                    let ink = if u.undo { head.ink } else { head.faint };
+                    icons::undo(c, (x + w / 2) as f32, (y + h / 2) as f32, UNDO_PX, ink);
+                }
+            }
+            let end = chip_rects(f, t, u).last().map_or(SIDE, |r| r.0 + r.1);
+            for (i, s) in left.enumerate() {
+                if ((W as i32 - SIDE - end - 8) as f32) > text::measure(f, s, &st) {
+                    let y = (cy + 24 + i as i32 * 22) as f32;
+                    right(c, f, (W as i32 - SIDE) as f32, y, s, &st);
+                }
+            }
         }
     }
     for ((x, w), (word, hit, live)) in chip_rects(f, t, u).into_iter().zip(chips(u)) {
@@ -540,7 +603,12 @@ pub fn render<'a>(
         let ink = crate::parts5::chip(c, t, x, cy, w, chip_h(u.size), state);
         let st = sty(Family::Sans, Weight::SemiBold, g.chip_px, ink, 0.0);
         let base = (cy + chip_h(u.size) / 2) as f32 + g.chip_px * 0.35;
-        crate::widgets::center_in(c, f, (x, w), base, &word, &st);
+        if hit == UpHit::Undo {
+            let (mx, my) = ((x + w / 2) as f32, (cy + chip_h(u.size) / 2) as f32);
+            icons::undo(c, mx, my, UNDO_PX, ink);
+        } else {
+            crate::widgets::center_in(c, f, (x, w), base, &word, &st);
+        }
     }
     fill_rect(c, 0, lt - g.gap() - 1, W as i32, 1, t.line);
     crate::parts5::return_bar(c, t, f, thumbs, u.size, lt, now);
@@ -601,6 +669,7 @@ mod tests {
             now_joined: false,
             again: false,
             swipe: true,
+            undo: false,
         }
     }
 
@@ -659,6 +728,77 @@ mod tests {
             u.sure = true;
             let r = chip_rects(&f, &t, &u);
             assert!(r[3].0 + r[3].1 <= W as i32 - 12, "Delete? fits");
+        }
+    }
+
+    /// The Undo button answers where it is drawn, only with something to take back, and nothing
+    /// on the page overlaps with it or runs off the screen, in either language.
+    #[test]
+    fn undo_is_on_up_next_at_every_size() {
+        let _scale = crate::text::scale_guard();
+        let (f, t) = (FontSet::load(), Theme::day());
+        let thumbs = Default::default();
+        let row = |_| None;
+        let now = Playing {
+            id: None,
+            title: "Song",
+            artist: "Artist",
+            art: "",
+            album: 0,
+            cover: None,
+            playing: true,
+            ends: false,
+            elapsed: "1:47",
+            progress: 0.4,
+            up_new: 0,
+        };
+        let next: Vec<i64> = (2..40).collect();
+        use crate::i18n::Language;
+        let sizes = [Size::Big, Size::Huge];
+        let chinese = Language::SimplifiedChinese;
+        for (size, language) in sizes
+            .map(|s| [(s, Language::English), (s, chinese)])
+            .concat()
+        {
+            let _language = crate::i18n::enter(language);
+            let mut u = up(size, &next, &[]);
+            u.left = "20,000 songs  129:42:19";
+            let centre = |u: &Up| match u.size {
+                Size::Big => {
+                    let (x, w) = chip_rects(&f, &t, u)[3];
+                    assert_eq!(w, chip_h(size), "a square");
+                    (x + w / 2, chips_top(size) + chip_h(size) / 2)
+                }
+                Size::Huge => {
+                    let (x, y, w, h) = undo_box(size);
+                    assert!(w >= 56 && h >= 56 && x + w <= W as i32 - lib5::clock_w(size));
+                    (x + w / 2, y + h / 2)
+                }
+            };
+            let (x, y) = centre(&u);
+            assert_eq!(hit(&f, &t, &u, x, y), None, "greyed");
+            let grey = {
+                let mut c = Canvas::new();
+                render(&mut c, &t, &f, &thumbs, &row, &u, &now);
+                c.buf
+            };
+            u.undo = true;
+            assert_eq!(hit(&f, &t, &u, x, y), Some(UpHit::Undo), "{size:?}");
+            for sure in [false, true] {
+                u.sure = sure;
+                let mut c = Canvas::new();
+                c.track_text();
+                render(&mut c, &t, &f, &thumbs, &row, &u, &now);
+                assert!(sure || c.buf != grey, "it is lit");
+                assert_eq!(c.oob_x(), 0);
+                let over = c.text_collisions();
+                assert!(over.is_empty(), "{size:?} {sure}: {over:?}");
+                let last = *chip_rects(&f, &t, &u).last().unwrap();
+                assert!(last.0 + last.1 <= W as i32 - 12, "{size:?} fits");
+            }
+            // The playlist editor has none.
+            u.list = Some("Running");
+            assert!(chips(&u).iter().all(|c| c.1 != UpHit::Undo));
         }
     }
 

@@ -237,6 +237,12 @@ impl Ui {
                 self.q().clear();
                 self.say(cinder_ui::i18n::text("Cleared: it is on the Shelf"));
             }
+            Some(UpHit::Undo) => {
+                let undone = self.q().undo();
+                if undone {
+                    self.say(cinder_ui::i18n::text("Undone"));
+                }
+            }
             Some(UpHit::ClearHistory) => {
                 self.q().clear_history();
                 self.say(cinder_ui::i18n::text("Cleared what you played"));
@@ -320,6 +326,7 @@ fn list_view<'a>(
         now_joined: false,
         again: false,
         swipe: false,
+        undo: false,
     }
 }
 
@@ -345,6 +352,7 @@ pub(super) fn up_view<'a>(
         now_joined: false,
         again: q.again(),
         swipe: crate::prefs::row_swipe().is_some(),
+        undo: q.can_undo(),
     }
 }
 

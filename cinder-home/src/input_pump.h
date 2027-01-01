@@ -235,6 +235,59 @@ static bool take_req(const char* path, char* out, size_t cap) {
 }
 #endif  // CINDER_DEV — every caller of take_req is inside one, so the definition is too
 
+// ── FF / REW: tap to skip, hold to seek (hold_seek.h) ───────────────────────────────────────
+// Only where Cinder's own player has the sound: a stream, the radio, a DAC, a sender, a speaker or
+// a preview takes the press at once, as before. DEVICE-UNVERIFIED: tried in the harness only.
+static cinder_hold_key g_hold_seek = {};
+static long long hold_seek_down_us = 0;   // the press, by the kernel's clock
+
+static bool hold_seek_can() {
+    bool playing;
+    return !g_zappin.owns_sequence && !g_radio_alive && !live_source(&playing)
+           && cinder_hold_seek(0) != 0;
+}
+
+// Over: seek to where the preview got (`seek`), or leave the song where it is. The seek is banked
+// like a finger's on the bar (scrub_tick).
+static void hold_seek_finish(bool seek) {
+    const int ms = cinder_hold_seek_end(seek ? 1 : 0);
+    if (seek && ms >= 0) g_seek_pending_ms = ms;
+}
+
+// Ended with neither a skip nor a seek; the release that follows does nothing.
+static void hold_seek_drop() {
+    if (!cinder_hold_seek_live(&g_hold_seek)) return;
+    g_hold_seek.dropped = 1;
+    hold_seek_finish(false);
+}
+
+static void hold_seek_release(const ev_event& up, long long down_us) {
+    const long long key_ms = ((long long)up.tv_sec * 1000000 + up.tv_usec - down_us) / 1000;
+    const int btn = g_hold_seek.btn;
+    const bool was_live = cinder_hold_seek_live(&g_hold_seek);
+    switch (cinder_hold_seek_release(&g_hold_seek, up.code, key_ms, now_ms())) {
+        case CINDER_HOLD_SEEK_SKIP: {
+            const int act = cinder_input(btn);
+            if (act != CINDER_ACT_NONE) carry_out_input(act);
+            break;
+        }
+        case CINDER_HOLD_SEEK_SEEK: hold_seek_finish(true); break;
+        default:   // over 60 s and no tick saw it: the bar still has to be let go
+            if (was_live) hold_seek_finish(false);
+            break;
+    }
+}
+
+static void hold_seek_tick() {
+    const int s = cinder_hold_seek_tick(&g_hold_seek, now_ms());
+    if (s == CINDER_HOLD_SEEK_GIVE_UP) {
+        hold_seek_finish(false);
+    } else if (s) {
+        g_last_input_ms = now_ms();   // a held key is someone here: no idle blank or suspend under it
+        if (!cinder_hold_seek(s * 1000)) hold_seek_drop();   // the song changed
+    }
+}
+
 void input_pump() {
     ev_event evs[32];
     static long g_ev_total = 0;   // events ever seen (any node) — for the silent-input heartbeat
@@ -270,6 +323,8 @@ void input_pump() {
         for (;;) {
             ssize_t n = read(g_evfds[i], evs, sizeof evs);
             if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                // The node a held key came from is gone: its release never will come.
+                if (errno != EINTR && g_evfds[i] == g_hold_seek.fd) hold_seek_drop();
                 static bool logged_err[16] = {};
                 if (i < 16 && !logged_err[i]) {
                     logged_err[i] = true;
@@ -424,6 +479,7 @@ void input_pump() {
                     g_held = (val != 0);     // the auto-wake path needs it (pocket-safety, below)
                     g_last_input_ms = now_ms();   // flicking the switch is deliberate activity
                     g_vol_btn = -1;          // locking mid-hold must not keep ramping
+                    if (val) hold_seek_drop();   // …nor keep seeking
                     // Hold OFF lights the screen (#51): taking the player out of Hold means you are
                     // about to use it, and it used to stay dark until Power.
                     if (!val && !g_screen_on) {
@@ -474,6 +530,11 @@ void input_pump() {
                     }
                     continue;
                 }
+                // A side key that started a clock: what it does is decided now.
+                if (type == EV_KEY_ && val == 0 && g_hold_seek.code && code == g_hold_seek.code) {
+                    hold_seek_release(evs[k], hold_seek_down_us);
+                    continue;
+                }
                 if (type != EV_KEY_ || val == 0) continue; // releases never act
                 soc_suspend_hold_for_input();               // FIRST: see its comment
                 int kc = code;
@@ -508,6 +569,22 @@ void input_pump() {
                 if ((kc == 105 || kc == 106) && (btn == CINDER_BTN_NEXT || btn == CINDER_BTN_PREV)
                         && adv_on("swap_prev_next"))
                     btn = btn == CINDER_BTN_NEXT ? CINDER_BTN_PREV : CINDER_BTN_NEXT;
+                // FF / REW only start a clock: a tap skips on the release, a hold seeks. A press of
+                // the key already down means its release was lost.
+                if ((kc == 105 || kc == 106) && (btn == CINDER_BTN_NEXT || btn == CINDER_BTN_PREV)) {
+                    if (g_hold_seek.code == kc) {
+                        hold_seek_drop();
+                        g_hold_seek.code = 0;
+                    }
+                    if (!cinder_hold_seek_live(&g_hold_seek) && hold_seek_can()) {
+                        cinder_hold_seek_press(&g_hold_seek, kc, btn,
+                                               btn == CINDER_BTN_PREV ? -1 : 1, g_evfds[i], now_ms());
+                        hold_seek_down_us = (long long)evs[k].tv_sec * 1000000 + evs[k].tv_usec;
+                        g_last_input_ms = now_ms();
+                        g_keywake_pending = false;
+                        continue;
+                    }
+                }
                 // PAUSE and STOP only ever pause. On the play/pause button they would toggle, and a
                 // headset that sends PAUSE to a player that is already paused would start it.
                 if ((kc == 201 || kc == 166) && btn == CINDER_BTN_PLAY
@@ -579,6 +656,7 @@ void input_pump() {
     if (int act = cinder_remote_take_action()) carry_out_input(act);
     // Held rocker: the events are all drained, so anything still down is a genuine hold.
     vol_repeat_tick();
+    hold_seek_tick();   // before scrub_tick, which makes a seek a release banked
     keywake_tick();
     // Banked slider/rail applies and the release seek — deliberate gestures, so ahead of a
     // backlog. Same reason as the line below: a Sony round trip must not be made from the drain.

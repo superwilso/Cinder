@@ -921,7 +921,28 @@ pub extern "C" fn cinder_scrub_action() -> libc::c_int {
 /// The finger lifted: the ms to seek to, or -1. The bar stays there until the next report.
 #[no_mangle]
 pub extern "C" fn cinder_scrub_end() -> libc::c_int {
-    let ms = with_ui(|u| u.scrub_end());
+    seek_to(with_ui(|u| u.scrub_end()))
+}
+
+/// A side key held: see `cinder.h`.
+#[no_mangle]
+pub extern "C" fn cinder_hold_seek(delta_ms: libc::c_int) -> libc::c_int {
+    // A speaker's music and a preview's clip are not moved about in from the keys.
+    if speakers::on() || preview::holding() {
+        return 0;
+    }
+    let s = backend().snapshot();
+    with_ui(|u| u.hold_seek(&s, delta_ms) as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn cinder_hold_seek_end(seek: libc::c_int) -> libc::c_int {
+    let s = backend().snapshot();
+    seek_to(with_ui(|u| u.hold_seek_end(&s, seek != 0)))
+}
+
+/// The seek bar let go at `ms` (-1: nowhere): what the shell should seek to.
+fn seek_to(ms: libc::c_int) -> libc::c_int {
     if ms >= 0 {
         cinder_notify_seek_ms(ms);
         if speakers::seek(ms) {

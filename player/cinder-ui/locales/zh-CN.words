@@ -1738,6 +1738,7 @@ Status	状态
 Stereo field	立体声场
 Stop	停止
 Stop after this song	本曲结束后停止
+Stop keeping	取消保留
 Stop the FM recording first	请先停止 FM 录音
 Stops charging at 90 %, so the battery ages slower	充到 90% 即停止，减缓电池老化
 Stops the charge near 4.09 V	约 4.09 V 时停止充电
@@ -1956,6 +1957,7 @@ Turn the alarm on	开启闹钟
 Turn the remote off and on to retry	请关闭手机遥控后重新打开以重试
 Turns Wi-Fi on and joins when the player starts	播放器启动时开启 Wi-Fi 并连接
 Turntable	唱盘
+Two lists can be kept: stop keeping one first	最多保留两个列表：请先取消保留一个
 Two sounds: change one, then switch while you listen	两种声音：调整其中一种，边听边切换
 Type	类型
 Type A High	A 型 高
@@ -1981,6 +1983,7 @@ USB-DAC active	USB-DAC 已开启
 USB-DAC is off	USB-DAC 已关闭
 UTC: the player keeps no time zone	UTC · 设备不保存时区
 Undo	撤销
+Undone	已撤销
 Unknown	未知
 Unknown album	未知专辑
 Unknown artist	未知歌手
