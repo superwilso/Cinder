@@ -29,7 +29,7 @@ fn words(s: &Snapshot, q: &Queue, here: Option<Place>) -> Words {
         let (album, art) = song.map_or((0, String::new()), |r| (r.album_id, r.art.clone()));
         (p.place.name(s), sub, album, art, p.keep)
     });
-    let pinned = shelf::pins();
+    let pinned = shelf::pins_for(s);
     // A moment is a new pin every time: the song plays on.
     let known = |h: &Place| !matches!(h, Place::Moment(..)) && pinned.iter().any(|p| p.same(h));
     let here = here.filter(|h| !known(h)).map(|h| match &h {
@@ -104,9 +104,11 @@ impl Ui {
         let place = match &self.screen {
             Screen::NowPlaying => {
                 let id = self.snap.now_id?;
-                // A book is come back to at its latest place, not at this moment.
-                match self.q().src.clone() {
-                    Some(book @ Place::Book(_)) => book,
+                // Until the playing file is known, the queue may still name the book.
+                match self.q().src.as_ref() {
+                    Some(book @ Place::Book(_)) if !self.snap.files.path.contains_key(&id) => {
+                        book.clone()
+                    }
                     _ => Place::Moment(id, self.snap.now_ms() as i32),
                 }
             }
@@ -129,6 +131,7 @@ impl Ui {
             Screen::Library | Screen::Page(_) => self.source()?,
         };
         // Never offer a pin the file could not bring back: it would take a slot and show nothing.
+        let place = place.pin_target(&self.snap);
         Place::parse(&place.line()).map(|_| place)
     }
 
@@ -192,7 +195,7 @@ impl Ui {
 
     /// Each pin's cover, read once; a thumbnail stands in until it is.
     fn want_pins(&mut self) {
-        for (i, p) in shelf::pins().iter().enumerate() {
+        for (i, p) in shelf::pins_for(&self.snap).iter().enumerate() {
             if let Face::Cover(_, _, song) = p.shown(&self.snap).2 {
                 self.want(Slot::Pin(i as u8), song, PIN_W);
             }
@@ -235,7 +238,7 @@ impl Ui {
                 return ACT_PLAY_INDEX;
             }
             ShelfHit::Pin(i) => {
-                if let Some(p) = shelf::pins().into_iter().nth(i) {
+                if let Some(p) = shelf::pins_for(&snap).into_iter().nth(i) {
                     return self.open_place(p);
                 }
             }

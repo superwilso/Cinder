@@ -4,6 +4,7 @@ use super::*;
 use crate::books::{self, Do, Mark};
 use crate::pages::Tap;
 use crate::settings;
+use crate::shelf::Place;
 use cinder_ui::set5::{self, SetHit};
 
 impl Ui {
@@ -44,11 +45,11 @@ impl Ui {
     /// Play book `i` from its `chapter` (an index into the book's chapters) and `ms` into it.
     /// Chapters the library has no file for are left out, as the player cannot play them.
     pub(super) fn play_book(&mut self, i: usize, chapter: usize, ms: i64) -> i32 {
-        let lib = self.snap.library.clone();
-        let Some(b) = lib.books.get(i) else {
+        let snap = self.snap.clone();
+        let Some(b) = snap.library.books.get(i) else {
             return ACT_NONE;
         };
-        let files = self.snap.files.clone();
+        let files = &snap.files;
         let ids: Vec<i64> = b
             .chapters
             .iter()
@@ -67,7 +68,9 @@ impl Ui {
         // Books shows it on top.
         let last = crate::settings::set(lib_page_ui::BOOK_LAST, &b.dir);
         self.cmds.extend(last.map(Cmd::Save));
-        let act = self.play(&ids, at);
+        // Resume can also come from the Library, or a chapter from a nested folder.
+        // Carry on needs the book's identity whichever screen started it.
+        let act = self.play_at(Some(Place::Book(b.dir.clone())), &ids, at, &snap);
         // The seek lands once the list is playing: a started list (not a kept song) takes it.
         if act == ACT_PLAY_INDEX {
             self.q().start_at(ms as i32);
@@ -175,6 +178,7 @@ impl Ui {
 mod tests {
     use super::*;
     use cinder_ui::set5::Kind as RowKind;
+    use cinder_ui::shelf5::ShelfHit;
 
     /// The sample library with its second book's files known to the player.
     fn snap() -> Arc<Snapshot> {
@@ -199,6 +203,89 @@ mod tests {
         u.size = cinder_ui::np5::Size::Big;
         u.prefs_rev = None;
         (u, snap())
+    }
+
+    fn tap_card(u: &mut Ui, want: ShelfHit) -> i32 {
+        let (x, y) = (0..800)
+            .step_by(8)
+            .flat_map(|y| [(70, y), (240, y), (400, y)])
+            .find(|&(x, y)| u.shelf_hit(x, y) == want)
+            .expect("card on the Shelf");
+        u.tap(x, y)
+    }
+
+    #[test]
+    fn an_old_chapter_pin_keeps_the_books_latest_place() {
+        let _turn = settings::fresh();
+        let (mut u, s) = open();
+        let b = &s.library.books[1];
+        // Older builds saved a moment in chapter two. The listener has since reached chapter four.
+        let old = format!("moment|{}|5000", b.chapters[1].object_id);
+        let _ = settings::set("v5_pin0", &old);
+        books::position(&s.library, &b.paths[3], 91_000, 600_000, false);
+        u.go(Screen::NowPlaying);
+        u.draw(&s);
+        assert!(u.open_shelf());
+        assert_eq!(tap_card(&mut u, ShelfHit::Pin(0)), ACT_NONE);
+        assert_eq!(u.screen, Screen::Page(Kind::Book(1)));
+        assert!(u.q().pending.is_empty());
+        u.draw(&s);
+        assert_eq!(u.resume_book(&Kind::Book(1)), ACT_PLAY_INDEX);
+        let mut q = u.q();
+        assert_eq!(q.pending[q.start..], b.paths[3..]);
+        assert_eq!(q.take_seek(), 91_000);
+        drop(q);
+        // The service reports zero before its seek lands.
+        books::position(&s.library, &b.paths[3], 0, 600_000, false);
+        assert_eq!(books::place(b), (3, 91_000, false));
+    }
+
+    #[test]
+    fn a_book_resumed_from_the_library_pins_the_whole_book() {
+        let _turn = settings::fresh();
+        let _ = settings::set("v5_lib_layout", "tabs");
+        let (mut u, mut s) = open();
+        u.open_list(View::Books);
+        u.draw(&s);
+        assert_eq!(u.tap_arranged(LibHit::Resume), Some(ACT_PLAY_INDEX));
+        Arc::make_mut(&mut s).now_id = u.q().now();
+        u.go(Screen::NowPlaying);
+        u.draw(&s);
+        assert!(u.open_shelf());
+        assert_eq!(tap_card(&mut u, ShelfHit::New), ACT_NONE);
+        let book = Place::Book(s.library.books[1].dir.clone());
+        assert_eq!(crate::shelf::pins(), std::slice::from_ref(&book));
+        assert_eq!(u.q().src.as_ref(), Some(&book));
+    }
+
+    #[test]
+    fn pins_follow_the_playing_file_in_a_mixed_queue() {
+        let _turn = settings::fresh();
+        let (mut u, mut s) = open();
+        let snap = Arc::make_mut(&mut s);
+        let b = &snap.library.books[1];
+        let book = Place::Book(b.dir.clone());
+        let song = snap.library.songs.last().unwrap().object_id;
+        let files = Arc::get_mut(&mut snap.files).unwrap();
+        files.path.insert(song, "/contents/MUSIC/song.mp3".into());
+        files.song.insert(song, snap.library.songs.len() - 1);
+        snap.now_id = Some(b.chapters[1].object_id);
+        snap.pos_ms = 42_000;
+        u.go(Screen::NowPlaying);
+        u.q().src = Some(Place::Playlist(7, "Mixed".into()));
+        u.draw(&s);
+        assert_eq!(u.here(), Some(book.clone()));
+
+        // A song queued after a book still has a fixed pin, even with the book as source.
+        Arc::make_mut(&mut s).now_id = Some(song);
+        u.q().src = Some(book);
+        u.draw(&s);
+        assert_eq!(u.here(), Some(Place::Moment(song, 42_000)));
+        assert!(u.open_shelf());
+        assert_eq!(tap_card(&mut u, ShelfHit::New), ACT_NONE);
+        assert_eq!(tap_card(&mut u, ShelfHit::Pin(0)), ACT_PLAY_INDEX);
+        assert_eq!(u.q().now(), Some(song));
+        assert_eq!(u.q().take_seek(), 42_000);
     }
 
     #[test]
@@ -299,12 +386,7 @@ mod tests {
             music(&u);
             u.go(Screen::NowPlaying);
             assert!(u.open_shelf());
-            let (x, y) = (0..480)
-                .step_by(8)
-                .flat_map(|x| (0..800).step_by(8).map(move |y| (x, y)))
-                .find(|&(x, y)| u.shelf_hit(x, y) == cinder_ui::shelf5::ShelfHit::Carry(0))
-                .unwrap();
-            assert_eq!(u.tap(x, y), ACT_PLAY_INDEX);
+            assert_eq!(tap_card(&mut u, ShelfHit::Carry(0)), ACT_PLAY_INDEX);
             check(&u);
         }
     }

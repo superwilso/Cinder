@@ -168,6 +168,24 @@ pub enum Face {
 }
 
 impl Place {
+    /// A chapter pin opens its book. Seeking to an old moment would replace the book's
+    /// current place on the next position report (#94). Use the indexed file even when
+    /// the chapter came from a playlist or the queue was edited.
+    pub fn pin_target(self, s: &Snapshot) -> Place {
+        let Place::Moment(id, _) = self else {
+            return self;
+        };
+        // Match Snapshot::row: a music row takes precedence over a chapter.
+        if s.song(id).is_some() {
+            return self;
+        }
+        let file = s.files.path.get(&id);
+        match file.and_then(|p| cinder_core::books::book_dir(p)) {
+            Some(dir) if s.library.books.iter().any(|b| b.dir == dir) => Place::Book(dir.into()),
+            _ => self,
+        }
+    }
+
     /// One line of a file. The words in it lose what would break the line.
     pub fn line(&self) -> String {
         match self {
@@ -452,6 +470,11 @@ fn listed() -> Vec<(usize, Place)> {
 
 pub fn pins() -> Vec<Place> {
     listed().into_iter().map(|p| p.1).collect()
+}
+
+/// Resolve older chapter pins for display and taps without rewriting the saved slots.
+pub fn pins_for(s: &Snapshot) -> Vec<Place> {
+    pins().into_iter().map(|p| p.pin_target(s)).collect()
 }
 
 /// All six lines in one write, so an interruption leaves the old pins or the new, never some of each.

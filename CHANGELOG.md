@@ -18,6 +18,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Fixed
 
+- **Audiobook pins keep your latest place** (#94). Even a chapter pinned in an earlier build opens
+  the book page. Tap Resume to continue from where you stopped, with the remaining chapters in order.
+  Music pins still start at the time you pinned. *Covered by tests, device-unverified.*
 - **Vinyl processor: Standard now does something, and each character is the one named.** Cinder sent
   the list position as Sony's preset number. Preset 0, "Standard", has every part of the effect
   switched off, and "Surface Noise" had no noise in it. Cinder now sends the four presets Sony's own
@@ -34,7 +37,7 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 - **Undo on the Up Next page**, for the last ten changes. It still works after the song changes. *Covered by tests;
   device-unverified.*
 - **Keep a list in the Shelf's Carry on** (#94). Hold its card and tap Keep: it stays, with all its songs and your
-  latest place, until it has played out. Two can be kept. Pinning Now Playing in an audiobook now pins the book.
+  latest place, until it has played out. Two can be kept.
   *Covered by tests; device-unverified.*
 
 ## [0.5.0] — 2026-12-25

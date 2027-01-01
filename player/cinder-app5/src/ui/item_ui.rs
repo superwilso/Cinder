@@ -110,7 +110,7 @@ impl Ui {
         let cinder_ui::shelf5::ShelfHit::Pin(i) = self.shelf_hit(x, y) else {
             return false;
         };
-        let Some(pin) = shelf::pins().into_iter().nth(i) else {
+        let Some(pin) = shelf::pins_for(&self.snap).into_iter().nth(i) else {
             return false;
         };
         let mut page = Built::default();
