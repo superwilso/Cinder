@@ -18,7 +18,7 @@ pub const MAX: usize = 512;
 const HISTORY_MAX: usize = 200;
 /// A refused edit waits for this much of the song to be left.
 const LEAD_MS: i32 = 2_500;
-/// A list's last song is worth setting aside once this much of it was heard.
+/// An unkept list's last song is worth setting aside once this much of it was heard.
 const ASIDE_MS: i32 = 30_000;
 /// Lists that can be kept, the playing one among them: one place stays for what was played last.
 const KEPT_MAX: usize = 2;
@@ -282,13 +282,16 @@ impl Queue {
             && (!adhoc(&p.place) || self.list.iter().all(|id| p.saved.list.contains(id)))
     }
 
-    /// The list playing, to set aside for `new`: None when there is nothing left of it to lose, or
-    /// it is the same list again. A kept one goes back even with new lists not set aside.
+    /// A kept list goes back until its last song reaches its known duration, even before
+    /// the first time report or with automatic parking off.
     fn aside(&self, new: &Place, ids: &[i64]) -> Option<Parked> {
-        let place = self.src.clone().unwrap_or(Place::UpNext);
-        let left = !self.next().is_empty() || self.pos_ms >= ASIDE_MS;
         let now = self.now()?;
-        if (self.no_park && !self.keep) || !left || self.same_list(new, ids) {
+        let skip = if self.keep {
+            self.on_last() && self.dur_ms > 0 && self.pos_ms >= self.dur_ms
+        } else {
+            self.no_park || (self.on_last() && self.pos_ms < ASIDE_MS)
+        };
+        if skip || self.same_list(new, ids) {
             return None;
         }
         // The whole list stays on the Shelf, not the part that played.
@@ -297,7 +300,7 @@ impl Queue {
             return Some(whole.clone());
         }
         Some(Parked {
-            place,
+            place: self.src.clone().unwrap_or(Place::UpNext),
             keep: self.keep,
             original: None,
             saved: crate::resume::Saved {
@@ -396,8 +399,9 @@ impl Queue {
             }
             return false;
         };
-        // The rest of a cleared list is its own song alone: nothing of it is lost.
-        let same = self.next().is_empty() && self.now().is_some_and(|n| s.list.contains(&n));
+        // A cleared list can leave just its own song behind. A kept list that shares
+        // that song with another still needs its own card.
+        let same = !self.keep && self.on_last() && self.now().is_some_and(|n| s.list.contains(&n));
         let aside = self.aside(&place, &[]).filter(|a| !same && *a != whole);
         self.forget_undo();
         self.push_history(song);
@@ -488,7 +492,7 @@ impl Queue {
         self.rev += 1;
         (self.owed, self.flush, self.refused, self.armed) = (false, false, false, false);
         self.resume = false;
-        (self.lap, self.seek_ms, self.pos_ms) = (false, 0, 0);
+        (self.lap, self.seek_ms, self.pos_ms, self.dur_ms) = (false, 0, 0, 0);
         self.start_window(files);
     }
 
@@ -823,6 +827,7 @@ impl Queue {
         self.forget_undo();
         (self.refill_at, self.from) = (None, None);
         self.resume = !s.list.is_empty();
+        self.dur_ms = 0;
         (self.list, self.idx, self.hist) = (s.list, s.idx, s.hist);
         (self.unshuffled, self.glue, self.pos_ms) = (s.unshuffled, s.glue, s.pos_ms);
         self.rev += 1;

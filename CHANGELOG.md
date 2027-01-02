@@ -16,6 +16,12 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Carry on remembers your place in the last song of a kept list** (#94). You can switch to
+  another list even in the first 30 seconds. Once the last song finishes, the list leaves the
+  Shelf. *Covered by tests, device-unverified.*
+
 ## [0.5.0] — 2026-12-25
 
 - **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that

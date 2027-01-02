@@ -95,11 +95,50 @@ fn started_again_from_its_page_it_stays_kept() {
 }
 
 #[test]
+fn a_kept_list_resumes_even_at_the_start_of_its_last_song() {
+    let (mut q, f) = two_kept();
+    assert!(q.carry(card(&q, &album(1)), &f));
+    q.started(6, &f);
+    // Switch before the first time report, then again during the first 30 seconds.
+    start(&mut q, &f, 4);
+    assert!(q.carry(card(&q, &album(1)), &f));
+    assert!(q.keep);
+    assert_eq!((q.now(), q.take_seek()), (Some(6), 0));
+
+    q.position(12_000, 60_000, false, &f, &[]);
+    start(&mut q, &f, 5);
+    let p = &q.parked[card(&q, &album(1))];
+    assert!(p.keep);
+    assert_eq!(p.saved.list, [4, 5, 6]);
+    // A shorter song's duration must not make the saved 12 seconds look finished.
+    q.position(10_000, 10_000, false, &f, &[]);
+    assert!(q.carry(card(&q, &album(1)), &f));
+    assert_eq!((q.now(), q.take_seek()), (Some(6), 12_000));
+    start(&mut q, &f, 6);
+    assert!(q.parked[card(&q, &album(1))].keep);
+}
+
+#[test]
+fn carrying_a_playlist_that_shares_the_last_song_keeps_the_album() {
+    let (mut q, f) = two_kept();
+    let playlist = Place::Playlist(1, String::new());
+    q.play_from(Some(playlist.clone()), &[9, 6], 0, &f);
+    assert!(q.carry(card(&q, &album(1)), &f));
+    q.started(6, &f);
+    q.position(40_000, 60_000, true, &f, &[]);
+    assert!(q.carry(card(&q, &playlist), &f));
+    assert!(!q.keep);
+    assert!(q.carry(card(&q, &album(1)), &f));
+    assert!(q.keep);
+    assert_eq!((q.now(), q.take_seek()), (Some(6), 40_000));
+}
+
+#[test]
 fn it_leaves_when_played_out_or_taken_off() {
     let (mut q, f) = two_kept();
     assert!(q.carry(card(&q, &album(1)), &f));
-    // On its last song, barely started: nothing left of it.
     q.started(6, &f);
+    q.position(60_000, 60_000, false, &f, &[]);
     start(&mut q, &f, 4);
     assert!(q.parked.iter().all(|p| p.place != album(1)));
     assert!(!q.keep);
