@@ -254,11 +254,11 @@ b11ac866fd0ea0af viz_size_2_full
 ee7bc2ee930e06bb confirm_restart
 47b6154d5d207bbb confirm_poweroff
 537c5228446d850f settings_now_playing
-95b2f01b70d839d0 settings_scrolled
+b44f0e84bc0940a7 settings_scrolled
 299ce6a8420c680d device
 307c622d17b1bd59 storage
 3e568d13238b8f76 storage_end
-8e0f9a9aa15ce6d9 device_scrolled
+b6852a2fc8d46c02 device_scrolled
 27ffd3c1333e535f device_degraded
 d1b1cfb72bf5e88b np_page_0
 463f6837568a02cc np_page_1
@@ -363,7 +363,7 @@ f376826c490536fa uiscale_80_eq
 60f1925f69051eb9 uiscale_80_receiver_ldac
 dfe91c4ca7d32302 uiscale_80_receiver_aac
 ed7044e46a361461 uiscale_80_receiver_sbc
-15e61ea7ee4e5085 uiscale_80_settings_bottom
+9a6286b37ec6016f uiscale_80_settings_bottom
 3172081398176a63 uiscale_100_library
 6726503c20de7d3c uiscale_100_settings
 e4a382240fad8f09 uiscale_100_display
@@ -376,7 +376,7 @@ ff0db6ba64430a22 uiscale_100_eq
 5e32d69d2519acbb uiscale_100_receiver_ldac
 ee327c6ad4279c50 uiscale_100_receiver_aac
 1103d354b6d40357 uiscale_100_receiver_sbc
-95b2f01b70d839d0 uiscale_100_settings_bottom
+b44f0e84bc0940a7 uiscale_100_settings_bottom
 229974dba648a2f5 uiscale_120_library
 20c755a53d3618b4 uiscale_120_settings
 789476630f64a869 uiscale_120_display
@@ -389,7 +389,7 @@ d6bad778d2d8d40a uiscale_120_receiver_auto
 341302f67fdb4f4f uiscale_120_receiver_ldac
 5c4b1a6d59f098db uiscale_120_receiver_aac
 7031d51e264bae42 uiscale_120_receiver_sbc
-859b7d695b991e8b uiscale_120_settings_bottom
+8ecb2ebb08bbe819 uiscale_120_settings_bottom
 9701d34dc0a34698 uiscale_140_library
 bfcfaa7d4c547e24 uiscale_140_settings
 be3b195b2c50dccc uiscale_140_display
@@ -402,7 +402,7 @@ ba65c6d8b3797545 uiscale_140_upnext
 4527ebbcb4df1c57 uiscale_140_receiver_ldac
 c9c0c9739e1efc0c uiscale_140_receiver_aac
 bf7de14b1d9f55bc uiscale_140_receiver_sbc
-3af8876c2078a267 uiscale_140_settings_bottom
+551f2828d40fb714 uiscale_140_settings_bottom
 2846dc7095e27062 palette_picker_100
 8fd556c2b764bb68 palette_picker_140
 f2d4d0ca72cf7a6c viz_0_bars
@@ -444,7 +444,7 @@ ad796f583d4a7f72 soundscape_off
 ecf2c66eb9f1e680 soundscape_beach_music_night
 c661f55d347ba50a language_picker_100
 d0a6609d0afe9a2a language_picker_140
-95b2f01b70d839d0 language_entry_no_sony
+b44f0e84bc0940a7 language_entry_no_sony
 05f5b88d58175599 zappin_ready_en
 c2254f33964c05e7 zappin_no_queue_en
 51c230f9c510bc4d zappin_active_sabi_en

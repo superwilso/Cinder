@@ -16,12 +16,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
-### Fixed
-
-- **Carry on remembers your place in the last song of a kept list** (#94). You can switch to
-  another list even in the first 30 seconds. Once the last song finishes, the list leaves the
-  Shelf. *Covered by tests, device-unverified.*
-
 ## [0.5.0] — 2026-12-25
 
 - **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that
@@ -929,6 +923,9 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ### Fixed
 
+- **Carry on remembers your place in the last song of a kept list** (#94). You can switch to
+  another list even in the first 30 seconds. Once the last song finishes, the list leaves the
+  Shelf. *Covered by tests, device-unverified.*
 - **Audiobook pins keep your latest place** (#94). Even a chapter pinned in an earlier build opens
   the book page. Tap Resume to continue from where you stopped, with the remaining chapters in order.
   Music pins still start at the time you pinned. *Covered by tests, device-unverified.*

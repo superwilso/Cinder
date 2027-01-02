@@ -2,8 +2,8 @@
 # Written by tools/release.sh AFTER a byte-for-byte rebuild check; verified by
 # .github/workflows/release.yml before anything is published. Do not edit by hand —
 # a mismatch here is the runner telling you the payload is not what was verified.
-tag v0.5.0-rc6
-b272716de983b89f9dbcf86c04d857fe922501206438b5906d747f80b576214e  cinder-home/dist/stable/cinder-home
+tag v0.5.0-rc7
+2c3b17793754627f62db7eb559a077ea9c8dcf471c7b5dda1a5302cca0d56a10  cinder-home/dist/stable/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/stable/cinder-umount
 caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/stable/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/stable/cinder-msc
@@ -81,7 +81,7 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/stable/cinder-part-libcinder_shape.so
 70e48947cc4d27af2cbc4ec0b1f736edf1554e73d9804b20f234e5a1e0858d0f  cinder-home/dist/stable/cinder-part-themes.zip
 d395dff34cd6c5b810cb75eb65d7983790e0cf11b8a31d382ac8471a242ffc01  cinder-home/dist/stable/cinder-part-zh-CN.words
-30a357433557d258fcde356bb5769b960b8f8000065738ef3cd23e388e421668  cinder-home/dist/dev/cinder-home
+505d219e93507ef9c4e6a630c29c29f790e26de12bd1fc595e05756fa834ba7a  cinder-home/dist/dev/cinder-home
 379ff0916d15ab24561e8956049fa5622cb9d9722720cea7e6cb875d9449fe6b  cinder-home/dist/dev/cinder-umount
 caf76519f53f3e63343bfb7d3f9af7f970fe419190814e65c602ca133800943d  cinder-home/dist/dev/cinder-power
 110e4b99ecc980354cfe5faee667c108d7bf6cf388b53db86b3874cd65965c72  cinder-home/dist/dev/cinder-msc
@@ -159,4 +159,4 @@ cd9e82159e711e5c48688ac392c30b41b263cd786c5aa5394c81eaceca3f2db3  cinder-home/di
 7405f187d9f70fd9e52b8f7a518dfcfa65783ec945167d7e28c14046f6748a5b  cinder-home/dist/dev/cinder-part-libcinder_shape.so
 70e48947cc4d27af2cbc4ec0b1f736edf1554e73d9804b20f234e5a1e0858d0f  cinder-home/dist/dev/cinder-part-themes.zip
 d395dff34cd6c5b810cb75eb65d7983790e0cf11b8a31d382ac8471a242ffc01  cinder-home/dist/dev/cinder-part-zh-CN.words
-9fe76bd3ff900dadea622092d48b35374155d80b0041813dc0855e9007c8eca9  cinder-home/dist/dev/cinder-probe
+c8f33ac593a92ffd7b9ba950e1326cbc621eb86ad419bb8c51f7c9038a278cde  cinder-home/dist/dev/cinder-probe
