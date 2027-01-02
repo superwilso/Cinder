@@ -16,30 +16,6 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
 
 ## [Unreleased]
 
-### Fixed
-
-- **Audiobook pins keep your latest place** (#94). Even a chapter pinned in an earlier build opens
-  the book page. Tap Resume to continue from where you stopped, with the remaining chapters in order.
-  Music pins still start at the time you pinned. *Covered by tests, device-unverified.*
-- **Vinyl processor: Standard now does something, and each character is the one named.** Cinder sent
-  the list position as Sony's preset number. Preset 0, "Standard", has every part of the effect
-  switched off, and "Surface Noise" had no noise in it. Cinder now sends the four presets Sony's own
-  player sends. *Read from the player's preset file and Sony's app; not yet heard on a player.*
-- **Shuffle on Albums plays whole albums again.** In the usual Library layout it mixed single songs. Songs shuffles
-  songs, Artists goes an artist at a time, and the button says which. *Covered by tests; device-unverified.*
-- **The words beside the back arrow on an album or artist page say where it goes** (#92). *Covered by tests;
-  device-unverified.*
-
-### Added
-
-- **Hold ◁ or ▷ to go back or forward in a song** (#93). The time moves on the seek bar while you hold, and the song
-  goes there when you let go. A short press still skips, now as you let go. *Covered by tests; device-unverified.*
-- **Undo on the Up Next page**, for the last ten changes. It still works after the song changes. *Covered by tests;
-  device-unverified.*
-- **Keep a list in the Shelf's Carry on** (#94). Hold its card and tap Keep: it stays, with all its songs and your
-  latest place, until it has played out. Two can be kept.
-  *Covered by tests; device-unverified.*
-
 ## [0.5.0] — 2026-12-25
 
 - **A waiting Bluetooth Pair or Connect no longer fires around Receiver mode.** A Pair, a Connect or an NFC tap that
@@ -944,6 +920,30 @@ level the commit history supports; from `v0.1.6` onward, entries are written as 
   counts the songs, rebuilds and shows how many are on the player and the card; Sound ▸ Even the
   volume picks Off, Tags (ReplayGain, with Album gain) or Sony's normaliser; Line out locks the
   jack's volume; Controls shows the toolbar as tiles, and tapping one picks its button.
+
+### Fixed
+
+- **Audiobook pins keep your latest place** (#94). Even a chapter pinned in an earlier build opens
+  the book page. Tap Resume to continue from where you stopped, with the remaining chapters in order.
+  Music pins still start at the time you pinned. *Covered by tests, device-unverified.*
+- **Vinyl processor: Standard now does something, and each character is the one named.** Cinder sent
+  the list position as Sony's preset number. Preset 0, "Standard", has every part of the effect
+  switched off, and "Surface Noise" had no noise in it. Cinder now sends the four presets Sony's own
+  player sends. *Read from the player's preset file and Sony's app; not yet heard on a player.*
+- **Shuffle on Albums plays whole albums again.** In the usual Library layout it mixed single songs. Songs shuffles
+  songs, Artists goes an artist at a time, and the button says which. *Covered by tests; device-unverified.*
+- **The words beside the back arrow on an album or artist page say where it goes** (#92). *Covered by tests;
+  device-unverified.*
+
+### Added
+
+- **Hold ◁ or ▷ to go back or forward in a song** (#93). The time moves on the seek bar while you hold, and the song
+  goes there when you let go. A short press still skips, now as you let go. *Covered by tests; device-unverified.*
+- **Undo on the Up Next page**, for the last ten changes. It still works after the song changes. *Covered by tests;
+  device-unverified.*
+- **Keep a list in the Shelf's Carry on** (#94). Hold its card and tap Keep: it stays, with all its songs and your
+  latest place, until it has played out. Two can be kept.
+  *Covered by tests; device-unverified.*
 
 ## [0.4.6] — 2026-12-25
 
